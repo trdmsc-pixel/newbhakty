@@ -3,7 +3,7 @@
   "crons": [
     {
       "path": "/api/cron/forecast",
-      "schedule": "30 19 * * *"
+      "schedule": "45 3 * * *"
     },
     {
       "path": "/api/cron/brief",

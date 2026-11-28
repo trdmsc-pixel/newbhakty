@@ -133,10 +133,18 @@ interface PushNotificationPayload {
   tag?: string;
 }
 
+/** No phone buzzes at night: 10 pm – 8 am India time. Alerts still land in the Studio OS bell. */
+export function inQuietHours(now = new Date()): boolean {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }).format(now));
+  return h >= 22 || h < 8;
+}
+
 export async function sendWebPushToAll(
   sb: SupabaseClient,
-  payload: PushNotificationPayload
+  payload: PushNotificationPayload,
+  opts: { ignoreQuietHours?: boolean } = {}
 ): Promise<{ sent: number; failed: number; skippedReason?: string }> {
+  if (!opts.ignoreQuietHours && inQuietHours()) return { sent: 0, failed: 0, skippedReason: "quiet hours (10 pm – 8 am IST)" };
   const vapid = getVapidConfig();
   if (!vapid.configured) {
     return { sent: 0, failed: 0, skippedReason: "VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not configured" };
@@ -398,7 +406,7 @@ export function registerStudioOSRoutes(app: Express) {
         body: "Push alerts fire only for 3h promises, client approvals, and late forecasts.",
         url: "/studio-os?route=settings",
         tag: "studio-os-test",
-      });
+      }, { ignoreQuietHours: true });
 
       if (result.skippedReason) {
         return res.status(400).json({ error: result.skippedReason, sent: 0 });
@@ -536,26 +544,10 @@ export function registerStudioOSRoutes(app: Express) {
         }
       }
 
-      // Trigger C: recent client portal gate approvals or change requests (revising)
-      for (const gRow of state.rawGates) {
-        if (!["approved", "revising"].includes(gRow.status)) continue;
-        if (!gRow.needs_client_approval && gRow.status !== "revising") continue;
-        const stamp = gRow.approved_at || gRow.updated_at;
-        if (!stamp || stamp < since24h) continue;
-        const proj = projectById.get(gRow.project_id);
-        const label = safeProjectLabel(proj);
-        const actionWord = gRow.status === "approved" ? "approved" : "requested changes on";
-        pendingAlerts.push({
-          kind: gRow.status === "approved" ? "portal_approval" : "portal_change_request",
-          title:
-            gRow.status === "approved"
-              ? "Client approved gate"
-              : "Client requested gate revisions",
-          body: `${label}: ${gRow.code} ${gRow.name} (${actionWord}).`,
-          url: "/studio-os?route=projects",
-          tag: `gate-${gRow.id}-${gRow.status}`,
-        });
-      }
+      // (Removed) "Trigger C" used to re-announce every gate approved in the last 24 h as a
+      // "Client approved gate" — including stages the studio approved itself — and fired
+      // dozens of false alerts at night. Real client approvals/changes are notified instantly
+      // by the portal (portal_approve_gate / portal_request_changes + /api/portal/after-action).
 
       for (const item of recentPortalInboxRes.data || []) {
         const proj = item.matched_project_id
