@@ -145,14 +145,14 @@ const compressVideo = async (
       }
 
       // Dynamic Bitrate computation to fit inside 24 MB target (safely under 25 MB limit)
-      const targetSize = 24 * 1024 * 1024; // 24 MB
+      const targetSize = 46 * 1024 * 1024; // just under the 50 MB upload limit
       let targetBitrate = Math.floor((targetSize * 8) / duration);
-      targetBitrate = Math.max(800000, Math.min(6000000, targetBitrate)); // 800 kbps to 6 Mbps
+      targetBitrate = Math.max(4000000, Math.min(16000000, targetBitrate)); // 4–16 Mbps: keeps it sharp
 
       // Resolution optimization (max 1280px width or height)
       let width = video.videoWidth;
       let height = video.videoHeight;
-      const MAX_RESOLUTION = 1280;
+      const MAX_RESOLUTION = 1920;
       if (width > MAX_RESOLUTION || height > MAX_RESOLUTION) {
         if (width > height) {
           height = Math.round((height * MAX_RESOLUTION) / width);
@@ -405,7 +405,8 @@ export const uploadToCloudinary = async (
   }
 
   if (file.type.startsWith("video/")) {
-    if (file.size > 8 * 1024 * 1024) {
+    // Keep the original quality; only re-encode when the file is over the upload limit.
+    if (file.size > MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024) {
       if (onProgress) {
         onProgress("Optimizing video bitrate and resolution...");
       }

@@ -13,7 +13,7 @@ export const MediaUploadContext = createContext<{ onUploaded?: (name: string, ur
 
 export const uploadLimitHint = (type: "image" | "video" | "auto" = "auto") =>
   type === "video"
-    ? `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · MP4 / WebM / MOV · videos over 8 MB are optimised automatically`
+    ? `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · MP4 / WebM / MOV · uploaded at full quality`
     : type === "image"
     ? `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · JPG / PNG / WebP / AVIF / GIF / SVG`
     : `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · images or videos`;

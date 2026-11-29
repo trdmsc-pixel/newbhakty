@@ -180,6 +180,23 @@ export function registerLeadRoutes(app: Express) {
 
     // Everything below is best-effort.
     const lines = summary(lead);
+
+    // Admin → Inquiries reads form_submissions: every detail goes there too.
+    const details = lines.filter(([k]) => !["Project", "Budget", "Timeline", "Phone", "Company"].includes(k)).map(([k, v]) => `${k}: ${v}`);
+    const { error: fsErr } = await sb.from("form_submissions").insert([
+      {
+        full_name: lead.name,
+        email: lead.email,
+        phone: lead.phone || null,
+        company: lead.company || null,
+        grade_selected: lead.project_type || null,
+        duration: lead.timeline || null,
+        budget: lead.budget || null,
+        project_brief: [lead.brief, details.length ? `\n— ${details.join("\n— ")}` : ""].join(""),
+        source: "website",
+      },
+    ]);
+    if (fsErr) console.warn("[lead] form_submissions insert failed:", fsErr.message);
     const results = await Promise.allSettled([
       // Studio OS: client + lead project + "Reply to inquiry within 24h" task.
       (async () => {

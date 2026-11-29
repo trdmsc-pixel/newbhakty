@@ -34,6 +34,8 @@ export interface SubmissionItem {
   status?: string;
   created_at: string;
   source?: string;
+  phone?: string;
+  duration?: string;
 }
 
 export interface InquiriesTabProps {
@@ -244,6 +246,8 @@ export const InquiriesTab: React.FC<InquiriesTabProps> = ({
                   label="Ingestion Source"
                   value={selectedInquiry.source || "Landing Page"}
                 />
+                {selectedInquiry.phone && <SubTile label="WhatsApp / phone" value={selectedInquiry.phone} />}
+                {selectedInquiry.duration && <SubTile label="Timeline" value={selectedInquiry.duration} />}
               </div>
 
               {/* Project Brief Section */}

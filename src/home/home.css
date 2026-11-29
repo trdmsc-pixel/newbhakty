@@ -765,3 +765,22 @@
 .hp .hp-form, .hp .hp-form :is(.hp-label, legend, .hp-input, .hp-textarea, .hp-select) { font-family: var(--f-form, var(--f-body)); }
 .hp :is(.hp-faq summary, .hp-faq__a) { font-family: var(--f-faq, var(--f-body)); }
 .hp .hp-footer :is(a, span, p) { font-family: var(--f-footer, inherit); }
+
+/* ── Hero sizing (admin: Hero → Headline / Eyebrow / Statement size, gap) ─ */
+.hp .hp-display { font-size: calc(var(--t-hero) * var(--hero-size, 1)); }
+.hp :is(.hp-frame__center, .hp-bleed__inner) > .hp-micro, .hp .hp-bleed__inner .hp-wrap > .hp-micro { font-size: calc(var(--t-micro) * var(--eyebrow-size, 1) + 1px); }
+.hp .hp-hero__statement { font-size: calc(var(--t-statement) * var(--statement-size, 1)); }
+.hp .hp-bleed__statement { font-size: calc(clamp(17px, 1.7vw, 26px) * var(--statement-size, 1)); }
+.hp .hp-hero__below { padding-top: var(--below-gap, 40px); }
+.hp .hp-hairline + .hp-hero__below, .hp .hp-hero .hp-wrap + .hp-wrap .hp-hero__below { padding-top: var(--below-gap, 40px); }
+
+/* ── Founder: transparent cut-out with a soft bottom fade ─────────────── */
+.hp .hp-portrait--cutout { background: none; border: 0; border-radius: 0; overflow: visible; aspect-ratio: auto; display: flex; flex-direction: column; }
+.hp .hp-portrait--cutout .hp-portrait__img { position: relative; }
+.hp .hp-portrait--cutout .hp-portrait__img img {
+  width: 100%; height: auto; max-height: 82vh; object-fit: contain; object-position: bottom center; filter: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade, 30%)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade, 30%)), transparent 100%);
+}
+.hp .hp-portrait--cutout .hp-portrait__cap { position: static; margin-top: -8px; text-align: center; }
+.hp .hp-portrait:not(.hp-portrait--cutout) .hp-portrait__img, .hp .hp-portrait:not(.hp-portrait--cutout) .hp-portrait__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

@@ -171,6 +171,9 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
         },
       ]);
       ok = !error;
+      await supabase.from("form_submissions").insert([
+        { full_name: payload.name, email: payload.email, phone: phone || null, company: payload.company || null, grade_selected: type || null, duration: timeline || null, budget: payload.budget || null, project_brief: `${payload.brief}${payload.reference_url ? `\n— Reference: ${payload.reference_url}` : ""}`, source: "website" },
+      ]);
     }
     setBusy(false);
     if (!ok) {

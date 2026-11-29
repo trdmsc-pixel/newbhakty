@@ -232,7 +232,7 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
   );
   const below = (
     <div className="hp-wrap">
-      <div className="hp-hero__below" data-align={h.s("hp_statement_align")} ref={heroEndRef}>
+      <div className="hp-hero__below" data-align={h.s("hp_statement_align")} ref={heroEndRef} style={{ ["--below-gap" as any]: `${h.n("hp_below_gap", 40)}px` }}>
         <Reveal>
           <p className="hp-statement hp-hero__statement">{copy.statement}</p>
           {h.s("hp_turnaround_note") && <p className="hp-hero__note hp-micro">{h.s("hp_turnaround_note")}</p>}
@@ -744,8 +744,14 @@ export const About: React.FC<{ h: Home }> = ({ h }) => {
   return (
     <section id="about" className="hp-section" aria-labelledby="hp-about-title">
       <div className="hp-wrap hp-about">
-        <Reveal className="hp-portrait">
-          {photo ? <img src={mediaUrl(photo)} alt={name ? `${name}, ${h.s("hp_founder_role")}` : ""} loading="lazy" decoding="async" /> : <div className="hp-portrait__mono" aria-hidden="true">{initials}</div>}
+        <Reveal className={`hp-portrait ${photo && h.s("hp_founder_style") !== "framed" ? "hp-portrait--cutout" : ""}`}>
+          {photo ? (
+            <div className="hp-portrait__img" style={{ ["--fade" as any]: `${h.n("hp_founder_fade", 30)}%` }}>
+              <img src={mediaUrl(photo)} alt={name ? `${name}, ${h.s("hp_founder_role")}` : ""} loading="lazy" decoding="async" />
+            </div>
+          ) : (
+            <div className="hp-portrait__mono" aria-hidden="true">{initials}</div>
+          )}
           {(name || h.s("hp_founder_role")) && (
             <div className="hp-portrait__cap">
               {name && <div style={{ fontWeight: 600 }}>{name}</div>}

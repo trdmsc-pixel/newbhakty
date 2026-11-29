@@ -781,6 +781,21 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const updated = [newAsset, ...mediaAssets];
     setMediaAssets(updated);
 
+    // Saved by the server (the admin's password login can't write media_assets directly).
+    try {
+      const r = await fetch("/api/media-asset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, url, type }) });
+      if (r.ok) {
+        const { asset } = await r.json();
+        if (asset) {
+          const saved: MediaAsset = { id: asset.id, name: asset.name, url: asset.url, type: asset.type, created_at: asset.created_at };
+          setMediaAssets((prev) => [saved, ...prev.filter((a) => a.id !== newId && a.url !== saved.url)]);
+          return saved;
+        }
+      }
+    } catch {
+      /* fall through to the direct insert */
+    }
+
     if (isSupabaseConfigured && supabase) {
       try {
         const { data, error } = await supabase
