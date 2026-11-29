@@ -22,6 +22,7 @@ import { Chip } from "./ui/Chip";
 
 // Tabs
 import { SettingsTab } from "./tabs/SettingsTab";
+import { HomepageTab } from "./tabs/HomepageTab";
 import { BrandLogosTab } from "./tabs/BrandLogosTab";
 import { PortfolioTab } from "./tabs/PortfolioTab";
 import { TestimonialsTab } from "./tabs/TestimonialsTab";
@@ -99,6 +100,7 @@ function playToneSequence(notes: number[], stepSeconds: number, peakGain: number
 }
 
 const TAB_ORDER = [
+  "homepage",
   "settings",
   "brand_logos",
   "portfolio",
@@ -246,7 +248,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   // Active Tab & Direction Tracking
-  const [activeTab, setActiveTab] = useState<string>("settings");
+  const [activeTab, setActiveTab] = useState<string>("homepage");
   const [tabDirection, setTabDirection] = useState<1 | -1>(1);
 
   const handleTabChange = (newTab: string) => {
@@ -718,9 +720,16 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   // Command Palette Items
   const commandItems: CommandItem[] = [
     {
+      id: "tab_homepage",
+      title: "Homepage",
+      subtitle: "Every text, colour, video and switch on the homepage",
+      shortcut: "G H",
+      action: () => handleTabChange("homepage"),
+    },
+    {
       id: "tab_settings",
-      title: "Hero, Showreel & Copy",
-      subtitle: "Edit global headline, video loops, disciplines",
+      title: "Brand & Contact",
+      subtitle: "Logos, email, WhatsApp and social links",
       shortcut: "G S",
       action: () => handleTabChange("settings"),
     },
@@ -744,13 +753,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       subtitle: "Manage executive quotes and praise",
       shortcut: "G T",
       action: () => handleTabChange("testimonials"),
-    },
-    {
-      id: "tab_intake_form",
-      title: "Inquiry Form Builder",
-      subtitle: "Configure client qualification questions",
-      shortcut: "G F",
-      action: () => handleTabChange("intake_form"),
     },
     {
       id: "tab_navigation",
@@ -912,6 +914,20 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {...tabTransition(tabDirection)}
           className="w-full"
         >
+          {activeTab === "homepage" && (
+            <HomepageTab
+              editSettings={editSettings}
+              onSettingChange={handleSettingChange}
+              onSave={handleSaveSettings}
+              isSaving={isSavingSettings}
+              hasUnsaved={hasUnsavedSettings}
+              onUndo={handleUndoSettings}
+              onRedo={handleRedoSettings}
+              canUndo={settingsHistory.length > 0}
+              canRedo={settingsFuture.length > 0}
+            />
+          )}
+
           {activeTab === "settings" && (
             <SettingsTab
               editSettings={editSettings}

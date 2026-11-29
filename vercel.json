@@ -20,6 +20,18 @@
       "destination": "/api/index.ts"
     },
     {
+      "source": "/brand-films",
+      "destination": "/brand-films.html"
+    },
+    {
+      "source": "/epic-cinema",
+      "destination": "/epic-cinema.html"
+    },
+    {
+      "source": "/thank-you",
+      "destination": "/thank-you.html"
+    },
+    {
       "source": "/((?!api).*)",
       "destination": "/index.html"
     }

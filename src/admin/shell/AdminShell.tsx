@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Compass,
   ExternalLink,
+  LayoutTemplate,
   FileText,
   Film,
   FolderOpen,
@@ -36,11 +37,11 @@ export interface AdminShellProps {
 }
 
 export const MAIN_WEBSITE_TABS = [
-  { id: "settings", label: "Hero & Copy", icon: FileText },
+  { id: "homepage", label: "Homepage", icon: LayoutTemplate },
+  { id: "settings", label: "Brand & Contact", icon: FileText },
   { id: "brand_logos", label: "Brand Logos", icon: Building2 },
   { id: "portfolio", label: "Selected Work", icon: Film },
   { id: "testimonials", label: "Testimonials", icon: MessageSquareQuote },
-  { id: "intake_form", label: "Inquiry Form", icon: ClipboardList },
   { id: "navigation", label: "Navigation", icon: Compass },
 ];
 
@@ -478,7 +479,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         }}
       >
         {[
-          { id: "settings", label: "Copy", icon: <FileText className="w-5 h-5" /> },
+          { id: "homepage", label: "Home", icon: <LayoutTemplate className="w-5 h-5" /> },
           { id: "portfolio", label: "Work", icon: <Film className="w-5 h-5" /> },
           { id: "submissions", label: "Inquiries", icon: <Inbox className="w-5 h-5" />, badge: unreadInquiries },
           { id: "assets", label: "Assets", icon: <FolderOpen className="w-5 h-5" /> },

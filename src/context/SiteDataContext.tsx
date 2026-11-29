@@ -50,6 +50,8 @@ export interface Testimonial {
   video_url: string;
   rating: number;
   display_order: number;
+  /** Shown on the homepage only when approved (real, permission-cleared quotes). */
+  approved?: boolean;
 }
 
 interface SiteDataContextProps {
@@ -331,6 +333,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               text: t.text || "",
               video_url: t.video_url || "",
               rating: t.rating || 5,
+              approved: t.approved === true,
               display_order: t.display_order || 0,
             })));
           }
@@ -372,6 +375,17 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             subtext: w.subtext || "",
             page: w.page || "ai",
             tab_id: w.tab_id || "",
+            slug: w.slug || "",
+            client: w.client || "",
+            year: w.year || "",
+            workCategory: w.work_category || "",
+            summary: w.summary || "",
+            role: w.role || "",
+            previewUrl: w.preview_url || "",
+            published: w.published === true,
+            confidential: w.confidential === true,
+            featured: w.featured === true,
+            aspect: w.aspect || "",
           }));
           setPortfolioWorks(mappedWorks);
           localStorage.setItem("bhakty_portfolio_works", JSON.stringify(mappedWorks));
@@ -584,7 +598,18 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             subtext: w.subtext || "",
             page: activePage,
             display_order: i + 1,
-            tab_id: w.tab_id || null
+            tab_id: w.tab_id || null,
+            slug: w.slug || "",
+            client: w.client || "",
+            year: w.year || "",
+            work_category: w.workCategory || "",
+            summary: w.summary || "",
+            role: w.role || "",
+            preview_url: w.previewUrl || "",
+            published: w.published === true,
+            confidential: w.confidential === true,
+            featured: w.featured === true,
+            aspect: w.aspect || "",
           };
           let saveErr;
           if (isValidUUID(w.id)) {
@@ -891,6 +916,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             text: t.text,
             video_url: t.video_url || "",
             rating: t.rating || 5,
+            approved: t.approved === true,
             display_order: i + 1,
           };
           let saveErr;

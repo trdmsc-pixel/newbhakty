@@ -1,0 +1,809 @@
+/**
+ * Homepage v2 — content schema.
+ *
+ * Every piece of text, colour, toggle, list, video and link on the homepage is
+ * declared here once: its site_settings key, its default, and how the admin
+ * edits it. The homepage reads values through `useHome()`; the admin's
+ * "Homepage" tab renders its editor straight from this file. To add something
+ * editable, add a field here — nothing else needs to change.
+ *
+ * Storage: public.site_settings (key → string). Lists and repeatable items are
+ * stored as JSON strings. A key that has never been saved falls back to `def`;
+ * a key saved as "" stays empty (so any default can be switched off).
+ *
+ * Markers:
+ *   todo: true   → shown in the admin with a "Needs Shyam" badge (TODO_SHYAM).
+ *   review: true → draft copy written for Shyam to review (TODO_SHYAM_REVIEW).
+ */
+
+export type FieldType = "text" | "textarea" | "toggle" | "color" | "media" | "select" | "number" | "list" | "items";
+
+export interface ItemField {
+  key: string;
+  label: string;
+  type: "text" | "textarea" | "select" | "media" | "toggle";
+  options?: { value: string; label: string }[];
+  placeholder?: string;
+}
+
+export interface HField {
+  key: string;
+  label: string;
+  type: FieldType;
+  def: string;
+  help?: string;
+  options?: { value: string; label: string }[];
+  item?: ItemField[];
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  todo?: boolean;
+  review?: boolean;
+  /** Media fields: what kind of file is expected. */
+  media?: "image" | "video";
+}
+
+export interface HSection {
+  id: string;
+  title: string;
+  summary: string;
+  fields: HField[];
+}
+
+const J = (v: unknown) => JSON.stringify(v);
+
+/** Section ids that can be re-ordered / switched on and off on the page. */
+export const PAGE_SECTIONS = [
+  { id: "proof", label: "Proof strip (client names)" },
+  { id: "triptych", label: "Three-panel row" },
+  { id: "ticker", label: "Services ticker" },
+  { id: "work", label: "Selected work" },
+  { id: "services", label: "What we make" },
+  { id: "lanes", label: "Two-lane split" },
+  { id: "process", label: "Process" },
+  { id: "numbers", label: "Numbers band" },
+  { id: "testimonials", label: "Testimonials" },
+  { id: "about", label: "About / founder" },
+  { id: "contact", label: "Lead form" },
+  { id: "faq", label: "FAQ" },
+] as const;
+
+export const PROJECT_TYPES = [
+  "Brand film / TVC",
+  "AI commercial",
+  "Trailer / pitch film",
+  "Music video",
+  "Documentary / series",
+  "Epic / mythological",
+  "Agency white-label",
+  "Other",
+];
+
+const ON = "true";
+const OFF = "false";
+
+const align = [
+  { value: "center", label: "Centre" },
+  { value: "left", label: "Left" },
+];
+
+export const HOME_SCHEMA: HSection[] = [
+  // ───────────────────────────────────────────── 00 LAYOUT & THEME
+  {
+    id: "theme",
+    title: "Layout, colours & type",
+    summary: "Section order, on/off switches, the colour tokens, fonts, corner radii and motion",
+    fields: [
+      {
+        key: "hp_section_order",
+        label: "Section order",
+        type: "list",
+        def: J(PAGE_SECTIONS.map((s) => s.id)),
+        help: "Drag-free ordering: move items up/down. Ids: " + PAGE_SECTIONS.map((s) => s.id).join(", "),
+      },
+      ...PAGE_SECTIONS.map<HField>((s) => ({
+        key: `hp_show_${s.id}`,
+        label: `Show: ${s.label}`,
+        type: "toggle",
+        def: ON,
+        help:
+          s.id === "numbers"
+            ? "Also stays hidden until every number is filled in."
+            : s.id === "testimonials"
+              ? "Also stays hidden until at least one testimonial is marked Approved."
+              : undefined,
+      })),
+      { key: "hp_color_surface", label: "Background", type: "color", def: "#0B0B0D" },
+      { key: "hp_color_surface_low", label: "Surface (low)", type: "color", def: "#141417" },
+      { key: "hp_color_card", label: "Card", type: "color", def: "#19191D" },
+      { key: "hp_color_elevated", label: "Elevated surface", type: "color", def: "#222228" },
+      { key: "hp_color_text", label: "Text", type: "color", def: "#FFFFFF" },
+      { key: "hp_color_muted", label: "Muted text", type: "color", def: "#A1A1AA", help: "Keep this light enough for WCAG AA on the background (A1A1AA passes)." },
+      { key: "hp_color_outline", label: "Hairlines & borders", type: "color", def: "#2A2A32" },
+      { key: "hp_color_accent", label: "Solid accent (fallback)", type: "color", def: "#E5482B" },
+      {
+        key: "hp_accent_mode",
+        label: "Accent style for dots, focus rings and hairlines",
+        type: "select",
+        def: "spectral",
+        options: [
+          { value: "spectral", label: "Spectral gradient (logo ring)" },
+          { value: "solid", label: "Solid accent colour" },
+        ],
+      },
+      {
+        key: "hp_spectrum",
+        label: "Spectral gradient stops",
+        type: "text",
+        def: "#1F6BFF, #C8177E, #F0262F, #FFA62B",
+        help: "Comma-separated colours. Default = the logo's arcs: blue → magenta → red → amber.",
+      },
+      { key: "hp_font_display", label: "Display font (Google Fonts name)", type: "text", def: "Space Grotesk" },
+      { key: "hp_font_body", label: "Body font (Google Fonts name)", type: "text", def: "Plus Jakarta Sans" },
+      { key: "hp_font_mono", label: "Micro / mono font (Google Fonts name)", type: "text", def: "Spline Sans Mono" },
+      { key: "hp_display_scale", label: "Display type scale", type: "number", def: "100", min: 70, max: 130, step: 5, unit: "%" },
+      { key: "hp_radius_frame", label: "Cinema frame corner radius", type: "number", def: "16", min: 0, max: 40, step: 1, unit: "px" },
+      { key: "hp_radius_card", label: "Card corner radius", type: "number", def: "12", min: 0, max: 32, step: 1, unit: "px" },
+      { key: "hp_page_width", label: "Max content width", type: "number", def: "1680", min: 1100, max: 2200, step: 20, unit: "px" },
+      { key: "hp_motion", label: "Scroll reveal animations", type: "toggle", def: ON, help: "Always off for visitors who ask their device for reduced motion." },
+      { key: "hp_grain", label: "Film grain overlay", type: "toggle", def: ON },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 01 HEADER
+  {
+    id: "header",
+    title: "Header & logo",
+    summary: "Logo, the START A PROJECT pill and the client-portal link. Menu links live in the Navigation tab.",
+    fields: [
+      {
+        key: "hp_logo_mode",
+        label: "Logo",
+        type: "select",
+        def: "svg",
+        options: [
+          { value: "svg", label: "Built-in vector logo — colour arcs + wordmark (sharp at any size)" },
+          { value: "image", label: "Uploaded logo file (Brand & Contact → Navbar / Footer logo)" },
+        ],
+      },
+      { key: "hp_logo_height", label: "Logo height (desktop)", type: "number", def: "40", min: 16, max: 64, step: 1, unit: "px" },
+      { key: "hp_logo_height_mobile", label: "Logo height (mobile)", type: "number", def: "32", min: 14, max: 48, step: 1, unit: "px" },
+      { key: "hp_logo_text", label: "Wordmark text (vector logo)", type: "text", def: "THE CHANTING STUDIO" },
+      { key: "hp_nav_cta_label", label: "Header pill label", type: "text", def: "START A PROJECT" },
+      { key: "hp_nav_cta_target", label: "Header pill link", type: "text", def: "#contact" },
+      { key: "hp_nav_portal_show", label: "Show CLIENT PORTAL link", type: "toggle", def: ON },
+      { key: "hp_nav_portal_label", label: "Client portal label", type: "text", def: "CLIENT PORTAL" },
+      { key: "hp_nav_portal_url", label: "Client portal link", type: "text", def: "/portal" },
+      { key: "hp_nav_menu_label", label: "Mobile menu button label", type: "text", def: "MENU" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 02 HERO
+  {
+    id: "hero",
+    title: "Hero — the cinema frame",
+    summary: "Eyebrow, the giant headline, hero loop, poster, frame details, statement and the two buttons",
+    fields: [
+      { key: "hp_hero_eyebrow", label: "Eyebrow", type: "text", def: "AI-NATIVE CINEMATIC STUDIO — DELHI → WORLDWIDE" },
+      { key: "hp_hero_line1", label: "Headline line 1", type: "text", def: "FILM-SCALE CRAFT." },
+      { key: "hp_hero_line2", label: "Headline line 2", type: "text", def: "AI-SPEED DELIVERY." },
+      {
+        key: "hp_hero_ab",
+        label: "A/B test the headline",
+        type: "select",
+        def: "off",
+        options: [
+          { value: "off", label: "Off — always show headline A" },
+          { value: "split", label: "50 / 50 split (sticky per visitor)" },
+          { value: "b", label: "Always show headline B" },
+        ],
+        help: "The variant shown is sent with every lead and as a Pixel parameter, so you can compare.",
+      },
+      { key: "hp_hero_b_line1", label: "Headline B line 1", type: "text", def: "WE MAKE FILMS" },
+      { key: "hp_hero_b_line2", label: "Headline B line 2", type: "text", def: "THAT SHOULDN'T BE POSSIBLE." },
+      {
+        key: "hp_hero_video_mp4",
+        label: "Hero loop — MP4 (H.264)",
+        type: "media",
+        media: "video",
+        def: "",
+        todo: true,
+        help: "12–15 s showreel cut, muted, no burned-in text, under 4 MB. Plays on iPhone.",
+      },
+      {
+        key: "hp_hero_video_webm",
+        label: "Hero loop — WebM",
+        type: "media",
+        media: "video",
+        def: "/api/media/1781188825650-g9hzeknyz_banner.webm",
+        help: "Stand-in until the reel cut is ready.",
+      },
+      {
+        key: "hp_hero_poster",
+        label: "Hero poster image (shows first, and on slow connections)",
+        type: "media",
+        media: "image",
+        def: "/api/media/1781187896400-j5gl1zley_freepik_high_budget_cinematic_stu_2846789120.jpg",
+        todo: true,
+        help: "1920×1080 AVIF/WebP/JPG, ideally a frame from the hero loop.",
+      },
+      { key: "hp_hero_overlay", label: "Darkening over the footage", type: "number", def: "42", min: 0, max: 85, step: 1, unit: "%" },
+      {
+        key: "hp_hero_ratio_desktop",
+        label: "Frame shape — desktop",
+        type: "select",
+        def: "2.2",
+        options: [
+          { value: "2.39", label: "2.39 : 1 (anamorphic)" },
+          { value: "2.2", label: "2.2 : 1" },
+          { value: "1.78", label: "16 : 9" },
+          { value: "screen", label: "Fill the screen height" },
+        ],
+      },
+      {
+        key: "hp_hero_ratio_mobile",
+        label: "Frame shape — mobile",
+        type: "select",
+        def: "0.8",
+        options: [
+          { value: "0.8", label: "4 : 5" },
+          { value: "0.5625", label: "9 : 16" },
+          { value: "1", label: "1 : 1" },
+        ],
+      },
+      { key: "hp_hero_dots", label: "Corner dots", type: "toggle", def: ON },
+      { key: "hp_hero_hairline", label: "Spectral hairline under the frame", type: "toggle", def: ON },
+      { key: "hp_hero_reel_label", label: "Reel button label", type: "text", def: "WATCH THE FULL REEL" },
+      { key: "hp_hero_location", label: "Bottom-right label", type: "text", def: "DELHI → WORLDWIDE" },
+      {
+        key: "hp_statement",
+        label: "Statement paragraph",
+        type: "textarea",
+        def: "We make brand films, AI commercials, trailers and India's epics with cinema-grade craft — for brands, agencies and storytellers from Delhi to New York.",
+      },
+      { key: "hp_statement_align", label: "Statement alignment", type: "select", def: "left", options: align },
+      { key: "hp_cta_primary_label", label: "Primary button", type: "text", def: "START A PROJECT" },
+      { key: "hp_cta_primary_target", label: "Primary button link", type: "text", def: "#contact" },
+      { key: "hp_cta_secondary_label", label: "Secondary button", type: "text", def: "SEE THE WORK" },
+      { key: "hp_cta_secondary_target", label: "Secondary button link", type: "text", def: "#work" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 03 PROOF
+  {
+    id: "proof",
+    title: "Proof strip",
+    summary: "Where your clients are, the client names, and the switchable legacy-brands row",
+    fields: [
+      { key: "hp_proof_label", label: "Lead-in", type: "text", def: "TRUSTED BY TEAMS IN" },
+      {
+        key: "hp_proof_locations",
+        label: "Locations",
+        type: "text",
+        def: "NEW YORK · DELHI",
+        todo: true,
+        help: "Confirm every city before launch (the brief also mentioned Delaware).",
+      },
+      {
+        key: "hp_proof_clients",
+        label: "Client names (text only)",
+        type: "list",
+        def: J(["CompoSecure", "STR Media", "ISKCON New York", "Uplifting Cinema", "Global Image Factory"]),
+      },
+      { key: "hp_legacy_show", label: "SHOW_LEGACY_BRANDS — show the second row", type: "toggle", def: ON },
+      { key: "hp_legacy_label", label: "Second-row lead-in", type: "text", def: "BRANDS OUR WORK HAS APPEARED FOR" },
+      {
+        key: "hp_legacy_brands",
+        label: "Legacy brand names (text only — no logos until rights are confirmed)",
+        type: "list",
+        def: J(["Versace", "Flipkart", "Casio", "Lenskart", "GNC", "Prestige", "United Colors of Benetton", "Borosil", "Fastrack", "Fossil"]),
+      },
+      { key: "hp_proof_speed", label: "Scroll speed (seconds per loop)", type: "number", def: "48", min: 10, max: 160, step: 2, unit: "s" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 04 TRIPTYCH
+  {
+    id: "triptych",
+    title: "Three-panel row",
+    summary: "Video card · typographic card · video card",
+    fields: [
+      { key: "hp_tri_left_video", label: "Left card video", type: "media", media: "video", def: "/api/media/1781188639970-pidyexbk5_seedance_2_0___tv_spot_ad___lip__create_an_ultra_luxury_cinematic_lipstick_commercial_for_a_deep_che_4k.webm", todo: true, help: "Brief: a CompoSecure commercial clip. Stand-in for now." },
+      { key: "hp_tri_left_poster", label: "Left card poster", type: "media", media: "image", def: "" },
+      { key: "hp_tri_left_caption", label: "Left card caption", type: "text", def: "AI COMMERCIAL" },
+      { key: "hp_tri_center_line1", label: "Centre card line 1", type: "text", def: "WE MAKE FILMS" },
+      { key: "hp_tri_center_line2", label: "Centre card line 2", type: "text", def: "THAT TURN HEADS" },
+      { key: "hp_tri_center_caption", label: "Centre card caption", type: "text", def: "THE CHANTING STUDIO®" },
+      { key: "hp_tri_right_video", label: "Right card video", type: "media", media: "video", def: "/api/media/1781187552284-5vy90f1ov_seedance_20___gen_a___graphic_texture_open_source__ex_____white_tee__govinda_00_graphic__extreme_cl_4k__1_.webm", todo: true, help: "Brief: an epic clip (Kurukshetra / the Gita). Stand-in for now." },
+      { key: "hp_tri_right_poster", label: "Right card poster", type: "media", media: "image", def: "" },
+      { key: "hp_tri_right_caption", label: "Right card caption", type: "text", def: "EPIC CINEMA" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 05 TICKER
+  {
+    id: "ticker",
+    title: "Services ticker",
+    summary: "The infinite marquee of services",
+    fields: [
+      {
+        key: "hp_ticker_items",
+        label: "Ticker items",
+        type: "list",
+        def: J(["BRAND FILMS", "AI COMMERCIALS", "TRAILERS", "MUSIC VIDEOS", "DOCUMENTARIES", "HYBRID VFX", "PITCH FILMS", "EPIC & MYTHOLOGICAL CINEMA"]),
+      },
+      { key: "hp_ticker_speed", label: "Speed (seconds per loop)", type: "number", def: "40", min: 10, max: 160, step: 2, unit: "s" },
+      { key: "hp_ticker_size", label: "Text size", type: "select", def: "lg", options: [{ value: "sm", label: "Small" }, { value: "lg", label: "Large" }, { value: "xl", label: "Extra large" }] },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 06 WORK
+  {
+    id: "work",
+    title: "Selected work",
+    summary: "Headline, filter chips and lightbox labels. The projects themselves live in the Selected Work tab.",
+    fields: [
+      { key: "hp_work_eyebrow", label: "Eyebrow", type: "text", def: "SELECTED WORK" },
+      { key: "hp_work_title", label: "Headline", type: "text", def: "A CINEMATIC PRODUCTION STUDIO" },
+      {
+        key: "hp_work_filters",
+        label: "Filter chips (value must match a project's Work category)",
+        type: "items",
+        def: J([
+          { label: "ALL", value: "all" },
+          { label: "BRAND & TECH", value: "brand" },
+          { label: "AI COMMERCIALS", value: "commercial" },
+          { label: "TRAILERS", value: "trailers" },
+          { label: "EPICS", value: "epics" },
+          { label: "MUSIC VIDEOS", value: "music" },
+          { label: "DOCUMENTARY", value: "documentary" },
+        ]),
+        item: [
+          { key: "label", label: "Chip label", type: "text" },
+          { key: "value", label: "Category value", type: "text" },
+        ],
+      },
+      { key: "hp_work_hide_empty_filters", label: "Hide chips with no published projects", type: "toggle", def: ON },
+      { key: "hp_work_role", label: "Default ROLE line", type: "text", def: "Direction · AI cinematography · Edit · Sound" },
+      { key: "hp_work_cta", label: "Lightbox call-to-action", type: "text", def: "WANT SOMETHING LIKE THIS? →" },
+      { key: "hp_work_count_label", label: "Count label (after the number)", type: "text", def: "FILMS" },
+      { key: "hp_work_hover_play", label: "Play muted preview on hover (desktop)", type: "toggle", def: ON },
+      { key: "hp_work_empty", label: "Text when no project is published yet", type: "text", def: "New work is being cut. Ask us for the private reel →" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 07 SERVICES
+  {
+    id: "services",
+    title: "What we make",
+    summary: "The six service cards — numbered automatically",
+    fields: [
+      { key: "hp_services_eyebrow", label: "Eyebrow", type: "text", def: "SERVICES" },
+      { key: "hp_services_title", label: "Headline", type: "text", def: "WHAT WE MAKE" },
+      {
+        key: "hp_services",
+        label: "Service cards",
+        type: "items",
+        def: J([
+          { title: "Brand Films & TVCs", outcome: "Launch films and campaign spots, built to cinema standards.", tags: "Hero film, TVC, 30 / 15 / 6s cutdowns" },
+          { title: "AI Commercials", outcome: "Product and fashion spots without the cost and wait of a full shoot.", tags: "Product, Fashion, Performance ads" },
+          { title: "Trailers & Pitch Films", outcome: "Book, film, OTT and investor trailers that get the room to say yes.", tags: "Book trailers, OTT pitch, Investor trailers" },
+          { title: "Music Videos", outcome: "Narrative and performance videos cut to the beat, with a film-grade finish.", tags: "Performance, Narrative, Speed ramps" },
+          { title: "Epic & Mythological Cinema", outcome: "Photoreal Indian epics — characters and worlds that hold from the first frame to the last episode.", tags: "Series, Shorts, Trailers" },
+          { title: "For Agencies & Production Houses", outcome: "An on-call AI unit for pitch films, previs, finished shots and white-label work.", tags: "Pitch films, Previs, White-label" },
+        ]),
+        item: [
+          { key: "title", label: "Title", type: "text" },
+          { key: "outcome", label: "One-line outcome", type: "textarea" },
+          { key: "tags", label: "Deliverable tags (comma-separated)", type: "text" },
+        ],
+      },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 08 LANES
+  {
+    id: "lanes",
+    title: "Two-lane split",
+    summary: "FOR BRANDS THAT MOVE MARKETS · FOR STORIES THAT MOVE PEOPLE",
+    fields: [
+      { key: "hp_lane_brand_title", label: "Brand half — headline", type: "text", def: "FOR BRANDS THAT MOVE MARKETS" },
+      { key: "hp_lane_brand_text", label: "Brand half — text", type: "textarea", def: "Product films, explainers and launch spots for fintech, tech and consumer brands — delivered to marketing teams from New York to Delhi." },
+      { key: "hp_lane_brand_video", label: "Brand half — video", type: "media", media: "video", def: "/api/media/1781187684691-d0gy5sgbg_seedance_20___shot_1__000_002____cold_open__fabric_texture_pusheffect_slow_macro_push_in___raking_s_4k.webm", todo: true, help: "Brief: metal-card macro footage." },
+      { key: "hp_lane_brand_poster", label: "Brand half — poster", type: "media", media: "image", def: "" },
+      { key: "hp_lane_brand_cta", label: "Brand half — button", type: "text", def: "SEE BRAND & TECH WORK" },
+      { key: "hp_lane_brand_filter", label: "Brand half — opens filter", type: "text", def: "brand" },
+      { key: "hp_lane_epic_title", label: "Epic half — headline", type: "text", def: "FOR STORIES THAT MOVE PEOPLE" },
+      { key: "hp_lane_epic_text", label: "Epic half — text", type: "textarea", def: "Krishna, the Gita at Kurukshetra, Dhruva, Govardhan — photoreal Indian epics for storytellers, foundations and platforms, made with a filmmaker's restraint." },
+      { key: "hp_lane_epic_video", label: "Epic half — video", type: "media", media: "video", def: "", todo: true, help: "Brief: epic footage. Until set, the half shows a dark poster card." },
+      { key: "hp_lane_epic_poster", label: "Epic half — poster", type: "media", media: "image", def: "" },
+      { key: "hp_lane_epic_cta", label: "Epic half — button", type: "text", def: "SEE THE EPICS" },
+      { key: "hp_lane_epic_filter", label: "Epic half — opens filter", type: "text", def: "epics" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 09 PROCESS
+  {
+    id: "process",
+    title: "Process",
+    summary: "Four steps plus the client-portal line",
+    fields: [
+      { key: "hp_process_eyebrow", label: "Eyebrow", type: "text", def: "PROCESS" },
+      { key: "hp_process_title", label: "Headline", type: "text", def: "FROM BRIEF TO MASTER" },
+      {
+        key: "hp_process_steps",
+        label: "Steps",
+        type: "items",
+        def: J([
+          { title: "BRIEF", text: "A call, the story, the deadline — and a locked scope." },
+          { title: "LOOK", text: "Style frames and character sheets you approve before we generate." },
+          { title: "MAKE", text: "AI, live action and VFX in one pipeline, with review rounds in our client portal." },
+          { title: "DELIVER", text: "Graded, sound-designed masters plus every ad ratio — 16:9, 9:16, 1:1, 4:5." },
+        ]),
+        item: [
+          { key: "title", label: "Step title", type: "text" },
+          { key: "text", label: "Step text", type: "textarea" },
+        ],
+      },
+      { key: "hp_process_portal_text", label: "Client-portal line", type: "textarea", def: "Every client gets a private portal: follow each stage live, comment on the exact frame, and approve online." },
+      { key: "hp_process_portal_cta", label: "Client-portal link label", type: "text", def: "OPEN THE CLIENT PORTAL →" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 10 NUMBERS
+  {
+    id: "numbers",
+    title: "Numbers band",
+    summary: "Hidden until every value is filled in — real numbers only",
+    fields: [
+      { key: "hp_numbers_eyebrow", label: "Eyebrow", type: "text", def: "IN NUMBERS" },
+      {
+        key: "hp_numbers",
+        label: "Stats",
+        type: "items",
+        todo: true,
+        def: J([
+          { value: "", label: "Films delivered" },
+          { value: "", label: "Countries served" },
+          { value: "", label: "Episodes in production" },
+          { value: "", label: "Years making films" },
+        ]),
+        item: [
+          { key: "value", label: "Value (e.g. 16)", type: "text" },
+          { key: "label", label: "Label", type: "text" },
+        ],
+      },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 11 TESTIMONIALS
+  {
+    id: "testimonials",
+    title: "Testimonials",
+    summary: "Headline only — quotes live in the Testimonials tab and appear once marked Approved",
+    fields: [
+      { key: "hp_testimonials_eyebrow", label: "Eyebrow", type: "text", def: "CLIENTS" },
+      { key: "hp_testimonials_title", label: "Headline", type: "text", def: "IN THEIR WORDS" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 12 ABOUT
+  {
+    id: "about",
+    title: "About / founder",
+    summary: "Short, human, director-led",
+    fields: [
+      { key: "hp_about_eyebrow", label: "Eyebrow", type: "text", def: "THE STUDIO" },
+      { key: "hp_about_title", label: "Headline", type: "text", def: "DIRECTOR-LED. AI-NATIVE." },
+      {
+        key: "hp_about_text",
+        label: "Studio paragraph",
+        type: "textarea",
+        review: true,
+        def: "The Chanting Studio is a director-led film studio in Delhi. Every project is written, designed and cut by people who care about cinema — AI is our camera, not our director. It is how a small studio makes films at the scale of a big one.",
+      },
+      { key: "hp_founded_year", label: "Founded (year)", type: "text", def: "2025", help: "Leave empty to hide." },
+      { key: "hp_founder_name", label: "Founder name", type: "text", def: "Shyam Sharma" },
+      { key: "hp_founder_role", label: "Founder role", type: "text", def: "Founder & Director · AI filmmaker" },
+      { key: "hp_founder_photo", label: "Founder photo", type: "media", media: "image", def: "", todo: true, help: "Portrait, at least 1200 px tall. Until set, a monogram card is shown." },
+      { key: "hp_founder_bio", label: "Founder bio (2–3 sentences)", type: "textarea", def: "", todo: true, help: "Hidden until filled." },
+      { key: "hp_about_location", label: "Location fact", type: "text", def: "DELHI → WORLDWIDE" },
+      { key: "hp_company_line", label: "Company line", type: "text", def: "The Chanting Studio is a trading name of Chaitravarna Ventures Pvt. Ltd." },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 13 LEAD FORM
+  {
+    id: "form",
+    title: "Lead form",
+    summary: "Two-step form: chips first, details second. Every label, option and message.",
+    fields: [
+      { key: "hp_form_eyebrow", label: "Eyebrow", type: "text", def: "START A PROJECT" },
+      { key: "hp_form_title", label: "Headline", type: "text", def: "TELL US WHAT YOU'RE MAKING" },
+      { key: "hp_form_intro", label: "Intro line", type: "textarea", def: "Two quick steps. We read every brief personally." },
+      { key: "hp_reply_promise", label: "REPLY_PROMISE — reply-time promise", type: "text", def: "", todo: true, help: "e.g. “We reply within one working day.” Empty = no time promise anywhere (form, success panel, auto-reply email)." },
+      { key: "hp_turnaround_note", label: "TURNAROUND_NOTE", type: "text", def: "", todo: true, help: "Optional line about typical turnaround. Empty = hidden." },
+      { key: "hp_form_step1", label: "Step 1 label", type: "text", def: "THE PROJECT" },
+      { key: "hp_form_step2", label: "Step 2 label", type: "text", def: "YOUR DETAILS" },
+      { key: "hp_form_q_type", label: "Question: project type", type: "text", def: "What are you making?" },
+      { key: "hp_form_types", label: "Project types", type: "list", def: J(PROJECT_TYPES) },
+      { key: "hp_form_q_budget", label: "Question: budget", type: "text", def: "Budget range" },
+      {
+        key: "hp_form_budgets",
+        label: "Budget bands (INR and USD)",
+        type: "items",
+        todo: true,
+        help: "TODO_SHYAM_CONFIRM — defaults copied from the Stitch file.",
+        def: J([
+          { inr: "₹3–10 lakh", usd: "$3.5k–12k" },
+          { inr: "₹10–25 lakh", usd: "$12k–30k" },
+          { inr: "₹25 lakh+", usd: "$30k+" },
+          { inr: "Not sure yet", usd: "Not sure yet" },
+        ]),
+        item: [
+          { key: "inr", label: "INR label", type: "text" },
+          { key: "usd", label: "USD label", type: "text" },
+        ],
+      },
+      {
+        key: "hp_form_currency",
+        label: "Default currency",
+        type: "select",
+        def: "auto",
+        options: [
+          { value: "auto", label: "Auto (INR for visitors in India, USD elsewhere)" },
+          { value: "INR", label: "Always INR first" },
+          { value: "USD", label: "Always USD first" },
+        ],
+      },
+      { key: "hp_form_q_timeline", label: "Question: timeline", type: "text", def: "Timeline" },
+      { key: "hp_form_timelines", label: "Timeline options", type: "list", def: J(["< 2 weeks", "2–4 weeks", "1–3 months", "Flexible"]) },
+      { key: "hp_form_next", label: "Step 1 button", type: "text", def: "CONTINUE →" },
+      { key: "hp_form_back", label: "Back link", type: "text", def: "← BACK" },
+      { key: "hp_form_l_name", label: "Label: name", type: "text", def: "Full name" },
+      { key: "hp_form_l_email", label: "Label: email", type: "text", def: "Work email" },
+      { key: "hp_form_l_phone", label: "Label: phone", type: "text", def: "WhatsApp / phone" },
+      { key: "hp_form_l_company", label: "Label: company", type: "text", def: "Company / brand" },
+      { key: "hp_form_l_brief", label: "Label: brief", type: "text", def: "Project brief" },
+      { key: "hp_form_p_brief", label: "Brief placeholder", type: "text", def: "The story, where it will run, any references or deadlines." },
+      { key: "hp_form_l_ref", label: "Label: reference link", type: "text", def: "Reference link (optional)" },
+      { key: "hp_form_l_hear", label: "Label: how did you hear about us", type: "text", def: "How did you hear about us?" },
+      { key: "hp_form_hear", label: "“How did you hear” options", type: "list", def: J(["Instagram", "LinkedIn", "Google search", "YouTube", "A referral", "An ad", "Other"]) },
+      { key: "hp_form_default_cc", label: "Default phone country code", type: "text", def: "+91" },
+      { key: "hp_form_submit", label: "Submit button", type: "text", def: "SEND BRIEF" },
+      { key: "hp_form_sending", label: "Submit button while sending", type: "text", def: "SENDING…" },
+      { key: "hp_form_privacy", label: "Small print under the button", type: "text", def: "We use your details only to reply to this brief. See our privacy policy." },
+      { key: "hp_form_error", label: "Error message", type: "text", def: "Something went wrong sending your brief. Please try again, or message us on WhatsApp." },
+      { key: "hp_success_title", label: "Success — headline", type: "text", def: "BRIEF RECEIVED." },
+      { key: "hp_success_text", label: "Success — next steps", type: "textarea", def: "A director reads every brief personally. Expect a reply with questions or a first take on the approach." },
+      { key: "hp_success_whatsapp", label: "Success — WhatsApp button", type: "text", def: "CONTINUE ON WHATSAPP" },
+      { key: "hp_success_reel", label: "Success — reel link", type: "text", def: "Watch the reel while you wait →" },
+      { key: "hp_contact_l_email", label: "Side panel: email label", type: "text", def: "EMAIL" },
+      { key: "hp_contact_l_whatsapp", label: "Side panel: WhatsApp label", type: "text", def: "WHATSAPP" },
+      { key: "hp_contact_whatsapp_cta", label: "Side panel: WhatsApp link text", type: "text", def: "Message the studio ↗" },
+      { key: "hp_contact_l_base", label: "Side panel: base label", type: "text", def: "STUDIO" },
+      { key: "hp_contact_base", label: "Side panel: base", type: "text", def: "Delhi, India — working worldwide" },
+      { key: "hp_whatsapp_text", label: "WhatsApp pre-filled message", type: "text", def: "Hi! I'd like to talk about a film project." },
+      {
+        key: "hp_autoreply_enabled",
+        label: "Send an auto-reply email to the lead",
+        type: "toggle",
+        def: ON,
+        help: "Needs RESEND_API_KEY on the server. Uses REPLY_PROMISE when set.",
+      },
+      { key: "hp_autoreply_subject", label: "Auto-reply subject", type: "text", def: "Your brief reached The Chanting Studio" },
+      {
+        key: "hp_autoreply_body",
+        label: "Auto-reply body",
+        type: "textarea",
+        def: "Hi {first_name},\n\nThank you — your brief for “{project_type}” is with us. A director reads every brief personally.{reply_promise}\n\nIf it helps to add references, just reply to this email or message us on WhatsApp.\n\n— The Chanting Studio\nthechantingstudio.in",
+        help: "Placeholders: {first_name}, {project_type}, {reply_promise}.",
+      },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 14 FAQ
+  {
+    id: "faq",
+    title: "FAQ",
+    summary: "Accordion questions — also published as FAQPage structured data for Google",
+    fields: [
+      { key: "hp_faq_eyebrow", label: "Eyebrow", type: "text", def: "FAQ" },
+      { key: "hp_faq_title", label: "Headline", type: "text", def: "GOOD QUESTIONS" },
+      {
+        key: "hp_faq",
+        label: "Questions",
+        type: "items",
+        review: true,
+        def: J([
+          {
+            q: "Is it really AI?",
+            a: "Yes — and it is directed. Every film starts with a script, a look and character sheets. We then generate, cut, grade and sound-design it like any production. When a project needs real people or products, we combine live-action plates with AI and VFX.",
+          },
+          {
+            q: "Who owns the rights?",
+            a: "On full payment you own the final film for the uses agreed in your contract. We confirm usage, territories and any third-party licences (music, voice, talent) in writing before we start.",
+          },
+          {
+            q: "How long does it take?",
+            a: "It depends on length, complexity and how quickly approvals come back. A short commercial moves faster than a trailer or a series episode. Every proposal comes with a dated schedule.",
+          },
+          {
+            q: "Can you match our brand guidelines?",
+            a: "Yes. Send your guidelines, fonts, colours and product files. We build style frames against them, and you approve the look before anything is generated in full.",
+          },
+          {
+            q: "Do you work with agencies on white-label?",
+            a: "Yes. We work under NDA as your agency's AI unit — pitch films, previs and finished shots — and stay invisible to your client if you need us to.",
+          },
+          {
+            q: "Do you work internationally? In which currencies?",
+            a: "Yes. We work with teams in India and abroad, fully remotely, through our client portal, and invoice in INR or USD.",
+          },
+        ]),
+        item: [
+          { key: "q", label: "Question", type: "text" },
+          { key: "a", label: "Answer", type: "textarea" },
+        ],
+      },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 15 FOOTER
+  {
+    id: "footer",
+    title: "Footer",
+    summary: "Big wordmark, contact, links and legal. Email / WhatsApp / social URLs live in Brand & Contact.",
+    fields: [
+      { key: "hp_footer_line", label: "Footer headline", type: "text", def: "LET'S MAKE SOMETHING THAT SHOULDN'T BE POSSIBLE." },
+      { key: "hp_footer_cta", label: "Footer button", type: "text", def: "START A PROJECT" },
+      { key: "hp_footer_show_admin", label: "Show Studio Admin link", type: "toggle", def: ON },
+      { key: "hp_footer_admin_label", label: "Studio Admin label", type: "text", def: "Studio Admin" },
+      { key: "hp_footer_portal_label", label: "Client Portal label", type: "text", def: "Client Portal" },
+      { key: "hp_footer_copyright", label: "Copyright line", type: "text", def: "© 2026 Chaitravarna Ventures Pvt. Ltd." },
+      { key: "hp_footer_instagram_label", label: "Instagram label", type: "text", def: "Instagram", todo: true, help: "Brief mentions @notshaam — the link itself is Brand & Contact → Instagram URL." },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 16 MOBILE BAR
+  {
+    id: "mobilebar",
+    title: "Mobile sticky bar",
+    summary: "Appears after the hero, hides while the form is on screen",
+    fields: [
+      { key: "hp_mobilebar_show", label: "Show the sticky bar on mobile", type: "toggle", def: ON },
+      { key: "hp_mobilebar_label", label: "Button label", type: "text", def: "START A PROJECT" },
+      { key: "hp_mobilebar_whatsapp", label: "Show WhatsApp icon", type: "toggle", def: ON },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 17 REEL
+  {
+    id: "reel",
+    title: "Full reel & title cards",
+    summary: "The 60–75 s reel in the lightbox, and the HTML title cards that play over it",
+    fields: [
+      { key: "hp_reel_label", label: "Lightbox label", type: "text", def: "SHOWREEL" },
+      { key: "hp_reel_mp4", label: "Full reel — MP4", type: "media", media: "video", def: "", todo: true, help: "60–75 s with sound. Until set, the hero loop plays here." },
+      { key: "hp_reel_webm", label: "Full reel — WebM (optional)", type: "media", media: "video", def: "" },
+      { key: "hp_reel_poster", label: "Full reel — poster", type: "media", media: "image", def: "" },
+      { key: "hp_reel_duration", label: "Reel length (ISO, for Google)", type: "text", def: "PT1M10S" },
+      {
+        key: "hp_reel_titles",
+        label: "Title cards",
+        type: "select",
+        def: "html",
+        options: [
+          { value: "html", label: "HTML title cards over the video (editable below)" },
+          { value: "burned", label: "Titles are burned into the video — hide HTML cards" },
+        ],
+      },
+      { key: "hp_reel_cue_length", label: "How long each title card stays", type: "number", def: "3.2", min: 1, max: 10, step: 0.2, unit: "s" },
+      {
+        key: "hp_reel_cues",
+        label: "Title-card cue list",
+        type: "items",
+        def: J([
+          { time: "0:00", text: "THE CHANTING STUDIO", style: "micro" },
+          { time: "0:06", text: "BEFORE THERE WERE CAMERAS —", style: "statement" },
+          { time: "0:09", text: "THERE WERE STORIES.", style: "display" },
+          { time: "0:22", text: "WE FILM THE IMPOSSIBLE.", style: "display" },
+          { time: "0:32", text: "FOR BRANDS THAT MOVE MARKETS.", style: "display" },
+          { time: "0:44", text: "FOR STORIES THAT MOVE PEOPLE.", style: "display" },
+          { time: "0:58", text: "DELHI → NEW YORK → WORLDWIDE", style: "micro" },
+          { time: "1:04", text: "FILM-SCALE CRAFT. AI-SPEED DELIVERY.", style: "statement" },
+          { time: "1:08", text: "thechantingstudio.in", style: "logo" },
+        ]),
+        item: [
+          { key: "time", label: "Time (m:ss)", type: "text" },
+          { key: "text", label: "Text", type: "text" },
+          {
+            key: "style",
+            label: "Style",
+            type: "select",
+            options: [
+              { value: "display", label: "Display (huge)" },
+              { value: "statement", label: "Statement (light)" },
+              { value: "micro", label: "Micro (mono caps)" },
+              { value: "logo", label: "Logo + text" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 18 AD LANDING VARIANTS
+  {
+    id: "variants",
+    title: "Ad landing variants",
+    summary: "/brand-films (or ?lane=brand) and /epic-cinema (or ?lane=epic): headline, reel, work order, form preset, SEO",
+    fields: [
+      { key: "hp_v_brand_line1", label: "Brand — headline line 1", type: "text", def: "BRAND FILMS." },
+      { key: "hp_v_brand_line2", label: "Brand — headline line 2", type: "text", def: "AT AI SPEED." },
+      { key: "hp_v_brand_statement", label: "Brand — statement", type: "textarea", def: "Product films, explainers and launch spots for fintech, tech and consumer brands — directed like cinema, delivered to teams from New York to Delhi." },
+      { key: "hp_v_brand_video_mp4", label: "Brand — hero loop MP4 (empty = main hero)", type: "media", media: "video", def: "" },
+      { key: "hp_v_brand_video_webm", label: "Brand — hero loop WebM (empty = main hero)", type: "media", media: "video", def: "" },
+      { key: "hp_v_brand_poster", label: "Brand — hero poster (empty = main poster)", type: "media", media: "image", def: "" },
+      { key: "hp_v_brand_type", label: "Brand — pre-selected project type", type: "text", def: "AI commercial" },
+      { key: "hp_v_brand_filter", label: "Brand — work filter shown first", type: "text", def: "brand" },
+      { key: "hp_v_brand_title", label: "Brand — page title", type: "text", def: "Brand Films & AI Commercials — The Chanting Studio" },
+      { key: "hp_v_brand_desc", label: "Brand — meta description", type: "textarea", def: "Brand films, AI commercials and product explainers with cinema-grade craft and AI-speed delivery. Delhi → Worldwide." },
+      { key: "hp_v_epic_line1", label: "Epic — headline line 1", type: "text", def: "INDIA'S EPICS." },
+      { key: "hp_v_epic_line2", label: "Epic — headline line 2", type: "text", def: "FILMED AT LAST." },
+      { key: "hp_v_epic_statement", label: "Epic — statement", type: "textarea", def: "Photoreal mythological and devotional cinema — trailers, series, shorts and music videos — for storytellers, foundations and platforms." },
+      { key: "hp_v_epic_video_mp4", label: "Epic — hero loop MP4 (empty = main hero)", type: "media", media: "video", def: "" },
+      { key: "hp_v_epic_video_webm", label: "Epic — hero loop WebM (empty = main hero)", type: "media", media: "video", def: "" },
+      { key: "hp_v_epic_poster", label: "Epic — hero poster (empty = main poster)", type: "media", media: "image", def: "" },
+      { key: "hp_v_epic_type", label: "Epic — pre-selected project type", type: "text", def: "Epic / mythological" },
+      { key: "hp_v_epic_filter", label: "Epic — work filter shown first", type: "text", def: "epics" },
+      { key: "hp_v_epic_title", label: "Epic — page title", type: "text", def: "Epic & Mythological Cinema — The Chanting Studio" },
+      { key: "hp_v_epic_desc", label: "Epic — meta description", type: "textarea", def: "Photoreal Indian epics — trailers, series, shorts and music videos — made by an AI-native cinematic studio in Delhi." },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 19 SEO
+  {
+    id: "seo",
+    title: "SEO & sharing",
+    summary: "Title, description and the thank-you page",
+    fields: [
+      { key: "hp_seo_title", label: "Page title", type: "text", def: "The Chanting Studio — AI-Native Cinematic Studio, Delhi" },
+      { key: "hp_seo_description", label: "Meta description", type: "textarea", def: "Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed, from an AI-native film studio in Delhi working worldwide." },
+      { key: "hp_thankyou_title", label: "/thank-you page title", type: "text", def: "Brief received — The Chanting Studio" },
+    ],
+  },
+
+  // ───────────────────────────────────────────── 20 TRACKING
+  {
+    id: "tracking",
+    title: "Tracking & consent",
+    summary: "Cookie banner, GA4, Google Ads and Clarity. Meta Pixel stays as it is; the CAPI token is a server env var.",
+    fields: [
+      {
+        key: "hp_consent_mode",
+        label: "Consent",
+        type: "select",
+        def: "all",
+        options: [
+          { value: "all", label: "Ask everyone — no ad/analytics tags before consent (privacy-first)" },
+          { value: "eu", label: "Ask EU/UK visitors only — others are tracked by default" },
+          { value: "off", label: "No banner — tags load for everyone" },
+        ],
+      },
+      { key: "hp_consent_text", label: "Banner text", type: "textarea", def: "We use cookies to measure our ads and improve this site. Essential cookies only, unless you agree." },
+      { key: "hp_consent_accept", label: "Accept button", type: "text", def: "ACCEPT" },
+      { key: "hp_consent_decline", label: "Decline button", type: "text", def: "ESSENTIAL ONLY" },
+      { key: "hp_ga4_id", label: "GA4 measurement ID (G-…)", type: "text", def: "", todo: true },
+      { key: "hp_gads_id", label: "Google Ads ID (AW-…)", type: "text", def: "", todo: true },
+      { key: "hp_gads_lead_label", label: "Google Ads lead conversion label", type: "text", def: "", todo: true },
+      { key: "hp_clarity_id", label: "Microsoft Clarity project ID", type: "text", def: "", todo: true },
+    ],
+  },
+];
+
+/** Flat key → default map. */
+export const HOME_DEFAULTS: Record<string, string> = Object.fromEntries(
+  HOME_SCHEMA.flatMap((s) => s.fields.map((f) => [f.key, f.def]))
+);

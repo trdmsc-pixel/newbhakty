@@ -15,6 +15,18 @@ export interface VideoBlock {
   subtext?: string;
   page?: string;
   tab_id?: string;
+  // Homepage v2 fields (portfolio_works columns added 2026-12-06)
+  slug?: string;
+  client?: string;
+  year?: string;
+  workCategory?: string; // filter value: brand | trailers | epics | music | documentary …
+  summary?: string;
+  role?: string;
+  previewUrl?: string; // short muted hover preview
+  published?: boolean; // only published, non-confidential works render on the homepage
+  confidential?: boolean;
+  featured?: boolean;
+  aspect?: string; // e.g. "16:9", "2.39:1", "9:16"
 }
 
 export interface PortfolioTab {

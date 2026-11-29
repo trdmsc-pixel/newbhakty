@@ -39,21 +39,23 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
       quote: "",
       avatar_url: "",
       rating: 5,
-      is_active: true,
-    });
+      approved: false,
+    } as any);
     setIsDrawerOpen(true);
   };
 
   const handleOpenEdit = (t: Testimonial) => {
-    setEditingItem(t);
+    setEditingItem({ ...t, quote: (t as any).quote || t.text } as any);
     setIsDrawerOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingItem?.client_name || !editingItem?.quote) return;
+    if (!editingItem?.client_name || !(editingItem as any)?.quote) return;
 
     setIsSaving(true);
+    // The database column is `text`; keep both in step.
+    (editingItem as any).text = (editingItem as any).quote;
     if (editingItem.id) {
       await onUpdateTestimonial(editingItem.id, editingItem);
     } else {
@@ -99,16 +101,16 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
                   </div>
 
                   <Toggle
-                    checked={t.is_active}
+                    checked={t.approved === true}
                     onChange={(checked) =>
-                      onUpdateTestimonial(t.id, { is_active: checked })
+                      onUpdateTestimonial(t.id, { approved: checked })
                     }
-                    label={t.is_active ? "Visible" : "Hidden"}
+                    label={t.approved ? "Approved · on homepage" : "Not approved · hidden"}
                   />
                 </div>
 
                 <blockquote className="text-admin-body-lg text-[var(--a-text)] leading-relaxed italic">
-                  "{t.quote}"
+                  "{(t as any).quote || t.text}"
                 </blockquote>
               </div>
 
@@ -210,6 +212,31 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
                   setEditingItem((prev) => ({ ...prev, avatar_url: url }))
                 }
                 placeholder="Direct headshot image URL"
+              />
+            </Field>
+
+            <Field label="Role">
+              <TextInput
+                value={editingItem.role || ""}
+                onChange={(e) => setEditingItem((prev) => ({ ...prev, role: e.target.value }))}
+                placeholder="e.g. Head of Marketing"
+              />
+            </Field>
+
+            <Field label="Video testimonial (optional)">
+              <MediaField
+                type="video"
+                value={editingItem.video_url || ""}
+                onChange={(url) => setEditingItem((prev) => ({ ...prev, video_url: url }))}
+                placeholder="/api/media/… short video quote"
+              />
+            </Field>
+
+            <Field label="Approved for the homepage" help="Only real quotes you have permission to publish. Nothing shows until at least one is approved.">
+              <Toggle
+                checked={editingItem.approved === true}
+                onChange={(checked) => setEditingItem((prev) => ({ ...prev, approved: checked }))}
+                label={editingItem.approved ? "Approved" : "Not approved"}
               />
             </Field>
 

@@ -1,0 +1,403 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "./home.css";
+import { useSiteData } from "../context/SiteDataContext";
+import { useHome, type Home } from "./useHome";
+import { HOME_DEFAULTS, PAGE_SECTIONS } from "./schema";
+import { applyConsent, captureAttribution, needsBanner, setConsent, track, type ConsentMode } from "./tracking";
+import { WorkSection, isPublic, fullVideoOf, categoriesOf } from "./parts/Work";
+import { ReelLightbox } from "./parts/Reel";
+import { LeadForm } from "./parts/LeadForm";
+import {
+  About,
+  ConsentBanner,
+  ContactAside,
+  Faq,
+  Footer,
+  Header,
+  Hero,
+  Lanes,
+  MobileBar,
+  Numbers,
+  Process,
+  Proof,
+  Services,
+  Testimonials,
+  Ticker,
+  Triptych,
+  faqItems,
+  type HeroCopy,
+} from "./parts/Sections";
+import { useInView } from "./parts/Media";
+
+export type Lane = "" | "brand" | "epic";
+
+export const laneFromLocation = (): Lane => {
+  if (typeof window === "undefined") return "";
+  const p = window.location.pathname.replace(/\/+$/, "");
+  if (p === "/brand-films") return "brand";
+  if (p === "/epic-cinema") return "epic";
+  const q = new URLSearchParams(window.location.search).get("lane");
+  return q === "brand" || q === "epic" ? q : "";
+};
+
+const isThankYou = () => typeof window !== "undefined" && window.location.pathname.replace(/\/+$/, "") === "/thank-you";
+
+/** Sticky A/B assignment for the hero headline. */
+const heroVariantFor = (mode: string): "A" | "B" => {
+  if (mode === "b") return "B";
+  if (mode !== "split") return "A";
+  try {
+    const saved = localStorage.getItem("tcs_hero_ab");
+    if (saved === "A" || saved === "B") return saved;
+    const v = Math.random() < 0.5 ? "A" : "B";
+    localStorage.setItem("tcs_hero_ab", v);
+    return v;
+  } catch {
+    return "A";
+  }
+};
+
+const googleFontsHref = (h: Home) => {
+  const fam = (name: string, axes: string) => (name ? `family=${encodeURIComponent(name).replace(/%20/g, "+")}:${axes}` : "");
+  const parts = [
+    fam(h.s("hp_font_display"), "wght@300;500;600;700"),
+    fam(h.s("hp_font_body"), "wght@300;400;500;600"),
+    fam(h.s("hp_font_mono"), "wght@400;500"),
+    h.s("hp_logo_mode") === "svg" ? "family=Montserrat:wght@800" : "",
+  ].filter(Boolean);
+  return `https://fonts.googleapis.com/css2?${parts.join("&")}&display=swap`;
+};
+
+const setMeta = (selector: string, attr: string, value: string) => {
+  const el = document.head.querySelector<HTMLMetaElement | HTMLLinkElement>(selector);
+  if (el && value) el.setAttribute(attr, value);
+};
+
+const setJsonLd = (id: string, data: unknown | null) => {
+  let el = document.getElementById(id) as HTMLScriptElement | null;
+  if (!data) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("script");
+    el.type = "application/ld+json";
+    el.id = id;
+    document.head.appendChild(el);
+  }
+  el.textContent = JSON.stringify(data);
+};
+
+export default function HomePage({ navigate }: { navigate: (to: string) => void }) {
+  const h = useHome();
+  const { portfolioWorks, navigationMenu, testimonials, siteSettings } = useSiteData();
+  const lane = useMemo(laneFromLocation, []);
+  const thanks = useMemo(isThankYou, []);
+  const [variant] = useState(() => heroVariantFor(h.s("hp_hero_ab")));
+  const [reelOpen, setReelOpen] = useState(false);
+  const [filterRequest, setFilterRequest] = useState<{ value: string; n: number } | null>(null);
+  const [preset, setPreset] = useState<{ type: string; n: number } | null>(() => (lane ? { type: h.s(`hp_v_${lane}_type`), n: 0 } : null));
+  const [banner, setBanner] = useState(false);
+  const [heroEndRef, pastHeroStart] = useInView<HTMLDivElement>({ once: false, rootMargin: "0px", threshold: 0 });
+  const [afterHero, setAfterHero] = useState(false);
+  const [contactRef, contactInView] = useInView<HTMLElement>({ once: false, rootMargin: "0px", threshold: 0.05 });
+
+  // ── attribution, consent, tags
+  useEffect(() => {
+    captureAttribution();
+  }, []);
+  const mode = (h.s("hp_consent_mode") as ConsentMode) || "all";
+  const tagIds = useMemo(() => ({ ga4: h.s("hp_ga4_id"), gads: h.s("hp_gads_id"), gadsLeadLabel: h.s("hp_gads_lead_label"), clarity: h.s("hp_clarity_id") }), [h]);
+  useEffect(() => {
+    applyConsent(mode, tagIds);
+    setBanner(needsBanner(mode));
+  }, [mode, tagIds]);
+  const onConsent = (granted: boolean) => {
+    setConsent(granted ? "granted" : "denied");
+    setBanner(false);
+    applyConsent(mode, tagIds);
+  };
+
+  // ── mobile bar shows once the visitor has scrolled past the hero
+  useEffect(() => {
+    const on = () => {
+      const el = document.getElementById("top");
+      if (!el) return;
+      setAfterHero(el.getBoundingClientRect().bottom < 80);
+    };
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [pastHeroStart]);
+
+  // ── fonts
+  const fontsHref = googleFontsHref(h);
+  useEffect(() => {
+    let link = document.getElementById("hp-fonts") as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = "hp-fonts";
+      link.rel = "stylesheet";
+      document.head.appendChild(link);
+    }
+    if (link.href !== fontsHref) link.href = fontsHref;
+  }, [fontsHref]);
+
+  // ── works that may appear publicly
+  const works = useMemo(() => portfolioWorks.filter(isPublic), [portfolioWorks]);
+
+  // ── hero copy (lane variant → A/B → default)
+  const heroCopy: HeroCopy = useMemo(() => {
+    const base: HeroCopy = {
+      line1: variant === "B" ? h.s("hp_hero_b_line1") : h.s("hp_hero_line1"),
+      line2: variant === "B" ? h.s("hp_hero_b_line2") : h.s("hp_hero_line2"),
+      statement: h.s("hp_statement"),
+      mp4: h.s("hp_hero_video_mp4"),
+      webm: h.s("hp_hero_video_webm"),
+      poster: h.s("hp_hero_poster"),
+    };
+    if (!lane) return base;
+    const v = (k: string) => h.s(`hp_v_${lane}_${k}`);
+    const laneVideo = v("video_mp4") || v("video_webm");
+    return {
+      line1: v("line1") || base.line1,
+      line2: v("line1") ? v("line2") : base.line2,
+      statement: v("statement") || base.statement,
+      mp4: laneVideo ? v("video_mp4") : base.mp4,
+      webm: laneVideo ? v("video_webm") : base.webm,
+      poster: v("poster") || base.poster,
+    };
+  }, [h, lane, variant]);
+
+  // ── SEO: title, description, canonical, structured data
+  useEffect(() => {
+    const title = thanks ? h.s("hp_thankyou_title") : lane ? h.s(`hp_v_${lane}_title`) : h.s("hp_seo_title");
+    const desc = lane ? h.s(`hp_v_${lane}_desc`) : h.s("hp_seo_description");
+    if (title) document.title = title;
+    setMeta('meta[name="description"]', "content", desc);
+    setMeta('meta[property="og:title"]', "content", title);
+    setMeta('meta[property="og:description"]', "content", desc);
+    setMeta('meta[name="twitter:title"]', "content", title);
+    setMeta('meta[name="twitter:description"]', "content", desc);
+    const path = thanks ? "/thank-you" : lane === "brand" ? "/brand-films" : lane === "epic" ? "/epic-cinema" : "/";
+    setMeta('link[rel="canonical"]', "href", `https://www.thechantingstudio.in${path}`);
+  }, [h, lane, thanks]);
+
+  useEffect(() => {
+    const faq = faqItems(h);
+    setJsonLd(
+      "hp-ld-faq",
+      faq.length && h.b("hp_show_faq")
+        ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map((x) => ({ "@type": "Question", name: x.q, acceptedAnswer: { "@type": "Answer", text: x.a } })) }
+        : null
+    );
+    const abs = (u: string) => (u.startsWith("http") ? u : `https://www.thechantingstudio.in${u.startsWith("/") ? "" : "/"}${u}`);
+    const videos = works
+      .filter((w) => fullVideoOf(w) && w.imageUrl)
+      .map((w) => ({
+        "@type": "VideoObject",
+        name: w.title,
+        description: w.summary || w.description || `${w.title}${w.client ? ` — ${w.client}` : ""}`,
+        thumbnailUrl: abs(w.imageUrl || ""),
+        contentUrl: abs(fullVideoOf(w)),
+        uploadDate: `${(w.year || "2026").slice(0, 4)}-01-01`,
+        genre: categoriesOf(w)[0] || undefined,
+      }));
+    const reel = h.s("hp_reel_mp4");
+    if (reel && (h.s("hp_reel_poster") || h.s("hp_hero_poster"))) {
+      videos.unshift({
+        "@type": "VideoObject",
+        name: "The Chanting Studio — Showreel",
+        description: h.s("hp_seo_description"),
+        thumbnailUrl: abs(h.s("hp_reel_poster") || h.s("hp_hero_poster")),
+        contentUrl: abs(reel),
+        uploadDate: "2026-01-01",
+        genre: undefined,
+        ...(h.s("hp_reel_duration") ? { duration: h.s("hp_reel_duration") } : {}),
+      } as any);
+    }
+    setJsonLd("hp-ld-videos", videos.length ? { "@context": "https://schema.org", "@graph": videos } : null);
+    return () => {
+      setJsonLd("hp-ld-faq", null);
+      setJsonLd("hp-ld-videos", null);
+    };
+  }, [h, works]);
+
+  // ── navigation helpers
+  const go = useCallback(
+    (target: string) => {
+      if (!target) return;
+      if (target === "#top") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        return;
+      }
+      if (target.startsWith("#")) {
+        const el = document.getElementById(target.slice(1));
+        if (el) {
+          const y = el.getBoundingClientRect().top + window.scrollY - 72;
+          window.scrollTo({ top: y, behavior: "smooth" });
+          window.history.replaceState(null, "", window.location.pathname + window.location.search + target);
+        } else if (thanks) {
+          navigate(`/${target}`);
+        }
+        return;
+      }
+      if (/^https?:\/\//i.test(target)) {
+        window.open(target, "_blank", "noopener,noreferrer");
+        return;
+      }
+      navigate(target);
+    },
+    [navigate, thanks]
+  );
+
+  const openReel = () => {
+    setReelOpen(true);
+    track("ViewContent", { content_name: "Showreel", content_type: "reel", hero_variant: variant, lane });
+  };
+  const requestFilter = (value: string) => {
+    setFilterRequest({ value, n: Date.now() });
+    go("#work");
+  };
+  const briefLike = (type: string) => {
+    setPreset({ type, n: Date.now() });
+    requestAnimationFrame(() => go("#contact"));
+  };
+  const onLeadSuccess = () => {
+    // A real URL for ad-platform conversion rules, without leaving the page.
+    try {
+      window.history.pushState({ hp: "thanks" }, "", "/thank-you");
+      const w = window as any;
+      w.fbq?.("track", "PageView");
+      w.gtag?.("event", "page_view", { page_path: "/thank-you", page_title: h.s("hp_thankyou_title") });
+      document.title = h.s("hp_thankyou_title");
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // ── initial hash (e.g. /#contact from an ad)
+  useEffect(() => {
+    if (window.location.hash && window.location.hash.length > 1) {
+      const t = setTimeout(() => go(window.location.hash), 400);
+      return () => clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── theme variables
+  const stops = h
+    .s("hp_spectrum")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const theme = {
+    ["--surface" as any]: h.s("hp_color_surface"),
+    ["--surface-low" as any]: h.s("hp_color_surface_low"),
+    ["--card" as any]: h.s("hp_color_card"),
+    ["--elev" as any]: h.s("hp_color_elevated"),
+    ["--text" as any]: h.s("hp_color_text"),
+    ["--muted" as any]: h.s("hp_color_muted"),
+    ["--line" as any]: h.s("hp_color_outline"),
+    ["--accent" as any]: h.s("hp_color_accent"),
+    ["--spectrum" as any]: stops.length > 1 ? `linear-gradient(90deg, ${stops.join(", ")})` : undefined,
+    ["--r-frame" as any]: `${h.n("hp_radius_frame", 16)}px`,
+    ["--r-card" as any]: `${h.n("hp_radius_card", 12)}px`,
+    ["--maxw" as any]: `${h.n("hp_page_width", 1680)}px`,
+    ["--scale" as any]: String(h.n("hp_display_scale", 100) / 100),
+    ["--f-display" as any]: `"${h.s("hp_font_display")}", "Space Grotesk", system-ui, sans-serif`,
+    ["--f-body" as any]: `"${h.s("hp_font_body")}", "Plus Jakarta Sans", system-ui, sans-serif`,
+    ["--f-mono" as any]: `"${h.s("hp_font_mono")}", "Spline Sans Mono", ui-monospace, monospace`,
+  } as React.CSSProperties;
+
+  const show = (id: string) => h.b(`hp_show_${id}`);
+  const fallbackReel = heroCopy.mp4 || heroCopy.webm || h.s("hp_hero_video_webm");
+  const order = (() => {
+    const saved = h.list("hp_section_order").filter((id) => PAGE_SECTIONS.some((s) => s.id === id));
+    const missing = PAGE_SECTIONS.map((s) => s.id).filter((id) => !saved.includes(id));
+    return [...saved, ...missing];
+  })();
+
+  const contact = (
+    <section key="contact" id="contact" ref={contactRef} className="hp-section" aria-labelledby="hp-contact-title">
+      <div className="hp-wrap hp-contact">
+        <ContactAside h={h} />
+        <LeadForm h={h} preset={preset} heroVariant={variant} lane={lane} onWatchReel={openReel} onSuccess={onLeadSuccess} />
+      </div>
+    </section>
+  );
+
+  const sections: Record<string, React.ReactNode> = {
+    proof: <Proof key="proof" h={h} />,
+    triptych: <Triptych key="triptych" h={h} />,
+    ticker: <Ticker key="ticker" h={h} />,
+    work: (
+      <WorkSection
+        key="work"
+        h={h}
+        works={works}
+        initialFilter={lane ? h.s(`hp_v_${lane}_filter`) || "all" : "all"}
+        filterRequest={filterRequest}
+        onBrief={briefLike}
+      />
+    ),
+    services: <Services key="services" h={h} />,
+    lanes: <Lanes key="lanes" h={h} onFilter={requestFilter} />,
+    process: <Process key="process" h={h} go={go} />,
+    numbers: <Numbers key="numbers" h={h} />,
+    testimonials: <Testimonials key="testimonials" h={h} list={testimonials} />,
+    about: <About key="about" h={h} />,
+    contact,
+    faq: <Faq key="faq" h={h} />,
+  };
+
+  return (
+    <div className="hp" style={theme} data-accent={h.s("hp_accent_mode") === "solid" ? "solid" : "spectral"} data-motion={h.b("hp_motion") ? "on" : "off"} data-mbar={h.b("hp_mobilebar_show") ? "on" : "off"}>
+      <a href="#main" className="hp-skip">
+        Skip to content
+      </a>
+      {h.b("hp_grain") && <div className="hp-grain" aria-hidden="true" />}
+      <Header h={h} nav={navigationMenu} go={go} />
+
+      <main id="main">
+        {thanks ? (
+          <section className="hp-thanks">
+            <div className="hp-wrap" style={{ maxWidth: 980 }}>
+              <p className="hp-micro hp-eyebrow">{h.s("hp_form_eyebrow")}</p>
+              <h1 className="hp-display" style={{ fontSize: "calc(clamp(40px, 7vw, 120px) * var(--scale))" }}>
+                {h.s("hp_success_title")}
+              </h1>
+              <p className="hp-statement" style={{ marginTop: 28, maxWidth: "36ch" }}>
+                {h.s("hp_success_text")}
+                {h.s("hp_reply_promise") ? ` ${h.s("hp_reply_promise")}` : ""}
+              </p>
+              <div className="hp-hero__ctas" style={{ marginTop: 36, justifyContent: "flex-start" }}>
+                <button type="button" className="hp-btn hp-btn--primary" onClick={openReel}>
+                  {h.s("hp_success_reel").replace(/\s*→\s*$/, "")}
+                </button>
+                <a className="hp-btn hp-btn--ghost" href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>
+                  {h.s("hp_cta_secondary_label")}
+                </a>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <>
+            <Hero h={h} copy={heroCopy} go={go} onReel={openReel} heroEndRef={heroEndRef} />
+            {order.filter(show).map((id) => sections[id])}
+          </>
+        )}
+      </main>
+
+      <Footer h={h} go={go} nav={navigationMenu} />
+      {!thanks && <MobileBar h={h} go={go} afterHero={afterHero && !banner} formInView={contactInView} />}
+      {banner && <ConsentBanner h={h} onChoice={onConsent} />}
+      {reelOpen && (
+        <ReelLightbox h={h} logoUrl={h.s("hp_logo_mode") === "image" ? siteSettings.navbar_logo_url || "" : ""} fallbackUrl={fallbackReel} onClose={() => setReelOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+export { HOME_DEFAULTS };

@@ -3,6 +3,8 @@ Allow: /
 Disallow: /admin
 Disallow: /client
 Disallow: /api/
+Disallow: /thank-you
+Disallow: /portal
 
 Sitemap: https://www.thechantingstudio.in/sitemap.xml
 Disallow: /studio-os

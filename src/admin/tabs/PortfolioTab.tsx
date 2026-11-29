@@ -11,6 +11,7 @@ import { IconButton } from "../ui/IconButton";
 import { Drawer } from "../ui/Drawer";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
+import { Toggle } from "../ui/Toggle";
 import { TextInput, TextArea } from "../ui/TextInput";
 import { MediaField } from "../ui/MediaField";
 import { Select } from "../ui/Select";
@@ -193,7 +194,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                       }
                       badge={{
                         status: isSelected ? "inverse" : "draft",
-                        label: work.creator || "Studio",
+                        label: work.confidential ? "Confidential" : work.published ? "Live" : "Hidden",
                       }}
                     />
                   );
@@ -323,6 +324,63 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                         { value: "video-post", label: "Video Post (4:5 Social)" },
                       ]}
                     />
+                  </Field>
+                </div>
+
+                {/* Homepage v2 visibility & metadata */}
+                <div className="p-4 rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="font-mono text-admin-eyebrow text-[var(--a-text-3)]">ON THE HOMEPAGE</span>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider border ${
+                        editFilm.published && !editFilm.confidential
+                          ? "bg-[var(--a-ok-bg)] text-[var(--a-ok-text)] border-[var(--a-success)]/30"
+                          : "bg-[var(--a-warn-bg)] text-[var(--a-warn-text)] border-[var(--a-warning)]/30"
+                      }`}
+                    >
+                      {editFilm.confidential ? "Confidential — never shown" : editFilm.published ? "Live on homepage" : "Hidden (not published)"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Toggle checked={!!editFilm.published} onChange={(c) => handleFieldChange("published", c)} label="Published" />
+                    <Toggle checked={!!editFilm.confidential} onChange={(c) => handleFieldChange("confidential", c)} label="Confidential" />
+                    <Toggle checked={!!editFilm.featured} onChange={(c) => handleFieldChange("featured", c)} label="Featured (shown first)" />
+                  </div>
+                  <p className="text-admin-meta text-[var(--a-text-3)]">
+                    Only delivered, cleared work should be published. Confidential always wins: a confidential project never appears, even if published.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Field label="Client (shown on the card)">
+                      <TextInput value={editFilm.client || ""} onChange={(e) => handleFieldChange("client", e.target.value)} placeholder="e.g. CompoSecure, Studio original" />
+                    </Field>
+                    <Field label="Year">
+                      <TextInput value={editFilm.year || ""} onChange={(e) => handleFieldChange("year", e.target.value)} placeholder="2026" />
+                    </Field>
+                    <Field label="Work category (homepage filter)" help="Matches the filter chips in Homepage → Selected work. Several? Separate with commas.">
+                      <TextInput value={editFilm.workCategory || ""} onChange={(e) => handleFieldChange("workCategory", e.target.value)} placeholder="brand, trailers, epics, music, documentary" />
+                    </Field>
+                    <Field label="Frame / aspect">
+                      <Select
+                        value={editFilm.aspect || "16:9"}
+                        onChange={(val) => handleFieldChange("aspect", val)}
+                        options={[
+                          { value: "16:9", label: "16:9" },
+                          { value: "2.39:1", label: "2.39:1 anamorphic" },
+                          { value: "9:16", label: "9:16 vertical" },
+                          { value: "1:1", label: "1:1" },
+                          { value: "4:5", label: "4:5" },
+                        ]}
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Lightbox brief (2–3 lines)">
+                    <TextArea value={editFilm.summary || ""} onChange={(e) => handleFieldChange("summary", e.target.value)} placeholder="What it was, who it was for, what it had to do." />
+                  </Field>
+                  <Field label="ROLE line" help="Empty = the default from Homepage → Selected work.">
+                    <TextInput value={editFilm.role || ""} onChange={(e) => handleFieldChange("role", e.target.value)} placeholder="Direction · AI cinematography · Edit · Sound" />
+                  </Field>
+                  <Field label="Hover preview (short, muted, small MP4/WebM)" help="Empty = the main video is used for the hover preview.">
+                    <MediaField type="video" value={editFilm.previewUrl || ""} onChange={(val) => handleFieldChange("previewUrl", val)} placeholder="/api/media/… preview clip" />
                   </Field>
                 </div>
 

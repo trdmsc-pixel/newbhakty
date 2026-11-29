@@ -101,15 +101,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     );
   };
 
+  // Hero, showreel, work, capabilities, form and footer copy moved to the
+  // Homepage tab (homepage v2). This tab keeps what the homepage still reads
+  // from here: logos, email, WhatsApp and social links.
   const sectionPills = [
     { id: "00", label: "Branding" },
-    { id: "01", label: "Hero" },
-    { id: "02", label: "Showreel" },
-    { id: "03", label: "Selected Work" },
-    { id: "04", label: "Capabilities" },
-    { id: "05", label: "Inquiry Form" },
-    { id: "06", label: "Social Outreach" },
-    { id: "07", label: "Footer & Legal" },
+    { id: "06", label: "Contact & Social" },
   ];
 
   const handleSectionJump = (id: string) => {
@@ -152,7 +149,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       {/* Page Header */}
       <PageHeader
         eyebrow="STUDIO CONTENT MANAGEMENT"
-        title="Hero, Showreel & Copy"
+        title="Brand & Contact"
         hasUnsavedChanges={hasUnsaved}
         actions={
           <div className="flex items-center gap-2">
@@ -220,17 +217,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               variant="secondary"
               onClick={() =>
                 setOpenSections((prev) =>
-                  prev.length === 8
+                  prev.length >= 2
                     ? []
-                    : ["00", "01", "02", "03", "04", "05", "06", "07"]
+                    : ["00", "06"]
                 )
               }
             >
-              {openSections.length === 8 ? "Collapse all" : "Expand all"}
+              {openSections.length >= 2 ? "Collapse all" : "Expand all"}
             </Button>
           }
         >
           <div className="space-y-6 pt-2">
+            <div className="p-4 rounded-[1.25rem] bg-[var(--a-info-bg)] text-[var(--a-info-text)] text-admin-meta border border-[var(--a-blue)]/30 flex flex-wrap items-center justify-between gap-3">
+              <span>Hero, showreel, sections, form and footer copy now live in the Homepage tab — every text, colour, video and switch on the new homepage.</span>
+              <Button size="sm" variant="secondary" onClick={() => onSelectChannel("homepage")}>Open Homepage tab</Button>
+            </div>
             {/* 00: Site Branding & Logos */}
             <div id="settings-sec-00">
               <SectionAccordion
@@ -382,7 +383,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* 01: Hero Section */}
-            <div id="settings-sec-01">
+            <div id="settings-sec-01" hidden>
               <SectionAccordion
                 id="01"
                 number="01"
@@ -474,7 +475,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* 02: Showreel Showcase */}
-            <div id="settings-sec-02">
+            <div id="settings-sec-02" hidden>
               <SectionAccordion
                 id="02"
                 number="02"
@@ -508,7 +509,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* 03: Selected Work Section */}
-            <div id="settings-sec-03">
+            <div id="settings-sec-03" hidden>
               <SectionAccordion
                 id="03"
                 number="03"
@@ -548,7 +549,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* 04: Capabilities & Process */}
-            <div id="settings-sec-04">
+            <div id="settings-sec-04" hidden>
               <SectionAccordion
                 id="04"
                 number="04"
@@ -594,7 +595,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* 05: Booking & Inquiry */}
-            <div id="settings-sec-05">
+            <div id="settings-sec-05" hidden>
               <SectionAccordion
                 id="05"
                 number="05"
@@ -693,7 +694,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* 07: Global Footer, Legal & SEO */}
-            <div id="settings-sec-07">
+            <div id="settings-sec-07" hidden>
               <SectionAccordion
                 id="07"
                 number="07"

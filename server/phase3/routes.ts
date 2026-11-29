@@ -124,7 +124,7 @@ function verifyWebsiteSignature(payload: string, timestamp: string, signature: s
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-async function handleWebsiteLead(payloadStr: string, timestamp: string, signature: string) {
+export async function handleWebsiteLead(payloadStr: string, timestamp: string, signature: string) {
   if (!verifyWebsiteSignature(payloadStr, timestamp, signature)) {
     const err: any = new Error("Invalid signature.");
     err.status = 401;
