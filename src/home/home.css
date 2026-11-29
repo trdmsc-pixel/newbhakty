@@ -1,3 +1,7 @@
+/* Google Sans — SIL Open Font License 1.1 (public/fonts/OFL.txt). Self-hosted, Latin subset. */
+@font-face { font-family: "Google Sans"; src: url("/fonts/GoogleSans-Variable.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Google Sans"; src: url("/fonts/GoogleSans-Italic-Variable.woff2") format("woff2"); font-weight: 400 700; font-style: italic; font-display: swap; }
+
 /* ==========================================================================
    The Chanting Studio — Homepage v2
    Every colour, font, radius and the type scale are CSS variables that the

@@ -60,7 +60,9 @@ const heroVariantFor = (mode: string): "A" | "B" => {
 };
 
 const googleFontsHref = (h: Home) => {
-  const fam = (name: string, axes: string) => (name ? `family=${encodeURIComponent(name).replace(/%20/g, "+")}:${axes}` : "");
+  // Self-hosted families are never requested from Google Fonts.
+  const SELF_HOSTED = ["google sans", "neue haas grotesk display"];
+  const fam = (name: string, axes: string) => (name && !SELF_HOSTED.includes(name.trim().toLowerCase()) ? `family=${encodeURIComponent(name).replace(/%20/g, "+")}:${axes}` : "");
   const parts = [
     fam(h.s("hp_font_display"), "wght@300;500;600;700"),
     fam(h.s("hp_font_body"), "wght@300;400;500;600"),
@@ -328,8 +330,8 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     ["--maxw" as any]: `${h.n("hp_page_width", 1680)}px`,
     ["--scale" as any]: String(h.n("hp_display_scale", 100) / 100),
     ["--f-display" as any]: `"${h.s("hp_font_display")}", "Space Grotesk", system-ui, sans-serif`,
-    ["--f-body" as any]: `"${h.s("hp_font_body")}", "Plus Jakarta Sans", system-ui, sans-serif`,
-    ["--f-ui" as any]: `"${h.s("hp_font_ui")}", "neue-haas-grotesk-display", "Neue Haas Grotesk Display Pro", "${h.s("hp_font_ui_fallback")}", "Inter Tight", system-ui, sans-serif`,
+    ["--f-body" as any]: `"${h.s("hp_font_body")}", "Google Sans", "Plus Jakarta Sans", system-ui, sans-serif`,
+    ["--f-ui" as any]: `"${h.s("hp_font_ui")}", "neue-haas-grotesk-display", "Google Sans", "${h.s("hp_font_ui_fallback")}", system-ui, sans-serif`,
     ["--ui-track" as any]: `${h.n("hp_ui_tracking", 8) / 100}em`,
     ["--glow" as any]: String(h.n("hp_btn_glow_strength", 60) / 100),
     ["--bg-c1" as any]: h.s("hp_bg_color_1"),

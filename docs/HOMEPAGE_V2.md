@@ -40,7 +40,7 @@ Everything is in the admin's left sidebar — one item per area, one panel on sc
 
 Fine-tuning lives under **More options** in each panel. The launch checklist is one line at the top; the sidebar shows how many items each area still needs. The old *Brand & Contact* and *Inquiry Form* tabs were merged in and removed.
 
-Fonts: Neue Haas Grotesk Display is licensed by Commercial Type / Adobe and its desktop licence forbids web embedding, so it is loaded through **Adobe Fonts** (Design → Colours & type → Adobe Fonts project ID). Until the ID is set, Inter Tight is shown.
+Fonts: **Google Sans** (SIL Open Font License, self-hosted in `public/fonts` with `OFL.txt`, Latin subset, 65 KB) is the menu, button, small-caps and body font; the headline font is Space Grotesk. Both are changeable in Design → Colours & type. Neue Haas Grotesk Display can still be used via an Adobe Fonts project ID — its desktop licence forbids self-hosting.
 
 ## How visibility works (honesty rules, enforced in code)
 
