@@ -169,6 +169,9 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
       mp4: h.s("hp_hero_video_mp4"),
       webm: h.s("hp_hero_video_webm"),
       poster: h.s("hp_hero_poster"),
+      mMp4: h.s("hp_hero_video_mobile_mp4"),
+      mWebm: h.s("hp_hero_video_mobile_webm"),
+      mPoster: h.s("hp_hero_poster_mobile"),
     };
     if (!lane) return base;
     const v = (k: string) => h.s(`hp_v_${lane}_${k}`);
@@ -180,6 +183,10 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
       mp4: laneVideo ? v("video_mp4") : base.mp4,
       webm: laneVideo ? v("video_webm") : base.webm,
       poster: v("poster") || base.poster,
+      // A lane with its own hero loop uses it on phones too, unless phone media is set.
+      mMp4: laneVideo ? "" : base.mMp4,
+      mWebm: laneVideo ? "" : base.mWebm,
+      mPoster: v("poster") ? "" : base.mPoster,
     };
   }, [h, lane, variant]);
 

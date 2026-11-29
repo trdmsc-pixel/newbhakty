@@ -91,7 +91,8 @@ New (optional):
 | Placeholder | Where in admin | What's needed |
 |---|---|---|
 | Hero loop MP4 | Homepage → Hero | 12–15 s showreel cut (spec below). WebM stand-in is live meanwhile. |
-| Hero poster | Homepage → Hero | A frame from the hero loop, 1920×1080. |
+| Hero poster | Homepage → Videos & images | A frame from the hero loop, 1920×1080. |
+| Phone hero loop + poster | Homepage → Videos & images | Vertical 1080×1920 loop (12–15 s, under 4 MB) and a frame from it. Phones show these; other screens show the 16:9 loop. |
 | Proof locations | Homepage → Proof strip | Confirm cities (default `NEW YORK · DELHI`; Delaware was not confirmed). |
 | Triptych videos | Homepage → Three-panel row | Left: CompoSecure clip. Right: Kurukshetra / Gita clip. Stand-ins live. |
 | Brand-lane / Epic-lane videos | Homepage → Two-lane split | Metal-card macro; epic footage. The epic half shows a dark card until set. |

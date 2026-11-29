@@ -132,6 +132,24 @@ export interface HeroCopy {
   mp4: string;
   webm: string;
   poster: string;
+  /** Vertical versions for phones (fall back to the desktop media). */
+  mMp4?: string;
+  mWebm?: string;
+  mPoster?: string;
+}
+
+/** True on phones (≤ 760 px). Updates on rotate / resize. */
+function usePhone() {
+  const q = "(max-width: 760px)";
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setPhone(m.matches);
+    m.addEventListener?.("change", on);
+    return () => m.removeEventListener?.("change", on);
+  }, []);
+  return !!phone;
 }
 
 function useHeroMedia() {
@@ -182,11 +200,21 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
   const [paused, setPaused] = useState(false);
   const motionOk = !prefersReducedMotion() && !isConstrained();
   const layout = h.s("hp_hero_layout") || "fullbleed";
-  const hasVideo = !!(copy.mp4 || copy.webm);
+  const phone = usePhone();
+  const hasPhoneVideo = !!(copy.mMp4 || copy.mWebm);
+  const vMp4 = phone && hasPhoneVideo ? copy.mMp4 || "" : copy.mp4;
+  const vWebm = phone && hasPhoneVideo ? copy.mWebm || "" : copy.webm;
+  const poster = phone && copy.mPoster ? copy.mPoster : copy.poster;
+  const hasVideo = !!(vMp4 || vWebm);
   const media = (
-    <div className="hp-frame__media">
-      {copy.poster && <img src={mediaUrl(copy.poster)} alt="" fetchPriority="high" decoding="async" />}
-      {ready && hasVideo && <AutoVideo sources={[copy.webm, copy.mp4]} poster={copy.poster} label="Showreel loop" lazy={false} paused={paused} />}
+    <div className="hp-frame__media" key={phone ? "phone" : "wide"}>
+      {(copy.poster || copy.mPoster) && (
+        <picture>
+          {copy.mPoster && <source media="(max-width: 760px)" srcSet={mediaUrl(copy.mPoster)} />}
+          <img src={mediaUrl(copy.poster || copy.mPoster || "")} alt="" fetchPriority="high" decoding="async" />
+        </picture>
+      )}
+      {ready && hasVideo && <AutoVideo sources={[vWebm, vMp4]} poster={poster} label="Showreel loop" lazy={false} paused={paused} />}
     </div>
   );
   const pauseBtn = hasVideo && motionOk && (
