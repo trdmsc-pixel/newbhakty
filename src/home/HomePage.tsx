@@ -59,18 +59,33 @@ const heroVariantFor = (mode: string): "A" | "B" => {
   }
 };
 
-const googleFontsHref = (h: Home) => {
-  // Self-hosted families are never requested from Google Fonts.
-  const SELF_HOSTED = ["google sans", "neue haas grotesk display"];
-  const fam = (name: string, axes: string) => (name && !SELF_HOSTED.includes(name.trim().toLowerCase()) ? `family=${encodeURIComponent(name).replace(/%20/g, "+")}:${axes}` : "");
-  const parts = [
-    fam(h.s("hp_font_display"), "wght@300;500;600;700"),
-    fam(h.s("hp_font_body"), "wght@300;400;500;600"),
-    fam(h.s("hp_font_ui_fallback"), "wght@400;500;600"),
-    h.s("hp_logo_mode") === "svg" ? "family=Montserrat:wght@800" : "",
-  ].filter(Boolean);
-  return `https://fonts.googleapis.com/css2?${parts.join("&")}&display=swap`;
-};
+/** Self-hosted families are never requested from Google Fonts. */
+const SELF_HOSTED = ["google sans", "neue haas grotesk display"];
+
+/**
+ * Loads one Google font per <link>. Asks for the useful weights first; if the
+ * family doesn't have them, Google answers 400, so fall back to the plain family.
+ */
+function loadGoogleFont(name: string) {
+  const fam = (name || "").trim();
+  if (!fam || SELF_HOSTED.includes(fam.toLowerCase())) return;
+  const id = `hp-font-${fam.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  if (document.getElementById(id)) return;
+  const q = encodeURIComponent(fam).replace(/%20/g, "+");
+  const l = document.createElement("link");
+  l.id = id;
+  l.rel = "stylesheet";
+  l.href = `https://fonts.googleapis.com/css2?family=${q}:wght@400;500;700&display=swap`;
+  l.onerror = () => {
+    l.onerror = () => {
+      l.onerror = null;
+      l.href = `https://fonts.googleapis.com/css?family=${q}&display=swap`;
+    };
+    l.href = `https://fonts.googleapis.com/css2?family=${q}&display=swap`;
+  };
+  document.head.appendChild(l);
+}
+
 
 const setMeta = (selector: string, attr: string, value: string) => {
   const el = document.head.querySelector<HTMLMetaElement | HTMLLinkElement>(selector);
@@ -134,18 +149,16 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     return () => window.removeEventListener("scroll", on);
   }, [pastHeroStart]);
 
-  // ── fonts
-  const fontsHref = googleFontsHref(h);
+  // ── fonts (main + per-area overrides)
+  const FONT_AREAS = ["hero", "headings", "statement", "nav", "buttons", "cards", "form", "faq", "footer"];
+  const fontNames = [h.s("hp_font_display"), h.s("hp_font_body"), h.s("hp_font_ui"), h.s("hp_font_ui_fallback"), ...FONT_AREAS.map((k) => h.s(`hp_font_${k}`)), h.s("hp_logo_mode") === "svg" ? "Montserrat" : ""];
   useEffect(() => {
-    let link = document.getElementById("hp-fonts") as HTMLLinkElement | null;
-    if (!link) {
-      link = document.createElement("link");
-      link.id = "hp-fonts";
-      link.rel = "stylesheet";
-      document.head.appendChild(link);
-    }
-    if (link.href !== fontsHref) link.href = fontsHref;
-  }, [fontsHref]);
+    fontNames.forEach(loadGoogleFont);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontNames.join("|")]);
+  const areaFonts = Object.fromEntries(
+    FONT_AREAS.filter((k) => h.s(`hp_font_${k}`).trim()).map((k) => [`--f-${k}`, `"${h.s(`hp_font_${k}`).trim()}", system-ui, sans-serif`])
+  );
 
   // ── Adobe Fonts (Neue Haas Grotesk Display) when a project ID is set
   const kit = h.s("hp_adobe_kit").trim();
@@ -329,6 +342,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     ["--r-card" as any]: `${h.n("hp_radius_card", 12)}px`,
     ["--maxw" as any]: `${h.n("hp_page_width", 1680)}px`,
     ["--scale" as any]: String(h.n("hp_display_scale", 100) / 100),
+    ...(areaFonts as any),
     ["--f-display" as any]: `"${h.s("hp_font_display")}", "Space Grotesk", system-ui, sans-serif`,
     ["--f-body" as any]: `"${h.s("hp_font_body")}", "Google Sans", "Plus Jakarta Sans", system-ui, sans-serif`,
     ["--f-ui" as any]: `"${h.s("hp_font_ui")}", "neue-haas-grotesk-display", "Google Sans", "${h.s("hp_font_ui_fallback")}", system-ui, sans-serif`,

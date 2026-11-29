@@ -754,3 +754,14 @@
   .hp-frame__reel { min-height: 40px; }
 }
 @media (max-width: 520px) { .hp-hero__ctas .hp-btn { flex: 1 1 0; } }
+
+/* Per-area fonts (Design → Colours & type). Empty = main fonts. */
+.hp .hp-display { font-family: var(--f-hero, var(--f-display)); }
+.hp :is(.hp-h2, .hp-lane__title, .hp-service__title, .hp-step__title, .hp-ed__title, .hp-number__value) { font-family: var(--f-headings, var(--f-display)); }
+.hp :is(.hp-statement, .hp-bleed__statement, .hp-about__text, .hp-portal p) { font-family: var(--f-statement, var(--f-body)); }
+.hp :is(.hp-nav, .hp-nav a, .hp-sheet nav a) { font-family: var(--f-nav, var(--f-ui)); }
+.hp :is(.hp-btn, .hp-chip, .hp-opt span, .hp-tag) { font-family: var(--f-buttons, var(--f-ui)); }
+.hp :is(.hp-gcard__title, .hp-work__title) { font-family: var(--f-cards, var(--f-display)); }
+.hp .hp-form, .hp .hp-form :is(.hp-label, legend, .hp-input, .hp-textarea, .hp-select) { font-family: var(--f-form, var(--f-body)); }
+.hp :is(.hp-faq summary, .hp-faq__a) { font-family: var(--f-faq, var(--f-body)); }
+.hp .hp-footer :is(a, span, p) { font-family: var(--f-footer, inherit); }
