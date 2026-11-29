@@ -2,6 +2,11 @@ import React, { useState } from "react";
 import { StudioLogo } from "../../brand/StudioLogo";
 import { CommandPalette, CommandItem } from "../ui/CommandPalette";
 import {
+  Palette,
+  Type,
+  Clapperboard,
+  HelpCircle,
+  Megaphone,
   BarChart3,
   Building2,
   ClipboardList,
@@ -33,16 +38,22 @@ export interface AdminShellProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
   commandItems: CommandItem[];
+  /** Small "needs input" counts beside website items. */
+  websiteBadges?: Record<string, number>;
   children: React.ReactNode;
 }
 
 export const MAIN_WEBSITE_TABS = [
-  { id: "homepage", label: "Homepage", icon: LayoutTemplate },
-  { id: "settings", label: "Brand & Contact", icon: FileText },
-  { id: "brand_logos", label: "Brand Logos", icon: Building2 },
+  { id: "design", label: "Design", icon: Palette },
+  { id: "content", label: "Text", icon: Type },
+  { id: "media", label: "Videos & images", icon: Clapperboard },
   { id: "portfolio", label: "Selected Work", icon: Film },
+  { id: "brand_logos", label: "Brands", icon: Building2 },
   { id: "testimonials", label: "Testimonials", icon: MessageSquareQuote },
-  { id: "navigation", label: "Navigation", icon: Compass },
+  { id: "form", label: "Lead form", icon: ClipboardList },
+  { id: "faq", label: "FAQ", icon: HelpCircle },
+  { id: "footer", label: "Menu & footer", icon: Compass },
+  { id: "ads", label: "Ads & SEO", icon: Megaphone },
 ];
 
 export const AdminShell: React.FC<AdminShellProps> = ({
@@ -54,6 +65,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   darkMode,
   onToggleDarkMode,
   commandItems,
+  websiteBadges = {},
   children,
 }) => {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -142,7 +154,16 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     }}
                   >
                     <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    {!sidebarCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
+                    {!sidebarCollapsed && (websiteBadges[item.id] || 0) > 0 && (
+                      <span
+                        title={`${websiteBadges[item.id]} to fill before launch`}
+                        className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold flex items-center justify-center"
+                        style={{ background: active ? "rgba(255,255,255,0.22)" : "var(--a-warn-bg)", color: active ? "#FFFFFF" : "var(--a-warn-text)" }}
+                      >
+                        {websiteBadges[item.id]}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -479,7 +500,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         }}
       >
         {[
-          { id: "homepage", label: "Home", icon: <LayoutTemplate className="w-5 h-5" /> },
+          { id: "design", label: "Design", icon: <Palette className="w-5 h-5" /> },
           { id: "portfolio", label: "Work", icon: <Film className="w-5 h-5" /> },
           { id: "submissions", label: "Inquiries", icon: <Inbox className="w-5 h-5" />, badge: unreadInquiries },
           { id: "assets", label: "Assets", icon: <FolderOpen className="w-5 h-5" /> },

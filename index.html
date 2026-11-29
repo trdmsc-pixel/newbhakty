@@ -100,7 +100,7 @@
       (function () {
         var p = location.pathname.replace(/(.)\/+$/, "$1");
         if (["/", "/brand-films", "/epic-cinema", "/thank-you"].indexOf(p) < 0) return;
-        var url = "/api/media/1781187896400-j5gl1zley_freepik_high_budget_cinematic_stu_2846789120.jpg";
+        var url = window.matchMedia && window.matchMedia("(max-width: 760px)").matches ? "/api/media/1795973872218-hp04mobl_hero_poster.jpg" : "/api/media/1795973872218-hp03desk_hero_poster.jpg";
         try {
           var s = JSON.parse(localStorage.getItem("bhakty_site_settings") || "{}");
           if (typeof s.hp_hero_poster === "string") url = s.hp_hero_poster;

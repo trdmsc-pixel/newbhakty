@@ -46,27 +46,59 @@ export interface HField {
   group?: AdminGroup;
 }
 
-export type AdminGroup = "design" | "text" | "media" | "gallery" | "form" | "faq" | "footer" | "ads";
+export type AdminGroup = "design" | "text" | "media" | "gallery" | "brands" | "testimonials" | "form" | "faq" | "footer" | "ads";
 
-export const ADMIN_GROUPS: { id: AdminGroup; label: string; hint: string }[] = [
-  { id: "design", label: "Design & layout", hint: "Hero and header layouts, colours, fonts, background, logo, buttons, motion" },
-  { id: "text", label: "Text", hint: "Every headline, line and list on the page" },
-  { id: "media", label: "Videos & images", hint: "Hero loop, reel, posters and section videos" },
-  { id: "gallery", label: "Gallery & sections", hint: "Selected-work layout, filters, and extra galleries / videos / reels" },
-  { id: "form", label: "Lead form", hint: "Every label, option, switch and message of the form" },
-  { id: "faq", label: "FAQ", hint: "Questions and answers" },
-  { id: "footer", label: "Footer", hint: "Logo, columns, links, legal and copyright" },
-  { id: "ads", label: "Ads, SEO & tracking", hint: "Ad landing variants, page titles, consent and tag IDs" },
+/** Admin sidebar item for each group (ids are AdminApp tab ids). */
+export const ADMIN_GROUPS: { id: AdminGroup; tab: string; label: string; hint: string }[] = [
+  { id: "design", tab: "design", label: "Design", hint: "Layouts, header, hero, colours, type, background, logo" },
+  { id: "text", tab: "content", label: "Text", hint: "Every headline, line and list" },
+  { id: "media", tab: "media", label: "Videos & images", hint: "Hero loops, reel, posters, section videos" },
+  { id: "gallery", tab: "portfolio", label: "Selected Work", hint: "Gallery layout, filters, extra sections and projects" },
+  { id: "brands", tab: "brand_logos", label: "Brands", hint: "Client names, brand loop and logos" },
+  { id: "testimonials", tab: "testimonials", label: "Testimonials", hint: "Quotes and their heading" },
+  { id: "form", tab: "form", label: "Lead form", hint: "Fields, options, messages and auto-reply" },
+  { id: "faq", tab: "faq", label: "FAQ", hint: "Questions and answers" },
+  { id: "footer", tab: "footer", label: "Menu & footer", hint: "Header menu, contact details, footer and legal" },
+  { id: "ads", tab: "ads", label: "Ads & SEO", hint: "Ad landings, titles, consent and tags" },
 ];
 
-const SECTION_GROUP: Record<string, AdminGroup> = { form: "form", faq: "faq", footer: "footer", work: "gallery", extras: "gallery", variants: "ads", seo: "ads", tracking: "ads" };
+const SECTION_GROUP: Record<string, AdminGroup> = {
+  form: "form",
+  faq: "faq",
+  footer: "footer",
+  work: "gallery",
+  extras: "gallery",
+  proof: "brands",
+  testimonials: "testimonials",
+  variants: "ads",
+  seo: "ads",
+  tracking: "ads",
+};
+
+/** Rarely changed fine-tuning, folded under "More options" in each panel. */
+export const ADVANCED_KEYS = new Set<string>([
+  "hp_display_scale", "hp_radius_frame", "hp_radius_card", "hp_page_width", "hp_ui_tracking", "hp_font_ui_fallback", "hp_font_display", "hp_font_body",
+  "hp_btn_glow_strength", "hp_bg_blur", "hp_bg_pattern", "hp_bg_color_3", "hp_spectrum", "hp_color_elevated", "hp_color_card", "hp_color_surface_low", "hp_color_outline",
+  "hp_header_fade", "hp_logo_render", "hp_logo_height_mobile", "hp_nav_menu_label", "hp_logo_text_color",
+  "hp_hero_overlay", "hp_hero_bottom_fade", "hp_hero_height", "hp_hero_ratio_desktop", "hp_hero_ratio_mobile", "hp_hero_dots", "hp_hero_hairline", "hp_statement_align",
+  "hp_proof_speed", "hp_ticker_speed", "hp_ticker_size", "hp_proof_logo_mono",
+  "hp_work_limit", "hp_work_autoplay", "hp_work_hide_empty_filters", "hp_work_count_label", "hp_work_hover_play",
+  "hp_reel_cue_length", "hp_reel_duration", "hp_reel_titles",
+  "hp_form_err_type", "hp_form_err_name", "hp_form_err_email", "hp_form_err_phone", "hp_form_err_company", "hp_form_err_brief", "hp_form_err_ref",
+  "hp_form_back", "hp_form_sending", "hp_form_default_cc", "hp_form_currency", "hp_form_error", "hp_form_privacy",
+  "hp_autoreply_subject", "hp_autoreply_body", "hp_whatsapp_text",
+  "hp_consent_text", "hp_consent_accept", "hp_consent_decline", "hp_thankyou_title",
+  "hp_footer_contact_whatsapp_label", "hp_footer_cta_target",
+]);
 
 /** Which admin tab a field belongs to. */
 export function groupOf(sectionId: string, f: HField): AdminGroup {
   if (f.group) return f.group;
   if (SECTION_GROUP[sectionId]) return SECTION_GROUP[sectionId];
+  if (sectionId.startsWith("form")) return "form";
+  if (sectionId.startsWith("footer")) return "footer";
   if (f.type === "media") return "media";
-  if (["text", "textarea", "list", "items"].includes(f.type)) return sectionId === "theme" ? "design" : "text";
+  if (["text", "textarea", "list", "items"].includes(f.type)) return ["theme", "colours", "shape", "background"].includes(sectionId) ? "design" : "text";
   return "design";
 }
 
@@ -134,8 +166,8 @@ export const HOME_SCHEMA: HSection[] = [
   // ───────────────────────────────────────────── 00 LAYOUT & THEME
   {
     id: "theme",
-    title: "Layout, colours & type",
-    summary: "Section order, on/off switches, the colour tokens, fonts, corner radii and motion",
+    title: "Sections",
+    summary: "Order the homepage sections and switch any of them on or off",
     fields: [
       {
         key: "hp_section_order",
@@ -156,6 +188,13 @@ export const HOME_SCHEMA: HSection[] = [
               ? "Also stays hidden until at least one testimonial is marked Approved."
               : undefined,
       })),
+    ],
+  },
+  {
+    id: "colours",
+    title: "Colours & type",
+    summary: "Colour tokens, fonts and type scale",
+    fields: [
       { key: "hp_color_surface", label: "Background", type: "color", def: "#0B0B0D" },
       { key: "hp_color_surface_low", label: "Surface (low)", type: "color", def: "#141417" },
       { key: "hp_color_card", label: "Card", type: "color", def: "#19191D" },
@@ -195,10 +234,24 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_font_ui_fallback", label: "Fallback for that font (Google Fonts name)", type: "text", def: "Inter Tight", group: "design" },
       { key: "hp_ui_tracking", label: "Small-caps letter spacing", type: "number", def: "8", min: 0, max: 20, step: 1, unit: "/100 em" },
       { key: "hp_display_scale", label: "Display type scale", type: "number", def: "100", min: 70, max: 130, step: 5, unit: "%" },
+    ],
+  },
+  {
+    id: "shape",
+    title: "Shape & motion",
+    summary: "Corner radii, page width, reveal animations and grain",
+    fields: [
       { key: "hp_radius_frame", label: "Cinema frame corner radius", type: "number", def: "16", min: 0, max: 40, step: 1, unit: "px" },
       { key: "hp_radius_card", label: "Card corner radius", type: "number", def: "12", min: 0, max: 32, step: 1, unit: "px" },
       { key: "hp_page_width", label: "Max content width", type: "number", def: "1680", min: 1100, max: 2200, step: 20, unit: "px" },
       { key: "hp_motion", label: "Scroll reveal animations", type: "toggle", def: ON, help: "Always off for visitors who ask their device for reduced motion." },
+    ],
+  },
+  {
+    id: "background",
+    title: "Background & buttons",
+    summary: "Page background (aura, grid, dots, lines) and the glass glow on buttons",
+    fields: [
       { key: "hp_btn_glow", label: "Glass + aura glow on buttons (hover)", type: "toggle", def: ON },
       { key: "hp_btn_glow_strength", label: "Glow strength", type: "number", def: "60", min: 10, max: 100, step: 5, unit: "%" },
       {
@@ -255,6 +308,8 @@ export const HOME_SCHEMA: HSection[] = [
         ],
       },
       { key: "hp_logo_text_color", label: "Wordmark colour", type: "color", def: "#FFFFFF" },
+      { key: "navbar_logo_url", label: "Uploaded logo — header", type: "media", media: "image", def: "", group: "design", help: "Used when Logo = Uploaded logo file." },
+      { key: "footer_logo_url", label: "Uploaded logo — footer", type: "media", media: "image", def: "", group: "design", help: "Empty = the header logo." },
       { key: "hp_logo_render", label: "Logo image rendering", type: "select", def: "smooth", options: [{ value: "smooth", label: "Smooth (photographic logos)" }, { value: "crisp", label: "Crisp edges (pixel-sharp)" }] },
       { key: "hp_logo_height", label: "Logo height (desktop)", type: "number", def: "40", min: 16, max: 64, step: 1, unit: "px" },
       { key: "hp_logo_height_mobile", label: "Logo height (mobile)", type: "number", def: "32", min: 14, max: 48, step: 1, unit: "px" },
@@ -355,8 +410,8 @@ export const HOME_SCHEMA: HSection[] = [
         label: "Hero loop — MP4 (H.264)",
         type: "media",
         media: "video",
-        def: "",
-        todo: true,
+        def: "/api/media/1795973872218-hp01desk_hero_loop_16x9.mp4",
+       
         help: "12–15 s showreel cut, muted, no burned-in text, under 4 MB. Plays on iPhone.",
       },
       {
@@ -364,7 +419,7 @@ export const HOME_SCHEMA: HSection[] = [
         label: "Hero loop — WebM",
         type: "media",
         media: "video",
-        def: "/api/media/1781188825650-g9hzeknyz_banner.webm",
+        def: "",
         help: "Stand-in until the reel cut is ready.",
       },
       {
@@ -372,8 +427,8 @@ export const HOME_SCHEMA: HSection[] = [
         label: "Hero poster image (shows first, and on slow connections)",
         type: "media",
         media: "image",
-        def: "/api/media/1781187896400-j5gl1zley_freepik_high_budget_cinematic_stu_2846789120.jpg",
-        todo: true,
+        def: "/api/media/1795973872218-hp03desk_hero_poster.jpg",
+       
         help: "1920×1080 AVIF/WebP/JPG, ideally a frame from the hero loop.",
       },
       {
@@ -381,12 +436,12 @@ export const HOME_SCHEMA: HSection[] = [
         label: "Phone hero loop — vertical MP4 (9:16)",
         type: "media",
         media: "video",
-        def: "",
-        todo: true,
+        def: "/api/media/1795973872218-hp02mobl_hero_loop_9x16.mp4",
+       
         help: "Shown on phones only (screens up to 760 px wide). 1080×1920, 12–15 s, under 4 MB. Empty = phones use the desktop loop.",
       },
       { key: "hp_hero_video_mobile_webm", label: "Phone hero loop — vertical WebM (optional)", type: "media", media: "video", def: "" },
-      { key: "hp_hero_poster_mobile", label: "Phone hero poster (vertical)", type: "media", media: "image", def: "", help: "A frame from the vertical loop, 1080×1920. Empty = desktop poster." },
+      { key: "hp_hero_poster_mobile", label: "Phone hero poster (vertical)", type: "media", media: "image", def: "/api/media/1795973872218-hp04mobl_hero_poster.jpg", help: "A frame from the vertical loop, 1080×1920. Empty = desktop poster." },
       { key: "hp_hero_overlay", label: "Darkening over the footage", type: "number", def: "42", min: 0, max: 85, step: 1, unit: "%" },
       {
         key: "hp_hero_ratio_desktop",
@@ -476,7 +531,6 @@ export const HOME_SCHEMA: HSection[] = [
         label: "Second row shows",
         type: "select",
         def: "names",
-        group: "design",
         options: [
           { value: "names", label: "Brand names (text)" },
           { value: "logos", label: "Brand logos (from the Brand Logos tab)" },
@@ -705,8 +759,8 @@ export const HOME_SCHEMA: HSection[] = [
   // ───────────────────────────────────────────── 13 LEAD FORM
   {
     id: "form",
-    title: "Lead form",
-    summary: "Two-step form: chips first, details second. Every label, option and message.",
+    title: "Fields",
+    summary: "One or two steps, which fields are asked, which are required, and error messages",
     fields: [
       { key: "hp_form_eyebrow", label: "Eyebrow", type: "text", def: "START A PROJECT" },
       { key: "hp_form_two_step", label: "Two steps (chips first, details second)", type: "toggle", def: ON, help: "Off = one long form." },
@@ -726,12 +780,26 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_form_err_company", label: "Error: company", type: "text", def: "Please add your company or brand." },
       { key: "hp_form_err_brief", label: "Error: brief", type: "text", def: "A line or two about the project, please." },
       { key: "hp_form_err_ref", label: "Error: link", type: "text", def: "Links start with https://" },
+    ],
+  },
+  {
+    id: "form_heading",
+    title: "Heading & promise",
+    summary: "Headline, intro, reply-time promise and step names",
+    fields: [
       { key: "hp_form_title", label: "Headline", type: "text", def: "TELL US WHAT YOU'RE MAKING" },
       { key: "hp_form_intro", label: "Intro line", type: "textarea", def: "Two quick steps. We read every brief personally." },
       { key: "hp_reply_promise", label: "REPLY_PROMISE — reply-time promise", type: "text", def: "", todo: true, help: "e.g. “We reply within one working day.” Empty = no time promise anywhere (form, success panel, auto-reply email)." },
       { key: "hp_turnaround_note", label: "TURNAROUND_NOTE", type: "text", def: "", todo: true, help: "Optional line about typical turnaround. Empty = hidden." },
       { key: "hp_form_step1", label: "Step 1 label", type: "text", def: "THE PROJECT" },
       { key: "hp_form_step2", label: "Step 2 label", type: "text", def: "YOUR DETAILS" },
+    ],
+  },
+  {
+    id: "form_questions",
+    title: "Questions & options",
+    summary: "Project types, budget bands, currency and timelines",
+    fields: [
       { key: "hp_form_q_type", label: "Question: project type", type: "text", def: "What are you making?" },
       { key: "hp_form_types", label: "Project types", type: "list", def: J(PROJECT_TYPES) },
       { key: "hp_form_q_budget", label: "Question: budget", type: "text", def: "Budget range" },
@@ -765,6 +833,13 @@ export const HOME_SCHEMA: HSection[] = [
       },
       { key: "hp_form_q_timeline", label: "Question: timeline", type: "text", def: "Timeline" },
       { key: "hp_form_timelines", label: "Timeline options", type: "list", def: J(["< 2 weeks", "2–4 weeks", "1–3 months", "Flexible"]) },
+    ],
+  },
+  {
+    id: "form_labels",
+    title: "Labels & buttons",
+    summary: "Field labels, placeholders and button text",
+    fields: [
       { key: "hp_form_next", label: "Step 1 button", type: "text", def: "CONTINUE →" },
       { key: "hp_form_back", label: "Back link", type: "text", def: "← BACK" },
       { key: "hp_form_l_name", label: "Label: name", type: "text", def: "Full name" },
@@ -781,16 +856,37 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_form_sending", label: "Submit button while sending", type: "text", def: "SENDING…" },
       { key: "hp_form_privacy", label: "Small print under the button", type: "text", def: "We use your details only to reply to this brief. See our privacy policy." },
       { key: "hp_form_error", label: "Error message", type: "text", def: "Something went wrong sending your brief. Please try again, or message us on WhatsApp." },
+    ],
+  },
+  {
+    id: "form_after",
+    title: "After sending",
+    summary: "The success panel shown once a brief is sent",
+    fields: [
       { key: "hp_success_title", label: "Success — headline", type: "text", def: "BRIEF RECEIVED." },
       { key: "hp_success_text", label: "Success — next steps", type: "textarea", def: "A director reads every brief personally. Expect a reply with questions or a first take on the approach." },
       { key: "hp_success_whatsapp", label: "Success — WhatsApp button", type: "text", def: "CONTINUE ON WHATSAPP" },
       { key: "hp_success_reel", label: "Success — reel link", type: "text", def: "Watch the reel while you wait →" },
+    ],
+  },
+  {
+    id: "form_contact",
+    title: "Contact panel",
+    summary: "The email / WhatsApp / studio panel beside the form",
+    fields: [
       { key: "hp_contact_l_email", label: "Side panel: email label", type: "text", def: "EMAIL" },
       { key: "hp_contact_l_whatsapp", label: "Side panel: WhatsApp label", type: "text", def: "WHATSAPP" },
       { key: "hp_contact_whatsapp_cta", label: "Side panel: WhatsApp link text", type: "text", def: "Message the studio ↗" },
       { key: "hp_contact_l_base", label: "Side panel: base label", type: "text", def: "STUDIO" },
       { key: "hp_contact_base", label: "Side panel: base", type: "text", def: "Delhi, India — working worldwide" },
       { key: "hp_whatsapp_text", label: "WhatsApp pre-filled message", type: "text", def: "Hi! I'd like to talk about a film project." },
+    ],
+  },
+  {
+    id: "form_reply",
+    title: "Auto-reply email",
+    summary: "The email the lead receives",
+    fields: [
       {
         key: "hp_autoreply_enabled",
         label: "Send an auto-reply email to the lead",
@@ -859,8 +955,17 @@ export const HOME_SCHEMA: HSection[] = [
   // ───────────────────────────────────────────── 15 FOOTER
   {
     id: "footer",
-    title: "Footer",
-    summary: "Closing line, big logo, the four columns, legal links and copyright",
+    title: "Contact details",
+    summary: "Studio email and WhatsApp number — used across the site and in emails",
+    fields: [
+      { key: "contact_email", label: "Studio email", type: "text", def: "studio@thechantingstudio.in", help: "Used in the form panel, footer and emails." },
+      { key: "whatsapp_number", label: "WhatsApp number (with country code)", type: "text", def: "+91 9958194155", help: "Used by every WhatsApp button." },
+    ],
+  },
+  {
+    id: "footer_closing",
+    title: "Closing & logo",
+    summary: "Closing headline, button and the big footer logo",
     fields: [
       { key: "hp_footer_show_cta", label: "Show the closing headline + button", type: "toggle", def: ON },
       { key: "hp_footer_line", label: "Footer headline", type: "text", def: "LET'S MAKE SOMETHING THAT SHOULDN'T BE POSSIBLE." },
@@ -869,6 +974,13 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_footer_logo_show", label: "Show the big footer logo", type: "toggle", def: ON },
       { key: "hp_footer_logo_align", label: "Footer logo alignment", type: "select", def: "center", options: [{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }] },
       { key: "hp_footer_logo_size", label: "Footer logo width", type: "number", def: "78", min: 20, max: 100, step: 2, unit: "%" },
+    ],
+  },
+  {
+    id: "footer_columns",
+    title: "Columns",
+    summary: "Contact, Explore, Follow and Studio columns",
+    fields: [
       { key: "hp_footer_col_contact_show", label: "Show Contact column", type: "toggle", def: ON },
       { key: "hp_footer_col_contact_title", label: "Contact column title", type: "text", def: "Contact" },
       { key: "hp_footer_contact_show_email", label: "Contact: show email", type: "toggle", def: ON },
@@ -889,6 +1001,13 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_footer_studio", label: "Studio links", type: "items", item: LINK, def: J([
         { label: "Client Portal", url: "/portal" }, { label: "Studio Admin", url: "/admin" },
       ]) },
+    ],
+  },
+  {
+    id: "footer_legal",
+    title: "Legal & copyright",
+    summary: "Privacy / Terms / Refunds links and the copyright line",
+    fields: [
       { key: "hp_footer_legal", label: "Legal links (Privacy / Terms / Refunds)", type: "items", item: LINK, def: J([
         { label: "Privacy", url: "/privacy" }, { label: "Terms", url: "/terms" }, { label: "Refunds", url: "/refunds" },
       ]) },

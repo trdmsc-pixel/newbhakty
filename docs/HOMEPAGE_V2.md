@@ -21,18 +21,26 @@ Studio OS and the client portal are untouched. The only shared-server change is 
 `export` keyword on the existing `handleWebsiteLead` in `server/phase3/routes.ts`
 so the new route can reuse it (no behaviour change).
 
-## Admin → Homepage tab (left-side groups)
+## Admin layout
 
-- **Design & layout** — hero layout (full-bleed under the header / full-bleed centred / rounded frame / 2.39 letterbox), headline position, statement + buttons inside or below, hero height and gradients; header behaviour (smart hide / sticky / not sticky / transparent) and layout (split / centred logo / minimal); logo (vector arc logo or uploaded file, arrangement, colour, sizes, crisp rendering); colours, fonts, page background (aura / grid / dots / lines, tints, blur, animation), button glass + glow, motion, section order and on/off.
-- **Text** — every headline, line and list.
-- **Videos & images** — every video and poster, each with a picker for your media library and project videos.
-- **Gallery & sections** — Selected Work layout (bento, cinematic editorial, showcase, masonry, full-bleed, filmstrip, stream, auto carousel, rail), filters, limits, and **Extra sections**: add another gallery, featured video or showreel block after any section.
-- **Lead form** — one or two steps, which fields show, which are required, every label, option, error and message, auto-reply email.
-- **FAQ** — add, edit, reorder or delete questions.
-- **Footer** — closing line, big logo (show / hide, left / centre / right, size), each column on/off with its title and links, legal links, copyright.
-- **Ads, SEO & tracking** — ad landing variants, titles, consent, GA4 / Ads / Clarity.
+Everything is in the admin's left sidebar — one item per area, one panel on screen at a time:
 
-Fonts: the menu, buttons and small caps use **Neue Haas Grotesk Display**. It is a licensed font (Adobe Fonts / Monotype), so it loads once you paste your Adobe Fonts project ID in Design & layout; until then the close Google font *Inter Tight* is shown.
+| Sidebar | What's inside (sections strip at the top) |
+|---|---|
+| Design | Sections (order + on/off) · Colours & type · Shape & motion · Background & buttons · Header & logo (incl. uploaded logo files) · Hero · Services ticker · Mobile bar · Full reel |
+| Text | Every headline, line and list |
+| Videos & images | Hero loops (16:9 and vertical phone), posters, section videos — each with a media-library picker |
+| Selected Work | Gallery settings (layout, filters, extra sections) above the project list |
+| Brands | Client names, brand loop style, names-or-logos switch, above the logo list |
+| Testimonials | Heading above the quotes (only Approved quotes show) |
+| Lead form | Fields · Heading & promise · Questions & options · Labels & buttons · After sending · Contact panel · Auto-reply |
+| FAQ | Questions and answers |
+| Menu & footer | Contact details · Closing & logo · Columns · Legal & copyright, plus the header menu |
+| Ads & SEO | Ad landings, page titles, consent and tag IDs |
+
+Fine-tuning lives under **More options** in each panel. The launch checklist is one line at the top; the sidebar shows how many items each area still needs. The old *Brand & Contact* and *Inquiry Form* tabs were merged in and removed.
+
+Fonts: Neue Haas Grotesk Display is licensed by Commercial Type / Adobe and its desktop licence forbids web embedding, so it is loaded through **Adobe Fonts** (Design → Colours & type → Adobe Fonts project ID). Until the ID is set, Inter Tight is shown.
 
 ## How visibility works (honesty rules, enforced in code)
 

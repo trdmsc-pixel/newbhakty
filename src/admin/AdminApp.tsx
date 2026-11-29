@@ -21,12 +21,11 @@ import { Field } from "./ui/Field";
 import { Chip } from "./ui/Chip";
 
 // Tabs
-import { SettingsTab } from "./tabs/SettingsTab";
-import { HomepageTab } from "./tabs/HomepageTab";
+import { HomepageTab, launchTodos } from "./tabs/HomepageTab";
+import { ADMIN_GROUPS, type AdminGroup } from "../home/schema";
 import { BrandLogosTab } from "./tabs/BrandLogosTab";
 import { PortfolioTab } from "./tabs/PortfolioTab";
 import { TestimonialsTab } from "./tabs/TestimonialsTab";
-import { IntakeFormTab, IntakeFormField } from "./tabs/IntakeFormTab";
 import { NavigationTab } from "./tabs/NavigationTab";
 import { InquiriesTab, SubmissionItem } from "./tabs/InquiriesTab";
 import { AssetsTab } from "./tabs/AssetsTab";
@@ -100,13 +99,16 @@ function playToneSequence(notes: number[], stepSeconds: number, peakGain: number
 }
 
 const TAB_ORDER = [
-  "homepage",
-  "settings",
-  "brand_logos",
+  "design",
+  "content",
+  "media",
   "portfolio",
+  "brand_logos",
   "testimonials",
-  "intake_form",
-  "navigation",
+  "form",
+  "faq",
+  "footer",
+  "ads",
   "submissions",
   "assets",
   "analytics",
@@ -248,7 +250,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   // Active Tab & Direction Tracking
-  const [activeTab, setActiveTab] = useState<string>("homepage");
+  const [activeTab, setActiveTab] = useState<string>("design");
   const [tabDirection, setTabDirection] = useState<1 | -1>(1);
 
   const handleTabChange = (newTab: string) => {
@@ -390,93 +392,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     }
   };
 
-  // Intake Form Builder Fields
-  const [intakeFields, setIntakeFields] = useState<IntakeFormField[]>([
-    {
-      id: "1",
-      label: "Full Name",
-      field_type: "text",
-      placeholder: "Elena Rostova",
-      is_required: true,
-      order_index: 1,
-    },
-    {
-      id: "2",
-      label: "Work Email",
-      field_type: "email",
-      placeholder: "elena@brand.com",
-      is_required: true,
-      order_index: 2,
-    },
-    {
-      id: "3",
-      label: "Company / Studio",
-      field_type: "text",
-      placeholder: "Prestige Films",
-      is_required: false,
-      order_index: 3,
-    },
-    {
-      id: "4",
-      label: "Production Tier Scope",
-      field_type: "select",
-      placeholder: "Select commission model...",
-      is_required: true,
-      options: ["Commercial Spot", "Cinematic Campaign", "Flagship World-Building"],
-      order_index: 4,
-    },
-    {
-      id: "5",
-      label: "Budget Tier Allocation",
-      field_type: "budget",
-      placeholder: "Select budget range...",
-      is_required: true,
-      options: ["₹15L–₹30L", "₹30L–₹60L", "Flagship ₹1Cr+"],
-      order_index: 5,
-    },
-    {
-      id: "6",
-      label: "Project Vision & Creative Brief",
-      field_type: "textarea",
-      placeholder: "Describe the narrative concept and visual direction...",
-      is_required: true,
-      order_index: 6,
-    },
-  ]);
-
-  const handleAddIntakeField = async (f: Partial<IntakeFormField>) => {
-    const newField: IntakeFormField = {
-      id: `field_${Date.now()}`,
-      label: f.label || "New Question",
-      field_type: f.field_type || "text",
-      placeholder: f.placeholder || "",
-      is_required: Boolean(f.is_required),
-      options: f.options,
-      order_index: intakeFields.length + 1,
-    };
-    const updated = [...intakeFields, newField];
-    setIntakeFields(updated);
-    handleSettingChange("booking_form_fields_json", JSON.stringify(updated));
-    toast.success("Added field to inquiry form draft");
-    return newField;
-  };
-
-  const handleUpdateIntakeField = async (id: string, updates: Partial<IntakeFormField>) => {
-    const updated = intakeFields.map((f) => (f.id === id ? { ...f, ...updates } : f));
-    setIntakeFields(updated);
-    handleSettingChange("booking_form_fields_json", JSON.stringify(updated));
-    toast.info("Updated field configuration in draft");
-  };
-
-  const handleDeleteIntakeField = async (id: string) => {
-    const updated = intakeFields.filter((f) => f.id !== id);
-    setIntakeFields(updated);
-    handleSettingChange("booking_form_fields_json", JSON.stringify(updated));
-    toast.success("Removed field from form draft");
-    return true;
-  };
-
-  // Portfolio Works & Tabs Handlers
   const handleAddWork = async (w: Partial<VideoBlock>) => {
     const newWork: VideoBlock = {
       id: "work_" + Date.now(),
@@ -719,48 +634,12 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
   // Command Palette Items
   const commandItems: CommandItem[] = [
-    {
-      id: "tab_homepage",
-      title: "Homepage",
-      subtitle: "Every text, colour, video and switch on the homepage",
-      shortcut: "G H",
-      action: () => handleTabChange("homepage"),
-    },
-    {
-      id: "tab_settings",
-      title: "Brand & Contact",
-      subtitle: "Logos, email, WhatsApp and social links",
-      shortcut: "G S",
-      action: () => handleTabChange("settings"),
-    },
-    {
-      id: "tab_brand_logos",
-      title: "Brand Logos Marquee",
-      subtitle: "Manage client ticker and brand partners",
-      shortcut: "G L",
-      action: () => handleTabChange("brand_logos"),
-    },
-    {
-      id: "tab_portfolio",
-      title: "Selected Work & Films",
-      subtitle: "Curate 4K master films and accordion showcase",
-      shortcut: "G W",
-      action: () => handleTabChange("portfolio"),
-    },
-    {
-      id: "tab_testimonials",
-      title: "Testimonials & Reviews",
-      subtitle: "Manage executive quotes and praise",
-      shortcut: "G T",
-      action: () => handleTabChange("testimonials"),
-    },
-    {
-      id: "tab_navigation",
-      title: "Navigation Menu",
-      subtitle: "Manage navbar links and anchors",
-      shortcut: "G N",
-      action: () => handleTabChange("navigation"),
-    },
+    ...ADMIN_GROUPS.map((g) => ({
+      id: `tab_${g.tab}`,
+      title: g.label,
+      subtitle: g.hint,
+      action: () => handleTabChange(g.tab),
+    })),
     {
       id: "tab_submissions",
       title: "Project Inquiries",
@@ -804,6 +683,16 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       action: () => handleLogout(),
     },
   ];
+
+  // "Needs input" counts per website tab (launch checklist).
+  const websiteBadges = useMemo(() => {
+    const out: Record<string, number> = {};
+    launchTodos(editSettings).open.forEach(({ g }) => {
+      const tab = ADMIN_GROUPS.find((x) => x.id === g)?.tab;
+      if (tab) out[tab] = (out[tab] || 0) + 1;
+    });
+    return out;
+  }, [editSettings]);
 
   // 1. Unauthenticated Login Screen
   if (!isAuthenticated) {
@@ -896,6 +785,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       darkMode={darkMode}
       onToggleDarkMode={toggleDarkMode}
       commandItems={commandItems}
+      websiteBadges={websiteBadges}
     >
       {/* Hidden file input for uploads */}
       <input
@@ -914,8 +804,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {...tabTransition(tabDirection)}
           className="w-full"
         >
-          {activeTab === "homepage" && (
+          {["design", "content", "media", "form", "faq", "ads"].includes(activeTab) && (
             <HomepageTab
+              key={activeTab}
+              group={(ADMIN_GROUPS.find((g) => g.tab === activeTab)?.id || "design") as AdminGroup}
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
               onSave={handleSaveSettings}
@@ -927,11 +819,13 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               canRedo={settingsFuture.length > 0}
               mediaAssets={mediaAssets}
               workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
+              onOpenGroup={handleTabChange}
             />
           )}
 
-          {activeTab === "settings" && (
-            <SettingsTab
+          {activeTab === "portfolio" && (
+            <div className="space-y-8">
+              <HomepageTab group="gallery" embedded
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
               onSave={handleSaveSettings}
@@ -942,46 +836,9 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
               mediaAssets={mediaAssets}
-              onOpenUpload={(key) => handleOpenUpload(key)}
-              totalFilms={portfolioWorks.length}
-              filmsWithPosters={portfolioWorks.filter((w) => Boolean(w.imageUrl)).length}
-              filmAvatars={portfolioWorks.slice(0, 5).map((w) => ({
-                id: w.id,
-                name: w.title,
-                src: w.imageUrl,
-              }))}
-              totalLogos={brandLogos.length}
-              activeLogos={brandLogos.filter((l) => l.is_visible !== false).length}
-              logoAvatars={brandLogos.slice(0, 5).map((l) => ({
-                id: l.id,
-                name: l.name,
-                src: l.url,
-              }))}
-              totalInquiries={submissions.length}
-              repliedInquiries={submissions.filter((s) => s.status?.toLowerCase() === "replied").length}
-              inquiryAvatars={submissions.slice(0, 5).map((s) => ({
-                id: s.id,
-                name: s.full_name,
-                initials: s.full_name?.slice(0, 2).toUpperCase(),
-              }))}
-              totalAssets={mediaAssets.length}
-              analyticsVisitors={412}
-              onSelectChannel={handleTabChange}
-            />
-          )}
-
-          {activeTab === "brand_logos" && (
-            <BrandLogosTab
-              brandLogos={brandLogos}
-              onAddLogo={handleAddBrandLogo}
-              onUpdateLogo={handleUpdateBrandLogo}
-              onDeleteLogo={handleDeleteBrandLogo}
-              mediaAssets={mediaAssets}
-              onOpenUpload={() => handleOpenUpload("")}
-            />
-          )}
-
-          {activeTab === "portfolio" && (
+              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
+              onOpenGroup={handleTabChange}
+              />
             <PortfolioTab
               portfolioWorks={portfolioWorks}
               portfolioTabs={portfolioTabs}
@@ -994,9 +851,52 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               mediaAssets={mediaAssets}
               onOpenUpload={(workId) => handleOpenUpload(workId)}
             />
+            </div>
+          )}
+
+          {activeTab === "brand_logos" && (
+            <div className="space-y-8">
+              <HomepageTab group="brands" embedded
+              editSettings={editSettings}
+              onSettingChange={handleSettingChange}
+              onSave={handleSaveSettings}
+              isSaving={isSavingSettings}
+              hasUnsaved={hasUnsavedSettings}
+              onUndo={handleUndoSettings}
+              onRedo={handleRedoSettings}
+              canUndo={settingsHistory.length > 0}
+              canRedo={settingsFuture.length > 0}
+              mediaAssets={mediaAssets}
+              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
+              onOpenGroup={handleTabChange}
+              />
+            <BrandLogosTab
+              brandLogos={brandLogos}
+              onAddLogo={handleAddBrandLogo}
+              onUpdateLogo={handleUpdateBrandLogo}
+              onDeleteLogo={handleDeleteBrandLogo}
+              mediaAssets={mediaAssets}
+              onOpenUpload={() => handleOpenUpload("")}
+            />
+            </div>
           )}
 
           {activeTab === "testimonials" && (
+            <div className="space-y-8">
+              <HomepageTab group="testimonials" embedded
+              editSettings={editSettings}
+              onSettingChange={handleSettingChange}
+              onSave={handleSaveSettings}
+              isSaving={isSavingSettings}
+              hasUnsaved={hasUnsavedSettings}
+              onUndo={handleUndoSettings}
+              onRedo={handleRedoSettings}
+              canUndo={settingsHistory.length > 0}
+              canRedo={settingsFuture.length > 0}
+              mediaAssets={mediaAssets}
+              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
+              onOpenGroup={handleTabChange}
+              />
             <TestimonialsTab
               testimonials={testimonials}
               onAddTestimonial={handleAddTestimonial}
@@ -1005,18 +905,25 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               mediaAssets={mediaAssets}
               onOpenUpload={() => handleOpenUpload("")}
             />
+            </div>
           )}
 
-          {activeTab === "intake_form" && (
-            <IntakeFormTab
-              fields={intakeFields}
-              onAddField={handleAddIntakeField}
-              onUpdateField={handleUpdateIntakeField}
-              onDeleteField={handleDeleteIntakeField}
-            />
-          )}
-
-          {activeTab === "navigation" && (
+          {activeTab === "footer" && (
+            <div className="space-y-8">
+              <HomepageTab group="footer"
+              editSettings={editSettings}
+              onSettingChange={handleSettingChange}
+              onSave={handleSaveSettings}
+              isSaving={isSavingSettings}
+              hasUnsaved={hasUnsavedSettings}
+              onUndo={handleUndoSettings}
+              onRedo={handleRedoSettings}
+              canUndo={settingsHistory.length > 0}
+              canRedo={settingsFuture.length > 0}
+              mediaAssets={mediaAssets}
+              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
+              onOpenGroup={handleTabChange}
+              />
             <NavigationTab
               navItems={navigationMenu}
               onAddItem={handleAddNavItem}
@@ -1024,6 +931,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onDeleteItem={handleDeleteNavItem}
               onReorder={handleReorderNavItems}
             />
+            </div>
           )}
 
           {activeTab === "submissions" && (
