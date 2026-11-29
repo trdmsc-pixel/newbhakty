@@ -279,7 +279,7 @@ const SectionPanel: React.FC<{ title: string; summary: string; fields: HField[];
         <h3 className="text-admin-h3 font-semibold text-[var(--a-text)]">{title}</h3>
         {summary && <p className="text-admin-meta text-[var(--a-text-3)] mt-0.5">{summary}</p>}
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-8">
         {main.map((f) => (
           <FieldEditor key={f.key} f={f} value={val(f)} set={(v) => set(f.key, v)} />
         ))}
@@ -291,7 +291,7 @@ const SectionPanel: React.FC<{ title: string; summary: string; fields: HField[];
             {more ? "Fewer options" : `More options (${extra.length})`}
           </button>
           {more && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 mt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-8 mt-4">
               {extra.map((f) => (
                 <FieldEditor key={f.key} f={f} value={val(f)} set={(v) => set(f.key, v)} />
               ))}

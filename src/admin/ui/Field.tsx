@@ -35,7 +35,7 @@ export const Field: React.FC<FieldProps> = ({
             {label && (
               <label
                 htmlFor={htmlFor}
-                className="text-admin-label text-[var(--a-text)] font-semibold select-none"
+                className="text-[1.0625rem] leading-tight text-[var(--a-text)] font-bold select-none pl-2.5 border-l-[3px] border-[var(--a-accent)]"
               >
                 {label}
               </label>

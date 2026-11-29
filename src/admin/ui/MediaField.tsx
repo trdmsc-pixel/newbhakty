@@ -149,7 +149,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
 
   return (
     <div className={`rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] p-3 sm:p-4 space-y-3 transition-all duration-150 hover:border-[var(--a-line-strong)] ${className}`}>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col xl:flex-row xl:items-center gap-3">
         {/* Thumbnail + Name details */}
         <div className="flex items-center gap-3.5 min-w-0 w-full overflow-hidden">
           <div
