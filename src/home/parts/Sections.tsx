@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { Home } from "../useHome";
 import { mediaUrl, whatsappLink } from "../useHome";
-import type { NavigationMenuItem, Testimonial } from "../../context/SiteDataContext";
+import type { BrandLogo, NavigationMenuItem, Testimonial } from "../../context/SiteDataContext";
 import { track } from "../tracking";
 import { AutoVideo, IconArrow, IconClose, IconMenu, IconPause, IconPlay, IconWhatsApp, LogoMark, Reveal, isConstrained, prefersReducedMotion, useInView, type LogoArrangement } from "./Media";
 
@@ -336,12 +336,97 @@ const Marquee: React.FC<{ items: string[]; speed: number; label: string; reverse
   );
 };
 
-export const Proof: React.FC<{ h: Home }> = ({ h }) => {
+// Brand logos: every logo rendered as a clean white mark at one height.
+type LogoLook = { transparent: boolean; bgLight: boolean } | null;
+const lookCache = new Map<string, Promise<LogoLook>>();
+function analyseLogo(url: string): Promise<LogoLook> {
+  if (!lookCache.has(url)) {
+    lookCache.set(
+      url,
+      new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          try {
+            const w = 48;
+            const hgt = Math.max(8, Math.round((48 * img.naturalHeight) / Math.max(1, img.naturalWidth)));
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = hgt;
+            const ctx = c.getContext("2d", { willReadFrequently: true });
+            if (!ctx) return resolve(null);
+            ctx.drawImage(img, 0, 0, w, hgt);
+            const d = ctx.getImageData(0, 0, w, hgt).data;
+            let clear = 0;
+            for (let i = 3; i < d.length; i += 4) if (d[i] < 40) clear++;
+            const corner = (x: number, y: number) => {
+              const i = (y * w + x) * 4;
+              return (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+            };
+            const bg = (corner(0, 0) + corner(w - 1, 0) + corner(0, hgt - 1) + corner(w - 1, hgt - 1)) / 4;
+            resolve({ transparent: clear / (d.length / 4) > 0.08, bgLight: bg > 0.6 });
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      })
+    );
+  }
+  return lookCache.get(url)!;
+}
+
+const BrandLogoImg: React.FC<{ logo: BrandLogo; mono: boolean }> = ({ logo, mono }) => {
+  const src = mediaUrl(logo.url);
+  const [look, setLook] = useState<LogoLook>(null);
+  useEffect(() => {
+    let alive = true;
+    if (mono && logo.display_mode !== "original") analyseLogo(src).then((l) => alive && setLook(l));
+    return () => {
+      alive = false;
+    };
+  }, [src, mono, logo.display_mode]);
+  let style: React.CSSProperties | undefined;
+  if (mono && logo.display_mode !== "original") {
+    if (!look || look.transparent) style = { filter: "brightness(0) invert(1)" };
+    else if (look.bgLight) style = { filter: "grayscale(1) invert(1) contrast(1.6) brightness(1.1)", mixBlendMode: "screen" };
+    else style = { filter: "grayscale(1) brightness(4) contrast(1.8)", mixBlendMode: "screen" };
+  }
+  return <img className="hp-brandlogo" src={src} alt={logo.name} crossOrigin="anonymous" loading="lazy" decoding="async" draggable={false} style={style} />;
+};
+
+const LogoMarquee: React.FC<{ logos: BrandLogo[]; speed: number; reverse?: boolean; mono: boolean }> = ({ logos, speed, reverse, mono }) => {
+  if (!logos.length) return null;
+  const reps = Math.max(1, Math.ceil(10 / logos.length));
+  const group = (hidden: boolean, k: string) => (
+    <div className="hp-marquee__group" aria-hidden={hidden || undefined} key={k}>
+      {logos.map((l) => (
+        <span key={l.id} className="hp-marquee__item hp-marquee__item--logo">
+          <BrandLogoImg logo={l} mono={mono} />
+        </span>
+      ))}
+    </div>
+  );
+  const half = (p: string) => Array.from({ length: reps }, (_, i) => group(p === "b" || i > 0, `${p}${i}`));
+  return (
+    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={`Brands: ${logos.map((l) => l.name).join(", ")}`}>
+      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${speed}s` }}>
+        {half("a")}
+        {half("b")}
+      </div>
+    </div>
+  );
+};
+
+export const Proof: React.FC<{ h: Home; logos?: BrandLogo[] }> = ({ h, logos = [] }) => {
   const clients = h.list("hp_proof_clients");
   const legacy = h.list("hp_legacy_brands");
   const speed = h.n("hp_proof_speed", 48);
   const style = h.s("hp_proof_style") || "duo";
-  const showLegacy = h.b("hp_legacy_show") && legacy.length > 0;
+  const useLogos = h.s("hp_proof_brands_mode") === "logos";
+  const visibleLogos = logos.filter((l) => l.is_visible !== false && l.url && (l.name || "").trim() && !/new brand/i.test(l.name));
+  const showLegacy = h.b("hp_legacy_show") && (useLogos ? visibleLogos.length > 0 : legacy.length > 0);
   if (!clients.length && !showLegacy) return null;
   const outline = (row: "a" | "b") => style === "outline" || (style === "duo" && row === "b");
   return (
@@ -358,9 +443,14 @@ export const Proof: React.FC<{ h: Home }> = ({ h }) => {
       </div>
       <div data-size={h.s("hp_proof_size") || "lg"}>
         {clients.length > 0 && <Marquee items={clients} speed={speed} label={`Clients: ${clients.join(", ")}`} itemClass={outline("a") ? "hp-name--outline" : ""} spotlight={style === "spotlight"} />}
-        {showLegacy && (
-          <Marquee items={legacy} speed={speed * 1.15} reverse={style === "duo" || style === "spotlight"} label={`Brands: ${legacy.join(", ")}`} itemClass={outline("b") ? "hp-name--outline" : ""} spotlight={style === "spotlight"} />
-        )}
+        {showLegacy &&
+          (useLogos ? (
+            <div style={{ ["--logo-row" as any]: `${h.n("hp_proof_logo_height", 30)}px` }}>
+              <LogoMarquee logos={visibleLogos} speed={speed * 1.15} reverse={style !== "solid"} mono={h.b("hp_proof_logo_mono")} />
+            </div>
+          ) : (
+            <Marquee items={legacy} speed={speed * 1.15} reverse={style === "duo" || style === "spotlight"} label={`Brands: ${legacy.join(", ")}`} itemClass={outline("b") ? "hp-name--outline" : ""} spotlight={style === "spotlight"} />
+          ))}
       </div>
     </section>
   );

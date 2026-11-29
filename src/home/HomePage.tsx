@@ -92,7 +92,7 @@ const setJsonLd = (id: string, data: unknown | null) => {
 
 export default function HomePage({ navigate }: { navigate: (to: string) => void }) {
   const h = useHome();
-  const { portfolioWorks, navigationMenu, testimonials, siteSettings } = useSiteData();
+  const { portfolioWorks, navigationMenu, testimonials, siteSettings, brandLogos } = useSiteData();
   const lane = useMemo(laneFromLocation, []);
   const thanks = useMemo(isThankYou, []);
   const [variant] = useState(() => heroVariantFor(h.s("hp_hero_ab")));
@@ -355,7 +355,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   );
 
   const sections: Record<string, React.ReactNode> = {
-    proof: <Proof key="proof" h={h} />,
+    proof: <Proof key="proof" h={h} logos={brandLogos} />,
     triptych: <Triptych key="triptych" h={h} />,
     ticker: <Ticker key="ticker" h={h} />,
     work: (
