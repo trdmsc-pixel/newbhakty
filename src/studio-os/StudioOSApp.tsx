@@ -39,6 +39,8 @@ import { PipelineScreen } from "./screens/PipelineScreen";
 import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 const OverviewScreen = lazy(() => import("./screens/OverviewScreen").then((m) => ({ default: m.OverviewScreen })));
 const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").then((m) => ({ default: m.WeeklyReviewScreen })));
+import { useNewInquiryCount } from "./inquiries";
+const InquiriesScreen = lazy(() => import("./screens/InquiriesScreen").then((m) => ({ default: m.InquiriesScreen })));
 const ClientsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.ClientsScreen })));
 const SettingsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.SettingsScreen })));
 import { QuickAddModal } from "./components/QuickAddModal";
@@ -249,6 +251,8 @@ const StudioOSShell: React.FC<{
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [setQuickAddOpen, setRoute, undoLast]);
 
+  const newInquiries = useNewInquiryCount();
+
   type NavItem = { id: StudioRoute; label: string; icon: React.ReactNode; badge?: string; urgent?: boolean; group: string; matches?: StudioRoute[] };
   const navItems: NavItem[] = [
     // My work — tasks and messages
@@ -257,6 +261,7 @@ const StudioOSShell: React.FC<{
     { group: "My work", id: "mail", label: "Mail", icon: <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: mailCount > 0 ? String(mailCount) : undefined },
     // Productions — projects and clients
     { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
+    { group: "Productions", id: "inquiries", label: "Inquiries", icon: <Inbox className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: newInquiries > 0 ? String(newInquiries) : undefined, urgent: newInquiries > 0 },
     { group: "Productions", id: "clients", label: "Clients", icon: <Users className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Studio — big picture
     { group: "Studio", id: "overview", label: "Overview", icon: <LayoutDashboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
@@ -264,7 +269,7 @@ const StudioOSShell: React.FC<{
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
   ];
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "money", "weekly_review", "clients"];
+  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "money", "weekly_review", "clients", "inquiries"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -580,6 +585,7 @@ const StudioOSShell: React.FC<{
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
+            {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}
             {route === "overview" && <OverviewScreen />}
             {route === "settings" && (
               <SettingsScreen onInstallPWA={handleInstallPWA} canInstallPWA={Boolean(deferredPrompt)} />

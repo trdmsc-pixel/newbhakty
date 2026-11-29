@@ -296,6 +296,7 @@ export type StudioRoute =
   | "table"
   | "weekly_review"
   | "clients"
+  | "inquiries"
   | "money"
   | "settings"
   | "project_detail";

@@ -6,6 +6,7 @@
  *    promises due → due today → urgent
  * Side: deadlines, waiting on clients, 7-day load.
  */
+import { useUnseenInquiries } from "../inquiries";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { addDays, differenceInCalendarDays, format, formatDistanceToNowStrict, parseISO } from "date-fns";
@@ -227,6 +228,7 @@ export const TodayScreen: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      <InquiryAlert onOpen={() => setRoute("inquiries")} />
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div className="min-w-0">
@@ -632,5 +634,36 @@ export const TodayScreen: React.FC = () => {
 
       <TeamLoadCard compact />
     </div>
+  );
+};
+
+
+/** New website inquiries, shown at the top of Today until the owner opens Inquiries. */
+const InquiryAlert: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
+  const { isOwner } = useStudioOS();
+  const fresh = useUnseenInquiries();
+  if (!isOwner || fresh.length === 0) return null;
+  const first = fresh[0];
+  const who = first.contact?.name || first.client?.name || "Someone";
+  const org = first.client?.organisation && first.client.organisation !== who ? ` from ${first.client.organisation}` : "";
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="sos-card w-full text-left p-4 flex items-center gap-4"
+      style={{ borderColor: "var(--sos-primary)", boxShadow: "0 0 0 1px var(--sos-primary)" }}
+    >
+      <span className="relative flex h-3 w-3 shrink-0">
+        <span className="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping" style={{ background: "var(--sos-primary)" }} />
+        <span className="relative inline-flex h-3 w-3 rounded-full" style={{ background: "var(--sos-primary)" }} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
+          {fresh.length === 1 ? `New inquiry: ${who}${org}` : `${fresh.length} new inquiries · latest ${who}${org}`}
+        </span>
+        <span className="block text-[13px] truncate" style={{ color: "var(--sos-text-2)" }}>{first.brief || "Website inquiry"}</span>
+      </span>
+      <span className="text-[13px] font-semibold shrink-0" style={{ color: "var(--sos-primary)" }}>Review →</span>
+    </button>
   );
 };
