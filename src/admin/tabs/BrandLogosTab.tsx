@@ -53,7 +53,7 @@ const ModePicker: React.FC<{ value?: LogoDisplayMode; onChange: (m: LogoDisplayM
         role="radio"
         aria-checked={value === m}
         onClick={() => onChange(m)}
-        className={`px-2.5 h-7 rounded-full text-[11px] font-semibold capitalize transition-colors ${value === m ? "bg-[var(--a-inverse)] text-[var(--a-inverse-text)]" : "text-[var(--a-text-2)] hover:text-[var(--a-text)]"}`}
+        className={`px-2.5 h-7 rounded-full text-[0.75rem] font-semibold capitalize transition-colors ${value === m ? "bg-[var(--a-inverse)] text-[var(--a-inverse-text)]" : "text-[var(--a-text-2)] hover:text-[var(--a-text)]"}`}
       >
         {m}
       </button>
@@ -163,7 +163,7 @@ export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
 
         {viewMode === "preview" ? (
           <div className="rounded-[1.25rem] overflow-hidden border border-[var(--a-line)]" style={{ background: SITE_BG }}>
-            <p className="text-center font-mono text-[11px] uppercase tracking-[0.2em] text-white/45 pt-6">Trusted by</p>
+            <p className="text-center font-mono text-[0.75rem] uppercase tracking-[0.2em] text-white/45 pt-6">Trusted by</p>
             <div className="relative overflow-hidden py-6">
               <div className="absolute inset-y-0 left-0 w-16 z-10 pointer-events-none" style={{ background: `linear-gradient(to right, ${SITE_BG}, transparent)` }} />
               <div className="absolute inset-y-0 right-0 w-16 z-10 pointer-events-none" style={{ background: `linear-gradient(to left, ${SITE_BG}, transparent)` }} />
@@ -176,7 +176,7 @@ export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
               </div>
             </div>
             {shown.some((l) => l.is_visible === false) && (
-              <p className="text-center text-[11px] text-white/45 pb-5">Hidden logos are left out of this preview.</p>
+              <p className="text-center text-[0.75rem] text-white/45 pb-5">Hidden logos are left out of this preview.</p>
             )}
           </div>
         ) : viewMode === "list" ? (

@@ -46,7 +46,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type="button"
         disabled={disabled || loading}
-        className={`inline-flex items-center justify-center gap-2 rounded-full transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed select-none ${sizeClasses} ${variantClasses} ${className}`}
+        className={`${variant === "accent" || variant === "primary" ? "a-shine " : variant === "secondary" ? "a-glow " : ""}inline-flex items-center justify-center gap-2 rounded-full transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed select-none ${sizeClasses} ${variantClasses} ${className}`}
         {...props}
       >
         {loading ? (

@@ -35,9 +35,9 @@ export const Toggle: React.FC<ToggleProps> = ({
         }`}
       >
         <motion.div
-          animate={{ x: checked ? 20 : 0 }}
+          animate={{ x: checked ? "1.25rem" : "0rem" }}
           transition={{ type: "spring", stiffness: 500, damping: 30 }}
-          className="w-[1.25rem] h-[1.25rem] rounded-full bg-[var(--a-inverse)] shadow-sm"
+          className={`w-[1.25rem] h-[1.25rem] rounded-full shadow-sm ${checked ? "bg-white" : "bg-[var(--a-text-2)]"}`}
         />
       </button>
       {label && (

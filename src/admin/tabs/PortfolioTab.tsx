@@ -332,7 +332,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="font-mono text-admin-eyebrow text-[var(--a-text-3)]">ON THE HOMEPAGE</span>
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider border ${
+                      className={`px-2.5 py-1 rounded-full text-[0.75rem] font-mono uppercase tracking-wider border ${
                         editFilm.published && !editFilm.confidential
                           ? "bg-[var(--a-ok-bg)] text-[var(--a-ok-text)] border-[var(--a-success)]/30"
                           : "bg-[var(--a-warn-bg)] text-[var(--a-warn-text)] border-[var(--a-warning)]/30"

@@ -137,6 +137,12 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
   const toast = useToast();
 
+  // Larger, responsive base size for the admin only (everything is rem-based).
+  useEffect(() => {
+    document.documentElement.classList.add("tcs-admin-root");
+    return () => document.documentElement.classList.remove("tcs-admin-root");
+  }, []);
+
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try { return localStorage.getItem("tcs_admin_dark") === "true"; } catch { return false; }
   });

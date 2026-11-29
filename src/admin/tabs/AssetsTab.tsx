@@ -181,7 +181,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
                           />
                         )}
 
-                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-black/60 text-white backdrop-blur-sm">
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[0.75rem] font-mono font-bold bg-black/60 text-white backdrop-blur-sm">
                           {isVideo ? "VIDEO" : "IMAGE"}
                         </span>
                       </div>

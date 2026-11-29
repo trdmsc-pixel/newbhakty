@@ -71,6 +71,22 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [glass, setGlass] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("tcs_admin_glass") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleGlass = () =>
+    setGlass((g) => {
+      try {
+        localStorage.setItem("tcs_admin_glass", String(!g));
+      } catch {
+        /* ignore */
+      }
+      return !g;
+    });
 
   // ⌘K / Ctrl+K global shortcut
   React.useEffect(() => {
@@ -96,23 +112,30 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   };
 
   return (
-    <div className={`tcs-admin ${darkMode ? "tcs-admin-dark" : ""} p-0 md:p-4 lg:p-5`}>
-      {/* Main 32px Rounded Studio OS Panel */}
-      <div className="admin-panel-shell max-w-[1440px] mx-auto min-h-screen md:min-h-[calc(100vh-40px)] flex overflow-hidden">
+    <div className={`tcs-admin ${darkMode ? "tcs-admin-dark" : ""} ${glass ? "tcs-admin-glass" : ""}`}>
+      {glass && (
+        <div className="tcs-admin-aurora" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
+      {/* Full-width shell: fixed sidebar, only the middle column scrolls */}
+      <div className="admin-panel-shell relative h-screen h-[100dvh] flex overflow-hidden">
         {/* Desktop / Tablet Collapsible Left Sidebar */}
         <aside
-          className={`hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 ${
-            sidebarCollapsed ? "w-[76px]" : "w-[252px]"
+          className={`a-side hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 ${
+            sidebarCollapsed ? "w-[4.75em]" : "w-[15em]"
           }`}
           style={{ borderColor: "var(--a-line)", background: "var(--a-surface-1)" }}
         >
-          <div className="p-4 space-y-6 overflow-y-auto">
+          <div className="p-[0.75em] space-y-[0.9em] overflow-hidden">
             {/* Brand Header + Collapse */}
             <div className="flex items-center justify-between gap-2">
               {!sidebarCollapsed && (
                 <div className="min-w-0 flex-1">
-                  <StudioLogo surface={darkMode ? "dark" : "light"} height={22} />
-                  <p className="text-[11px] mt-1 truncate" style={{ color: "var(--a-text-3)" }}>
+                  <StudioLogo surface={darkMode ? "dark" : "light"} height={26} />
+                  <p className="text-[0.75em] mt-1 truncate" style={{ color: "var(--a-text-3)" }}>
                     Studio CMS
                   </p>
                 </div>
@@ -132,7 +155,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <div className="space-y-1">
               {!sidebarCollapsed && (
                 <p
-                  className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider"
+                  className="px-3 pb-1 text-[0.75em] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--a-text-3)" }}
                 >
                   Website
@@ -147,18 +170,18 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     type="button"
                     onClick={() => handleSelect(item.id)}
                     title={sidebarCollapsed ? item.label : undefined}
-                    className="w-full flex items-center gap-2.5 px-3 h-10 rounded-full text-[14px] font-medium transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-2.5 px-3 h-[2.15em] rounded-full text-[0.8125em] font-medium transition-colors cursor-pointer"
                     style={{
                       background: active ? "var(--a-blue)" : "transparent",
                       color: active ? "#FFFFFF" : "var(--a-text-2)",
                     }}
                   >
-                    <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+                    <Icon className="w-[1.05em] h-[1.05em] shrink-0" strokeWidth={1.75} />
                     {!sidebarCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
                     {!sidebarCollapsed && (websiteBadges[item.id] || 0) > 0 && (
                       <span
                         title={`${websiteBadges[item.id]} to fill before launch`}
-                        className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold flex items-center justify-center"
+                        className="min-w-[20px] h-5 px-1.5 rounded-full text-[0.75em] font-semibold flex items-center justify-center"
                         style={{ background: active ? "rgba(255,255,255,0.22)" : "var(--a-warn-bg)", color: active ? "#FFFFFF" : "var(--a-warn-text)" }}
                       >
                         {websiteBadges[item.id]}
@@ -173,7 +196,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <div className="space-y-1">
               {!sidebarCollapsed && (
                 <p
-                  className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider"
+                  className="px-3 pb-1 text-[0.75em] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--a-text-3)" }}
                 >
                   Channels
@@ -188,19 +211,19 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     type="button"
                     onClick={() => handleSelect(item.id)}
                     title={sidebarCollapsed ? item.label : undefined}
-                    className="w-full flex items-center justify-between gap-2.5 px-3 h-10 rounded-full text-[14px] font-medium transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2.5 px-3 h-[2.15em] rounded-full text-[0.8125em] font-medium transition-colors cursor-pointer"
                     style={{
                       background: active ? "var(--a-blue)" : "transparent",
                       color: active ? "#FFFFFF" : "var(--a-text-2)",
                     }}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+                      <Icon className="w-[1.05em] h-[1.05em] shrink-0" strokeWidth={1.75} />
                       {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                     </span>
                     {!sidebarCollapsed && item.badge > 0 && (
                       <span
-                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                        className="px-2 py-0.5 rounded-full text-[0.75em] font-semibold"
                         style={{
                           background: active ? "rgba(255,255,255,0.22)" : "var(--a-danger-bg)",
                           color: active ? "#FFFFFF" : "var(--a-danger-text)",
@@ -216,18 +239,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           </div>
 
           {/* Sidebar Bottom: Live Site, Light/Dark Toggle, Sign Out */}
-          <div className="p-4 border-t space-y-2" style={{ borderColor: "var(--a-line)" }}>
-            <a
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              title={sidebarCollapsed ? "Live site" : undefined}
-              className="w-full flex items-center gap-2.5 px-3 h-9 rounded-full text-[13px] font-medium hover:opacity-80 transition-opacity"
-              style={{ color: "var(--a-text-2)" }}
-            >
-              <ExternalLink className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              {!sidebarCollapsed && <span>Live site</span>}
-            </a>
+          <div className="px-3 py-[0.6em] border-t space-y-2" style={{ borderColor: "var(--a-line)" }}>
 
             <div className="flex items-center justify-between gap-2 pt-1">
               {/* Two-icon Sun / Moon pill matching Studio OS */}
@@ -259,6 +271,20 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 >
                   <Moon className="w-3.5 h-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={toggleGlass}
+                  className="w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer"
+                  style={{
+                    background: glass ? "var(--a-accent)" : "transparent",
+                    color: glass ? "#FFFFFF" : "var(--a-text-3)",
+                  }}
+                  aria-label="Glass mode"
+                  aria-pressed={glass}
+                  title="Frosted glass"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                </button>
               </div>
 
               {!sidebarCollapsed && (
@@ -281,7 +307,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         <div className="flex-1 flex flex-col min-w-0">
           {/* Top Bar */}
           <header
-            className="h-16 md:h-[72px] px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
+            className="h-16 md:h-[4.25rem] px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
             style={{ borderColor: "var(--a-line)", background: "var(--a-surface-1)" }}
           >
             <div className="flex items-center gap-2.5 flex-1 max-w-md">
@@ -299,13 +325,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               <button
                 type="button"
                 onClick={() => setCommandPaletteOpen(true)}
-                className="flex items-center gap-2.5 px-4 h-10 rounded-full flex-1 text-left cursor-pointer transition-opacity hover:opacity-90"
+                className="flex items-center gap-2.5 px-4 h-[2.6rem] rounded-full flex-1 text-left cursor-pointer transition-opacity hover:opacity-90"
                 style={{ background: "var(--a-surface-2)", color: "var(--a-text-3)" }}
               >
                 <Search className="w-4 h-4 shrink-0" />
-                <span className="text-[13px] truncate flex-1">Search sections or actions…</span>
+                <span className="text-[0.8125rem] truncate flex-1">Search sections or actions…</span>
                 <kbd
-                  className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded"
+                  className="hidden sm:inline-block px-1.5 py-0.5 text-[0.75rem] font-semibold rounded"
                   style={{ background: "var(--a-surface-1)", color: "var(--a-text-3)" }}
                 >
                   ⌘K
@@ -319,31 +345,33 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 href="/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 h-9 rounded-full text-[13px] font-semibold text-white transition-transform hover:-translate-y-[1px]"
+                className="a-shine hidden sm:inline-flex items-center gap-2 px-5 h-[2.6rem] rounded-full text-[0.875rem] font-semibold text-white transition-transform hover:-translate-y-[1px]"
                 style={{ background: "var(--a-blue)" }}
               >
                 <span>Live site</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
 
-              <div
-                className="hidden sm:flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-full border"
-                style={{ borderColor: "var(--a-line)" }}
-              >
-                <div
-                  className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center"
-                  style={{ background: "var(--a-accent)" }}
-                >
+              <div className="hidden sm:flex items-center gap-3 pl-1.5 pr-1.5 h-[2.6rem] rounded-full border" style={{ borderColor: "var(--a-line)", background: "var(--a-surface-1)" }}>
+                <div className="w-[2.05rem] h-[2.05rem] rounded-full text-white text-[0.75rem] font-bold flex items-center justify-center shrink-0" style={{ background: "var(--a-accent)" }}>
                   SS
                 </div>
-                <div className="leading-tight">
-                  <p className="text-[12px] font-semibold" style={{ color: "var(--a-text)" }}>
+                <div className="leading-tight min-w-0">
+                  <p className="text-[0.8125rem] font-semibold" style={{ color: "var(--a-text)" }}>
                     Shyam Sharma
                   </p>
-                  <p className="text-[10px] truncate max-w-[130px]" style={{ color: "var(--a-text-3)" }}>
+                  <p className="text-[0.75rem] truncate max-w-[11rem]" style={{ color: "var(--a-text-3)" }}>
                     {userEmail}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="ml-1 inline-flex items-center gap-1.5 px-3.5 h-[2.05rem] rounded-full text-[0.8125rem] font-semibold cursor-pointer transition-opacity hover:opacity-85"
+                  style={{ background: "var(--a-danger-bg)", color: "var(--a-danger-text)" }}
+                >
+                  <LogOut className="w-4 h-4" /> Sign out
+                </button>
               </div>
             </div>
           </header>
@@ -375,7 +403,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             >
               <div className="min-w-0">
                 <StudioLogo surface={darkMode ? "dark" : "light"} height={20} />
-                <p className="text-[11px] mt-1 truncate" style={{ color: "var(--a-text-3)" }}>
+                <p className="text-[0.75rem] mt-1 truncate" style={{ color: "var(--a-text-3)" }}>
                   Studio CMS · {userEmail}
                 </p>
               </div>
@@ -392,7 +420,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
             <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
               <div>
-                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--a-text-3)" }}>
+                <p className="px-3 mb-1.5 text-[0.75rem] font-semibold uppercase tracking-wider" style={{ color: "var(--a-text-3)" }}>
                   Website
                 </p>
                 <div className="space-y-0.5">
@@ -404,7 +432,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                         key={t.id}
                         type="button"
                         onClick={() => handleSelect(t.id)}
-                        className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium"
+                        className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[0.9375rem] font-medium"
                         style={{
                           background: active ? "var(--a-blue)" : "transparent",
                           color: active ? "#FFFFFF" : "var(--a-text)",
@@ -419,7 +447,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               </div>
 
               <div>
-                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--a-text-3)" }}>
+                <p className="px-3 mb-1.5 text-[0.75rem] font-semibold uppercase tracking-wider" style={{ color: "var(--a-text-3)" }}>
                   Channels
                 </p>
                 <div className="space-y-0.5">
@@ -431,7 +459,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                         key={c.id}
                         type="button"
                         onClick={() => handleSelect(c.id)}
-                        className="w-full flex items-center justify-between gap-2 px-3 h-12 rounded-[14px] text-[15px] font-medium"
+                        className="w-full flex items-center justify-between gap-2 px-3 h-12 rounded-[14px] text-[0.9375rem] font-medium"
                         style={{
                           background: active ? "var(--a-blue)" : "transparent",
                           color: active ? "#FFFFFF" : "var(--a-text)",
@@ -443,7 +471,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                         </span>
                         {c.badge > 0 && (
                           <span
-                            className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                            className="px-2 py-0.5 rounded-full text-[0.75rem] font-semibold"
                             style={{ background: "var(--a-danger-bg)", color: "var(--a-danger-text)" }}
                           >
                             {c.badge}
@@ -459,7 +487,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 <button
                   type="button"
                   onClick={onToggleDarkMode}
-                  className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium"
+                  className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[0.9375rem] font-medium"
                   style={{ color: "var(--a-text)" }}
                 >
                   {darkMode ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
@@ -469,7 +497,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                   href="/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium"
+                  className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[0.9375rem] font-medium"
                   style={{ color: "var(--a-text)" }}
                 >
                   <ExternalLink className="w-[18px] h-[18px]" /> Open live site
@@ -481,7 +509,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="w-full flex items-center justify-center gap-2 h-12 rounded-[14px] text-[15px] font-semibold"
+                className="w-full flex items-center justify-center gap-2 h-12 rounded-[14px] text-[0.9375rem] font-semibold"
                 style={{ background: "var(--a-danger-bg)", color: "var(--a-danger-text)" }}
               >
                 <LogOut className="w-4 h-4" /> Sign out
@@ -519,14 +547,14 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 {btn.icon}
                 {Boolean(btn.badge && btn.badge > 0) && (
                   <span
-                    className="absolute -top-1 -right-1.5 w-4 h-4 rounded-full text-white text-[9px] font-bold flex items-center justify-center"
+                    className="absolute -top-1 -right-1.5 w-4 h-4 rounded-full text-white text-[0.75rem] font-bold flex items-center justify-center"
                     style={{ background: "var(--a-crimson)" }}
                   >
                     {btn.badge}
                   </span>
                 )}
               </div>
-              <span className="text-[11px] font-semibold">{btn.label}</span>
+              <span className="text-[0.75rem] font-semibold">{btn.label}</span>
             </button>
           );
         })}

@@ -30,7 +30,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             Filters
           </span>
           {activeCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[var(--a-accent-soft)] text-[var(--a-accent)] border border-[var(--a-accent)]/30">
+            <span className="px-2 py-0.5 rounded-full text-[0.75rem] font-mono font-bold bg-[var(--a-accent-soft)] text-[var(--a-accent)] border border-[var(--a-accent)]/30">
               {activeCount}
             </span>
           )}

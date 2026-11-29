@@ -82,7 +82,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 </div>
 
                 {item.shortcut && (
-                  <span className="text-admin-meta font-mono text-[11px] px-2 py-0.5 rounded-full bg-white/5 border border-[var(--a-line)] text-[var(--a-text-2)]">
+                  <span className="text-admin-meta font-mono text-[0.75rem] px-2 py-0.5 rounded-full bg-white/5 border border-[var(--a-line)] text-[var(--a-text-2)]">
                     {item.shortcut}
                   </span>
                 )}

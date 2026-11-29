@@ -160,7 +160,7 @@ const ItemsEditor: React.FC<{ value: Record<string, string>[]; item: ItemField[]
           <div key={i} className={isOpen ? "bg-[var(--a-surface-2)]" : "bg-[var(--a-surface-1)]"}>
             <div role="button" tabIndex={0} onClick={() => setOpen(isOpen ? null : i)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOpen(isOpen ? null : i)} className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-[var(--a-surface-2)]">
               {isOpen ? <ChevronDown className="w-4 h-4 text-[var(--a-text-3)] shrink-0" /> : <ChevronRight className="w-4 h-4 text-[var(--a-text-3)] shrink-0" />}
-              <span className="font-mono text-[11px] text-[var(--a-text-3)] shrink-0">{String(i + 1).padStart(2, "0")}</span>
+              <span className="font-mono text-[0.75rem] text-[var(--a-text-3)] shrink-0">{String(i + 1).padStart(2, "0")}</span>
               <span className="min-w-0 flex-1 truncate text-admin-body text-[var(--a-text)]">
                 {s.main.slice(0, 80)}
                 {s.second && <span className="text-[var(--a-text-3)]"> · {s.second.slice(0, 60)}</span>}
@@ -206,7 +206,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
     <span className="inline-flex flex-wrap items-center gap-2">
       {f.label}
       {f.todo && isEmpty(f, value) && <span className="w-1.5 h-1.5 rounded-full bg-[var(--a-warning)]" title="Needs your input" />}
-      {f.review && <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--a-text-3)]">draft</span>}
+      {f.review && <span className="text-[0.75rem] font-mono uppercase tracking-wider text-[var(--a-text-3)]">draft</span>}
     </span>
   );
   let control: React.ReactNode;
@@ -258,7 +258,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
         {control}
       </Field>
       {changed && f.type !== "items" && f.type !== "list" && (
-        <button type="button" onClick={() => set(f.def)} className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--a-text-3)] hover:text-[var(--a-text)] cursor-pointer">
+        <button type="button" onClick={() => set(f.def)} className="mt-1 inline-flex items-center gap-1 text-[0.75rem] text-[var(--a-text-3)] hover:text-[var(--a-text)] cursor-pointer">
           <RotateCcw className="w-3 h-3" /> Reset
         </button>
       )}
@@ -482,7 +482,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
           <button type="button" onClick={() => setCollapsed((c) => !c)} className="inline-flex items-center gap-2 cursor-pointer">
             {collapsed ? <ChevronRight className="w-4 h-4 text-[var(--a-text-3)]" /> : <ChevronDown className="w-4 h-4 text-[var(--a-text-3)]" />}
             <span className="text-admin-h3 font-semibold text-[var(--a-text)]">{meta.label} — page settings</span>
-            {hasUnsaved && <span className="text-[11px] text-[var(--a-warning)]">unpublished</span>}
+            {hasUnsaved && <span className="text-[0.75rem] text-[var(--a-warning)]">unpublished</span>}
           </button>
           {!collapsed && publishBar}
         </div>

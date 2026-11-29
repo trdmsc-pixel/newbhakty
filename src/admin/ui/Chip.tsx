@@ -33,7 +33,7 @@ export const Chip: React.FC<ChipProps> = ({
   if (selected) {
     return (
       <span
-        className={`inline-flex items-center gap-1.5 h-[2.25rem] px-3.5 rounded-full text-[13px] font-sans font-semibold bg-white/20 text-white border border-white/30 shrink-0 ${className}`}
+        className={`inline-flex items-center gap-1.5 h-[2.25rem] px-3.5 rounded-full text-[0.8125rem] font-sans font-semibold bg-white/20 text-white border border-white/30 shrink-0 ${className}`}
       >
         {dot && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
         <span>{content}</span>
@@ -56,7 +56,7 @@ export const Chip: React.FC<ChipProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 h-[2.25rem] px-3.5 rounded-full text-[13px] font-sans font-semibold shrink-0 select-none max-w-full min-w-0 ${statusClasses} ${className}`}
+      className={`inline-flex items-center gap-1.5 h-[2.25rem] px-3.5 rounded-full text-[0.8125rem] font-sans font-semibold shrink-0 select-none max-w-full min-w-0 ${statusClasses} ${className}`}
       title={typeof content === "string" ? content : undefined}
     >
       {dot && (

@@ -36,7 +36,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
           </p>
           {delta && (
             <span
-              className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
+              className={`px-2 py-0.5 rounded-full text-[0.75rem] font-mono font-semibold ${
                 delta.positive
                   ? "bg-[var(--a-ok-bg)] text-[var(--a-ok-text)] border border-emerald-500/25"
                   : "bg-[var(--a-danger-bg)] text-[var(--a-danger-text)] border border-red-500/25"
@@ -59,7 +59,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
           {avatars && avatars.length > 0 && (
             <div className="flex items-center justify-between pt-1">
               <AvatarStack items={avatars} />
-              <span className="text-admin-meta text-[var(--a-text-3)] font-mono text-[11px]">
+              <span className="text-admin-meta text-[var(--a-text-3)] font-mono text-[0.75rem]">
                 {progress ? `${Math.round(progress.value)}%` : ""}
               </span>
             </div>

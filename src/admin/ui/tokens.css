@@ -6,15 +6,15 @@
 
 .tcs-admin {
   /* Studio OS Canvas & Surfaces (Light Default) */
-  --a-bg: #EEF0F4;
-  --a-canvas-gradient: linear-gradient(135deg, #DCE7FB 0%, #F3F6FC 45%, #E6EEFB 100%);
-  --a-surface-1: #FFFFFF;
-  --a-surface-2: #F5F6F8;
-  --a-surface-3: #ECEEF2;
+  --a-bg: #DDE1E8;
+  --a-canvas-gradient: radial-gradient(1200px 700px at 10% -10%, #CBD5EA 0%, transparent 60%), radial-gradient(900px 600px at 100% 110%, #D9D2EE 0%, transparent 60%), linear-gradient(160deg, #DADFE8 0%, #E3E6EC 55%, #DBDFE7 100%);
+  --a-surface-1: #EEF0F4;
+  --a-surface-2: #E4E7ED;
+  --a-surface-3: #D8DCE4;
 
   /* Hairlines & Borders */
-  --a-line: #ECEEF2;
-  --a-line-strong: #D7DCE5;
+  --a-line: #D5DAE2;
+  --a-line-strong: #C3C9D4;
 
   /* Text Hierarchy */
   --a-text: #0F1115;
@@ -58,7 +58,7 @@
   --a-focus: 0 0 0 2px #2563EB;
   --a-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  font-size: 16px;
+  font-size: 1rem;
   background: var(--a-canvas-gradient);
   color: var(--a-text);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -116,7 +116,7 @@
 }
 
 .tcs-admin-container {
-  max-width: 1440px;
+  max-width: 78rem;
   margin-inline: auto;
   width: 100%;
 }
@@ -194,10 +194,10 @@
 
 /* Studio OS Surface Helpers */
 .tcs-admin .admin-panel-shell {
-  background: var(--a-surface-1);
-  border: 1px solid var(--a-line);
-  border-radius: 32px;
-  box-shadow: var(--a-shadow);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .tcs-admin .admin-card-surface {
@@ -263,3 +263,74 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ==========================================================================
+   Scale, glass mode and button shine (admin only)
+   ========================================================================== */
+
+/* Everything in the admin is rem-based: this one value scales text, buttons and spacing. */
+@media (min-width: 768px) { html.tcs-admin-root { font-size: 18.5px; } }
+@media (min-width: 1200px) and (min-height: 700px) { html.tcs-admin-root { font-size: 20px; } }
+@media (min-width: 1360px) and (min-height: 820px) { html.tcs-admin-root { font-size: 21px; } }
+@media (min-width: 1800px) and (min-height: 960px) { html.tcs-admin-root { font-size: 22px; } }
+
+/* Small print stays readable */
+.tcs-admin .text-admin-eyebrow { font-size: 0.75rem; }
+.tcs-admin .text-admin-meta { font-size: 0.875rem; }
+.tcs-admin .text-admin-label { font-size: 0.9375rem; }
+.tcs-admin .text-admin-body { font-size: 1rem; }
+
+/* The main column is the only thing that scrolls */
+.tcs-admin .admin-panel-shell > aside { height: 100%; background: color-mix(in srgb, var(--a-surface-1) 92%, transparent) !important; }
+.tcs-admin .admin-panel-shell > div > header { background: color-mix(in srgb, var(--a-surface-1) 85%, transparent) !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* ── Glass / frosted mode ─────────────────────────────────────────────── */
+.tcs-admin-aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.tcs-admin-aurora span { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(110px); opacity: .55; animation: a-drift 40s ease-in-out infinite alternate; }
+.tcs-admin-aurora span:nth-child(1) { background: #7C8CFF; left: -18vmax; top: -20vmax; }
+.tcs-admin-aurora span:nth-child(2) { background: #E07BC8; right: -20vmax; top: 18vh; animation-duration: 52s; }
+.tcs-admin-aurora span:nth-child(3) { background: #F5B76A; left: 25vw; bottom: -30vmax; animation-duration: 60s; opacity: .4; }
+.tcs-admin-dark .tcs-admin-aurora span { opacity: .28; }
+@keyframes a-drift { to { transform: translate3d(10vw, 14vh, 0) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .tcs-admin-aurora span { animation: none; } }
+.tcs-admin-glass .admin-panel-shell { position: relative; z-index: 1; }
+.tcs-admin.tcs-admin-glass {
+  --a-surface-1: rgba(255, 255, 255, 0.42);
+  --a-surface-2: rgba(255, 255, 255, 0.32);
+  --a-surface-3: rgba(255, 255, 255, 0.24);
+  --a-line: rgba(255, 255, 255, 0.55);
+  --a-line-strong: rgba(255, 255, 255, 0.75);
+  --a-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 20px 50px -20px rgba(30, 30, 60, 0.25);
+}
+.tcs-admin.tcs-admin-dark.tcs-admin-glass {
+  --a-surface-1: rgba(28, 28, 34, 0.55);
+  --a-surface-2: rgba(40, 40, 48, 0.45);
+  --a-surface-3: rgba(56, 56, 66, 0.45);
+  --a-line: rgba(255, 255, 255, 0.10);
+  --a-line-strong: rgba(255, 255, 255, 0.18);
+}
+.tcs-admin-glass aside,
+.tcs-admin-glass header,
+.tcs-admin-glass [class*="bg-[var(--a-surface-1)]"],
+.tcs-admin-glass [class*="bg-[var(--a-surface-2)]"],
+.tcs-admin-glass .admin-card-surface {
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+}
+
+/* ── Buttons: shimmer + glow ─────────────────────────────────────────── */
+.tcs-admin .a-shine { position: relative; overflow: hidden; isolation: isolate; box-shadow: 0 6px 22px -8px color-mix(in srgb, var(--a-accent) 70%, transparent); }
+.tcs-admin .a-shine::after {
+  content: ""; position: absolute; inset: -2px; z-index: 1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 48%, transparent 66%);
+  transform: translateX(-120%); transition: none;
+}
+.tcs-admin .a-shine:hover::after { transform: translateX(120%); transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+.tcs-admin .a-shine:hover { box-shadow: 0 10px 34px -8px color-mix(in srgb, var(--a-accent) 85%, transparent), 0 0 0 1px rgba(255, 255, 255, 0.18) inset; transform: translateY(-1px); }
+.tcs-admin .a-glow:hover { box-shadow: 0 0 0 1px var(--a-line-strong), 0 8px 26px -10px color-mix(in srgb, var(--a-accent) 55%, transparent); }
+@media (prefers-reduced-motion: reduce) { .tcs-admin .a-shine:hover::after { transition: none; } }
+
+/* Sidebar sizes itself to the window height so it never needs to scroll */
+.tcs-admin .a-side { font-size: min(1rem, 2.15vh); }
+.tcs-admin .a-side .space-y-1 > * + * { margin-top: 0.15em; }

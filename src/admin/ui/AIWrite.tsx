@@ -58,7 +58,7 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] font-semibold bg-[var(--a-accent-soft)] text-[var(--a-accent)] hover:brightness-95 cursor-pointer"
+        className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[0.75rem] font-semibold bg-[var(--a-accent-soft)] text-[var(--a-accent)] hover:brightness-95 cursor-pointer"
         aria-expanded={open}
         title={`Write ${field} with AI (Gemini)`}
       >
@@ -67,7 +67,7 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
       {open && (
         <div className="absolute right-0 top-9 z-[90] w-[min(92vw,380px)] rounded-[1.25rem] border border-[var(--a-line)] bg-[var(--a-surface-1)] shadow-[var(--a-shadow-floating)] p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold text-[var(--a-text)] truncate">✨ {field}</p>
+            <p className="text-[0.8125rem] font-semibold text-[var(--a-text)] truncate">✨ {field}</p>
             <button type="button" onClick={() => setOpen(false)} className="p-1 rounded-full text-[var(--a-text-3)] hover:text-[var(--a-text)] cursor-pointer" aria-label="Close">
               <X className="w-4 h-4" />
             </button>
@@ -78,14 +78,14 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
               onChange={(e) => setInstruction(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), generate())}
               placeholder={value ? "e.g. shorter, more premium, add urgency" : "What should it say?"}
-              className="flex-1 min-w-0 h-9 px-3 rounded-full border border-[var(--a-line)] bg-[var(--a-surface-2)] text-[13px] text-[var(--a-text)] outline-none focus:border-[var(--a-accent)]"
+              className="flex-1 min-w-0 h-9 px-3 rounded-full border border-[var(--a-line)] bg-[var(--a-surface-2)] text-[0.8125rem] text-[var(--a-text)] outline-none focus:border-[var(--a-accent)]"
               aria-label="Instruction for AI"
             />
-            <button type="button" disabled={busy} onClick={generate} className="h-9 px-3.5 rounded-full text-[12px] font-semibold text-white bg-[var(--a-accent)] disabled:opacity-60 inline-flex items-center gap-1.5 cursor-pointer">
+            <button type="button" disabled={busy} onClick={generate} className="h-9 px-3.5 rounded-full text-[0.75rem] font-semibold text-white bg-[var(--a-accent)] disabled:opacity-60 inline-flex items-center gap-1.5 cursor-pointer">
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} {suggestions.length ? "Again" : "Generate"}
             </button>
           </div>
-          {error && <p className="text-[12px] text-[var(--a-danger-text)]">{error}</p>}
+          {error && <p className="text-[0.75rem] text-[var(--a-danger-text)]">{error}</p>}
           {suggestions.map((s, i) => (
             <button
               key={i}
@@ -94,13 +94,13 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
                 onApply(s);
                 setOpen(false);
               }}
-              className="w-full text-left p-3 rounded-[14px] bg-[var(--a-surface-2)] hover:bg-[var(--a-surface-3)] text-[13px] text-[var(--a-text)] leading-snug cursor-pointer"
+              className="w-full text-left p-3 rounded-[14px] bg-[var(--a-surface-2)] hover:bg-[var(--a-surface-3)] text-[0.8125rem] text-[var(--a-text)] leading-snug cursor-pointer"
               title="Use this"
             >
               {s}
             </button>
           ))}
-          {!suggestions.length && !busy && !error && <p className="text-[12px] text-[var(--a-text-3)]">Three on-brand options. Click one to use it — then Save.</p>}
+          {!suggestions.length && !busy && !error && <p className="text-[0.75rem] text-[var(--a-text-3)]">Three on-brand options. Click one to use it — then Save.</p>}
         </div>
       )}
     </div>

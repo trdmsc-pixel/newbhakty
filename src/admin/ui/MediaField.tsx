@@ -277,7 +277,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
       {ai && (
         <div className="rounded-[14px] border border-[var(--a-line)] bg-[var(--a-surface-1)] p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[12px] font-semibold text-[var(--a-text)] inline-flex items-center gap-1.5">
+            <p className="text-[0.75rem] font-semibold text-[var(--a-text)] inline-flex items-center gap-1.5">
               {ai.busy ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--a-accent)]" /> : <span aria-hidden>✨</span>} {ai.busy || "AI for this upload"}
             </p>
             {!ai.busy && (
@@ -290,7 +290,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
             <div className="flex items-center gap-3">
               <img src={ai.poster.preview} alt="Suggested poster frame" className="w-28 h-auto rounded-[8px] border border-[var(--a-line)]" />
               <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-[12px] text-[var(--a-text-2)]">Poster frame{ai.poster.reason ? ` — ${ai.poster.reason}` : ""}</p>
+                <p className="text-[0.75rem] text-[var(--a-text-2)]">Poster frame{ai.poster.reason ? ` — ${ai.poster.reason}` : ""}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {onPoster && (
                     <Button size="sm" variant="primary" onClick={() => { onPoster(ai.poster!.url); toast.success("Poster applied — remember to save."); }}>
@@ -305,7 +305,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
             </div>
           )}
           {ai.meta && (
-            <div className="space-y-1.5 text-[12px]">
+            <div className="space-y-1.5 text-[0.75rem]">
               {([
                 ["Alt text", ai.meta.alt_text],
                 ["SEO title", ai.meta.seo_title],
@@ -322,14 +322,14 @@ export const MediaField: React.FC<MediaFieldProps> = ({
                   </div>
                 ) : null
               )}
-              <p className="text-[11px] text-[var(--a-text-3)]">Saved to this file in the asset library.</p>
+              <p className="text-[0.75rem] text-[var(--a-text-3)]">Saved to this file in the asset library.</p>
             </div>
           )}
-          {ai.error && <p className="text-[12px] text-[var(--a-text-3)]">{ai.error}</p>}
+          {ai.error && <p className="text-[0.75rem] text-[var(--a-text-3)]">{ai.error}</p>}
         </div>
       )}
 
-      <p className="text-[11px] text-[var(--a-text-3)]">{uploadLimitHint(type as "image" | "video" | "auto")}</p>
+      <p className="text-[0.75rem] text-[var(--a-text-3)]">{uploadLimitHint(type as "image" | "video" | "auto")}</p>
     </div>
   );
 };
