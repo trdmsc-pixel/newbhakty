@@ -328,21 +328,52 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
 
 // ───────────────────────────────────────────── marquee
 
+/**
+ * Seamless loop: measures one set of items against the strip width and repeats
+ * it enough times that the strip is always full (no blank edge), then moves the
+ * track by exactly one half. Re-measures on resize and when logos finish loading.
+ */
+function useLoop(count: number) {
+  const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  const groupRef = React.useRef<HTMLDivElement | null>(null);
+  const [reps, setReps] = useState(2);
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const group = groupRef.current;
+    if (!wrap || !group || !count) return;
+    const measure = () => {
+      const gw = group.getBoundingClientRect().width;
+      const cw = wrap.getBoundingClientRect().width;
+      if (gw > 4) setReps(Math.min(40, Math.max(1, Math.ceil(cw / gw) + 1)));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(wrap);
+    ro?.observe(group);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [count]);
+  return { wrapRef, groupRef, reps };
+}
+
 const Marquee: React.FC<{ items: string[]; speed: number; label: string; reverse?: boolean; itemClass?: string; spotlight?: boolean }> = ({ items, speed, label, reverse, itemClass = "", spotlight }) => {
-  const ref = React.useRef<HTMLDivElement | null>(null);
+  const { wrapRef, groupRef, reps } = useLoop(items.length);
   // Spotlight: light up the names crossing the middle third of the strip.
   useEffect(() => {
-    if (!spotlight || !ref.current || typeof IntersectionObserver === "undefined") return;
+    if (!spotlight || !wrapRef.current || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
       (entries) => entries.forEach((e) => e.target.classList.toggle("is-lit", e.isIntersecting)),
-      { root: ref.current, rootMargin: "0px -36% 0px -36%", threshold: 0.5 }
+      { root: wrapRef.current, rootMargin: "0px -36% 0px -36%", threshold: 0.5 }
     );
-    ref.current.querySelectorAll(".hp-marquee__item").forEach((el) => io.observe(el));
+    wrapRef.current.querySelectorAll(".hp-marquee__item").forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [spotlight, items.join("|")]);
+  }, [spotlight, items.join("|"), reps]);
   if (!items.length) return null;
-  const group = (hidden: boolean, k: string) => (
-    <div className="hp-marquee__group" aria-hidden={hidden || undefined} key={k}>
+  const group = (k: number) => (
+    <div className="hp-marquee__group" aria-hidden={k > 0 || undefined} key={k} ref={k === 0 ? groupRef : undefined}>
       {items.map((it, i) => (
         <span key={i} className="hp-marquee__item">
           <span className={itemClass}>{it}</span>
@@ -351,14 +382,10 @@ const Marquee: React.FC<{ items: string[]; speed: number; label: string; reverse
       ))}
     </div>
   );
-  // Each half repeats until it comfortably exceeds wide screens; the track moves by 50%.
-  const reps = Math.max(1, Math.ceil(10 / items.length));
-  const half = (p: string) => Array.from({ length: reps }, (_, i) => group(p === "b" || i > 0, `${p}${i}`));
   return (
-    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={label} ref={ref}>
-      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${speed}s` }}>
-        {half("a")}
-        {half("b")}
+    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={label} ref={wrapRef}>
+      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${(speed * reps) / 2}s` }}>
+        {Array.from({ length: reps * 2 }, (_, k) => group(k))}
       </div>
     </div>
   );
@@ -421,14 +448,14 @@ const BrandLogoImg: React.FC<{ logo: BrandLogo; mono: boolean }> = ({ logo, mono
     else if (look.bgLight) style = { filter: "grayscale(1) invert(1) contrast(1.6) brightness(1.1)", mixBlendMode: "screen" };
     else style = { filter: "grayscale(1) brightness(4) contrast(1.8)", mixBlendMode: "screen" };
   }
-  return <img className="hp-brandlogo" src={src} alt={logo.name} crossOrigin="anonymous" loading="lazy" decoding="async" draggable={false} style={style} />;
+  return <img className="hp-brandlogo" src={src} alt={logo.name} crossOrigin="anonymous" decoding="async" draggable={false} style={style} />;
 };
 
 const LogoMarquee: React.FC<{ logos: BrandLogo[]; speed: number; reverse?: boolean; mono: boolean }> = ({ logos, speed, reverse, mono }) => {
+  const { wrapRef, groupRef, reps } = useLoop(logos.length);
   if (!logos.length) return null;
-  const reps = Math.max(1, Math.ceil(10 / logos.length));
-  const group = (hidden: boolean, k: string) => (
-    <div className="hp-marquee__group" aria-hidden={hidden || undefined} key={k}>
+  const group = (k: number) => (
+    <div className="hp-marquee__group" aria-hidden={k > 0 || undefined} key={k} ref={k === 0 ? groupRef : undefined}>
       {logos.map((l) => (
         <span key={l.id} className="hp-marquee__item hp-marquee__item--logo">
           <BrandLogoImg logo={l} mono={mono} />
@@ -436,12 +463,10 @@ const LogoMarquee: React.FC<{ logos: BrandLogo[]; speed: number; reverse?: boole
       ))}
     </div>
   );
-  const half = (p: string) => Array.from({ length: reps }, (_, i) => group(p === "b" || i > 0, `${p}${i}`));
   return (
-    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={`Brands: ${logos.map((l) => l.name).join(", ")}`}>
-      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${speed}s` }}>
-        {half("a")}
-        {half("b")}
+    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={`Brands: ${logos.map((l) => l.name).join(", ")}`} ref={wrapRef}>
+      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${speed * reps}s` }}>
+        {Array.from({ length: reps * 2 }, (_, k) => group(k))}
       </div>
     </div>
   );

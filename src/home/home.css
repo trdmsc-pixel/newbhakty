@@ -60,13 +60,6 @@
 }
 .hp[data-accent="solid"] :focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 
-.hp-skip {
-  position: absolute; left: 12px; top: -60px; z-index: 100;
-  padding: 10px 16px; border-radius: 999px; background: var(--text); color: var(--surface);
-  font-family: var(--f-ui); font-size: var(--t-micro); text-transform: uppercase; letter-spacing: var(--ui-track, 0.08em);
-  transition: top 0.2s;
-}
-.hp-skip:focus-visible { top: 12px; }
 
 .hp-grain {
   pointer-events: none; position: fixed; inset: -50%; z-index: 90; opacity: 0.05; mix-blend-mode: overlay;

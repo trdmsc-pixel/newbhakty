@@ -388,9 +388,6 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   return (
     <div className="hp" style={theme} data-accent={h.s("hp_accent_mode") === "solid" ? "solid" : "spectral"} data-motion={h.b("hp_motion") ? "on" : "off"} data-mbar={h.b("hp_mobilebar_show") ? "on" : "off"} data-glow={h.b("hp_btn_glow") ? "on" : "off"}>
       <Background h={h} />
-      <a href="#main" className="hp-skip">
-        Skip to content
-      </a>
       {h.b("hp_grain") && <div className="hp-grain" aria-hidden="true" />}
       <Header h={h} nav={navigationMenu} go={go} />
 
