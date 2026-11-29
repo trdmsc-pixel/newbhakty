@@ -828,25 +828,33 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 6. DELETE MEDIA ASSET
+  // Deletes the file from GitHub storage (media branch) and the library row, via the server.
   const deleteMediaAsset = async (id: string): Promise<boolean> => {
-    const updated = mediaAssets.filter((item) => item.id !== id);
-    setMediaAssets(updated);
-
-    if (isSupabaseConfigured && supabase && isValidUUID(id)) {
-      try {
-        const { error } = await supabase
-          .from("media_assets")
-          .delete()
-          .eq("id", id);
-        if (error) {
-          console.error("Supabase delete media asset error:", error);
-          throw new Error(error.message);
-        }
-      } catch (e) {
-        console.error("Supabase delete media asset exception:", e);
-        throw e;
+    const asset = mediaAssets.find((item) => item.id === id);
+    if (!asset) return false;
+    if (!window.confirm(`Delete "${asset.name}"?\n\nThe file is removed from GitHub storage and the library. This cannot be undone.`)) return false;
+    const { adminAuthHeaders } = await import("../lib/adminAuth");
+    const call = async (force: boolean) =>
+      fetch(`/api/media-asset/${encodeURIComponent(id)}${force ? "?force=1" : ""}`, { method: "DELETE", headers: await adminAuthHeaders() });
+    try {
+      let res = await call(false);
+      if (res.status === 409) {
+        const body = await res.json().catch(() => ({}));
+        const where = (body.usedIn || []).slice(0, 8).join("\n• ");
+        if (!window.confirm(`This file is still used on the site:\n• ${where}\n\nDelete anyway? Those places will show nothing until you pick another file.`)) return false;
+        res = await call(true);
       }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        window.alert(body.error || `Delete failed (${res.status}).`);
+        return false;
+      }
+    } catch (e: any) {
+      window.alert(e?.message || "Delete failed.");
+      return false;
     }
+    // Same file may be listed more than once: drop every row with that URL.
+    setMediaAssets((prev) => prev.filter((item) => item.id !== id && (!asset.url?.startsWith("/api/media/") || item.url !== asset.url)));
     return true;
   };
 

@@ -59,6 +59,23 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const [compacting, setCompacting] = useState(false);
+  const compactStorage = async () => {
+    if (!window.confirm("Free up storage?\n\nGitHub keeps deleted files in the media branch history. This rewrites the media branch so only the current files remain, and the deleted ones stop using space. Files in the library are not affected.")) return;
+    setCompacting(true);
+    try {
+      const { adminAuthHeaders } = await import("../../lib/adminAuth");
+      const res = await fetch("/api/media-storage/compact", { method: "POST", headers: await adminAuthHeaders() });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `Failed (${res.status}).`);
+      window.alert("Done. Deleted files no longer count against storage. GitHub reclaims the space on its next clean-up, usually within a day.");
+    } catch (e: any) {
+      window.alert(e?.message || "Could not free up storage.");
+    } finally {
+      setCompacting(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -74,6 +91,15 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
               activeId={viewMode}
               onChange={setViewMode}
             />
+
+            <Button
+              variant="secondary"
+              onClick={compactStorage}
+              disabled={compacting}
+              title="Deleted files stay in GitHub history until storage is compacted. This keeps only the files in the library and frees the rest."
+            >
+              {compacting ? "Freeing space…" : "Free up storage"}
+            </Button>
 
             <Button
               variant="accent"
