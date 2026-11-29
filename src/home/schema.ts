@@ -42,6 +42,32 @@ export interface HField {
   review?: boolean;
   /** Media fields: what kind of file is expected. */
   media?: "image" | "video";
+  /** Admin tab override (otherwise derived from section + field type). */
+  group?: AdminGroup;
+}
+
+export type AdminGroup = "design" | "text" | "media" | "gallery" | "form" | "faq" | "footer" | "ads";
+
+export const ADMIN_GROUPS: { id: AdminGroup; label: string; hint: string }[] = [
+  { id: "design", label: "Design & layout", hint: "Hero and header layouts, colours, fonts, background, logo, buttons, motion" },
+  { id: "text", label: "Text", hint: "Every headline, line and list on the page" },
+  { id: "media", label: "Videos & images", hint: "Hero loop, reel, posters and section videos" },
+  { id: "gallery", label: "Gallery & sections", hint: "Selected-work layout, filters, and extra galleries / videos / reels" },
+  { id: "form", label: "Lead form", hint: "Every label, option, switch and message of the form" },
+  { id: "faq", label: "FAQ", hint: "Questions and answers" },
+  { id: "footer", label: "Footer", hint: "Logo, columns, links, legal and copyright" },
+  { id: "ads", label: "Ads, SEO & tracking", hint: "Ad landing variants, page titles, consent and tag IDs" },
+];
+
+const SECTION_GROUP: Record<string, AdminGroup> = { form: "form", faq: "faq", footer: "footer", work: "gallery", extras: "gallery", variants: "ads", seo: "ads", tracking: "ads" };
+
+/** Which admin tab a field belongs to. */
+export function groupOf(sectionId: string, f: HField): AdminGroup {
+  if (f.group) return f.group;
+  if (SECTION_GROUP[sectionId]) return SECTION_GROUP[sectionId];
+  if (f.type === "media") return "media";
+  if (["text", "textarea", "list", "items"].includes(f.type)) return sectionId === "theme" ? "design" : "text";
+  return "design";
 }
 
 export interface HSection {
@@ -52,6 +78,10 @@ export interface HSection {
 }
 
 const J = (v: unknown) => JSON.stringify(v);
+const LINK: ItemField[] = [
+  { key: "label", label: "Label", type: "text" },
+  { key: "url", label: "Link (#section, /page or https://…)", type: "text" },
+];
 
 /** Section ids that can be re-ordered / switched on and off on the page. */
 export const PAGE_SECTIONS = [
@@ -69,13 +99,25 @@ export const PAGE_SECTIONS = [
   { id: "faq", label: "FAQ" },
 ] as const;
 
+export const GALLERY_LAYOUTS = [
+  { value: "bento", label: "Bento grid" },
+  { value: "editorial", label: "Cinematic editorial (gradient)" },
+  { value: "showcase", label: "Showcase / featured player" },
+  { value: "masonry", label: "Masonry" },
+  { value: "fullbleed", label: "Full-bleed stack" },
+  { value: "filmstrip", label: "Filmstrip" },
+  { value: "stream", label: "Stream / vertical feed" },
+  { value: "carousel", label: "Auto-sliding carousel" },
+  { value: "rail", label: "Horizontal rail (original)" },
+];
+
 export const PROJECT_TYPES = [
   "Brand film / TVC",
   "AI commercial",
   "Trailer / pitch film",
   "Music video",
   "Documentary / series",
-  "Epic / mythological",
+  "Epic / devotional",
   "Agency white-label",
   "Other",
 ];
@@ -139,14 +181,47 @@ export const HOME_SCHEMA: HSection[] = [
         def: "#1F6BFF, #C8177E, #F0262F, #FFA62B",
         help: "Comma-separated colours. Default = the logo's arcs: blue → magenta → red → amber.",
       },
-      { key: "hp_font_display", label: "Display font (Google Fonts name)", type: "text", def: "Space Grotesk" },
-      { key: "hp_font_body", label: "Body font (Google Fonts name)", type: "text", def: "Plus Jakarta Sans" },
-      { key: "hp_font_mono", label: "Micro / mono font (Google Fonts name)", type: "text", def: "Spline Sans Mono" },
+      { key: "hp_font_display", label: "Display font (Google Fonts name)", type: "text", def: "Space Grotesk", group: "design" },
+      { key: "hp_font_body", label: "Body font (Google Fonts name)", type: "text", def: "Plus Jakarta Sans", group: "design" },
+      {
+        key: "hp_font_ui",
+        label: "Menu, buttons & small caps font",
+        type: "text",
+        def: "Neue Haas Grotesk Display",
+        group: "design",
+        help: "Neue Haas Grotesk Display is a licensed font (Adobe Fonts / Monotype). Add your Adobe Fonts project ID below to load it; until then the fallback shows.",
+      },
+      { key: "hp_adobe_kit", label: "Adobe Fonts project ID (for Neue Haas Grotesk Display)", type: "text", def: "", todo: true, group: "design", help: "fonts.adobe.com → Web Projects → the 7-character ID (e.g. abc1defg). Add thechantingstudio.in to the project's domains." },
+      { key: "hp_font_ui_fallback", label: "Fallback for that font (Google Fonts name)", type: "text", def: "Inter Tight", group: "design" },
+      { key: "hp_ui_tracking", label: "Small-caps letter spacing", type: "number", def: "8", min: 0, max: 20, step: 1, unit: "/100 em" },
       { key: "hp_display_scale", label: "Display type scale", type: "number", def: "100", min: 70, max: 130, step: 5, unit: "%" },
       { key: "hp_radius_frame", label: "Cinema frame corner radius", type: "number", def: "16", min: 0, max: 40, step: 1, unit: "px" },
       { key: "hp_radius_card", label: "Card corner radius", type: "number", def: "12", min: 0, max: 32, step: 1, unit: "px" },
       { key: "hp_page_width", label: "Max content width", type: "number", def: "1680", min: 1100, max: 2200, step: 20, unit: "px" },
       { key: "hp_motion", label: "Scroll reveal animations", type: "toggle", def: ON, help: "Always off for visitors who ask their device for reduced motion." },
+      { key: "hp_btn_glow", label: "Glass + aura glow on buttons (hover)", type: "toggle", def: ON },
+      { key: "hp_btn_glow_strength", label: "Glow strength", type: "number", def: "60", min: 10, max: 100, step: 5, unit: "%" },
+      {
+        key: "hp_bg_style",
+        label: "Page background",
+        type: "select",
+        def: "aura",
+        options: [
+          { value: "aura", label: "Aura — slow drifting colour glow" },
+          { value: "grid", label: "Fine grid tiles" },
+          { value: "dots", label: "Dot matrix" },
+          { value: "lines", label: "Film-scan lines" },
+          { value: "aura-grid", label: "Aura + grid" },
+          { value: "none", label: "Plain" },
+        ],
+      },
+      { key: "hp_bg_color_1", label: "Background tint 1", type: "color", def: "#1F6BFF" },
+      { key: "hp_bg_color_2", label: "Background tint 2", type: "color", def: "#C8177E" },
+      { key: "hp_bg_color_3", label: "Background tint 3", type: "color", def: "#FFA62B" },
+      { key: "hp_bg_intensity", label: "Tint intensity", type: "number", def: "14", min: 0, max: 50, step: 1, unit: "%" },
+      { key: "hp_bg_blur", label: "Aura softness (blur)", type: "number", def: "140", min: 40, max: 260, step: 10, unit: "px" },
+      { key: "hp_bg_pattern", label: "Pattern visibility (grid / dots / lines)", type: "number", def: "5", min: 0, max: 20, step: 1, unit: "%" },
+      { key: "hp_bg_animate", label: "Animate the aura", type: "toggle", def: ON },
       { key: "hp_grain", label: "Film grain overlay", type: "toggle", def: ON },
     ],
   },
@@ -167,9 +242,47 @@ export const HOME_SCHEMA: HSection[] = [
           { value: "image", label: "Uploaded logo file (Brand & Contact → Navbar / Footer logo)" },
         ],
       },
+      {
+        key: "hp_logo_arrangement",
+        label: "Logo arrangement (vector logo)",
+        type: "select",
+        def: "horizontal",
+        options: [
+          { value: "horizontal", label: "Arc mark + wordmark" },
+          { value: "mark", label: "Arc mark only" },
+          { value: "text", label: "Wordmark only" },
+          { value: "stacked", label: "Stacked (mark above wordmark)" },
+        ],
+      },
+      { key: "hp_logo_text_color", label: "Wordmark colour", type: "color", def: "#FFFFFF" },
+      { key: "hp_logo_render", label: "Logo image rendering", type: "select", def: "smooth", options: [{ value: "smooth", label: "Smooth (photographic logos)" }, { value: "crisp", label: "Crisp edges (pixel-sharp)" }] },
       { key: "hp_logo_height", label: "Logo height (desktop)", type: "number", def: "40", min: 16, max: 64, step: 1, unit: "px" },
       { key: "hp_logo_height_mobile", label: "Logo height (mobile)", type: "number", def: "32", min: 14, max: 48, step: 1, unit: "px" },
       { key: "hp_logo_text", label: "Wordmark text (vector logo)", type: "text", def: "THE CHANTING STUDIO" },
+      {
+        key: "hp_header_mode",
+        label: "Header behaviour",
+        type: "select",
+        def: "smart",
+        options: [
+          { value: "smart", label: "Smart — hides on scroll down, returns on scroll up" },
+          { value: "sticky", label: "Sticky — always visible, turns glass on scroll" },
+          { value: "static", label: "Not sticky — scrolls away with the page" },
+          { value: "transparent", label: "Sticky and always transparent" },
+        ],
+      },
+      {
+        key: "hp_header_layout",
+        label: "Header layout",
+        type: "select",
+        def: "split",
+        options: [
+          { value: "split", label: "Logo left · menu + button right" },
+          { value: "center", label: "Logo centred · menu left · button right" },
+          { value: "minimal", label: "Logo left · button + menu icon (no inline links)" },
+        ],
+      },
+      { key: "hp_header_fade", label: "Top gradient behind the header", type: "number", def: "60", min: 0, max: 100, step: 5, unit: "%" },
       { key: "hp_nav_cta_label", label: "Header pill label", type: "text", def: "START A PROJECT" },
       { key: "hp_nav_cta_target", label: "Header pill link", type: "text", def: "#contact" },
       { key: "hp_nav_portal_show", label: "Show CLIENT PORTAL link", type: "toggle", def: ON },
@@ -185,6 +298,41 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Hero — the cinema frame",
     summary: "Eyebrow, the giant headline, hero loop, poster, frame details, statement and the two buttons",
     fields: [
+      {
+        key: "hp_hero_layout",
+        label: "Hero layout",
+        type: "select",
+        def: "fullbleed",
+        options: [
+          { value: "fullbleed", label: "Full-bleed reel under the header · text + buttons on a bottom gradient" },
+          { value: "fullbleed_center", label: "Full-bleed reel · giant centred headline" },
+          { value: "framed", label: "Rounded cinema frame (original)" },
+          { value: "cinema", label: "Letterbox 2.39 : 1 full width" },
+        ],
+      },
+      {
+        key: "hp_hero_text_pos",
+        label: "Headline position",
+        type: "select",
+        def: "bottom-left",
+        options: [
+          { value: "bottom-left", label: "Bottom left" },
+          { value: "bottom-center", label: "Bottom centre" },
+          { value: "center", label: "Centre" },
+        ],
+      },
+      {
+        key: "hp_hero_cta_pos",
+        label: "Statement & buttons",
+        type: "select",
+        def: "inside",
+        options: [
+          { value: "inside", label: "Inside the hero, on the gradient" },
+          { value: "below", label: "Below the hero" },
+        ],
+      },
+      { key: "hp_hero_height", label: "Full-bleed hero height", type: "number", def: "100", min: 60, max: 100, step: 5, unit: "vh" },
+      { key: "hp_hero_bottom_fade", label: "Bottom gradient strength", type: "number", def: "88", min: 0, max: 100, step: 2, unit: "%" },
       { key: "hp_hero_eyebrow", label: "Eyebrow", type: "text", def: "AI-NATIVE CINEMATIC STUDIO — DELHI → WORLDWIDE" },
       { key: "hp_hero_line1", label: "Headline line 1", type: "text", def: "FILM-SCALE CRAFT." },
       { key: "hp_hero_line2", label: "Headline line 2", type: "text", def: "AI-SPEED DELIVERY." },
@@ -300,6 +448,19 @@ export const HOME_SCHEMA: HSection[] = [
         def: J(["Versace", "Flipkart", "Casio", "Lenskart", "GNC", "Prestige", "United Colors of Benetton", "Borosil", "Fastrack", "Fossil"]),
       },
       { key: "hp_proof_speed", label: "Scroll speed (seconds per loop)", type: "number", def: "48", min: 10, max: 160, step: 2, unit: "s" },
+      {
+        key: "hp_proof_style",
+        label: "Brand loop style",
+        type: "select",
+        def: "duo",
+        options: [
+          { value: "duo", label: "Duo — clients solid, brands outlined, rows run opposite ways" },
+          { value: "spotlight", label: "Spotlight — names light up as they pass the centre" },
+          { value: "outline", label: "Outline — hollow type that fills on hover" },
+          { value: "solid", label: "Solid" },
+        ],
+      },
+      { key: "hp_proof_size", label: "Brand loop text size", type: "select", def: "lg", options: [{ value: "sm", label: "Small" }, { value: "lg", label: "Large (same as services ticker)" }, { value: "xl", label: "Extra large" }] },
     ],
   },
 
@@ -331,7 +492,7 @@ export const HOME_SCHEMA: HSection[] = [
         key: "hp_ticker_items",
         label: "Ticker items",
         type: "list",
-        def: J(["BRAND FILMS", "AI COMMERCIALS", "TRAILERS", "MUSIC VIDEOS", "DOCUMENTARIES", "HYBRID VFX", "PITCH FILMS", "EPIC & MYTHOLOGICAL CINEMA"]),
+        def: J(["BRAND FILMS", "AI COMMERCIALS", "TRAILERS", "MUSIC VIDEOS", "DOCUMENTARIES", "HYBRID VFX", "PITCH FILMS", "EPIC & DEVOTIONAL CINEMA"]),
       },
       { key: "hp_ticker_speed", label: "Speed (seconds per loop)", type: "number", def: "40", min: 10, max: 160, step: 2, unit: "s" },
       { key: "hp_ticker_size", label: "Text size", type: "select", def: "lg", options: [{ value: "sm", label: "Small" }, { value: "lg", label: "Large" }, { value: "xl", label: "Extra large" }] },
@@ -344,6 +505,9 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Selected work",
     summary: "Headline, filter chips and lightbox labels. The projects themselves live in the Selected Work tab.",
     fields: [
+      { key: "hp_work_layout", label: "Gallery layout", type: "select", def: "bento", options: GALLERY_LAYOUTS },
+      { key: "hp_work_autoplay", label: "Carousel / showcase auto-advance", type: "number", def: "6", min: 0, max: 20, step: 1, unit: "s", help: "0 = no auto-advance." },
+      { key: "hp_work_limit", label: "Max projects shown (0 = all)", type: "number", def: "0", min: 0, max: 40, step: 1 },
       { key: "hp_work_eyebrow", label: "Eyebrow", type: "text", def: "SELECTED WORK" },
       { key: "hp_work_title", label: "Headline", type: "text", def: "A CINEMATIC PRODUCTION STUDIO" },
       {
@@ -390,7 +554,7 @@ export const HOME_SCHEMA: HSection[] = [
           { title: "AI Commercials", outcome: "Product and fashion spots without the cost and wait of a full shoot.", tags: "Product, Fashion, Performance ads" },
           { title: "Trailers & Pitch Films", outcome: "Book, film, OTT and investor trailers that get the room to say yes.", tags: "Book trailers, OTT pitch, Investor trailers" },
           { title: "Music Videos", outcome: "Narrative and performance videos cut to the beat, with a film-grade finish.", tags: "Performance, Narrative, Speed ramps" },
-          { title: "Epic & Mythological Cinema", outcome: "Photoreal Indian epics — characters and worlds that hold from the first frame to the last episode.", tags: "Series, Shorts, Trailers" },
+          { title: "Epic & Devotional Cinema", outcome: "Photoreal Indian epics — characters and worlds that hold from the first frame to the last episode.", tags: "Series, Shorts, Trailers" },
           { title: "For Agencies & Production Houses", outcome: "An on-call AI unit for pitch films, previs, finished shots and white-label work.", tags: "Pitch films, Previs, White-label" },
         ]),
         item: [
@@ -520,6 +684,23 @@ export const HOME_SCHEMA: HSection[] = [
     summary: "Two-step form: chips first, details second. Every label, option and message.",
     fields: [
       { key: "hp_form_eyebrow", label: "Eyebrow", type: "text", def: "START A PROJECT" },
+      { key: "hp_form_two_step", label: "Two steps (chips first, details second)", type: "toggle", def: ON, help: "Off = one long form." },
+      { key: "hp_form_show_budget", label: "Ask: budget", type: "toggle", def: ON },
+      { key: "hp_form_show_timeline", label: "Ask: timeline", type: "toggle", def: ON },
+      { key: "hp_form_show_phone", label: "Ask: WhatsApp / phone", type: "toggle", def: ON },
+      { key: "hp_form_req_phone", label: "Phone is required", type: "toggle", def: OFF },
+      { key: "hp_form_show_company", label: "Ask: company", type: "toggle", def: ON },
+      { key: "hp_form_req_company", label: "Company is required", type: "toggle", def: OFF },
+      { key: "hp_form_show_ref", label: "Ask: reference link", type: "toggle", def: ON },
+      { key: "hp_form_show_hear", label: "Ask: how did you hear about us", type: "toggle", def: ON },
+      { key: "hp_form_show_aside", label: "Show the contact panel beside the form", type: "toggle", def: ON },
+      { key: "hp_form_err_type", label: "Error: no project type", type: "text", def: "Choose what we're making." },
+      { key: "hp_form_err_name", label: "Error: name", type: "text", def: "Please add your name." },
+      { key: "hp_form_err_email", label: "Error: email", type: "text", def: "Please add a valid email." },
+      { key: "hp_form_err_phone", label: "Error: phone", type: "text", def: "Please add a reachable number." },
+      { key: "hp_form_err_company", label: "Error: company", type: "text", def: "Please add your company or brand." },
+      { key: "hp_form_err_brief", label: "Error: brief", type: "text", def: "A line or two about the project, please." },
+      { key: "hp_form_err_ref", label: "Error: link", type: "text", def: "Links start with https://" },
       { key: "hp_form_title", label: "Headline", type: "text", def: "TELL US WHAT YOU'RE MAKING" },
       { key: "hp_form_intro", label: "Intro line", type: "textarea", def: "Two quick steps. We read every brief personally." },
       { key: "hp_reply_promise", label: "REPLY_PROMISE — reply-time promise", type: "text", def: "", todo: true, help: "e.g. “We reply within one working day.” Empty = no time promise anywhere (form, success panel, auto-reply email)." },
@@ -654,15 +835,39 @@ export const HOME_SCHEMA: HSection[] = [
   {
     id: "footer",
     title: "Footer",
-    summary: "Big wordmark, contact, links and legal. Email / WhatsApp / social URLs live in Brand & Contact.",
+    summary: "Closing line, big logo, the four columns, legal links and copyright",
     fields: [
+      { key: "hp_footer_show_cta", label: "Show the closing headline + button", type: "toggle", def: ON },
       { key: "hp_footer_line", label: "Footer headline", type: "text", def: "LET'S MAKE SOMETHING THAT SHOULDN'T BE POSSIBLE." },
       { key: "hp_footer_cta", label: "Footer button", type: "text", def: "START A PROJECT" },
-      { key: "hp_footer_show_admin", label: "Show Studio Admin link", type: "toggle", def: ON },
-      { key: "hp_footer_admin_label", label: "Studio Admin label", type: "text", def: "Studio Admin" },
-      { key: "hp_footer_portal_label", label: "Client Portal label", type: "text", def: "Client Portal" },
+      { key: "hp_footer_cta_target", label: "Footer button link", type: "text", def: "#contact" },
+      { key: "hp_footer_logo_show", label: "Show the big footer logo", type: "toggle", def: ON },
+      { key: "hp_footer_logo_align", label: "Footer logo alignment", type: "select", def: "center", options: [{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }] },
+      { key: "hp_footer_logo_size", label: "Footer logo width", type: "number", def: "78", min: 20, max: 100, step: 2, unit: "%" },
+      { key: "hp_footer_col_contact_show", label: "Show Contact column", type: "toggle", def: ON },
+      { key: "hp_footer_col_contact_title", label: "Contact column title", type: "text", def: "Contact" },
+      { key: "hp_footer_contact_show_email", label: "Contact: show email", type: "toggle", def: ON },
+      { key: "hp_footer_contact_show_whatsapp", label: "Contact: show WhatsApp", type: "toggle", def: ON },
+      { key: "hp_footer_contact_whatsapp_label", label: "Contact: WhatsApp label", type: "text", def: "WhatsApp ↗" },
+      { key: "hp_footer_col_explore_show", label: "Show Explore column", type: "toggle", def: ON },
+      { key: "hp_footer_col_explore_title", label: "Explore column title", type: "text", def: "Explore" },
+      { key: "hp_footer_explore", label: "Explore links", type: "items", item: LINK, def: J([
+        { label: "Work", url: "#work" }, { label: "Services", url: "#services" }, { label: "Process", url: "#process" }, { label: "About", url: "#about" }, { label: "Start a project", url: "#contact" },
+      ]) },
+      { key: "hp_footer_col_follow_show", label: "Show Follow column", type: "toggle", def: ON },
+      { key: "hp_footer_col_follow_title", label: "Follow column title", type: "text", def: "Follow" },
+      { key: "hp_footer_follow", label: "Follow links", type: "items", item: LINK, todo: true, help: "Brief mentions @notshaam — confirm the studio's Instagram.", def: J([
+        { label: "Instagram ↗", url: "https://instagram.com/thechantingstudio" }, { label: "LinkedIn ↗", url: "https://www.linkedin.com/company/thechantingstudio" }, { label: "YouTube ↗", url: "https://youtube.com/@thechantingstudio" }, { label: "Vimeo ↗", url: "https://vimeo.com/thechantingstudio" },
+      ]) },
+      { key: "hp_footer_col_studio_show", label: "Show Studio column", type: "toggle", def: ON },
+      { key: "hp_footer_col_studio_title", label: "Studio column title", type: "text", def: "Studio" },
+      { key: "hp_footer_studio", label: "Studio links", type: "items", item: LINK, def: J([
+        { label: "Client Portal", url: "/portal" }, { label: "Studio Admin", url: "/admin" },
+      ]) },
+      { key: "hp_footer_legal", label: "Legal links (Privacy / Terms / Refunds)", type: "items", item: LINK, def: J([
+        { label: "Privacy", url: "/privacy" }, { label: "Terms", url: "/terms" }, { label: "Refunds", url: "/refunds" },
+      ]) },
       { key: "hp_footer_copyright", label: "Copyright line", type: "text", def: "© 2026 Chaitravarna Ventures Pvt. Ltd." },
-      { key: "hp_footer_instagram_label", label: "Instagram label", type: "text", def: "Instagram", todo: true, help: "Brief mentions @notshaam — the link itself is Brand & Contact → Instagram URL." },
     ],
   },
 
@@ -675,6 +880,39 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_mobilebar_show", label: "Show the sticky bar on mobile", type: "toggle", def: ON },
       { key: "hp_mobilebar_label", label: "Button label", type: "text", def: "START A PROJECT" },
       { key: "hp_mobilebar_whatsapp", label: "Show WhatsApp icon", type: "toggle", def: ON },
+    ],
+  },
+
+  // ───────────────────────────────────────────── EXTRA SECTIONS
+  {
+    id: "extras",
+    title: "Extra sections",
+    summary: "Add another gallery, video or showreel anywhere on the page",
+    fields: [
+      {
+        key: "hp_extra_sections",
+        label: "Extra sections",
+        type: "items",
+        def: J([]),
+        help: "Each one appears after the section you pick. Gallery = projects from the Selected Work tab filtered by category.",
+        item: [
+          { key: "type", label: "Type", type: "select", options: [
+            { value: "video", label: "Featured video (wide, plays muted, click for sound)" },
+            { value: "reel", label: "Showreel block (poster + play button → lightbox)" },
+            { value: "gallery", label: "Extra gallery (projects by category)" },
+          ] },
+          { key: "after", label: "Place after", type: "select", options: [{ value: "hero", label: "Hero" }, ...PAGE_SECTIONS.map((p) => ({ value: p.id, label: p.label }))] },
+          { key: "eyebrow", label: "Eyebrow", type: "text" },
+          { key: "title", label: "Headline", type: "text" },
+          { key: "text", label: "Text", type: "textarea" },
+          { key: "video", label: "Video (video / reel types)", type: "media" },
+          { key: "poster", label: "Poster image", type: "media" },
+          { key: "filter", label: "Gallery: work category (e.g. epics, brand, all)", type: "text" },
+          { key: "layout", label: "Gallery layout", type: "select", options: GALLERY_LAYOUTS },
+          { key: "cta", label: "Button label (optional)", type: "text" },
+          { key: "link", label: "Button link", type: "text" },
+        ],
+      },
     ],
   },
 
@@ -752,13 +990,13 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_v_brand_desc", label: "Brand — meta description", type: "textarea", def: "Brand films, AI commercials and product explainers with cinema-grade craft and AI-speed delivery. Delhi → Worldwide." },
       { key: "hp_v_epic_line1", label: "Epic — headline line 1", type: "text", def: "INDIA'S EPICS." },
       { key: "hp_v_epic_line2", label: "Epic — headline line 2", type: "text", def: "FILMED AT LAST." },
-      { key: "hp_v_epic_statement", label: "Epic — statement", type: "textarea", def: "Photoreal mythological and devotional cinema — trailers, series, shorts and music videos — for storytellers, foundations and platforms." },
+      { key: "hp_v_epic_statement", label: "Epic — statement", type: "textarea", def: "Photoreal epic and devotional cinema — trailers, series, shorts and music videos — for storytellers, foundations and platforms." },
       { key: "hp_v_epic_video_mp4", label: "Epic — hero loop MP4 (empty = main hero)", type: "media", media: "video", def: "" },
       { key: "hp_v_epic_video_webm", label: "Epic — hero loop WebM (empty = main hero)", type: "media", media: "video", def: "" },
       { key: "hp_v_epic_poster", label: "Epic — hero poster (empty = main poster)", type: "media", media: "image", def: "" },
-      { key: "hp_v_epic_type", label: "Epic — pre-selected project type", type: "text", def: "Epic / mythological" },
+      { key: "hp_v_epic_type", label: "Epic — pre-selected project type", type: "text", def: "Epic / devotional" },
       { key: "hp_v_epic_filter", label: "Epic — work filter shown first", type: "text", def: "epics" },
-      { key: "hp_v_epic_title", label: "Epic — page title", type: "text", def: "Epic & Mythological Cinema — The Chanting Studio" },
+      { key: "hp_v_epic_title", label: "Epic — page title", type: "text", def: "Epic & Devotional Cinema — The Chanting Studio" },
       { key: "hp_v_epic_desc", label: "Epic — meta description", type: "textarea", def: "Photoreal Indian epics — trailers, series, shorts and music videos — made by an AI-native cinematic studio in Delhi." },
     ],
   },

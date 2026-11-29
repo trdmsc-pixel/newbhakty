@@ -20,7 +20,7 @@ const LANDING_PAGES: { file: string; path: string; title: string; description: s
   {
     file: 'epic-cinema.html',
     path: '/epic-cinema',
-    title: 'Epic & Mythological Cinema — The Chanting Studio',
+    title: 'Epic & Devotional Cinema — The Chanting Studio',
     description: 'Photoreal Indian epics — trailers, series, shorts and music videos — made by an AI-native cinematic studio in Delhi.',
   },
   {

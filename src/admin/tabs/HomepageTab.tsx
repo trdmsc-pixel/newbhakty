@@ -11,7 +11,11 @@ import { Toggle } from "../ui/Toggle";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Undo, Redo, Save, ExternalLink, ArrowUp, ArrowDown, Trash2, Plus, RotateCcw, Copy, Search } from "lucide-react";
-import { HOME_SCHEMA, PAGE_SECTIONS, type HField, type ItemField } from "../../home/schema";
+import { HOME_SCHEMA, PAGE_SECTIONS, ADMIN_GROUPS, groupOf, type AdminGroup, type HField, type ItemField } from "../../home/schema";
+import type { MediaAsset } from "../../context/SiteDataContext";
+
+/** Media library options shared by every video / image field. */
+const MediaOptionsContext = React.createContext<{ value: string; label: string; meta?: string; previewUrl?: string }[]>([]);
 
 /**
  * Homepage tab — edits every value the homepage reads (src/home/schema.ts).
@@ -27,6 +31,8 @@ export interface HomepageTabProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  mediaAssets?: MediaAsset[];
+  workVideos?: { title: string; url: string; poster?: string }[];
 }
 
 const parseJson = <T,>(v: string, fallback: T): T => {
@@ -138,7 +144,7 @@ const ItemsEditor: React.FC<{ value: Record<string, string>[]; item: ItemField[]
                 ) : f.type === "select" ? (
                   <Select value={row[f.key] || ""} onChange={(v) => set(i, f.key, v)} options={f.options || []} compact />
                 ) : f.type === "media" ? (
-                  <MediaField value={row[f.key] || ""} onChange={(v) => set(i, f.key, v)} />
+                  <MediaWithLibrary value={row[f.key] || ""} onChange={(v) => set(i, f.key, v)} kind="auto" />
                 ) : f.type === "toggle" ? (
                   <Toggle checked={row[f.key] === "true"} onChange={(c) => set(i, f.key, String(c))} />
                 ) : (
@@ -152,6 +158,26 @@ const ItemsEditor: React.FC<{ value: Record<string, string>[]; item: ItemField[]
       <Button size="sm" variant="secondary" icon={<Plus className="w-4 h-4" />} onClick={() => onChange([...value, { ...blank }])}>
         Add
       </Button>
+    </div>
+  );
+};
+
+// ───────────────────────────────────────────── media field + library
+
+const MediaWithLibrary: React.FC<{ value: string; onChange: (v: string) => void; kind: "image" | "video" | "auto" }> = ({ value, onChange, kind }) => {
+  const all = React.useContext(MediaOptionsContext);
+  const opts = all.filter((o) => kind === "auto" || o.meta === kind || (kind === "video" && o.meta === "work"));
+  return (
+    <div className="space-y-2">
+      <MediaField value={value} onChange={onChange} type={kind} placeholder={kind === "video" ? "Paste a /api/media/… link or upload a video" : "Paste an image link or upload"} />
+      {opts.length > 0 && (
+        <Select
+          value={opts.some((o) => o.value === value) ? value : ""}
+          onChange={(v) => v && onChange(v)}
+          options={[{ value: "", label: "…or choose from your media library / projects" }, ...opts.map((o) => ({ ...o, meta: o.meta === "work" ? "Project video" : o.meta === "video" ? "Video asset" : "Image asset" }))]}
+          compact
+        />
+      )}
     </div>
   );
 };
@@ -200,7 +226,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
       control = <Select value={value} onChange={set} options={f.options || []} />;
       break;
     case "media":
-      control = <MediaField value={value} onChange={set} type={f.media || "auto"} placeholder={f.media === "video" ? "Paste a /api/media/… link or upload a video" : "Paste an image link or upload"} />;
+      control = <MediaWithLibrary value={value} onChange={set} kind={f.media || "auto"} />;
       break;
     case "list":
       control = (
@@ -234,9 +260,31 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
 
 // ───────────────────────────────────────────── tab
 
-export const HomepageTab: React.FC<HomepageTabProps> = ({ editSettings, onSettingChange, onSave, isSaving, hasUnsaved, onUndo, onRedo, canUndo, canRedo }) => {
-  const [open, setOpen] = useState<string[]>(["hero"]);
+export const HomepageTab: React.FC<HomepageTabProps> = ({ editSettings, onSettingChange, onSave, isSaving, hasUnsaved, onUndo, onRedo, canUndo, canRedo, mediaAssets = [], workVideos = [] }) => {
+  const [group, setGroup] = useState<AdminGroup>(() => {
+    try {
+      return (localStorage.getItem("tcs_hp_group") as AdminGroup) || "design";
+    } catch {
+      return "design";
+    }
+  });
+  const pickGroup = (g: AdminGroup) => {
+    setGroup(g);
+    try {
+      localStorage.setItem("tcs_hp_group", g);
+    } catch {
+      /* ignore */
+    }
+  };
+  const [open, setOpen] = useState<string[]>(HOME_SCHEMA.map((s) => s.id));
   const [active, setActive] = useState("hero");
+  const mediaOptions = useMemo(
+    () => [
+      ...workVideos.filter((w) => w.url).map((w) => ({ value: w.url, label: w.title, meta: "work", previewUrl: w.poster })),
+      ...mediaAssets.filter((a) => a.url).map((a) => ({ value: a.url, label: a.name, meta: a.type === "video" ? "video" : "image", previewUrl: a.type === "image" ? a.url : undefined })),
+    ],
+    [mediaAssets, workVideos]
+  );
   const [q, setQ] = useState("");
   const val = (f: HField) => (editSettings[f.key] === undefined || editSettings[f.key] === null ? f.def : String(editSettings[f.key]));
 
@@ -249,10 +297,16 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ editSettings, onSettin
   const query = q.trim().toLowerCase();
   const sections = HOME_SCHEMA.map((s) => ({
     ...s,
-    fields: query ? s.fields.filter((f) => `${f.label} ${f.key} ${f.help || ""} ${s.title}`.toLowerCase().includes(query)) : s.fields,
+    fields: s.fields.filter((f) => (query ? `${f.label} ${f.key} ${f.help || ""} ${s.title}`.toLowerCase().includes(query) : groupOf(s.id, f) === group)),
   })).filter((s) => s.fields.length);
+  const groupCount = (g: AdminGroup) => HOME_SCHEMA.reduce((n, s) => n + s.fields.filter((f) => groupOf(s.id, f) === g).length, 0);
 
   const jump = (id: string, fieldKey?: string) => {
+    if (fieldKey) {
+      const sec = HOME_SCHEMA.find((s) => s.id === id);
+      const f = sec?.fields.find((x) => x.key === fieldKey);
+      if (sec && f) pickGroup(groupOf(sec.id, f));
+    }
     setActive(id);
     setOpen((p) => (p.includes(id) ? p : [...p, id]));
     setTimeout(() => document.getElementById(fieldKey ? `hp-field-${fieldKey}` : `hp-sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
@@ -305,18 +359,38 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ editSettings, onSettin
         </div>
       </Panel>
 
-      <div className="relative pt-6">
-        <SegmentedPills options={HOME_SCHEMA.map((s) => ({ id: s.id, label: s.title.split(/[—&(]/)[0].trim() }))} activeId={active} onChange={(id) => jump(id)} variant="floating" />
+      <MediaOptionsContext.Provider value={mediaOptions}>
+      <div className="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
+        <nav aria-label="Homepage settings groups" className="xl:sticky xl:top-24 flex xl:flex-col gap-1.5 overflow-x-auto p-2 rounded-[1.5rem] bg-[var(--a-surface-1)] border border-[var(--a-line)]">
+          {ADMIN_GROUPS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => { pickGroup(g.id); setQ(""); }}
+              title={g.hint}
+              className={`shrink-0 text-left px-4 py-2.5 rounded-2xl transition-colors cursor-pointer ${
+                group === g.id && !query ? "bg-[var(--a-accent)] text-white" : "text-[var(--a-text-2)] hover:bg-[var(--a-surface-2)] hover:text-[var(--a-text)]"
+              }`}
+            >
+              <span className="block text-admin-body font-medium whitespace-nowrap">{g.label}</span>
+              <span className={`hidden xl:block text-[11px] leading-snug mt-0.5 ${group === g.id && !query ? "text-white/75" : "text-[var(--a-text-3)]"}`}>
+                {groupCount(g.id)} settings
+              </span>
+            </button>
+          ))}
+        </nav>
+      <div className="relative pt-6 min-w-0">
+        {sections.length > 1 && <SegmentedPills options={sections.map((s) => ({ id: s.id, label: s.title.split(/[—&(]/)[0].trim() }))} activeId={active} onChange={(id) => jump(id)} variant="floating" />}
         <Panel
-          eyebrow="EVERY TEXT, COLOUR, VIDEO AND SWITCH ON THE HOMEPAGE"
-          title="Homepage content"
+          eyebrow={query ? "SEARCH RESULTS" : (ADMIN_GROUPS.find((g) => g.id === group)?.hint || "").toUpperCase()}
+          title={query ? `Fields matching “${q}”` : ADMIN_GROUPS.find((g) => g.id === group)?.label || "Homepage"}
           actions={
             <div className="flex items-center gap-2">
               <div className="w-56 hidden sm:block">
                 <TextInput icon={<Search className="w-4 h-4" />} placeholder="Find a field…" value={q} onChange={(e) => setQ(e.target.value)} clearable onClear={() => setQ("")} />
               </div>
-              <Button size="sm" variant="secondary" onClick={() => setOpen((p) => (p.length === HOME_SCHEMA.length ? [] : HOME_SCHEMA.map((s) => s.id)))}>
-                {open.length === HOME_SCHEMA.length ? "Collapse all" : "Expand all"}
+              <Button size="sm" variant="secondary" onClick={() => setOpen((p) => (sections.every((x) => p.includes(x.id)) ? p.filter((id) => !sections.some((x) => x.id === id)) : [...new Set([...p, ...sections.map((x) => x.id)])]))}>
+                {sections.every((x) => open.includes(x.id)) ? "Collapse all" : "Expand all"}
               </Button>
             </div>
           }
@@ -344,6 +418,8 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ editSettings, onSettin
           </div>
         </Panel>
       </div>
+      </div>
+      </MediaOptionsContext.Provider>
     </div>
   );
 };

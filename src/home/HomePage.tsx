@@ -5,6 +5,7 @@ import { useHome, type Home } from "./useHome";
 import { HOME_DEFAULTS, PAGE_SECTIONS } from "./schema";
 import { applyConsent, captureAttribution, needsBanner, setConsent, track, type ConsentMode } from "./tracking";
 import { WorkSection, isPublic, fullVideoOf, categoriesOf } from "./parts/Work";
+import { ExtraSection, type Extra } from "./parts/Extras";
 import { ReelLightbox } from "./parts/Reel";
 import { LeadForm } from "./parts/LeadForm";
 import {
@@ -24,6 +25,7 @@ import {
   Testimonials,
   Ticker,
   Triptych,
+  Background,
   faqItems,
   type HeroCopy,
 } from "./parts/Sections";
@@ -62,7 +64,7 @@ const googleFontsHref = (h: Home) => {
   const parts = [
     fam(h.s("hp_font_display"), "wght@300;500;600;700"),
     fam(h.s("hp_font_body"), "wght@300;400;500;600"),
-    fam(h.s("hp_font_mono"), "wght@400;500"),
+    fam(h.s("hp_font_ui_fallback"), "wght@400;500;600"),
     h.s("hp_logo_mode") === "svg" ? "family=Montserrat:wght@800" : "",
   ].filter(Boolean);
   return `https://fonts.googleapis.com/css2?${parts.join("&")}&display=swap`;
@@ -142,6 +144,18 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     }
     if (link.href !== fontsHref) link.href = fontsHref;
   }, [fontsHref]);
+
+  // ── Adobe Fonts (Neue Haas Grotesk Display) when a project ID is set
+  const kit = h.s("hp_adobe_kit").trim();
+  useEffect(() => {
+    if (!/^[a-z0-9]{5,12}$/i.test(kit)) return;
+    if (document.getElementById("hp-adobe-fonts")) return;
+    const l = document.createElement("link");
+    l.id = "hp-adobe-fonts";
+    l.rel = "stylesheet";
+    l.href = `https://use.typekit.net/${kit}.css`;
+    document.head.appendChild(l);
+  }, [kit]);
 
   // ── works that may appear publicly
   const works = useMemo(() => portfolioWorks.filter(isPublic), [portfolioWorks]);
@@ -308,7 +322,12 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     ["--scale" as any]: String(h.n("hp_display_scale", 100) / 100),
     ["--f-display" as any]: `"${h.s("hp_font_display")}", "Space Grotesk", system-ui, sans-serif`,
     ["--f-body" as any]: `"${h.s("hp_font_body")}", "Plus Jakarta Sans", system-ui, sans-serif`,
-    ["--f-mono" as any]: `"${h.s("hp_font_mono")}", "Spline Sans Mono", ui-monospace, monospace`,
+    ["--f-ui" as any]: `"${h.s("hp_font_ui")}", "neue-haas-grotesk-display", "Neue Haas Grotesk Display Pro", "${h.s("hp_font_ui_fallback")}", "Inter Tight", system-ui, sans-serif`,
+    ["--ui-track" as any]: `${h.n("hp_ui_tracking", 8) / 100}em`,
+    ["--glow" as any]: String(h.n("hp_btn_glow_strength", 60) / 100),
+    ["--bg-c1" as any]: h.s("hp_bg_color_1"),
+    ["--bg-c2" as any]: h.s("hp_bg_color_2"),
+    ["--bg-c3" as any]: h.s("hp_bg_color_3"),
   } as React.CSSProperties;
 
   const show = (id: string) => h.b(`hp_show_${id}`);
@@ -319,10 +338,17 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     return [...saved, ...missing];
   })();
 
+  const extras = (h.items("hp_extra_sections") as Extra[]).filter((x) => x && x.type);
+  const extrasAfter = (id: string) =>
+    extras
+      .map((x, i) => ({ x, i }))
+      .filter(({ x }) => (x.after || "work") === id)
+      .map(({ x, i }) => <ExtraSection key={`x${i}`} h={h} x={x} i={i} works={works} onBrief={briefLike} onReel={openReel} />);
+
   const contact = (
     <section key="contact" id="contact" ref={contactRef} className="hp-section" aria-labelledby="hp-contact-title">
-      <div className="hp-wrap hp-contact">
-        <ContactAside h={h} />
+      <div className="hp-wrap hp-contact" style={h.b("hp_form_show_aside") ? undefined : { gridTemplateColumns: "minmax(0, 1fr)", maxWidth: 980 }}>
+        {h.b("hp_form_show_aside") ? <ContactAside h={h} /> : <span id="hp-contact-title" hidden>{h.s("hp_form_title")}</span>}
         <LeadForm h={h} preset={preset} heroVariant={variant} lane={lane} onWatchReel={openReel} onSuccess={onLeadSuccess} />
       </div>
     </section>
@@ -353,7 +379,8 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   };
 
   return (
-    <div className="hp" style={theme} data-accent={h.s("hp_accent_mode") === "solid" ? "solid" : "spectral"} data-motion={h.b("hp_motion") ? "on" : "off"} data-mbar={h.b("hp_mobilebar_show") ? "on" : "off"}>
+    <div className="hp" style={theme} data-accent={h.s("hp_accent_mode") === "solid" ? "solid" : "spectral"} data-motion={h.b("hp_motion") ? "on" : "off"} data-mbar={h.b("hp_mobilebar_show") ? "on" : "off"} data-glow={h.b("hp_btn_glow") ? "on" : "off"}>
+      <Background h={h} />
       <a href="#main" className="hp-skip">
         Skip to content
       </a>
@@ -385,12 +412,18 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
         ) : (
           <>
             <Hero h={h} copy={heroCopy} go={go} onReel={openReel} heroEndRef={heroEndRef} />
-            {order.filter(show).map((id) => sections[id])}
+            {extrasAfter("hero")}
+            {order.filter(show).map((id) => (
+              <React.Fragment key={id}>
+                {sections[id]}
+                {extrasAfter(id)}
+              </React.Fragment>
+            ))}
           </>
         )}
       </main>
 
-      <Footer h={h} go={go} nav={navigationMenu} />
+      <Footer h={h} go={go} />
       {!thanks && <MobileBar h={h} go={go} afterHero={afterHero && !banner} formInView={contactInView} />}
       {banner && <ConsentBanner h={h} onChoice={onConsent} />}
       {reelOpen && (

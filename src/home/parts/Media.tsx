@@ -243,38 +243,73 @@ const arc = (cx: number, cy: number, r: number, gapDeg: number) => {
  * cream dot, with the wordmark set inside the opening. Vector, so it is crisp
  * at every size. (The uploaded logo file is used instead when one is set.)
  */
-export const LogoMark: React.FC<{ text?: string; showText?: boolean; title?: string }> = ({ text = "THE CHANTING STUDIO", showText = true, title = "The Chanting Studio" }) => {
+export type LogoArrangement = "horizontal" | "mark" | "text" | "stacked";
+
+export const LogoMark: React.FC<{ text?: string; arrangement?: LogoArrangement; color?: string; title?: string }> = ({
+  text = "THE CHANTING STUDIO",
+  arrangement = "horizontal",
+  color = "currentColor",
+  title = "The Chanting Studio",
+}) => {
   const rings = [
     { r: 44, gap: 38 },
     { r: 34.5, gap: 42 },
     { r: 25, gap: 47 },
     { r: 15.5, gap: 58 },
   ];
-  const textX = 66;
-  const width = showText ? textX + Math.max(40, text.length * 19.4) : 100;
-  return (
-    <svg className="hp-logomark" viewBox={`0 0 ${width.toFixed(0)} 100`} role="img" aria-label={title} focusable="false">
-      <title>{title}</title>
+  const tw = Math.max(40, text.length * 19.4);
+  const mark = (dx: number, dy: number) => (
+    <g transform={`translate(${dx} ${dy})`}>
       {rings.map((g, i) => (
         <path key={i} d={arc(50, 50, g.r, g.gap)} fill="none" stroke={LOGO_ARCS[i]} strokeWidth="6.2" strokeLinecap="round" />
       ))}
       <circle cx="50" cy="50" r="5.6" fill="#F4EFE6" />
-      {showText && (
-        <text
-          x={textX}
-          y="50"
-          dominantBaseline="central"
-          fill="currentColor"
-          fontFamily="Montserrat, Outfit, 'Space Grotesk', system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="27"
-          letterSpacing="2"
-          textLength={(text.length * 19.4 - 8).toFixed(0)}
-          lengthAdjust="spacingAndGlyphs"
-        >
-          {text}
-        </text>
-      )}
+    </g>
+  );
+  const word = (x: number, y: number, anchor: "start" | "middle" = "start") => (
+    <text
+      x={x}
+      y={y}
+      dominantBaseline="central"
+      textAnchor={anchor}
+      fill={color}
+      fontFamily="Montserrat, Outfit, 'Space Grotesk', system-ui, sans-serif"
+      fontWeight="800"
+      fontSize="27"
+      letterSpacing="2"
+      textLength={(tw - 8).toFixed(0)}
+      lengthAdjust="spacingAndGlyphs"
+    >
+      {text}
+    </text>
+  );
+  let viewBox = `0 0 ${(66 + tw).toFixed(0)} 100`;
+  let body: React.ReactNode = (
+    <>
+      {mark(0, 0)}
+      {word(66, 50)}
+    </>
+  );
+  if (arrangement === "mark") {
+    viewBox = "0 0 100 100";
+    body = mark(0, 0);
+  } else if (arrangement === "text") {
+    viewBox = `0 30 ${tw.toFixed(0)} 40`;
+    body = word(0, 50);
+  } else if (arrangement === "stacked") {
+    const w = Math.max(110, tw);
+    viewBox = `0 0 ${w.toFixed(0)} 150`;
+    body = (
+      <>
+        {mark(w / 2 - 50, 0)}
+        {word(w / 2, 130, "middle")}
+      </>
+    );
+  }
+  return (
+    <svg className="hp-logomark" viewBox={viewBox} role="img" aria-label={title} focusable="false" style={{ color }}>
+      <title>{title}</title>
+      {body}
     </svg>
   );
 };

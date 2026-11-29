@@ -21,6 +21,19 @@ Studio OS and the client portal are untouched. The only shared-server change is 
 `export` keyword on the existing `handleWebsiteLead` in `server/phase3/routes.ts`
 so the new route can reuse it (no behaviour change).
 
+## Admin → Homepage tab (left-side groups)
+
+- **Design & layout** — hero layout (full-bleed under the header / full-bleed centred / rounded frame / 2.39 letterbox), headline position, statement + buttons inside or below, hero height and gradients; header behaviour (smart hide / sticky / not sticky / transparent) and layout (split / centred logo / minimal); logo (vector arc logo or uploaded file, arrangement, colour, sizes, crisp rendering); colours, fonts, page background (aura / grid / dots / lines, tints, blur, animation), button glass + glow, motion, section order and on/off.
+- **Text** — every headline, line and list.
+- **Videos & images** — every video and poster, each with a picker for your media library and project videos.
+- **Gallery & sections** — Selected Work layout (bento, cinematic editorial, showcase, masonry, full-bleed, filmstrip, stream, auto carousel, rail), filters, limits, and **Extra sections**: add another gallery, featured video or showreel block after any section.
+- **Lead form** — one or two steps, which fields show, which are required, every label, option, error and message, auto-reply email.
+- **FAQ** — add, edit, reorder or delete questions.
+- **Footer** — closing line, big logo (show / hide, left / centre / right, size), each column on/off with its title and links, legal links, copyright.
+- **Ads, SEO & tracking** — ad landing variants, titles, consent, GA4 / Ads / Clarity.
+
+Fonts: the menu, buttons and small caps use **Neue Haas Grotesk Display**. It is a licensed font (Adobe Fonts / Monotype), so it loads once you paste your Adobe Fonts project ID in Design & layout; until then the close Google font *Inter Tight* is shown.
+
 ## How visibility works (honesty rules, enforced in code)
 
 - **Projects** render only when `published = true` **and** `confidential = false`.

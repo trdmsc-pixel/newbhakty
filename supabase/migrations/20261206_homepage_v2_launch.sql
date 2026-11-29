@@ -51,7 +51,7 @@ values
   ('Gau Mata Ke Aansoo', 'Ashok Krishna Das', 'Music Videos', 'music', '2026',
    'In production.', false, true, false, 'ai', 111, '', '', '', 'Ashok Krishna Das', '', 'video', '16:9'),
   ('DHRUVA — The Eternal Star', 'Studio original', 'Epics', 'epics', '2026',
-   'Our own mythological feature, made end to end in-house.',
+   'Our own epic feature, made end to end in-house.',
    false, false, true, 'ai', 112, '', '', '', 'Studio original', '', 'video', '2.39:1'),
   ('The Divine Canopy — Govardhan Lila', 'Studio original', 'Epics', 'epics', '2026',
    '', false, false, false, 'ai', 113, '', '', '', 'Studio original', '', 'video', '2.39:1'),

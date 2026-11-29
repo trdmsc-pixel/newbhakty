@@ -925,6 +925,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onRedo={handleRedoSettings}
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
+              mediaAssets={mediaAssets}
+              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
             />
           )}
 

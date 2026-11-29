@@ -44,6 +44,13 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
   const budgets = (h.items("hp_form_budgets") as { inr: string; usd: string }[]);
   const timelines = h.list("hp_form_timelines");
   const hearOpts = h.list("hp_form_hear");
+  const oneStep = !h.b("hp_form_two_step");
+  const showPhone = h.b("hp_form_show_phone");
+  const reqPhone = h.b("hp_form_req_phone");
+  const showCompany = h.b("hp_form_show_company");
+  const reqCompany = h.b("hp_form_req_company");
+  const showRef = h.b("hp_form_show_ref");
+  const showHear = h.b("hp_form_show_hear") && hearOpts.length > 0;
 
   const [step, setStep] = useState<1 | 2>(1);
   const [type, setType] = useState("");
@@ -80,7 +87,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
 
   const goStep2 = () => {
     if (!type) {
-      setErrors({ type: "Choose what we're making." });
+      setErrors({ type: h.s("hp_form_err_type") });
       rootRef.current?.querySelector<HTMLInputElement>('input[name="hp-type"]')?.focus();
       return;
     }
@@ -95,11 +102,13 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
 
   const validate = () => {
     const e: Record<string, string> = {};
-    if (!f.name.trim()) e.name = "Please add your name.";
-    if (!/^\S+@\S+\.\S{2,}$/.test(f.email.trim())) e.email = "Please add a valid email.";
-    if (f.phone.trim() && f.phone.replace(/\D/g, "").length < 6) e.phone = "That number looks too short.";
-    if (f.brief.trim().length < 10) e.brief = "A line or two about the project, please.";
-    if (f.ref.trim() && !/^https?:\/\/\S+\.\S+/i.test(f.ref.trim())) e.ref = "Links start with https://";
+    if (oneStep && !type) e.type = h.s("hp_form_err_type");
+    if (!f.name.trim()) e.name = h.s("hp_form_err_name");
+    if (!/^\S+@\S+\.\S{2,}$/.test(f.email.trim())) e.email = h.s("hp_form_err_email");
+    if (showPhone && ((reqPhone && !f.phone.trim()) || (f.phone.trim() && f.phone.replace(/\D/g, "").length < 6))) e.phone = h.s("hp_form_err_phone");
+    if (showCompany && reqCompany && !f.company.trim()) e.company = h.s("hp_form_err_company");
+    if (f.brief.trim().length < 10) e.brief = h.s("hp_form_err_brief");
+    if (showRef && f.ref.trim() && !/^https?:\/\/\S+\.\S+/i.test(f.ref.trim())) e.ref = h.s("hp_form_err_ref");
     setErrors(e);
     const first = Object.keys(e)[0];
     if (first) rootRef.current?.querySelector<HTMLElement>(`#hp-${first}`)?.focus();
@@ -108,7 +117,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (step === 1) return goStep2();
+    if (step === 1 && !oneStep) return goStep2();
     if (busy || !validate()) return;
     setBusy(true);
     setFailed(false);
@@ -219,12 +228,12 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
 
   return (
     <div className="hp-form" ref={rootRef}>
-      <div className="hp-form__steps hp-micro" aria-hidden="true">
+      {!oneStep && <div className="hp-form__steps hp-micro" aria-hidden="true">
         <span data-on="true">01 · {h.s("hp_form_step1")}</span>
         <span data-on={step === 2 ? "true" : "false"}>02 · {h.s("hp_form_step2")}</span>
-      </div>
+      </div>}
       <form onSubmit={submit} noValidate>
-        {step === 1 ? (
+        {(oneStep || step === 1) && (
           <>
             <fieldset className="hp-q" {...aria("type")}>
               <legend>
@@ -240,7 +249,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
               </div>
               {err("type")}
             </fieldset>
-            {budgets.length > 0 && (
+            {h.b("hp_form_show_budget") && budgets.length > 0 && (
               <fieldset className="hp-q">
                 <div className="hp-q__row">
                   <legend>{h.s("hp_form_q_budget")}</legend>
@@ -262,7 +271,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 </div>
               </fieldset>
             )}
-            {timelines.length > 0 && (
+            {h.b("hp_form_show_timeline") && timelines.length > 0 && (
               <fieldset className="hp-q">
                 <legend>{h.s("hp_form_q_timeline")}</legend>
                 <div className="hp-opts">
@@ -275,14 +284,15 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 </div>
               </fieldset>
             )}
-            <div className="hp-form__actions">
+            {!oneStep && <div className="hp-form__actions">
               <span className="hp-micro hp-muted">{type ? `${type}${budgetLabel ? ` · ${budgetLabel}` : ""}${timeline ? ` · ${timeline}` : ""}` : ""}</span>
               <button type="submit" className="hp-btn hp-btn--primary">
                 {h.s("hp_form_next").replace(/\s*→\s*$/, "")} <IconArrow />
               </button>
-            </div>
+            </div>}
           </>
-        ) : (
+        )}
+        {(oneStep || step === 2) && (
           <>
             <div className="hp-fields">
               <div>
@@ -299,9 +309,10 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 <input id="hp-email" className="hp-input" type="email" autoComplete="email" inputMode="email" value={f.email} onChange={set("email")} required {...aria("email")} />
                 {err("email")}
               </div>
+              {showPhone && (
               <div>
                 <label className="hp-label" htmlFor="hp-phone">
-                  {h.s("hp_form_l_phone")}
+                  {h.s("hp_form_l_phone")} {reqPhone && <small>*</small>}
                 </label>
                 <div className="hp-phone">
                   <select className="hp-select" aria-label="Country code" value={f.cc} onChange={set("cc")} autoComplete="tel-country-code">
@@ -316,12 +327,16 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 </div>
                 {err("phone")}
               </div>
+              )}
+              {showCompany && (
               <div>
                 <label className="hp-label" htmlFor="hp-company">
-                  {h.s("hp_form_l_company")}
+                  {h.s("hp_form_l_company")} {reqCompany && <small>*</small>}
                 </label>
-                <input id="hp-company" className="hp-input" autoComplete="organization" value={f.company} onChange={set("company")} />
+                <input id="hp-company" className="hp-input" autoComplete="organization" value={f.company} onChange={set("company")} {...aria("company")} />
+                {err("company")}
               </div>
+              )}
               <div className="hp-span">
                 <label className="hp-label" htmlFor="hp-brief">
                   {h.s("hp_form_l_brief")} <small>*</small>
@@ -329,6 +344,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 <textarea id="hp-brief" className="hp-textarea" placeholder={h.s("hp_form_p_brief")} value={f.brief} onChange={set("brief")} required {...aria("brief")} />
                 {err("brief")}
               </div>
+              {showRef && (
               <div>
                 <label className="hp-label" htmlFor="hp-ref">
                   {h.s("hp_form_l_ref")}
@@ -336,6 +352,8 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 <input id="hp-ref" className="hp-input" type="url" inputMode="url" placeholder="https://" value={f.ref} onChange={set("ref")} {...aria("ref")} />
                 {err("ref")}
               </div>
+              )}
+              {showHear && (
               <div>
                 <label className="hp-label" htmlFor="hp-hear">
                   {h.s("hp_form_l_hear")}
@@ -349,15 +367,18 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                   ))}
                 </select>
               </div>
+              )}
               <div className="hp-hp" aria-hidden="true">
                 <label htmlFor="hp-website">Website</label>
                 <input id="hp-website" tabIndex={-1} autoComplete="off" value={f.website} onChange={set("website")} />
               </div>
             </div>
             <div className="hp-form__actions" style={{ marginTop: 26 }}>
-              <button type="button" className="hp-micro hp-muted" style={{ minHeight: 44 }} onClick={() => setStep(1)}>
-                {h.s("hp_form_back")}
-              </button>
+              {oneStep ? <span /> : (
+                <button type="button" className="hp-micro hp-muted" style={{ minHeight: 44 }} onClick={() => setStep(1)}>
+                  {h.s("hp_form_back")}
+                </button>
+              )}
               <button type="submit" className="hp-btn hp-btn--primary" disabled={busy} aria-busy={busy}>
                 {busy ? h.s("hp_form_sending") : h.s("hp_form_submit")} {!busy && <IconArrow />}
               </button>
