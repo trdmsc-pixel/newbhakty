@@ -246,8 +246,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   signatoryImage: {
-    width: 140,
-    height: 40,
+    width: 170,
+    height: 54,
     objectFit: "contain",
     marginVertical: 4,
   },
@@ -436,7 +436,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
   // Studio logo by default (served from /branding); dark header designs use the white-text version.
   const lightLogo = issuerSnapshot.logoUrl || settings?.logoUrl || "/branding/tcs-invoice-logo.png";
   const logoUrl = o.headerWrap ? issuerSnapshot.logoUrlOnDark || (settings as any)?.logoUrlOnDark || "/branding/tcs-invoice-logo-on-dark.png" : lightLogo;
-  const signatureUrl = issuerSnapshot.signatureUrl || settings?.signatureUrl || null;
+  const signatureUrl = issuerSnapshot.signatureUrl || settings?.signatureUrl || "/branding/chaitravarna-signature.png";
 
   const bankSnapshot = (invoice.bankSnapshot || {}) as Record<string, string>;
   const bankName = bankSnapshot.bankName || settings?.bankName || "RBL Bank";

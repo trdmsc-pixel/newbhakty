@@ -1357,15 +1357,97 @@ const ServicesPanel: React.FC<{ services: ServiceRow[]; settings: Partial<Settin
 };
 
 // ─────────────────────────────────────────────── settings
-async function imageToDataUrl(file: File, max = 600): Promise<string> {
-  const img = await createImageBitmap(file);
-  const scale = Math.min(1, max / Math.max(img.width, img.height));
+/**
+ * Prepares an uploaded logo / signature for the invoice:
+ *  - a flat white (or near-white) background becomes transparent, keeping ink and colours
+ *    (colour-to-alpha, so anti-aliased edges stay smooth instead of a white halo)
+ *  - empty margins are trimmed, a small even padding added, size capped
+ * Images that already have transparency keep it and are only trimmed and resized.
+ */
+async function prepareInvoiceImage(file: File, max = 900): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * scale));
+  const h = Math.max(1, Math.round(bmp.height * scale));
   const c = document.createElement("canvas");
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/png");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+
+  // Look at the border: opaque and light → a background to remove.
+  let n = 0, light = 0, opaque = 0;
+  const sample = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    n++;
+    if (d[i + 3] > 245) opaque++;
+    if (Math.min(d[i], d[i + 1], d[i + 2]) > 225) light++;
+  };
+  for (let x = 0; x < w; x += Math.max(1, Math.floor(w / 80))) { sample(x, 0); sample(x, h - 1); }
+  for (let y = 0; y < h; y += Math.max(1, Math.floor(h / 80))) { sample(0, y); sample(w - 1, y); }
+  if (opaque / n > 0.9 && light / n > 0.85) {
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      let a = Math.max(255 - r, 255 - g, 255 - b) / 255; // how far from white
+      if (a < 0.05) a = 0;
+      if (a === 0) { d[i + 3] = 0; continue; }
+      d[i] = Math.round(255 - (255 - r) / a);
+      d[i + 1] = Math.round(255 - (255 - g) / a);
+      d[i + 2] = Math.round(255 - (255 - b) / a);
+      d[i + 3] = Math.round(a * (d[i + 3] / 255) * 255);
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  // Trim transparent margins.
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return c.toDataURL("image/png");
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03);
+  const out = document.createElement("canvas");
+  out.width = x1 - x0 + 1 + pad * 2;
+  out.height = y1 - y0 + 1 + pad * 2;
+  out.getContext("2d")!.drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, pad, pad, x1 - x0 + 1, y1 - y0 + 1);
+  return out.toDataURL("image/png");
 }
+
+/** Image field: preview + upload (cleaned automatically, saved straight away). */
+const ImageSetting: React.FC<{ label: string; hint: string; value: string | null; dark?: boolean; onChange: (v: string | null) => Promise<void> }> = ({ label, hint, value, dark, onChange }) => {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div>
+      <span className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>{label}</span>
+      <div className="flex items-center gap-3">
+        <div className="w-32 h-20 rounded-[14px] border flex items-center justify-center overflow-hidden p-2" style={{ borderColor: "var(--sos-border)", background: dark ? "#0E0E10" : "#fff" }}>
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" style={{ color: "#999" }} /> : value ? <img src={value} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-[11px]" style={{ color: "#999" }}>None</span>}
+        </div>
+        <Btn onClick={() => ref.current?.click()} disabled={busy}>{value ? "Replace" : "Upload"}</Btn>
+        {value && <Btn tone="ghost" onClick={() => onChange(null)} disabled={busy}>Remove</Btn>}
+        <input
+          ref={ref}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            try {
+              await onChange(await prepareInvoiceImage(file));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </div>
+      <span className="block text-[11px] mt-1" style={{ color: "var(--sos-text-3)" }}>{hint}</span>
+    </div>
+  );
+};
 
 const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: number; issuedCount: number; onSaved: (s: Partial<SettingsData>, n?: number) => Promise<void> }> = ({ settings, nextNumber, issuedCount, onSaved }) => {
   const [s, setS] = useState<Record<string, any>>(settings);
@@ -1382,19 +1464,19 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
       )}
     </Field>
   );
-  const img = (k: "logoUrl" | "logoUrlOnDark" | "signatureUrl", label: string, hint = "PNG with a transparent background works best. Stored with the invoice so PDFs never miss it.", dark = false) => (
-    <Field label={label} hint={hint}>
-      <div className="flex items-center gap-3">
-        <div className="w-28 h-20 rounded-[14px] border flex items-center justify-center overflow-hidden p-1.5" style={{ borderColor: "var(--sos-border)", background: dark ? "#0E0E10" : "#fff" }}>
-          {s[k] ? <img src={s[k]} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-[11px]" style={{ color: "#999" }}>None</span>}
-        </div>
-        <label className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center cursor-pointer" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
-          Upload
-          <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setS({ ...s, [k]: await imageToDataUrl(file) }); }} />
-        </label>
-        {s[k] && <Btn tone="ghost" onClick={() => setS({ ...s, [k]: null })}>Remove</Btn>}
-      </div>
-    </Field>
+  // Images save immediately (no need to press Save settings).
+  const img = (k: "logoUrl" | "logoUrlOnDark" | "signatureUrl", label: string, hint: string, dark = false) => (
+    <ImageSetting
+      label={label}
+      hint={hint}
+      value={s[k] || null}
+      dark={dark}
+      onChange={async (v) => {
+        const next = { ...s, [k]: v };
+        setS(next);
+        await onSaved(next as Partial<SettingsData>);
+      }}
+    />
   );
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start w-full">
@@ -1443,7 +1525,7 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
         <div className="grid sm:grid-cols-3 gap-3">
           {img("logoUrl", "Logo", "Used on white invoices. Transparent PNG, square or stacked works best.")}
           {img("logoUrlOnDark", "Logo for dark headers", "White-text version, used by the Noir Gold design.", true)}
-          {img("signatureUrl", "Signature / stamp")}
+          {img("signatureUrl", "Signature / stamp", "Printed above “Authorized Signatory”. A white background is removed automatically.")}
         </div>
       </Section>
       <Section title="Bank & UPI">
