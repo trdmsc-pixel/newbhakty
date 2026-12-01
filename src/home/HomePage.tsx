@@ -4,7 +4,7 @@ import "./home.css";
 import { useSiteData } from "../context/SiteDataContext";
 import { useHome, type Home } from "./useHome";
 import { HOME_DEFAULTS, PAGE_SECTIONS } from "./schema";
-import { applyConsent, captureAttribution, needsBanner, setConsent, track, type ConsentMode } from "./tracking";
+import { applyConsent, captureAttribution, isPaidVisit, needsBanner, searchKeyword, setConsent, track, type ConsentMode } from "./tracking";
 import { WorkSection, isPublic, fullVideoOf, categoriesOf } from "./parts/Work";
 import { ExtraSection, type Extra } from "./parts/Extras";
 import { ReelLightbox } from "./parts/Reel";
@@ -112,6 +112,9 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   const h = useHome();
   const { portfolioWorks, navigationMenu, testimonials, siteSettings, brandLogos } = useSiteData();
   const lane = useMemo(laneFromLocation, []);
+  // Ad visitors (and the landing pages) get a focused page: no menu links, form right after the work.
+  const adMode = useMemo(() => h.b("hp_ad_focus") && (!!lane || isPaidVisit()), [h, lane]);
+  const keyword = useMemo(searchKeyword, []);
   const thanks = useMemo(isThankYou, []);
   const [variant] = useState(() => heroVariantFor(h.s("hp_hero_ab")));
   const [reelOpen, setReelOpen] = useState(false);
@@ -176,8 +179,14 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   // ── works that may appear publicly
   const works = useMemo(() => portfolioWorks.filter(isPublic), [portfolioWorks]);
 
-  // ── hero copy (lane variant → A/B → default)
-  const heroCopy: HeroCopy = useMemo(() => {
+  // ── hero copy (search keyword → lane variant → A/B → default)
+  const kwHeadline = useMemo(() => {
+    if (!keyword) return null;
+    const rows = (h.items("hp_kw_headlines") as { match?: string; line1?: string; line2?: string }[]) || [];
+    const hit = rows.find((r) => r.line1 && (r.match || "").split(",").map((m) => m.trim().toLowerCase()).filter(Boolean).some((m) => keyword.includes(m)));
+    return hit ? { line1: hit.line1 || "", line2: hit.line2 || "" } : null;
+  }, [h, keyword]);
+  const heroCopyBase: HeroCopy = useMemo(() => {
     const base: HeroCopy = {
       line1: variant === "B" ? h.s("hp_hero_b_line1") : h.s("hp_hero_line1"),
       line2: variant === "B" ? h.s("hp_hero_b_line2") : h.s("hp_hero_line2"),
@@ -205,6 +214,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
       mPoster: v("poster") ? "" : base.mPoster,
     };
   }, [h, lane, variant]);
+  const heroCopy: HeroCopy = useMemo(() => (kwHeadline ? { ...heroCopyBase, ...kwHeadline } : heroCopyBase), [heroCopyBase, kwHeadline]);
 
   // ── SEO: title, description, canonical, structured data
   useEffect(() => {
@@ -365,7 +375,13 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   const order = (() => {
     const saved = h.list("hp_section_order").filter((id) => PAGE_SECTIONS.some((s) => s.id === id));
     const missing = PAGE_SECTIONS.map((s) => s.id).filter((id) => !saved.includes(id));
-    return [...saved, ...missing];
+    const all = [...saved, ...missing];
+    if (!adMode) return all;
+    // Ad visitors: the brief form straight after the work (or after services if work is off).
+    const rest = all.filter((id) => id !== "contact");
+    const anchor = show("work") && rest.includes("work") ? "work" : "services";
+    const at = rest.indexOf(anchor);
+    return at < 0 ? all : [...rest.slice(0, at + 1), "contact", ...rest.slice(at + 1)];
   })();
 
   const extras = (h.items("hp_extra_sections") as Extra[]).filter((x) => x && x.type);
@@ -412,7 +428,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     <div className="hp" style={theme} data-accent={h.s("hp_accent_mode") === "solid" ? "solid" : "spectral"} data-motion={h.b("hp_motion") ? "on" : "off"} data-mbar={h.b("hp_mobilebar_show") ? "on" : "off"} data-glow={h.b("hp_btn_glow") ? "on" : "off"}>
       <Background h={h} />
       {h.b("hp_grain") && <div className="hp-grain" aria-hidden="true" />}
-      <Header h={h} nav={navigationMenu} go={go} />
+      <Header h={h} nav={adMode ? [] : navigationMenu} go={go} minimal={adMode} />
 
       <main id="main">
         {thanks ? (

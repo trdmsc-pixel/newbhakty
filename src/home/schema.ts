@@ -1137,6 +1137,33 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Ad landing variants",
     summary: "/brand-films (or ?lane=brand) and /epic-cinema (or ?lane=epic): headline, reel, work order, form preset, SEO",
     fields: [
+      {
+        key: "hp_ad_focus",
+        label: "Focused layout for ad visitors",
+        type: "toggle",
+        def: "true",
+        help: "Visitors from a Google / Meta ad (gclid, gbraid, wbraid, fbclid or utm_medium=cpc/paid) and the two landing pages: menu links hidden (fewer exits), the brief form moved right after the work.",
+      },
+      {
+        key: "hp_kw_headlines",
+        label: "Search keyword → headline (Google Ads message match)",
+        type: "items",
+        help: "Add utm_term={keyword} (or kw=…) to your Google Ads final URL suffix. If the searched keyword contains any of the words (comma-separated), that headline is shown.",
+        def: J([
+          { match: "ai commercial, ai ad, ai advert, ai video ad, generative ad", line1: "AI COMMERCIALS.", line2: "FILM-GRADE. FAST." },
+          { match: "brand film, brand video, corporate film, corporate video, product film, product video", line1: "BRAND FILMS.", line2: "MADE LIKE CINEMA." },
+          { match: "ai video, ai film, ai production, generative video, ai studio", line1: "AI VIDEO PRODUCTION.", line2: "DIRECTED LIKE CINEMA." },
+          { match: "trailer, book trailer, pitch film, teaser", line1: "TRAILERS THAT", line2: "GET THE YES." },
+          { match: "music video", line1: "MUSIC VIDEOS.", line2: "CINEMA-GRADE." },
+          { match: "explainer, animation, animated", line1: "EXPLAINER FILMS.", line2: "THAT ACTUALLY SELL." },
+          { match: "mythology, mythological, devotional, epic, krishna, ramayana, mahabharata, spiritual", line1: "INDIA'S EPICS.", line2: "FILMED AT LAST." },
+        ]),
+        item: [
+          { key: "match", label: "Keyword contains (comma-separated)", type: "text" },
+          { key: "line1", label: "Headline line 1", type: "text" },
+          { key: "line2", label: "Headline line 2", type: "text" },
+        ],
+      },
       { key: "hp_v_brand_line1", label: "Brand — headline line 1", type: "text", def: "BRAND FILMS." },
       { key: "hp_v_brand_line2", label: "Brand — headline line 2", type: "text", def: "AT AI SPEED." },
       { key: "hp_v_brand_statement", label: "Brand — statement", type: "textarea", def: "Product films, explainers and launch spots for fintech, tech and consumer brands — directed like cinema, delivered to teams from New York to Delhi." },

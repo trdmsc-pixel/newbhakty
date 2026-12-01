@@ -22,7 +22,7 @@ export const Logo: React.FC<{ h: Home; footer?: boolean }> = ({ h, footer }) => 
 /** Old menu anchors from the previous site keep working. */
 const ANCHOR_ALIAS: Record<string, string> = { "#studio": "#services", "#reel": "#top" };
 
-export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go }> = ({ h, nav, go }) => {
+export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go; minimal?: boolean }> = ({ h, nav, go, minimal }) => {
   const mode = h.s("hp_header_mode") || "smart";
   const layout = h.s("hp_header_layout") || "split";
   const [solid, setSolid] = useState(false);
@@ -56,7 +56,7 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go }> = 
     .filter((n) => n.is_visible !== false && n.label?.trim() && n.target_url?.trim())
     .sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
     .map((n) => ({ label: n.label.trim().toUpperCase(), target: ANCHOR_ALIAS[n.target_url.trim()] || n.target_url.trim() }));
-  const portal = h.b("hp_nav_portal_show") ? { label: h.s("hp_nav_portal_label"), target: h.s("hp_nav_portal_url") } : null;
+  const portal = !minimal && h.b("hp_nav_portal_show") ? { label: h.s("hp_nav_portal_label"), target: h.s("hp_nav_portal_url") } : null;
   const all = [...links, ...(portal ? [portal] : [])];
   const click = (t: string) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -90,9 +90,11 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go }> = 
           <a href={h.s("hp_nav_cta_target")} onClick={click(h.s("hp_nav_cta_target"))} className="hp-btn hp-btn--primary hp-btn--sm">
             {h.s("hp_nav_cta_label")}
           </a>
-          <button type="button" className="hp-icon-btn hp-header__menu" aria-label={h.s("hp_nav_menu_label") || "Menu"} aria-expanded={open} onClick={() => setOpen(true)}>
-            <IconMenu />
-          </button>
+          {all.length > 0 && (
+            <button type="button" className="hp-icon-btn hp-header__menu" aria-label={h.s("hp_nav_menu_label") || "Menu"} aria-expanded={open} onClick={() => setOpen(true)}>
+              <IconMenu />
+            </button>
+          )}
         </div>
       </div>
       {open && (

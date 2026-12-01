@@ -29,7 +29,8 @@ const safeSet = (store: "local" | "session", key: string, value: string) => {
 
 // ───────────────────────────────────────────── attribution
 
-const PARAMS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"];
+// gbraid / wbraid are Google's click IDs on iOS (gclid is often missing there).
+const PARAMS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id", "fbclid", "gclid", "gbraid", "wbraid", "msclkid"];
 
 export interface Attribution {
   first: Dict;
@@ -141,6 +142,7 @@ export interface TagIds {
 }
 
 let started = false;
+let googleStarted = false;
 let ids: TagIds = { ga4: "", gads: "", gadsLeadLabel: "", clarity: "" };
 let pageViewSent = false;
 
@@ -151,13 +153,42 @@ const loadScript = (src: string) => {
   document.head.appendChild(s);
 };
 
-/** Starts every non-essential tag once consent allows. Safe to call repeatedly. */
+/**
+ * Starts tags. Safe to call repeatedly.
+ *  - Google (GA4 + Ads) always loads, in Consent Mode v2: "denied" until the visitor may be
+ *    tracked, which sends cookieless pings Google uses to model conversions; "granted" otherwise.
+ *  - Meta Pixel and Clarity load only once consent allows.
+ */
 export function applyConsent(mode: ConsentMode, tagIds: TagIds) {
   const w = W();
   if (!w) return;
   ids = tagIds;
-  if (!tagsAllowed(mode)) return;
-  if (started) return;
+  const allowed = tagsAllowed(mode);
+  const state = allowed ? "granted" : "denied";
+
+  const gtagId = ids.ga4 || ids.gads;
+  if (gtagId && /^(G|AW)-[A-Z0-9-]+$/i.test(gtagId)) {
+    if (!googleStarted) {
+      googleStarted = true;
+      w.dataLayer = w.dataLayer || [];
+      w.gtag = function gtag() {
+        // eslint-disable-next-line prefer-rest-params
+        w.dataLayer.push(arguments);
+      };
+      w.gtag("consent", "default", { ad_storage: state, analytics_storage: state, ad_user_data: state, ad_personalization: state, wait_for_update: 500 });
+      w.gtag("set", "url_passthrough", true); // keeps gclid on internal links when cookies are denied
+      w.gtag("set", "ads_data_redaction", !allowed);
+      w.gtag("js", new Date());
+      if (ids.ga4) w.gtag("config", ids.ga4);
+      if (ids.gads) w.gtag("config", ids.gads, { allow_enhanced_conversions: true });
+      loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gtagId)}`);
+    } else if (w.gtag) {
+      w.gtag("consent", "update", { ad_storage: state, analytics_storage: state, ad_user_data: state, ad_personalization: state });
+      w.gtag("set", "ads_data_redaction", !allowed);
+    }
+  }
+
+  if (!allowed || started) return;
   started = true;
 
   // Meta Pixel (initialised, consent-revoked, in index.html).
@@ -171,21 +202,6 @@ export function applyConsent(mode: ConsentMode, tagIds: TagIds) {
     } catch {
       /* ignore */
     }
-  }
-
-  // Google tag (GA4 + Ads) — only when an ID is configured.
-  const gtagId = ids.ga4 || ids.gads;
-  if (gtagId && /^(G|AW)-[A-Z0-9-]+$/i.test(gtagId)) {
-    w.dataLayer = w.dataLayer || [];
-    w.gtag = function gtag() {
-      // eslint-disable-next-line prefer-rest-params
-      w.dataLayer.push(arguments);
-    };
-    w.gtag("consent", "default", { ad_storage: "granted", analytics_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" });
-    w.gtag("js", new Date());
-    if (ids.ga4) w.gtag("config", ids.ga4);
-    if (ids.gads) w.gtag("config", ids.gads);
-    loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gtagId)}`);
   }
 
   // Microsoft Clarity.
@@ -215,9 +231,9 @@ export function track(
   opts: { eventId?: string; userData?: Record<string, string | undefined> } = {}
 ) {
   const w = W();
-  if (!w || !started) return;
+  if (!w) return;
   try {
-    if (w.fbq) {
+    if (started && w.fbq) {
       if (opts.userData && Object.values(opts.userData).some(Boolean)) {
         const clean = Object.fromEntries(Object.entries(opts.userData).filter(([, v]) => v));
         w.fbq("init", "1503541224635678", clean);
@@ -230,12 +246,47 @@ export function track(
   try {
     if (w.gtag) {
       const ga: Record<string, string> = { ViewContent: "view_item", InitiateCheckout: "begin_checkout", Lead: "generate_lead", Contact: "contact" };
+      // Enhanced conversions: Google hashes these in the browser. Only with consent.
+      if (name === "Lead" && started && opts.userData) {
+        const ud = opts.userData;
+        const phone = ud.ph ? `+${ud.ph.length === 10 ? `91${ud.ph}` : ud.ph}` : undefined;
+        w.gtag("set", "user_data", { ...(ud.em ? { email: ud.em } : {}), ...(phone ? { phone_number: phone } : {}) });
+      }
       if (ids.ga4) w.gtag("event", ga[name], params);
       if (name === "Lead" && ids.gads && ids.gadsLeadLabel) {
-        w.gtag("event", "conversion", { send_to: `${ids.gads}/${ids.gadsLeadLabel}`, transaction_id: opts.eventId });
+        w.gtag("event", "conversion", {
+          send_to: `${ids.gads}/${ids.gadsLeadLabel}`,
+          transaction_id: opts.eventId,
+          ...(params.value ? { value: params.value, currency: params.currency || "INR" } : {}),
+        });
       }
     }
   } catch {
     /* ignore */
+  }
+}
+
+/** True for a visit that came from a paid click (kept for the session). */
+export function isPaidVisit(): boolean {
+  try {
+    if (sessionStorage.getItem("tcs_paid") === "1") return true;
+    const q = new URLSearchParams(window.location.search);
+    const paid = ["gclid", "gbraid", "wbraid", "fbclid", "msclkid"].some((k) => q.get(k)) || /^(cpc|ppc|paid|paid_social|paidsocial|ads?|display)$/i.test(q.get("utm_medium") || "");
+    if (paid) sessionStorage.setItem("tcs_paid", "1");
+    return paid;
+  } catch {
+    return false;
+  }
+}
+
+/** The search keyword passed by Google Ads ({keyword} in utm_term, or kw / keyword). */
+export function searchKeyword(): string {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const kw = (q.get("utm_term") || q.get("kw") || q.get("keyword") || "").replace(/[+_]/g, " ").trim().toLowerCase();
+    if (kw) sessionStorage.setItem("tcs_kw", kw);
+    return kw || sessionStorage.getItem("tcs_kw") || "";
+  } catch {
+    return "";
   }
 }
