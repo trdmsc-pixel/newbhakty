@@ -3,7 +3,7 @@ import type { VideoBlock } from "../../types";
 import type { Home } from "../useHome";
 import { track } from "../tracking";
 import { drivePoster, mediaUrl } from "../useHome";
-import { AutoVideo, HoverVideo, noSave, IconArrow, IconClose, IconLeft, IconPlay, IconRight, Reveal, embedUrl, firstFrame, isVideoFile, prefersReducedMotion } from "./Media";
+import { AutoVideo, HoverVideo, canHover, noSave, IconArrow, IconClose, IconLeft, IconPlay, IconRight, Reveal, embedUrl, firstFrame, isVideoFile, prefersReducedMotion } from "./Media";
 
 /** Work category value → the form's project type, for "Want something like this?". */
 export const CATEGORY_TO_TYPE: Record<string, string> = {
@@ -70,7 +70,7 @@ const Card: React.FC<{
     aria-label={`Play ${w.title}${w.client ? ` — ${w.client}` : ""}`}
   >
     <div className="hp-gcard__media">
-      {autoplay && previewOf(w) ? (
+      {(autoplay || !canHover()) && previewOf(w) && isVideoFile(mediaUrl(previewOf(w))) ? (
         <AutoVideo sources={[previewOf(w)]} poster={w.imageUrl} label={`${w.title} preview`} />
       ) : w.imageUrl || previewOf(w) ? (
         <HoverVideo src={previewOf(w)} poster={w.imageUrl} label={`${w.title} preview`} enabled={h.b("hp_work_hover_play")} active={hover} />
@@ -266,7 +266,13 @@ export const WorkSection: React.FC<WorkProps> = ({ h, works, initialFilter, filt
           {shown.map((w) => (
             <button key={w.id} type="button" className="hp-work" onClick={() => openWork(w)} onMouseEnter={() => setHover(w.id)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(w.id)} onBlur={() => setHover(null)} aria-label={`Play ${w.title}${w.client ? ` — ${w.client}` : ""}`}>
               <div className="hp-work__frame">
-                {w.imageUrl || previewOf(w) ? <HoverVideo src={previewOf(w)} poster={w.imageUrl} label={`${w.title} preview`} enabled={h.b("hp_work_hover_play")} active={hover === w.id} /> : <div className="hp-work__fallback" />}
+                {!canHover() && previewOf(w) && isVideoFile(mediaUrl(previewOf(w))) ? (
+                  <AutoVideo sources={[previewOf(w)]} poster={w.imageUrl} label={`${w.title} preview`} />
+                ) : w.imageUrl || previewOf(w) ? (
+                  <HoverVideo src={previewOf(w)} poster={w.imageUrl} label={`${w.title} preview`} enabled={h.b("hp_work_hover_play")} active={hover === w.id} />
+                ) : (
+                  <div className="hp-work__fallback" />
+                )}
                 <span className="hp-work__play" aria-hidden="true">
                   <IconPlay />
                 </span>
