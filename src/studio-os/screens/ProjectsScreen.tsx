@@ -35,10 +35,19 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
   return { label: "In production", bg: "rgba(15,17,21,0.75)", fg: "#FFFFFF" };
 }
 import { ViewSwitcher } from "../components/ViewSwitcher";
+import { fmtMoney } from "../components/Money";
 import { format, parseISO } from "date-fns";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
+
+const fmtProjectDate = (d?: string | null) => {
+  try {
+    return d ? format(parseISO(d), "d MMM yyyy") : "—";
+  } catch {
+    return d || "—";
+  }
+};
 
 export const ProjectsScreen: React.FC = () => {
   const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast } = useStudioOS();
@@ -280,103 +289,99 @@ export const ProjectsScreen: React.FC = () => {
       </div>
 
       {mode === "list" && (
-        <div key={`${filter}-${clientFilter}`} className="space-y-2 sos-rows">
-          {filtered.length === 0 && <p className="p-5 text-[13px]" style={{ color: "var(--sos-text-3)" }}>No projects here.</p>}
-          {filtered.map((p, idx) => {
-            const client = clients.find((c) => c.id === p.client_id);
-            const pGates = gates.filter((g) => g.project_id === p.id);
-            const approved = pGates.filter((g) => g.status === "approved" || g.status === "skipped").length;
-            const pct = pGates.length ? Math.round((approved / pGates.length) * 100) : 0;
-            const current = pGates.slice().sort((a, b) => a.order_index - b.order_index).find((g) => g.status !== "approved" && g.status !== "skipped");
-            const openTaskCount = tasks.filter((t) => t.project_id === p.id && t.status !== "done").length;
-            const badge = projectStatusBadge(p, pGates);
-            const due = p.forecast_date || p.promised_date || p.hard_deadline;
-            const waiting = current?.status === "waiting_on_client";
-            const viewers = presence[p.id] || [];
-            return (
-              <SwipeRow
-                key={p.id}
-                radius={20}
-                onDone={() => setStatus([p.id], "delivered")}
-                onSnooze={() => setSheetFor([p.id])}
-                doneLabel={<>✓ Mark done</>}
-                snoozeLabel={<>Status ⋯</>}
-                snoozeBg="#5B3FE4"
-                style={{ background: "var(--sos-surface)" }}
-              >
-              <div
-                id={`sos-prow-${p.id}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => openProject(p.id)}
-                onMouseEnter={() => setFocusIdx(idx)}
-                onKeyDown={(e) => e.key === "Enter" && openProject(p.id)}
-                className="group w-full text-left flex items-center gap-4 p-3 pr-4 rounded-[20px] cursor-pointer transition-all duration-300 hover:-translate-y-0.5"
-                style={{ ["--i" as any]: Math.min(idx, 14), background: selected.has(p.id) ? "var(--sos-violet-soft)" : "var(--sos-surface)", boxShadow: focusIdx === idx ? "0 0 0 2px rgba(124,92,255,0.45), 0 10px 26px -16px rgba(91,63,228,0.6)" : "0 0 0 1px var(--sos-border), 0 1px 2px rgba(15,17,21,0.04)" }}
-              >
-                <input
-                  type="checkbox"
-                  checked={selected.has(p.id)}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={() => toggleSel(p.id)}
-                  className="w-4 h-4 shrink-0 accent-[#5B3FE4] cursor-pointer"
-                  aria-label={`Select ${p.code}`}
-                />
-                <ProjectThumb candidates={thumbCandidates(p.cover_image_url, deliverables[p.id] || [])} resolveUrl={resolveStudioReviewUrl} emoji={p.emoji} className="sos-row-thumb w-[84px] h-14 rounded-[14px] shrink-0 overflow-hidden" style={{ background: "var(--sos-surface-2)" }} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[11px] font-bold sos-tabular shrink-0" style={{ color: "var(--sos-primary)" }}>{p.code}</span>
-                    <span className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span>
-                    {p.is_confidential && <Lock className="w-3 h-3 shrink-0 text-[#5B3FE4]" />}
-                    {viewers.length > 0 && (
-                      <span className="shrink-0 inline-flex items-center gap-1 px-2 h-5 rounded-full text-[10px] font-bold" style={{ background: "#E7F7EE", color: "#17663F" }} title={viewers.map((v) => `${v.name}: ${v.activity}`).join("\n")}>
-                        <span className="sos-live-dot" style={{ width: 6, height: 6 }} /> {viewers[0].name.split(" ")[0]} {viewers[0].activity.startsWith("Reviewing") ? "reviewing" : "viewing"} now
+        <div key={`${filter}-${clientFilter}`} className="sos-card overflow-hidden">
+          {filtered.length === 0 ? (
+            <p className="p-8 text-center text-[13px]" style={{ color: "var(--sos-text-3)" }}>No projects here.</p>
+          ) : (
+            <div className="divide-y sos-rows" style={{ borderColor: "var(--sos-border)" }}>
+              {filtered.map((p, idx) => {
+                const client = clients.find((c) => c.id === p.client_id);
+                const pGates = gates.filter((g) => g.project_id === p.id);
+                const approved = pGates.filter((g) => g.status === "approved" || g.status === "skipped").length;
+                const current = pGates.slice().sort((a, b) => a.order_index - b.order_index).find((g) => g.status !== "approved" && g.status !== "skipped");
+                const due = p.hard_deadline || p.promised_date || p.forecast_date;
+                return (
+                  <SwipeRow
+                    key={p.id}
+                    radius={0}
+                    onDone={() => setStatus([p.id], "delivered")}
+                    onSnooze={() => setSheetFor([p.id])}
+                    doneLabel={<>✓ Mark done</>}
+                    snoozeLabel={<>Status ⋯</>}
+                    snoozeBg="#5B3FE4"
+                  >
+                    <div
+                      id={`sos-prow-${p.id}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openProject(p.id)}
+                      onMouseEnter={() => setFocusIdx(idx)}
+                      onKeyDown={(e) => e.key === "Enter" && openProject(p.id)}
+                      style={{
+                        ["--i" as any]: Math.min(idx, 14),
+                        background: selected.has(p.id) ? "var(--sos-violet-soft)" : undefined,
+                        boxShadow: focusIdx === idx ? "inset 0 0 0 2px rgba(124,92,255,0.45)" : undefined,
+                      }}
+                      className="sos-row group w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected.has(p.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleSel(p.id)}
+                        className="w-4 h-4 shrink-0 accent-[#5B3FE4] cursor-pointer"
+                        aria-label={`Select ${p.code}`}
+                      />
+                      <span className="w-[100px] sm:w-[120px] font-semibold sos-tabular text-[14px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-1)" }}>
+                        {p.code}
+                        {p.is_confidential && <Lock className="w-3 h-3 shrink-0" style={{ color: "var(--sos-primary)" }} />}
                       </span>
-                    )}
-                  </div>
-                  <p className="text-[12px] truncate flex items-center gap-1.5" style={{ color: waiting ? "#9A4A00" : "var(--sos-text-3)" }}>
-                    {waiting && <span className="sos-live-dot shrink-0" style={{ color: "#F59E0B" }} />}
-                    {client?.name || "—"} · {current ? `${current.name}${waiting ? " · waiting on client" : ""}` : "All stages done"}
-                    {openTaskCount ? ` · ${openTaskCount} open` : ""}
-                  </p>
-                </div>
-                <div className="hidden sm:block w-28 shrink-0">
-                  <div className="sos-bar h-1.5" style={{ ["--i" as any]: Math.min(idx, 14) }}>
-                    <span className={pct === 100 ? "done" : ""} style={{ width: `${pct}%` }} />
-                  </div>
-                  <p className="text-[10px] mt-1 sos-tabular" style={{ color: "var(--sos-text-3)" }}>{approved}/{pGates.length} stages</p>
-                </div>
-                <div className="text-right shrink-0 w-24">
-                  <p className="text-[13px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{due ? format(parseISO(due), "d MMM") : "—"}</p>
-                  <HealthPill health={p.health} />
-                </div>
-                <select
-                  value={p.status}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setStatus([p.id], e.target.value as StudioProject["status"])}
-                  className="hidden md:block h-8 pl-3 pr-7 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_rgba(124,92,255,0.15)]"
-                  style={SOFT_STATUS[p.status] || SOFT_STATUS.active}
-                  aria-label={`Status of ${p.code}`}
-                  title="Change status"
-                >
-                  {STATUS_ORDER.map((st) => (
-                    <option key={st} value={st}>{STATUS_LABEL[st]}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); removeProjects([p.id]); }}
-                  className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--sos-danger-bg)]"
-                  style={{ color: "var(--sos-danger-text)" }}
-                  aria-label={`Delete ${p.code}`}
-                  title="Delete project"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-              </SwipeRow>
-            );
-          })}
+                      <span className="flex-1 min-w-[180px]">
+                        <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span>
+                        <span className="block text-[13px] truncate" style={{ color: "var(--sos-text-3)" }}>
+                          {client?.name || "—"} · {current ? current.name : `${approved}/${pGates.length} stages`}
+                        </span>
+                      </span>
+                      <span className="text-[13px] w-[110px] sos-tabular" style={{ color: "var(--sos-text-2)" }}>
+                        {fmtProjectDate(due)}
+                      </span>
+                      <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>
+                        {p.fee_amount ? fmtMoney(p.fee_amount, p.currency) : "—"}
+                      </span>
+                      <span className="w-[140px] text-right">
+                        <select
+                          value={p.status}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setStatus([p.id], e.target.value as StudioProject["status"])}
+                          className="inline-flex h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_rgba(124,92,255,0.15)]"
+                          style={SOFT_STATUS[p.status] || SOFT_STATUS.active}
+                          aria-label={`Status of ${p.code}`}
+                          title="Change status"
+                        >
+                          {STATUS_ORDER.map((st) => (
+                            <option key={st} value={st}>{STATUS_LABEL[st]}</option>
+                          ))}
+                        </select>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <HealthPill health={p.health} />
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); removeProjects([p.id]); }}
+                          className="w-9 h-9 rounded-full flex items-center justify-center opacity-60 group-hover:opacity-100 transition-opacity hover:bg-[var(--sos-surface-2)]"
+                          style={{ color: "var(--sos-danger-text)" }}
+                          aria-label={`Delete ${p.code}`}
+                          title="Delete project"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </span>
+                    </div>
+                  </SwipeRow>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

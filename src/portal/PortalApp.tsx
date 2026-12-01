@@ -623,49 +623,53 @@ function softBadge(project: PortalProject, gates: PortalGate[]): { label: string
   return { label: "In production", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", dot: true };
 }
 
-const ProjectRow: React.FC<{ project: PortalProject; gates: PortalGate[]; deliverables: PortalDeliverable[]; onOpen: () => void; index?: number }> = ({ project, gates, deliverables, onOpen, index = 0 }) => {
+const ProjectRow: React.FC<{ project: PortalProject; gates: PortalGate[]; onOpen: () => void; index?: number }> = ({ project, gates, onOpen, index = 0 }) => {
   const done = Boolean(project.closed_at) || project.status === "delivered" || project.status === "paid";
-  const badge = softBadge(project, gates);
-  const progress = projectProgress(project, gates);
+  const badge = portalBadge(project, gates);
+  const badgeBg = badge.bg === "#FFFFFF" ? "#FFF3E0" : badge.bg;
   const date = done ? project.closed_at || null : milestoneDate(project);
   const eps = gates.some((g) => g.episode) ? episodeStates(gates as any) : [];
   const epDone = eps.filter((e) => e.state === "done").length;
+  const nextStep = done
+    ? project.closed_at ? "Completed" : "Delivered"
+    : project.current_stage?.replace(/^Ep \d+ · /, "") || "Getting started";
   return (
-    <button type="button" onClick={onOpen} className="group w-full text-left flex items-center gap-4 lg:gap-5 p-3 lg:p-3.5 pr-4 lg:pr-5 rounded-[20px] lg:rounded-[22px] transition-all duration-300 hover:-translate-y-0.5" style={{ background: "var(--sos-surface)", boxShadow: "0 1px 2px rgba(15,17,21,0.04), 0 0 0 1px var(--sos-border)", ["--i" as any]: Math.min(index, 14) }}>
-      <ProjectThumb candidates={thumbCandidates(project.cover_image_url, deliverables)} resolveUrl={resolveReviewUrl} emoji={project.emoji} className="sos-row-thumb w-[84px] h-14 lg:w-[112px] lg:h-[70px] rounded-[14px] shrink-0 overflow-hidden" style={{ background: "var(--sos-violet-soft)" }} />
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <p className="text-[15px] lg:text-[17px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{project.title}</p>
-          <span className="sm:hidden shrink-0 w-2 h-2 rounded-full" style={{ background: badge.fg }} />
-        </div>
-        <p className="text-[12px] lg:text-[14px] truncate" style={{ color: "var(--sos-text-3)" }}>
-          {TYPE_LABEL[project.type] || "Project"}
-          {eps.length ? ` · ${epDone}/${eps.length} episodes` : ""} · {done ? (project.closed_at ? "Completed" : "Delivered") : project.current_stage?.replace(/^Ep \d+ · /, "") || "Getting started"}
-        </p>
-        <div className="sos-bar h-1.5 max-w-[220px] lg:max-w-[280px]" style={{ ["--i" as any]: Math.min(index, 14) }}>
-          <span className={progress === 100 ? "done" : ""} style={{ width: `${progress}%` }} />
-        </div>
-      </div>
-      <div className="hidden sm:flex flex-col items-end gap-1.5 shrink-0">
-        <span className="inline-flex items-center gap-1.5 h-7 lg:h-8 px-3 lg:px-3.5 rounded-full text-[12px] lg:text-[13px] font-semibold" style={{ background: badge.bg, color: badge.fg }}>
-          {badge.dot && <span className="sos-live-dot" style={{ width: 6, height: 6 }} />}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => e.key === "Enter" && onOpen()}
+      style={{ ["--i" as any]: Math.min(index, 14) }}
+      className="sos-row group w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 cursor-pointer"
+    >
+      <span className="w-[120px] font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>
+        {project.code}
+      </span>
+      <span className="flex-1 min-w-[180px]">
+        <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>
+          {project.title}
+        </span>
+        <span className="block text-[13px] truncate" style={{ color: "var(--sos-text-3)" }}>
+          {badge.label}{eps.length ? ` · ${epDone}/${eps.length} episodes` : ""} · {nextStep}
+        </span>
+      </span>
+      <span className="text-[13px] w-[110px] sos-tabular" style={{ color: "var(--sos-text-2)" }}>
+        {date ? fmtDate(date) : "—"}
+      </span>
+      <span className="w-[160px] text-right">
+        <span
+          className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
+          style={{ background: badgeBg, color: badge.fg }}
+        >
           {badge.label}
         </span>
-        {date && (
-          <span className="text-[11px] lg:text-[13px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>
-            {done ? "on" : "due"} {fmtDate(date)}
-          </span>
-        )}
-      </div>
-      <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors group-hover:bg-[var(--sos-violet-soft)]">
-        <ChevronRight className="sos-row-chevron w-4 h-4" style={{ color: "var(--sos-text-3)" }} />
       </span>
-    </button>
+    </div>
   );
 };
 
 /** List view grouped by what matters to the client. */
-const ProjectList: React.FC<{ projects: PortalProject[]; gates: PortalGate[]; deliverables: PortalDeliverable[]; onOpen: (id: string) => void }> = ({ projects, gates, deliverables, onOpen }) => {
+const ProjectList: React.FC<{ projects: PortalProject[]; gates: PortalGate[]; onOpen: (id: string) => void }> = ({ projects, gates, onOpen }) => {
   const groups: Array<{ key: string; title: string; test: (p: PortalProject, g: PortalGate[]) => boolean }> = [
     { key: "review", title: "Needs your review", test: (p, g) => !p.closed_at && g.some((x) => x.status === "waiting_on_client") },
     { key: "active", title: "In production", test: (p) => !p.closed_at && ["active", "lead", "quoted"].includes(p.status) },
@@ -686,10 +690,12 @@ const ProjectList: React.FC<{ projects: PortalProject[]; gates: PortalGate[]; de
               {grp.title}
               <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] flex items-center justify-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{list.length}</span>
             </h3>
-            <div className="space-y-2 sos-rows">
-              {list.map((p) => (
-                <ProjectRow key={p.id} index={idx++} project={p} gates={gates.filter((g) => g.project_id === p.id)} deliverables={deliverables.filter((d) => d.project_id === p.id)} onOpen={() => onOpen(p.id)} />
-              ))}
+            <div className="sos-card overflow-hidden">
+              <div className="divide-y sos-rows" style={{ borderColor: "var(--sos-border)" }}>
+                {list.map((p) => (
+                  <ProjectRow key={p.id} index={idx++} project={p} gates={gates.filter((g) => g.project_id === p.id)} onOpen={() => onOpen(p.id)} />
+                ))}
+              </div>
             </div>
           </section>
         );
@@ -2345,9 +2351,6 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                       <option value="due">Delivery date</option>
                       <option value="name">Name</option>
                     </select>
-                    <div className="shrink-0 self-start sm:self-auto">
-                      <SegToggle id="portal-list-mode" value={listMode} onChange={setListMode} options={[{ id: "list", label: "List" }, { id: "cards", label: "Cards" }]} />
-                    </div>
                   </div>
                 </div>
               )}
@@ -2360,20 +2363,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   No projects match.{" "}
                   <button type="button" onClick={() => { setListFilter("all"); setListQuery(""); }} style={{ color: "var(--sos-primary)" }}>Show all</button>
                 </div>
-              ) : listMode === "list" ? (
-                <ProjectList key={`${listFilter}-${listSort}`} projects={visibleProjects} gates={gates} deliverables={deliverables} onOpen={setSelected} />
               ) : (
-                <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sos-stagger">
-                  {visibleProjects.map((p) => (
-                    <ProjectCard
-                      key={p.id}
-                      project={p}
-                      gates={gates.filter((g) => g.project_id === p.id)}
-                      deliverables={deliverables.filter((d) => d.project_id === p.id)}
-                      onOpen={() => setSelected(p.id)}
-                    />
-                  ))}
-                </motion.div>
+                <ProjectList key={`${listFilter}-${listSort}`} projects={visibleProjects} gates={gates} onOpen={setSelected} />
               )}
             </div>
           )}
