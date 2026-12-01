@@ -7,11 +7,22 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, Check, FileText, Loader2, Maximize2, Minimize2, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowUp, Check, FileText, Loader2, Maximize2, Minimize2, Paperclip, Plus, Sparkles, SquareTerminal, Undo2, X } from "lucide-react";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
 import { useInbox } from "../InboxContext";
-import { EASE } from "../motion";
+import { ActivePill, EASE } from "../motion";
+import { HELP as COMMAND_HELP, runCommand } from "../copilotCommands";
+
+type Engine = "ai" | "command";
+const ENGINE_KEY = "sos_copilot_engine";
+const COMMAND_STARTERS = [
+  "add task send storyboard to client #COM friday !high",
+  "COM first draft approved",
+  "invoice CompoSecure $2500 for Tokenisation extended cut, tds 10%",
+  "fetch new mail",
+  "help",
+];
 
 type Mode = "closed" | "drawer" | "focus";
 
@@ -153,7 +164,24 @@ const Markdown: React.FC<{ text: string }> = ({ text }) => {
 
 // --- component ---------------------------------------------------------------
 export const StudioCopilot: React.FC = () => {
-  const { route, selectedProjectId, projects, reloadFromCloud, pushToast } = useStudioOS();
+  const { route, selectedProjectId, projects, clients, gates, tasks, reloadFromCloud, pushToast, setRoute } = useStudioOS();
+  // AI (Gemini, free-form) or Command (instant, rule-based, no AI) — both propose the same approvable plans.
+  const [engine, setEngineState] = useState<Engine>(() => {
+    try {
+      return (localStorage.getItem(ENGINE_KEY) as Engine) === "command" ? "command" : "ai";
+    } catch {
+      return "ai";
+    }
+  });
+  const setEngine = (e: Engine) => {
+    setEngineState(e);
+    try {
+      localStorage.setItem(ENGINE_KEY, e);
+    } catch {
+      /* ignore */
+    }
+    window.setTimeout(() => inputRef.current?.focus(), 60);
+  };
   const { refresh: refreshInbox } = useInbox();
   const reduce = useReducedMotion();
   const [mode, setMode] = useState<Mode>("closed");
@@ -286,6 +314,34 @@ export const StudioCopilot: React.FC = () => {
       const history = [...messages, userMsg];
       setMessages(history);
       setInput("");
+      if (engine === "command") {
+        if (ready.length) setAttachments([]);
+        const r = runCommand(text, { projects, clients, gates, tasks });
+        if (r.kind !== "actions") {
+          setMessages((m) => [...m, { id: uid(), role: "model", text: (ready.length ? "_Attachments need AI mode — switch to AI to analyse files._\n\n" : "") + r.text }]);
+          return;
+        }
+        setBusy(true);
+        try {
+          const res = await studioApi<{ actions: PlanAction[]; errors: string[] }>("/api/studio-os/copilot/preview", { body: { actions: r.actions.map((a) => ({ id: uid(), tool: a.tool, args: a.args })) } });
+          const extra = [...r.notes, ...res.errors.map((e) => `Couldn't use: ${e}`)];
+          setMessages((m) => [
+            ...m,
+            {
+              id: uid(),
+              role: "model",
+              text: (res.actions.length ? "Here's the plan — check it and apply." : "Nothing to apply.") + (extra.length ? `\n\n${extra.map((x) => `- ${x}`).join("\n")}` : ""),
+              actions: res.actions.length ? res.actions : undefined,
+              plan: res.actions.length ? { status: "pending", selected: res.actions.map((a) => a.id) } : undefined,
+            },
+          ]);
+        } catch (err: any) {
+          setMessages((m) => [...m, { id: uid(), role: "model", text: err?.message || "Couldn't prepare that command.", error: true }]);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       setAttachments([]); // files are per-turn; the server deletes Gemini uploads after this request
       setBusy(true);
       try {
@@ -317,7 +373,7 @@ export const StudioCopilot: React.FC = () => {
         setBusy(false);
       }
     },
-    [attachments, busy, input, messages, pushToast, route, viewCode]
+    [attachments, busy, input, messages, pushToast, route, viewCode, engine, projects, clients, gates, tasks]
   );
 
   const patchPlan = (msgId: string, plan: Partial<NonNullable<Msg["plan"]>>) =>
@@ -415,24 +471,45 @@ export const StudioCopilot: React.FC = () => {
             }}
             {...panelMotion}
           >
-            {/* Header */}
-            <div className="flex items-center gap-2 px-4 h-14 border-b shrink-0" style={{ borderColor: "var(--sos-border)" }}>
-              <span className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-primary)" }}>
-                <Sparkles className="w-4 h-4" />
-              </span>
-              <div className="flex-1 min-w-0 leading-tight">
-                <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Studio Copilot</p>
-                <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Gemini · sees your live workspace · changes need your OK</p>
+            {/* Header: title row + engine switch (nothing overflows at 420px) */}
+            <div className="px-4 pt-3 pb-3 border-b shrink-0 space-y-3" style={{ borderColor: "var(--sos-border)" }}>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 text-white" style={{ background: "linear-gradient(135deg, #8B6CFF, #5B3FE4)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.8)" }}>
+                  {engine === "ai" ? <Sparkles className="w-4 h-4" /> : <SquareTerminal className="w-4 h-4" />}
+                </span>
+                <div className="flex-1 min-w-0 leading-tight">
+                  <p className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>Studio Copilot</p>
+                  <p className="text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>You approve every change</p>
+                </div>
+                <div className="flex items-center shrink-0">
+                  <button type="button" onClick={newChat} title="New chat" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label="New chat">
+                    <Plus className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => setMode(focus ? "drawer" : "focus")} title={focus ? "Dock to side" : "Focus mode"} className="hidden md:flex w-9 h-9 rounded-full items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={focus ? "Dock to side" : "Focus mode"}>
+                    {focus ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  </button>
+                  <button type="button" onClick={() => setMode("closed")} title="Close (Esc)" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label="Close Copilot">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <button type="button" onClick={newChat} className="sos-pill-btn h-9 px-3 text-[12px] font-medium border inline-flex items-center gap-1" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
-                <Plus className="w-3.5 h-3.5" /> New chat
-              </button>
-              <button type="button" onClick={() => setMode(focus ? "drawer" : "focus")} className="hidden md:flex w-9 h-9 rounded-full items-center justify-center" style={{ color: "var(--sos-text-2)" }} aria-label={focus ? "Dock to side" : "Focus mode"}>
-                {focus ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
-              <button type="button" onClick={() => setMode("closed")} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-2)" }} aria-label="Close Copilot">
-                <X className="w-4 h-4" />
-              </button>
+              <div className="grid grid-cols-2 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }} role="tablist" aria-label="Copilot mode">
+                {(
+                  [
+                    { id: "ai", label: "AI", sub: "Gemini", icon: <Sparkles className="w-3.5 h-3.5" /> },
+                    { id: "command", label: "Commands", sub: "Instant", icon: <SquareTerminal className="w-3.5 h-3.5" /> },
+                  ] as const
+                ).map((o) => (
+                  <button key={o.id} type="button" role="tab" aria-selected={engine === o.id} onClick={() => setEngine(o.id)} className="relative h-10 rounded-full flex items-center justify-center gap-1.5 min-w-0 px-2" style={{ color: engine === o.id ? "#fff" : "var(--sos-text-2)" }}>
+                    {engine === o.id && <ActivePill layoutId="copilot-engine" style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.8)" }} />}
+                    <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
+                      {o.icon}
+                      <span className="text-[13px] font-semibold">{o.label}</span>
+                      <span className="text-[11px] opacity-75 truncate hidden min-[380px]:inline">· {o.sub}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Messages */}
@@ -440,11 +517,15 @@ export const StudioCopilot: React.FC = () => {
               {messages.length === 0 && (
                 <div className="pt-6 space-y-4">
                   <div>
-                    <p className="sos-display text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>What can I take off your plate?</p>
-                    <p className="text-[13px] mt-1" style={{ color: "var(--sos-text-3)" }}>I read your projects, gates, tasks, clients and mail. I'll only propose changes — you decide what's applied.</p>
+                    <p className="sos-display text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{engine === "ai" ? "What can I take off your plate?" : "Tell Studio OS what to do."}</p>
+                    <p className="text-[13px] mt-1" style={{ color: "var(--sos-text-3)" }}>
+                      {engine === "ai"
+                        ? "I read your projects, gates, tasks, clients and mail. I'll only propose changes — you decide what's applied."
+                        : "Plain sentences become actions instantly — tasks, projects, stages, clients, invoices, payments, mail. No AI, nothing leaves Studio OS. Type “help” for everything."}
+                    </p>
                   </div>
                   <div className="flex flex-col gap-2">
-                    {STARTERS.map((s) => (
+                    {(engine === "ai" ? STARTERS : COMMAND_STARTERS).map((s) => (
                       <button key={s} type="button" onClick={() => send(s)} className="sos-pill-btn text-left px-4 py-3 rounded-[16px] border text-[13px] font-medium" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
                         {s}
                       </button>
@@ -474,6 +555,11 @@ export const StudioCopilot: React.FC = () => {
                     <div className={m.error ? "px-3.5 py-2.5 rounded-[14px]" : ""} style={m.error ? { background: "#FFF1E6", color: "#9A3412" } : undefined}>
                       <Markdown text={m.text} />
                     </div>
+                    {m.plan?.status === "applied" && m.actions?.some((a) => a.tool === "create_invoice" || a.tool === "record_payment") && (
+                      <button type="button" onClick={() => { setRoute("invoices"); setMode("closed"); }} className="sos-pill-btn h-9 px-4 text-[12.5px] font-semibold border inline-flex items-center gap-1.5" style={{ borderColor: "var(--sos-border)", color: "var(--sos-primary)" }}>
+                        <FileText className="w-3.5 h-3.5" /> Open Invoices to review & issue
+                      </button>
+                    )}
                     {m.actions && m.plan && <PlanCard msg={m} onToggle={(id) => patchPlan(m.id, { selected: m.plan!.selected.includes(id) ? m.plan!.selected.filter((x) => x !== id) : [...m.plan!.selected, id] })} onApply={(ids) => apply(m, ids)} onCancel={() => patchPlan(m.id, { status: "cancelled" })} onUndo={() => undo(m)} />}
                   </div>
                 )
@@ -481,7 +567,7 @@ export const StudioCopilot: React.FC = () => {
 
               {busy && (
                 <div className="flex items-center gap-2 text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-                  <Loader2 className="w-4 h-4 animate-spin" /> Reading your workspace…
+                  <Loader2 className="w-4 h-4 animate-spin" /> {engine === "ai" ? "Reading your workspace…" : "Preparing the plan…"}
                 </div>
               )}
             </div>
@@ -502,7 +588,7 @@ export const StudioCopilot: React.FC = () => {
                   ))}
                 </div>
               )}
-              <div className={`flex items-end gap-1.5 rounded-[20px] border px-2 py-1.5 ${dragOver ? "sos-drop-active" : ""}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
+              <div className={`flex items-end gap-1.5 rounded-[20px] border px-2 py-1.5 transition-shadow focus-within:shadow-[0_0_0_3px_rgba(91,63,228,0.18)] ${dragOver ? "sos-drop-active" : ""}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
                 <button type="button" onClick={() => fileRef.current?.click()} className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Attach a file (not saved)">
                   <Paperclip className="w-4 h-4" />
                 </button>
@@ -527,9 +613,9 @@ export const StudioCopilot: React.FC = () => {
                     }
                   }}
                   rows={1}
-                  placeholder="Ask, or drop a brief/PDF/video…"
+                  placeholder={engine === "ai" ? "Ask, or drop a brief/PDF/video…" : "e.g. COM first draft approved · invoice CompoSecure $2500…"}
                   aria-label="Message Studio Copilot"
-                  className="flex-1 bg-transparent outline-none resize-none text-[14px] py-2 max-h-40"
+                  className="flex-1 bg-transparent outline-none focus-visible:!outline-none resize-none text-[14px] py-2 max-h-40"
                   style={{ color: "var(--sos-text-1)", fieldSizing: "content" } as React.CSSProperties}
                 />
                 <button
@@ -544,7 +630,7 @@ export const StudioCopilot: React.FC = () => {
                 </button>
               </div>
               <p className="text-[11px] px-1" style={{ color: "var(--sos-text-3)" }}>
-                Files are used for this message only and never stored. Emails are saved as drafts, never sent.
+                {engine === "ai" ? "Files are used for this message only and never stored. Emails are saved as drafts, never sent." : "Command mode: runs on Studio OS itself, no AI. Chain commands with a new line, “;” or “then”."}
               </p>
             </div>
           </motion.aside>
