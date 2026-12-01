@@ -26,18 +26,47 @@ export function useMoneyHidden() {
   return hidden;
 }
 
-/** "₹1,77,000.00" → "₹1,**,***.**" */
+/**
+ * Hidden amounts show the currency and a FIXED row of dots ("₹ ••••••") — the same
+ * for ₹900 and ₹9,00,000 — so neither the first digit nor the length gives the size away
+ * (the pattern banking apps use for "hide balance").
+ */
 export function maskAmount(s: string) {
-  let first = true;
-  return String(s).replace(/\d/g, (d) => {
-    if (first) {
-      first = false;
-      return d;
-    }
-    return "*";
-  });
+  const t = String(s).trim();
+  const neg = /^[−-]/.test(t) ? "−" : "";
+  const cur = (t.replace(/^[−-]/, "").match(/^[^\d]*/)?.[0] || "").trim();
+  return `${neg}${cur}${cur ? " " : ""}••••••`;
 }
 export const privateMoney = (s: string) => (hidden ? maskAmount(s) : s);
+
+/** One amount with its own eye — reveals just this number (the global eye still hides/shows all). */
+export const PrivateAmount: React.FC<{ text: string; className?: string; style?: React.CSSProperties }> = ({ text, className = "", style }) => {
+  const h = useMoneyHidden();
+  const [mine, setMine] = React.useState(false);
+  React.useEffect(() => setMine(false), [h]);
+  const show = !h || mine;
+  const I = show ? EyeOff : Eye;
+  return (
+    <span className={`inline-flex items-center justify-end gap-1 ${className}`} style={style}>
+      <span className="sos-tabular" style={{ letterSpacing: show ? undefined : "0.08em" }}>{show ? text : maskAmount(text)}</span>
+      {h && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMine((v) => !v);
+          }}
+          className="w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors hover:bg-[var(--sos-surface-2)]"
+          style={{ color: "var(--sos-text-3)" }}
+          aria-label={show ? "Hide amount" : "Show amount"}
+          title={show ? "Hide amount" : "Show amount"}
+        >
+          <I className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </span>
+  );
+};
 
 export const MoneyEye: React.FC<{ className?: string; size?: number; label?: boolean; color?: string }> = ({ className = "", size = 16, label, color }) => {
   const h = useMoneyHidden();

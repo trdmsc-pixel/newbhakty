@@ -44,7 +44,7 @@ import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing
 import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askChoice, askConfirm, askPrompt } from "../../components/ConfirmDialog";
-import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
+import { MoneyEye, PrivateAmount, privateMoney, useMoneyHidden } from "../privacy";
 import { BILLING_TONE, billingState, isDelivered, projectInvoices } from "../../invoicing/billing";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
@@ -761,7 +761,7 @@ export const InvoicesScreen: React.FC = () => {
                         <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{proj ? `${linked.map((p) => p.code).join(" + ")} · ${linked.length > 1 ? `${linked.length} projects` : proj.title}` : `Not linked · ${r.doc?.lines?.[0]?.name || ""}`}</span>
                       </span>
                       <span className="text-[13px] w-[110px]" style={{ color: "var(--sos-text-2)" }}>{fmtDate(r.issue_date)}</span>
-                      <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{privateMoney(money(r.total, r.currency))}</span>
+                      <span className="text-[14px] font-semibold sos-tabular w-[150px] text-right" style={{ color: "var(--sos-text-1)" }}><PrivateAmount text={money(r.total, r.currency)} /></span>
                       <span className="w-[150px] text-right"><StatusButton row={r} onChanged={async (x) => { pushToast(`${x.number || "Invoice"} → ${(STATUS[statusOf(x)] || STATUS.draft).label}`, "success"); await refresh(); await reloadFromCloud(); }} onError={(m) => pushToast(m, "warn")} /></span>
                       <span className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                         <button type="button" aria-label={`Edit ${r.number || "draft"}`} title="Edit" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }}
@@ -1915,7 +1915,7 @@ const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string
             <div key={row.id} className="rounded-[16px] p-4 space-y-2" style={{ background: "var(--sos-surface-2)" }}>
               <div className="flex justify-between gap-3 text-[14px]">
                 <span className="font-semibold" style={{ color: "var(--sos-text-1)" }}>{row.number} · {c.companyName || c.displayName}</span>
-                <span className="sos-tabular" style={{ color: "var(--sos-text-2)" }}>{privateMoney(money(row.total, row.currency))}</span>
+                <PrivateAmount text={money(row.total, row.currency)} style={{ color: "var(--sos-text-2)" }} />
               </div>
               <p className="text-[12px] line-clamp-2" style={{ color: "var(--sos-text-3)" }}>{(row.doc?.lines || []).map((l) => [l.name, l.description].filter(Boolean).join(" — ")).join(" · ")}</p>
               <div className="flex flex-wrap gap-2">

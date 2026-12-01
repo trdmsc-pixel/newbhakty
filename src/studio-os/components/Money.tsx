@@ -1,4 +1,4 @@
-import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
+import { MoneyEye, PrivateAmount, privateMoney, useMoneyHidden } from "../privacy";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, format, parseISO } from "date-fns";
 import { ArrowUpRight, Check, FileText, Loader2, Paperclip, Plus, Receipt, Trash2, X } from "lucide-react";
@@ -368,7 +368,7 @@ export const InvoicesTable: React.FC<{ payments: StudioPayment[]; showProject?: 
                 )}
                 <td className="py-3 px-3">
                   <p className="text-[13px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
-                    {fmtMoney(p.amount, p.currency)}
+                    <PrivateAmount text={fmtMoneyRaw(p.amount, p.currency)} />
                   </p>
                   {out > 0 && (
                     <p className="text-[11px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>
