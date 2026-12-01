@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { AdminCopilot } from "./copilot/AdminCopilot";
 import { motion, AnimatePresence } from "motion/react";
 import "./ui/tokens.css";
 import { tabTransition } from "./ui/motion";
@@ -803,6 +804,20 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         accept="image/*,video/*"
         onChange={handleFileChange}
         className="hidden"
+      />
+
+      {/* Website Copilot: change anything from one chat (AI or instant Commands) */}
+      <AdminCopilot
+        data={{
+          settings: editSettings,
+          works: portfolioWorks.map((w: any) => ({ id: w.id, title: w.title, published: w.published, featured: w.featured, confidential: w.confidential })),
+          logos: brandLogos.map((l: any) => ({ id: l.id, name: l.name, is_visible: l.is_visible })),
+        }}
+        activeTab={activeTab}
+        onSetting={handleSettingChange}
+        onWork={(id, patch) => handleUpdateWork(id, patch)}
+        onLogo={(id, visible) => handleUpdateBrandLogo(id, { is_visible: visible })}
+        onPublish={handleSaveSettings}
       />
 
       {/* Tab content wrapped in AnimatePresence with direction-aware sliding fades */}
