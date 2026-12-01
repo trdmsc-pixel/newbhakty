@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
-import { Ban, Check, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, ScreenTransition } from "../motion";
 import { INVOICE_THEMES, themeById } from "../../invoicing/InvoicePdf";
@@ -43,7 +43,7 @@ import {
 import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing/types";
 import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 import { ThemedSelect } from "../../components/ThemedSelect";
-import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { askChoice, askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
@@ -155,6 +155,75 @@ const Chip: React.FC<{ s: string; row?: InvoiceRow }> = ({ s, row }) => {
   const label = s === "partly_paid" && row ? `${c.label} · ${paidPct(row)}%` : c.label;
   return <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: c.bg, color: c.text, boxShadow: late ? "inset 0 0 0 1px #F59E0B" : undefined }} title={late ? "Part-paid — balance overdue" : undefined}>{label}</span>;
 };
+/** Change an invoice's status by hand (from the list or the invoice). Returns the saved row, or null if cancelled. */
+async function changeInvoiceStatus(r: InvoiceRow): Promise<InvoiceRow | null> {
+  const due = Math.max(0, Number(r.total || 0) - Number((r.doc as any)?.tdsAmount || 0));
+  const fmt = (n: number) => money(n, r.currency);
+  const now = statusOf(r);
+  const isDraft = !r.number;
+  const choices = isDraft
+    ? [
+        { id: "issued", label: "Issue — unpaid", hint: "Gives it the next invoice number", tone: "primary" as const },
+        { id: "partly_paid", label: "Issue & mark part-paid", hint: "Enter how much was received" },
+        { id: "paid", label: "Issue & mark paid", hint: `Fully received · ${fmt(due)}` },
+      ]
+    : r.status === "cancelled"
+    ? [{ id: "issued", label: "Restore — unpaid", hint: "Brings the invoice back as issued", tone: "primary" as const }]
+    : [
+        ...(r.status !== "issued" ? [{ id: "issued", label: "Unpaid (issued)", hint: "No payment received yet" }] : []),
+        { id: "partly_paid", label: r.status === "partly_paid" ? "Part-paid — change amount" : "Part-paid / advance", hint: "Enter how much was received" },
+        ...(r.status !== "paid" ? [{ id: "paid", label: "Paid in full", hint: `Received ${fmt(due)}`, tone: "primary" as const }] : []),
+        { id: "cancelled", label: "Cancelled", hint: "Keeps the number on record", tone: "danger" as const },
+      ];
+  const pick = await askChoice({ title: `Change status · ${r.number || "Draft"}`, message: `Now: ${(STATUS[now] || STATUS.draft).label}${r.amount_paid ? ` · ${fmt(Number(r.amount_paid))} received` : ""}`, choices });
+  if (!pick) return null;
+  let cur = r;
+  if (isDraft) {
+    if (!(await askConfirm("Issue this invoice?\nIt gets the next invoice number and is then locked."))) return null;
+    cur = await issueInvoice(r.id);
+  }
+  const doc = { ...(cur.doc as any) };
+  if (pick === "paid") {
+    cur = await saveInvoice({ id: cur.id, status: "paid", amount_paid: due, amount_payable: 0, doc: { ...doc, amountPaid: due } as any });
+  } else if (pick === "partly_paid") {
+    const v = await askPrompt(`How much has been received?\nAmount due ${fmt(due)}`, String(Number(cur.amount_paid) > 0 && Number(cur.amount_paid) < due ? cur.amount_paid : Math.round(due / 2)));
+    if (v == null) return isDraft ? cur : null;
+    const n = Math.round(Number(String(v).replace(/[^\d.]/g, "")) * 100) / 100;
+    if (!(n > 0)) throw new Error("Enter an amount above zero.");
+    if (n >= due - 0.5) cur = await saveInvoice({ id: cur.id, status: "paid", amount_paid: due, amount_payable: 0, doc: { ...doc, amountPaid: due } as any });
+    else cur = await saveInvoice({ id: cur.id, status: "partly_paid", amount_paid: n, amount_payable: Math.round((due - n) * 100) / 100, doc: { ...doc, amountPaid: n } as any });
+  } else if (pick === "issued") {
+    if (!isDraft) cur = await saveInvoice({ id: cur.id, status: "issued", amount_paid: 0, amount_payable: due, cancelled_at: null as any, cancel_reason: null as any, doc: { ...doc, amountPaid: 0 } as any });
+  } else if (pick === "cancelled") {
+    const reason = await askPrompt("Reason for cancelling this invoice? (kept on record)");
+    if (!reason) return null;
+    cur = await saveInvoice({ id: cur.id, status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: reason, shared_with_client: false });
+  }
+  await syncToPayments(cur).catch(() => {});
+  return cur;
+}
+
+/** The status chip, clickable to change status. */
+const StatusButton: React.FC<{ row: InvoiceRow; onChanged: (r: InvoiceRow) => void; onError: (m: string) => void }> = ({ row, onChanged, onError }) => (
+  <button
+    type="button"
+    title="Change status"
+    className="inline-flex items-center gap-0.5 rounded-full transition-transform hover:scale-[1.04] active:scale-95"
+    onClick={async (e) => {
+      e.stopPropagation();
+      try {
+        const saved = await changeInvoiceStatus(row);
+        if (saved) onChanged(saved);
+      } catch (x: any) {
+        onError(x?.message || "Couldn't change the status.");
+      }
+    }}
+  >
+    <Chip s={statusOf(row)} row={row} />
+    <ChevronDown className="w-3 h-3" style={{ color: "var(--sos-text-3)" }} />
+  </button>
+);
+
 const fmtDate = (d?: string | null) => {
   try {
     return d ? format(parseISO(d), "d MMM yyyy") : "—";
@@ -638,7 +707,7 @@ export const InvoicesScreen: React.FC = () => {
                       </span>
                       <span className="text-[13px] w-[110px]" style={{ color: "var(--sos-text-2)" }}>{fmtDate(r.issue_date)}</span>
                       <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{privateMoney(money(r.total, r.currency))}</span>
-                      <span className="w-[120px] text-right"><Chip s={statusOf(r)} row={r} /></span>
+                      <span className="w-[150px] text-right"><StatusButton row={r} onChanged={async (x) => { pushToast(`${x.number || "Invoice"} → ${(STATUS[statusOf(x)] || STATUS.draft).label}`, "success"); await refresh(); await reloadFromCloud(); }} onError={(m) => pushToast(m, "warn")} /></span>
                       <span className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                         <button type="button" aria-label={`Edit ${r.number || "draft"}`} title="Edit" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }}
                           onClick={(e) => { e.stopPropagation(); setEditing({ draft: draftFromRow(r, links), row: r, edit: true }); }}>
@@ -989,7 +1058,7 @@ const InvoiceEditor: React.FC<{
           </Btn>
           <div>
             <h1 className="sos-display text-[26px] font-semibold flex items-center gap-3" style={{ color: "var(--sos-text-1)" }}>
-              {row?.number || "New invoice"} {row && <Chip s={statusOf(row)} row={row} />}
+              {row?.number || "New invoice"} {row && (row.number ? <StatusButton row={row} onChanged={(x) => { onSaved(x); setD((p) => ({ ...p, amountPaid: Number(x.amount_paid) || 0 })); pushToast(`Status → ${(STATUS[statusOf(x)] || STATUS.draft).label}`, "success"); }} onError={(m) => pushToast(m, "warn")} /> : <Chip s={statusOf(row)} row={row} />)}
             </h1>
             <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
               {issued ? `Issued ${fmtDate(row?.issue_date)}${unlocked ? " · editing — the number stays the same" : ""}${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : "Draft — not numbered until you issue it."}
