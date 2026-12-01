@@ -465,7 +465,6 @@ const DECLARATIONS = [
   {
     name: "sync_mail",
     description: "Fetch new mail from the connected Gmail accounts now (runs the inbox sync).",
-    parameters: { type: "OBJECT", properties: {} },
   },
   {
     name: "triage_inbox_items",

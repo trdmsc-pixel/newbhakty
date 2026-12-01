@@ -20,8 +20,48 @@ export interface CommandCtx {
 export type ToolAction = { tool: string; args: Record<string, any> };
 export type CommandResult =
   | { kind: "actions"; actions: ToolAction[]; notes: string[] }
-  | { kind: "answer"; text: string }
+  | { kind: "answer"; text: string; pending?: string }
   | { kind: "unknown"; text: string };
+
+/**
+ * Turns natural phrasings into the canonical commands the parsers expect:
+ * "please create a new client called Nova Foods" → "add client Nova Foods",
+ * "make an invoice for CompoSecure …" → "invoice CompoSecure …", "I need to call Ravi" → "add task call Ravi".
+ */
+export function canonical(input: string): string {
+  let s = input.trim().replace(/^(please|pls|kindly|can you|could you|would you|hey|ok|okay|copilot)[,!\s]+/i, "").replace(/^(please|pls)\s+/i, "");
+  const VERB = "(?:create|make|add|start|set\\s*up|open|register|raise|generate|draft|prepare|book|log|new)";
+  const NOUN: [string, string][] = [
+    ["(?:client|customer|brand)", "add client"],
+    ["(?:project|job|production)", "new project"],
+    ["(?:task|todo|to-do|reminder)", "add task"],
+    ["(?:invoice|bill|tax invoice)", "invoice"],
+    ["(?:stage|gate|step|phase)", "add stage"],
+    ["(?:contact|contact person)", "add contact"],
+  ];
+  for (const [noun, canon] of NOUN) {
+    const re = new RegExp(`^(?:i\\s+(?:want|need|would like)\\s+to\\s+)?(?:${VERB}\\s+)?(?:a|an|the|one|me\\s+an?)?\\s*(?:new\\s+)?${noun}\\b[:\\s,-]*(?:(?:called|named|titled|for|with name)\\s+(?=\\S))?`, "i");
+    const m = s.match(re);
+    if (m && (m[0].match(new RegExp(VERB, "i")) || /\bnew\b/i.test(m[0]) || canon === "invoice" || /^\s*(client|task|todo|project)\b/i.test(s))) {
+      const rest = s.slice(m[0].length).trim();
+      // "invoice for X" keeps "for" out of the client name; projects keep "… for <client>".
+      return `${canon} ${rest}`.trim();
+    }
+  }
+  if (/^(bill|charge)\s+/i.test(s)) return s.replace(/^(bill|charge)\s+/i, "invoice ");
+  if (/^i\s+(?:need|have|must|should)\s+to\s+/i.test(s)) return s.replace(/^i\s+(?:need|have|must|should)\s+to\s+/i, "add task ");
+  return s;
+}
+
+/** Follow-up prompts when a command is missing its details (the next message completes it). */
+const ASK: Record<string, string> = {
+  "add client": "What's the client called? You can add contact, email, phone, GSTIN — e.g. “Nova Foods, contact Ravi ravi@nova.in +91 98100 12345”.",
+  "new project": "What's the project called and who is it for? e.g. “Diwali launch film for CompoSecure, ad film, deadline 20 Dec”.",
+  "add task": "What's the task? e.g. “send storyboard to client #COM friday !high 2h”.",
+  invoice: "Who is it for and how much? e.g. “CompoSecure $2500 for Tokenisation extended cut, tds 10%”.",
+  "add stage": "Which stage and project? e.g. “Colour grade to COM after G5, 3 days”.",
+  "add contact": "Who, and for which client? e.g. “Priya priya@composecure.com to CompoSecure”.",
+};
 
 const CURRENCIES: [RegExp, string][] = [
   [/\$|\busd\b|dollars?/i, "USD"],
@@ -144,12 +184,17 @@ function newCode(title: string, projects: StudioProject[]) {
 
 // ───────────────────────────────────────────── parsers (one sentence each)
 
-type Parsed = ToolAction[] | { answer: string } | null;
+type Parsed = ToolAction[] | { answer: string; pending?: string } | null;
 
-function parseOne(raw: string, c: CommandCtx): Parsed {
-  const s = raw.trim().replace(/[.]+$/, "");
+type ParsedOut = Parsed | { answer: string; pending?: string };
+
+function parseOne(raw: string, c: CommandCtx): ParsedOut {
+  const s = canonical(raw.trim().replace(/[.]+$/, ""));
   const now = c.now || new Date();
   if (!s) return null;
+  // A bare intent ("create a new client") → ask for the details; the reply completes it.
+  const bare = Object.keys(ASK).find((k) => s.toLowerCase() === k);
+  if (bare) return { answer: ASK[bare], pending: bare };
 
   // Mail
   if (/\b(fetch|check|sync|get|pull|refresh|load)\b.*\b(mails?|emails?|inbox|gmail)\b/i.test(s) || /^(new )?(mails?|emails?)\??$/i.test(s)) {
@@ -171,7 +216,7 @@ function parseOne(raw: string, c: CommandCtx): Parsed {
   if (/\binvoice\b/i.test(s) && !/\b(unpaid|outstanding|overdue|list|show)\b/i.test(s)) {
     const project = findProject(s, c.projects);
     const client = findClient(s, c.clients) || (project ? c.clients.find((x) => x.id === project.client_id) : undefined);
-    if (!client && !project) return { answer: "Which client or project is the invoice for? e.g. “invoice CompoSecure $2500 for Tokenisation extended cut”." };
+    if (!client && !project) return { answer: `Which client or project is the invoice for? e.g. “CompoSecure $2500 for Tokenisation extended cut”.${c.clients.length ? ` Clients: ${c.clients.slice(0, 8).map((x) => x.name).join(", ")}${c.clients.length > 8 ? "…" : ""}` : ""}`, pending: s };
     const currency = currencyOf(s);
     const tds = (s.match(/\btds\s*(\d{1,2}(?:\.\d+)?)\s*%?/i) || [])[1];
     const noGst = /\b(no|without|zero|0%?)\s*gst\b|\bgst\s*(none|no|0)\b/i.test(s);
@@ -193,10 +238,10 @@ function parseOne(raw: string, c: CommandCtx): Parsed {
         for (const n of names) name = name.replace(new RegExp(`(^|\\b)${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\b|$)`, "i"), " ");
       }
       if (project) name = name.replace(new RegExp(`#?\\b${project.code}\\b`, "i"), " ");
-      name = name.replace(/^\s*(?:(?:for|of|to|on)\s+|[-—,]\s*)/i, "").replace(/\s{2,}/g, " ").replace(/^[,\s-]+|[,\s-]+$/g, "").trim();
+      for (let i = 0; i < 4; i++) name = name.replace(/^\s*(?:(?:for|of|to|on|at|worth)\s+|[-—,:]\s*)/i, "").replace(/\s{2,}/g, " ").replace(/^[,\s-]+|[,\s-]+$/g, "").trim();
       lines.push({ name: name || project?.title || "Professional services", amount });
     }
-    if (!lines.length) return { answer: "What's the amount? e.g. “invoice CompoSecure $2500 for Tokenisation extended cut”." };
+    if (!lines.length) return { answer: `How much, and for what? e.g. “$2500 for Tokenisation extended cut” (add “tds 10%”, “no gst” or more items with “+”).`, pending: s };
     return [
       {
         tool: "create_invoice",
@@ -234,7 +279,7 @@ function parseOne(raw: string, c: CommandCtx): Parsed {
     const contactName = (rest.match(/\bcontact(?: person)?:?\s+([A-Za-z][A-Za-z .'-]{1,40}?)(?=\s*(?:[,<(]|\S+@|\+?\d|$))/i) || [])[1];
     const name = rest.split(/,|\bcontact\b|\bwith\b|[\w.+-]+@|\bgstin\b|\+?\d{6,}/i)[0].trim().replace(/^["“]|["”]$/g, "");
     const country = (rest.match(/\b(india|usa|united states|uk|united kingdom|uae|dubai|singapore|canada|australia|germany)\b/i) || [])[1];
-    if (!name) return { answer: "What's the client's name? e.g. “add client Nova Foods, contact Ravi ravi@nova.in”." };
+    if (!name) return { answer: ASK["add client"], pending: "add client" };
     return [{ tool: "create_client", args: { name, ...(contactName ? { contact_name: contactName.trim() } : {}), ...(email ? { email } : {}), ...(phone ? { phone: phone.replace(/\s+/g, " ") } : {}), ...(gstin ? { gstin: gstin.toUpperCase() } : {}), ...(country ? { country: /usa|united states/i.test(country) ? "United States" : /uk|united kingdom/i.test(country) ? "United Kingdom" : /uae|dubai/i.test(country) ? "United Arab Emirates" : country[0].toUpperCase() + country.slice(1).toLowerCase() } : {}) } }];
   }
 
@@ -255,7 +300,7 @@ function parseOne(raw: string, c: CommandCtx): Parsed {
     const forIdx = rest.search(/\s+for\s+/i);
     const title = (forIdx > 0 ? rest.slice(0, forIdx) : rest.split(",")[0]).replace(/^["“]|["”]$/g, "").trim();
     const client = findClient(forIdx > 0 ? rest.slice(forIdx) : rest, c.clients);
-    if (!client) return { answer: `Who is “${title}” for? Add the client name: “new project ${title} for <client>”. New client? “add client <name>” first.` };
+    if (!client) return { answer: `Who is “${title}” for? Reply with the client name${c.clients.length ? ` (${c.clients.slice(0, 6).map((x) => x.name).join(", ")}…)` : ""}. New client? Say “add client <name>” first.`, pending: `new project ${title} for` };
     const code = ((rest.match(/\bcode\s+([A-Za-z0-9]{2,5})\b/i) || [])[1] || newCode(title, c.projects)).toUpperCase();
     const type = PROJECT_TYPE.find(([re]) => re.test(rest))?.[1];
     const deadline = /\b(deadline|due|by|deliver(?:y)?)\b/i.test(rest) ? dateIn(rest.replace(/^.*?\b(deadline|due|by|deliver(?:y)?)\b/i, ""), now) : undefined;
@@ -379,22 +424,33 @@ export const HELP = `**Command mode** runs Studio OS from plain sentences. No AI
 
 Chain several with a new line, “;” or “then”.`;
 
-export function runCommand(text: string, ctx: CommandCtx): CommandResult {
-  const parts = text.split(/\n+|;|\s+then\s+/i).map((x) => x.trim()).filter(Boolean);
+/** Starts with a command verb or known pattern — i.e. a fresh command, not a reply to a follow-up. */
+export const looksLikeCommand = (t: string) =>
+  /^(please\s+)?(add|create|make|new|start|set|change|mark|move|invoice|bill|record|received?|got|fetch|check|sync|status|list|show|remind|help|overdue|today|what|how)\b/i.test(t.trim()) ||
+  /^#?[A-Z][A-Z0-9]{1,5}(-\d+)?\b/.test(t.trim()) && /^#?[A-Z0-9-]+$/.test(t.trim().split(/\s+/)[0]) && t.trim().split(/\s+/)[0].length <= 8 && /[A-Z]{2}/.test(t.trim().split(/\s+/)[0]);
+
+export function runCommand(text: string, ctx: CommandCtx, pending?: string): CommandResult {
+  // Reply to a follow-up question: complete the pending command.
+  const input = pending && !looksLikeCommand(text) ? `${pending} ${text}` : text;
+  const parts = input.split(/\n+|;|\s+then\s+/i).map((x) => x.trim()).filter(Boolean);
   const actions: ToolAction[] = [];
   const notes: string[] = [];
   const answers: string[] = [];
   const missed: string[] = [];
+  let nextPending: string | undefined;
   for (const p of parts) {
     const r = parseOne(p, ctx);
     if (!r) missed.push(p);
     else if (Array.isArray(r)) actions.push(...r);
-    else answers.push(r.answer);
+    else {
+      answers.push(r.answer);
+      if (r.pending) nextPending = r.pending;
+    }
   }
   if (actions.length) {
     if (missed.length) notes.push(`Didn't understand: ${missed.map((m) => `“${m}”`).join(", ")}`);
     return { kind: "actions", actions, notes: [...notes, ...answers] };
   }
-  if (answers.length) return { kind: "answer", text: answers.join("\n\n") + (missed.length ? `\n\n_Didn't understand: ${missed.map((m) => `“${m}”`).join(", ")}_` : "") };
+  if (answers.length) return { kind: "answer", text: answers.join("\n\n") + (missed.length ? `\n\n_Didn't understand: ${missed.map((m) => `“${m}”`).join(", ")}_` : ""), pending: nextPending };
   return { kind: "unknown", text: `I couldn't turn that into a command. Try one of these, or switch to **AI mode** for free-form questions.\n\n${HELP}` };
 }

@@ -200,6 +200,8 @@ export const StudioCopilot: React.FC = () => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const attachRef = useRef<Attachment[]>([]);
+  // Command mode: the command a follow-up question is waiting to complete.
+  const pendingCmd = useRef<string | undefined>(undefined);
   attachRef.current = attachments;
 
   useEffect(() => {
@@ -316,7 +318,8 @@ export const StudioCopilot: React.FC = () => {
       setInput("");
       if (engine === "command") {
         if (ready.length) setAttachments([]);
-        const r = runCommand(text, { projects, clients, gates, tasks });
+        const r = runCommand(text, { projects, clients, gates, tasks }, pendingCmd.current);
+        pendingCmd.current = r.kind === "answer" ? r.pending : undefined;
         if (r.kind !== "actions") {
           setMessages((m) => [...m, { id: uid(), role: "model", text: (ready.length ? "_Attachments need AI mode — switch to AI to analyse files._\n\n" : "") + r.text }]);
           return;
@@ -415,6 +418,7 @@ export const StudioCopilot: React.FC = () => {
   };
 
   const newChat = () => {
+    pendingCmd.current = undefined;
     for (const a of attachments) if (a.kind === "file") void deleteRemote(a.file_name);
     setAttachments([]);
     setMessages([]);
