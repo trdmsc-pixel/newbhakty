@@ -17,6 +17,7 @@ import { registerPortalNotifyRoutes } from "./server/phase9/portalNotify.js";
 import { registerLeadRoutes } from "./server/website/lead.js";
 import { registerAssetRoutes } from "./server/website/assets.js";
 import { registerDriveRoutes } from "./server/website/drive.js";
+import { registerInvoiceRoutes } from "./server/website/invoiceNotify.js";
 
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -256,6 +257,7 @@ app.use((req, res, next) => {
   registerLeadRoutes(app);
   registerAssetRoutes(app);
   registerDriveRoutes(app);
+  registerInvoiceRoutes(app);
 
   // Serve static UI assets or run Vite middleware
 async function startServer() {

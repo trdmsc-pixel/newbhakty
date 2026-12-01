@@ -2024,6 +2024,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
   const openNotification = (n: PortalNotification) => {
     notif.markRead();
     if (n.kind === "message") openMessages();
+    else if (n.kind === "invoice" && !n.project_id) setTab("invoices");
     else if (n.project_id) {
       setTab("projects");
       setSelected(n.project_id, n.kind === "comment_reply" ? "reviews" : "overview");

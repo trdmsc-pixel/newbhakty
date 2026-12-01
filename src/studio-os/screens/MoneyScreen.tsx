@@ -1,11 +1,30 @@
-import React, { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Loader2, Plus, RefreshCw } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { effectiveStatus, ExpensesPanel, GenerateInvoiceButton, InvoicesTable, LogInvoiceModal, MoneySummary, PayStatus } from "../components/Money";
 
 /** Owner-only Money screen (also enforced by RLS on studio_payments / studio_expenses). */
 export const MoneyScreen: React.FC = () => {
-  const { payments, settings, isOwner } = useStudioOS();
+  const { payments, settings, isOwner, reloadFromCloud, setRoute } = useStudioOS();
+  // Invoices → Money: every issued invoice linked to a project gets (or refreshes) its row here.
+  const [scan, setScan] = useState<{ busy: boolean; msg: string; unlinked: number }>({ busy: false, msg: "", unlinked: 0 });
+  const runScan = useCallback(
+    async (quiet = false) => {
+      setScan((x) => ({ ...x, busy: true }));
+      try {
+        const { syncAllToMoney } = await import("../../invoicing/api");
+        const r = await syncAllToMoney();
+        await reloadFromCloud();
+        setScan({ busy: false, unlinked: r.unlinked, msg: quiet ? "" : `Scanned invoices: ${r.synced} in Money.` });
+      } catch (e: any) {
+        setScan({ busy: false, unlinked: 0, msg: quiet ? "" : e?.message || "Scan failed." });
+      }
+    },
+    [reloadFromCloud]
+  );
+  useEffect(() => {
+    if (isOwner) void runScan(true);
+  }, [isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<"invoices" | "expenses">("invoices");
   const [filter, setFilter] = useState<"all" | PayStatus>("all");
   const [logOpen, setLogOpen] = useState(false);
@@ -27,6 +46,16 @@ export const MoneyScreen: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={() => runScan(false)}
+            disabled={scan.busy}
+            title="Pull issued invoices from Invoices into Money (also runs automatically when you open Money)"
+            className="sos-pill-btn px-4 h-11 text-[14px] font-semibold border inline-flex items-center gap-1.5"
+            style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}
+          >
+            {scan.busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Scan invoices
+          </button>
+          <button
+            type="button"
             onClick={() => setLogOpen(true)}
             className="sos-pill-btn px-4 h-11 text-[14px] font-semibold border inline-flex items-center gap-1.5"
             style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}
@@ -36,6 +65,19 @@ export const MoneyScreen: React.FC = () => {
           <GenerateInvoiceButton />
         </div>
       </div>
+
+      {(scan.msg || scan.unlinked > 0) && (
+        <div className="sos-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]" style={{ color: "var(--sos-text-2)" }}>
+          <span>
+            {scan.msg} {scan.unlinked > 0 && `${scan.unlinked} issued invoice${scan.unlinked === 1 ? " isn't" : "s aren't"} linked to a project yet, so ${scan.unlinked === 1 ? "it's" : "they're"} not counted here.`}
+          </span>
+          {scan.unlinked > 0 && (
+            <button type="button" className="font-semibold" style={{ color: "var(--sos-primary)" }} onClick={() => setRoute("invoices")}>
+              Link them in Invoices →
+            </button>
+          )}
+        </div>
+      )}
 
       <MoneySummary payments={payments} />
 

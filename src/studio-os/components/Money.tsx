@@ -468,6 +468,7 @@ export const ProjectMoneyTab: React.FC<{ project: StudioProject }> = ({ project 
       </div>
       <MoneySummary payments={mine} />
       <InvoicesTable payments={mine} showProject={false} />
+      <LinkedInvoices projectId={project.id} />
       {logOpen && <LogInvoiceModal projectId={project.id} onClose={() => setLogOpen(false)} />}
     </div>
   );
@@ -737,6 +738,47 @@ export const ExpensesPanel: React.FC = () => {
           </table>
         )}
       </div>
+    </div>
+  );
+};
+
+/** Invoices from Studio OS → Invoices that are linked to this project (an invoice can cover several projects). */
+const LinkedInvoices: React.FC<{ projectId: string }> = ({ projectId }) => {
+  const { setRoute } = useStudioOS();
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from("studio_invoice_projects")
+      .select("invoice_id, studio_invoices(id, number, total, currency, status, amount_payable, shared_with_client, issue_date)")
+      .eq("project_id", projectId)
+      .then(({ data }) => setRows(((data || []) as any[]).map((r) => r.studio_invoices).filter(Boolean)));
+  }, [projectId]);
+  if (!rows?.length) return null;
+  return (
+    <div className="sos-card p-5 space-y-2">
+      <h3 className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Invoices for this project</h3>
+      {rows.map((i) => (
+        <button
+          key={i.id}
+          type="button"
+          onClick={() => {
+            try {
+              sessionStorage.setItem("sos_invoice_intent", JSON.stringify({ invoiceId: i.id }));
+            } catch {
+              /* ignore */
+            }
+            setRoute("invoices");
+          }}
+          className="w-full flex items-center justify-between gap-3 py-2 text-left text-[14px]"
+        >
+          <span style={{ color: "var(--sos-text-1)" }}>
+            <b>{i.number || "Draft"}</b> · {i.issue_date}
+            <span className="ml-2 text-[12px]" style={{ color: "var(--sos-text-3)" }}>{i.status === "paid" ? "Paid" : i.status === "cancelled" ? "Cancelled" : i.shared_with_client ? "Shared with client" : "Not shared yet"}</span>
+          </span>
+          <span className="font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{fmtMoney(i.total, i.currency)}</span>
+        </button>
+      ))}
     </div>
   );
 };

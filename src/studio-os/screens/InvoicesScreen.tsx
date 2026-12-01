@@ -11,6 +11,9 @@ import type { StudioClient, StudioProject } from "../types";
 import { CURRENCIES, TAX_MODES, buildDoc, computeTotals, fetchFxRate, financialYear, lineAmount, money, previewNumber, resolveTaxMode, type TaxMode } from "../../invoicing/engine";
 import {
   addPayment,
+  listLinks,
+  setInvoiceProjects,
+  shareInvoice,
   importInvoiceGen,
   loadClientBilling,
   saveClientBilling,
@@ -35,6 +38,7 @@ import {
   type ServiceRow,
 } from "../../invoicing/api";
 import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing/types";
+import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
 const loadPdf = () => import("../../invoicing/renderPdf");
@@ -114,7 +118,7 @@ interface Draft {
   number: string | null;
   status: InvoiceRow["status"];
   clientId: string;
-  projectId: string;
+  projectIds: string[];
   issueDate: string;
   dueDate: string;
   currency: string;
@@ -188,7 +192,7 @@ function customerFromClient(c: StudioClient | undefined, b: ClientBilling = {}):
   };
 }
 
-function draftFromRow(r: InvoiceRow): Draft {
+function draftFromRow(r: InvoiceRow, links: Record<string, string[]> = {}): Draft {
   const d = r.doc;
   const m: Partial<EditorMeta> = d.meta || {};
   return {
@@ -196,7 +200,7 @@ function draftFromRow(r: InvoiceRow): Draft {
     number: r.number,
     status: r.status,
     clientId: r.client_id || "",
-    projectId: r.project_id || "",
+    projectIds: links[r.id]?.length ? links[r.id] : r.project_id ? [r.project_id] : [],
     issueDate: r.issue_date,
     dueDate: r.due_date || r.issue_date,
     currency: r.currency,
@@ -286,11 +290,14 @@ export const InvoicesScreen: React.FC = () => {
   const [q, setQ] = useState("");
   const [editKey, setEditKey] = useState(0);
   const [billing, setBilling] = useState<Record<string, ClientBilling>>({});
+  const [links, setLinks] = useState<Record<string, string[]>>({});
+  const [autoOpen, setAutoOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [inv, st, sv, bl] = await Promise.all([listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({}))]);
+      const [inv, st, sv, bl, lk] = await Promise.all([listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({})), listLinks().catch(() => ({}))]);
       setBilling(bl);
+      setLinks(lk);
       setRows(inv);
       setSettings(st.data);
       setNextNumber(st.next_number);
@@ -330,7 +337,7 @@ export const InvoicesScreen: React.FC = () => {
         number: null,
         status: "draft",
         clientId,
-        projectId: project?.id || "",
+        projectIds: project ? [project.id] : [],
         issueDate: issue,
         dueDate: due,
         currency,
@@ -369,7 +376,7 @@ export const InvoicesScreen: React.FC = () => {
       const intent = JSON.parse(raw);
       if (intent.invoiceId) {
         const r = rows.find((x) => x.id === intent.invoiceId);
-        if (r) setEditing({ draft: draftFromRow(r), row: r });
+        if (r) setEditing({ draft: draftFromRow(r, links), row: r });
       } else setEditing({ draft: newDraft({ projectId: intent.projectId, preset: intent.preset }), row: null });
     } catch {
       /* ignore */
@@ -425,7 +432,10 @@ export const InvoicesScreen: React.FC = () => {
         }}
         onSaved={(row) => {
           setRows((prev) => [row, ...prev.filter((x) => x.id !== row.id)]);
-          setEditing({ draft: draftFromRow(row), row });
+          void listLinks().then((lk) => {
+            setLinks(lk);
+            setEditing({ draft: draftFromRow(row, lk), row });
+          });
           void reloadFromCloud();
         }}
         onDuplicate={(draft) => {
@@ -506,11 +516,28 @@ export const InvoicesScreen: React.FC = () => {
                 </button>
               ))}
             </div>
+            <div className="flex items-center gap-2">
+            <Btn icon={<Sparkles className="w-4 h-4" />} onClick={() => setAutoOpen(true)}>Auto-link projects</Btn>
             <label className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, client, item" className="h-10 pl-9 pr-3 rounded-full border text-[14px] w-[260px]" style={inputStyle} />
             </label>
+            </div>
           </div>
+          {autoOpen && (
+            <AutoLinkModal
+              rows={rows}
+              links={links}
+              projects={projects}
+              onClose={() => setAutoOpen(false)}
+              onDone={async (n) => {
+                setAutoOpen(false);
+                await refresh();
+                await reloadFromCloud();
+                pushToast(`Linked ${n} invoice${n === 1 ? "" : "s"} to projects. Money is updated.`, "success");
+              }}
+            />
+          )}
 
           <div className="sos-card overflow-hidden">
             {list.length === 0 ? (
@@ -523,18 +550,19 @@ export const InvoicesScreen: React.FC = () => {
               <div className="divide-y" style={{ borderColor: "var(--sos-border)" }}>
                 {list.map((r) => {
                   const c = (r.doc?.customerSnapshot || {}) as Record<string, string>;
-                  const proj = projects.find((p) => p.id === r.project_id);
+                  const linked = (links[r.id] || (r.project_id ? [r.project_id] : [])).map((id) => projects.find((p) => p.id === id)).filter(Boolean) as StudioProject[];
+                  const proj = linked[0];
                   return (
                     <button
                       key={r.id}
                       type="button"
-                      onClick={() => setEditing({ draft: draftFromRow(r), row: r })}
+                      onClick={() => setEditing({ draft: draftFromRow(r, links), row: r })}
                       className="w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 hover:bg-[var(--sos-surface-2)] transition-colors"
                     >
                       <span className="w-[120px] font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{r.number || "Draft"}</span>
                       <span className="flex-1 min-w-[180px]">
                         <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{c.companyName || c.displayName || clientName(r.client_id) || "—"}</span>
-                        <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{proj ? `${proj.code} · ${proj.title}` : r.doc?.lines?.[0]?.name || ""}</span>
+                        <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{proj ? `${linked.map((p) => p.code).join(" + ")} · ${linked.length > 1 ? `${linked.length} projects` : proj.title}` : `Not linked · ${r.doc?.lines?.[0]?.name || ""}`}</span>
                       </span>
                       <span className="text-[13px] w-[110px]" style={{ color: "var(--sos-text-2)" }}>{fmtDate(r.issue_date)}</span>
                       <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{money(r.total, r.currency)}</span>
@@ -651,7 +679,7 @@ const InvoiceEditor: React.FC<{
   const rowPayload = (): Partial<InvoiceRow> => ({
     id: row?.id,
     client_id: d.clientId || null,
-    project_id: d.projectId || null,
+    project_id: d.projectIds[0] || null,
     issue_date: d.issueDate,
     due_date: d.dueDate,
     currency: d.currency,
@@ -680,6 +708,7 @@ const InvoiceEditor: React.FC<{
     setBusy("Saving…");
     try {
       const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
+      await setInvoiceProjects(saved, d.projectIds).catch(() => {});
       setDirty(false);
       onSaved(saved);
       pushToast("Draft saved.", "success");
@@ -697,12 +726,12 @@ const InvoiceEditor: React.FC<{
     setBusy("Issuing…");
     try {
       const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
-      const done = await issueInvoice(saved.id);
+      let done = await issueInvoice(saved.id);
+      done = await setInvoiceProjects(done, d.projectIds).catch(() => done);
       if (d.clientId) {
         const c = d.customer;
         await saveClientBilling(d.clientId, { gstin: c.gstin, pan: c.pan, billingAddress: c.billingAddress, shippingAddress: c.shippingAddress, placeOfSupply: d.placeOfSupply, country: c.country, companyName: c.companyName }).catch(() => {});
       }
-      await syncToPayments(done).catch(() => {});
       setDirty(false);
       onSaved(done);
       pushToast(`Issued ${done.number}.`, "success");
@@ -728,7 +757,24 @@ const InvoiceEditor: React.FC<{
     }
   };
 
-  const share = () => update({ shared_with_client: true, sent_at: row?.sent_at || new Date().toISOString() }, d.projectId ? "Shared — the client sees it in their portal." : "Marked as sent. Link it to a project to show it in the portal.");
+  const share = async (notify: boolean) => {
+    if (!row) return;
+    if (notify && !window.confirm("Share and notify?\n\nThe client gets an email with the invoice link, and their portal rings.")) return;
+    setBusy(notify ? "Sending…" : "Sharing…");
+    try {
+      const res = await shareInvoice(row.id, notify);
+      const fresh = await saveInvoice({ id: row.id });
+      await syncToPayments(fresh).catch(() => {});
+      onSaved(fresh);
+      if (res.warning) pushToast(res.warning, "warn");
+      else if (notify) pushToast(`Emailed ${res.emailed.join(", ")}${res.rung ? " and rang their portal" : ""}.`, "success");
+      else pushToast(d.projectIds.length ? "Shared silently — it's in their portal, no email or ring." : "Shared. Link a project so it shows in their portal.", "success");
+    } catch (e: any) {
+      pushToast(e?.message || "Share failed.", "warn");
+    } finally {
+      setBusy("");
+    }
+  };
   const unshare = () => update({ shared_with_client: false }, "Hidden from the client portal.");
   const cancel = async () => {
     const reason = window.prompt("Reason for cancelling this invoice? (kept on record)");
@@ -781,12 +827,11 @@ const InvoiceEditor: React.FC<{
   const link = row?.public_token ? shareUrl(row.public_token) : "";
   const customerEmail = d.customer.email;
   const waText = encodeURIComponent(`Hi ${d.customer.displayName || ""}, here is invoice ${row?.number || ""} from ${settings.tradeName || "The Chanting Studio"} for ${money(t.total, d.currency)}: ${link}`);
-  const clientProjects = projects.filter((p) => !d.clientId || p.client_id === d.clientId);
 
   const pickClient = (id: string) => {
     const c = clients.find((x) => x.id === id);
     const remembered = billing[id] ? null : rememberedCustomer(allRows, id);
-    setD((p) => ({ ...p, clientId: id, customer: remembered || customerFromClient(c, billing[id]), placeOfSupply: (remembered?.placeOfSupply as string) || p.placeOfSupply, projectId: projects.find((x) => x.id === p.projectId)?.client_id === id ? p.projectId : "" }));
+    setD((p) => ({ ...p, clientId: id, customer: remembered || customerFromClient(c, billing[id]), placeOfSupply: (remembered?.placeOfSupply as string) || p.placeOfSupply, projectIds: p.projectIds.filter((pid) => projects.find((x) => x.id === pid)?.client_id === id) }));
     setDirty(true);
   };
 
@@ -823,9 +868,15 @@ const InvoiceEditor: React.FC<{
             <>
               <Btn icon={<Wallet className="w-4 h-4" />} onClick={() => setPayOpen(true)} disabled={!!busy || row?.status === "paid"}>Record payment</Btn>
               {row?.shared_with_client ? (
-                <Btn onClick={unshare} disabled={!!busy}>Hide from portal</Btn>
+                <>
+                  <Btn onClick={unshare} disabled={!!busy}>Hide from portal</Btn>
+                  <Btn icon={<Mail className="w-4 h-4" />} onClick={() => share(true)} disabled={!!busy} title="Email and ring again">Send reminder</Btn>
+                </>
               ) : (
-                <Btn tone="primary" icon={<Sparkles className="w-4 h-4" />} onClick={share} disabled={!!busy}>Share with client</Btn>
+                <>
+                  <Btn icon={<Link2 className="w-4 h-4" />} onClick={() => share(false)} disabled={!!busy} title="Shows in their portal. No email, no notification.">Share silently</Btn>
+                  <Btn tone="primary" icon={<Mail className="w-4 h-4" />} onClick={() => share(true)} disabled={!!busy} title="Shows in their portal, rings their portal bell and emails them the invoice.">Share &amp; notify</Btn>
+                </>
               )}
             </>
           )}
@@ -857,20 +908,28 @@ const InvoiceEditor: React.FC<{
           </a>
         </div>
       )}
-      {issued && !cancelled && (
-        <div className="sos-card p-4 flex flex-wrap items-center gap-3">
-          <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Project</span>
-          <select
-            className="h-10 px-3 rounded-full border text-[13px] min-w-[240px]"
-            style={inputStyle}
-            value={row?.project_id || ""}
-            onChange={(e) => update({ project_id: e.target.value || null }, e.target.value ? "Linked — it now shows in Money and, once shared, the client portal." : "Unlinked from project.")}
-          >
-            <option value="">— Not linked —</option>
-            {projects.filter((p) => !row?.client_id || p.client_id === row.client_id).map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
-          </select>
-          <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Linking doesn't change the printed invoice.</span>
-        </div>
+      {!cancelled && (
+        <ProjectsCard
+          value={d.projectIds}
+          projects={projects}
+          clientId={d.clientId}
+          suggestions={detectProjects(doc, d.clientId || null, projects as any).filter((m) => !d.projectIds.includes(m.projectId))}
+          onChange={async (ids) => {
+            setD((p) => ({ ...p, projectIds: ids }));
+            if (row?.id) {
+              setBusy("Linking…");
+              try {
+                const saved = await setInvoiceProjects(row, ids);
+                onSaved(saved);
+                pushToast(ids.length ? "Projects updated — Money and the portal follow." : "Unlinked from projects.", "success");
+              } catch (e: any) {
+                pushToast(e?.message || "Failed.", "warn");
+              } finally {
+                setBusy("");
+              }
+            } else setDirty(true);
+          }}
+        />
       )}
       {cancelled && (
         <div className="sos-card p-4 text-[14px]" style={{ color: "#B42318" }}>
@@ -886,12 +945,6 @@ const InvoiceEditor: React.FC<{
                 <select className={inputCls} style={inputStyle} value={d.clientId} onChange={(e) => pickClient(e.target.value)}>
                   <option value="">— Choose client —</option>
                   {clients.map((c) => <option key={c.id} value={c.id}>{c.organisation || c.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Project" hint="Linked invoices appear in Money and the client portal.">
-                <select className={inputCls} style={inputStyle} value={d.projectId} onChange={(e) => set("projectId", e.target.value)}>
-                  <option value="">— None —</option>
-                  {clientProjects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
                 </select>
               </Field>
               <Field label="Contact name"><input className={inputCls} style={inputStyle} value={d.customer.displayName || ""} onChange={(e) => setCustomer("displayName", e.target.value)} /></Field>
@@ -958,8 +1011,8 @@ const InvoiceEditor: React.FC<{
               )
             }
           >
-            {d.projectId && !issued && (() => {
-              const p = projects.find((x) => x.id === d.projectId);
+            {d.projectIds[0] && !issued && (() => {
+              const p = projects.find((x) => x.id === d.projectIds[0]);
               if (!p?.fee_amount) return null;
               return (
                 <div className="flex flex-wrap gap-2 text-[12px]">
@@ -1340,5 +1393,146 @@ const ImportSection: React.FC = () => {
         </p>
       )}
     </Section>
+  );
+};
+
+// ─────────────────────────────────────────────── projects for an invoice
+const ProjectsCard: React.FC<{ value: string[]; projects: StudioProject[]; clientId: string; suggestions: ProjectMatch[]; onChange: (ids: string[]) => void }> = ({ value, projects, clientId, suggestions, onChange }) => {
+  const pick = projects.filter((p) => (!clientId || p.client_id === clientId) && !value.includes(p.id));
+  const label = (id: string) => {
+    const p = projects.find((x) => x.id === id);
+    return p ? `${p.code} · ${p.title}` : "Project";
+  };
+  return (
+    <div className="sos-card p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[13px] font-semibold mr-1" style={{ color: "var(--sos-text-2)" }}>Projects</span>
+        {value.length === 0 && <span className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Not linked — link to show it in Money and the client portal.</span>}
+        {value.map((id, i) => (
+          <span key={id} className="inline-flex items-center gap-1.5 h-8 pl-3 pr-1.5 rounded-full text-[13px] font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
+            {label(id)}
+            {i === 0 && value.length > 1 && <span className="text-[10px] font-semibold uppercase" style={{ color: "var(--sos-text-3)" }}>Money</span>}
+            <button type="button" aria-label="Unlink" className="w-5 h-5 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-3)" }} onClick={() => onChange(value.filter((x) => x !== id))}>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </span>
+        ))}
+        {pick.length > 0 && (
+          <select className="h-8 px-3 rounded-full border text-[13px]" style={inputStyle} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
+            <option value="">+ Link project</option>
+            {pick.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
+          </select>
+        )}
+      </div>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--sos-primary)" }} />
+          <span style={{ color: "var(--sos-text-3)" }}>From the invoice details:</span>
+          {suggestions.slice(0, 4).map((m) => (
+            <button key={m.projectId} type="button" title={m.reason} className="h-7 px-2.5 rounded-full font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-primary)" }} onClick={() => onChange([...value, m.projectId])}>
+              + {label(m.projectId)}
+            </button>
+          ))}
+          {suggestions.length > 1 && (
+            <button type="button" className="h-7 px-2.5 rounded-full font-semibold" style={{ color: "var(--sos-text-2)" }} onClick={() => onChange([...value, ...suggestions.map((m) => m.projectId)])}>
+              Link all
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────── bulk auto-link (review before applying)
+const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string[]>; projects: StudioProject[]; onClose: () => void; onDone: (n: number) => void }> = ({ rows, links, projects, onClose, onDone }) => {
+  const plan = useMemo(
+    () =>
+      rows
+        .filter((r) => r.number && r.status !== "cancelled" && !(links[r.id]?.length || r.project_id))
+        .map((r) => ({ row: r, matches: detectProjects(r.doc, r.client_id, projects as any) })),
+    [rows, links, projects]
+  );
+  // Pre-tick strong matches. When the invoice quotes one project's exact fee, that beats a loose word match.
+  const preTick = (ms: ProjectMatch[]) => {
+    const fee = ms.filter((m) => /fee/.test(m.reason));
+    return (fee.length ? [...fee, ...ms.filter((m) => !fee.includes(m) && m.score >= 0.75)] : ms.filter((m) => m.score >= 0.55)).map((m) => m.projectId);
+  };
+  const [chosen, setChosen] = useState<Record<string, string[]>>(() => Object.fromEntries(plan.map((x) => [x.row.id, preTick(x.matches)])));
+  const [busy, setBusy] = useState(false);
+  const label = (id: string) => {
+    const p = projects.find((x) => x.id === id);
+    return p ? `${p.code} · ${p.title}` : id;
+  };
+  const toggle = (inv: string, pid: string) => setChosen((c) => ({ ...c, [inv]: c[inv]?.includes(pid) ? c[inv].filter((x) => x !== pid) : [...(c[inv] || []), pid] }));
+  const count = Object.values(chosen).filter((v) => (v as string[]).length).length;
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
+      <div className="sos-card w-full max-w-[760px] max-h-[86vh] overflow-y-auto p-6 space-y-4" style={{ background: "var(--sos-surface)" }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Auto-link projects</h2>
+            <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Matched from each invoice's client, items, descriptions and amounts. Strong matches are ticked — check the rest.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ color: "var(--sos-text-3)" }}><X className="w-5 h-5" /></button>
+        </div>
+        {plan.length === 0 && <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>Every issued invoice is already linked.</p>}
+        {plan.map(({ row, matches }) => {
+          const c = (row.doc?.customerSnapshot || {}) as Record<string, string>;
+          const extra = (chosen[row.id] || []).filter((id) => !matches.some((m) => m.projectId === id));
+          const others = projects.filter((p) => p.client_id === row.client_id && !matches.some((m) => m.projectId === p.id) && !extra.includes(p.id));
+          return (
+            <div key={row.id} className="rounded-[16px] p-4 space-y-2" style={{ background: "var(--sos-surface-2)" }}>
+              <div className="flex justify-between gap-3 text-[14px]">
+                <span className="font-semibold" style={{ color: "var(--sos-text-1)" }}>{row.number} · {c.companyName || c.displayName}</span>
+                <span className="sos-tabular" style={{ color: "var(--sos-text-2)" }}>{money(row.total, row.currency)}</span>
+              </div>
+              <p className="text-[12px] line-clamp-2" style={{ color: "var(--sos-text-3)" }}>{(row.doc?.lines || []).map((l) => [l.name, l.description].filter(Boolean).join(" — ")).join(" · ")}</p>
+              <div className="flex flex-wrap gap-2">
+                {matches.map((m) => (
+                  <label key={m.projectId} title={m.reason} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] cursor-pointer" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }}>
+                    <input type="checkbox" checked={!!chosen[row.id]?.includes(m.projectId)} onChange={() => toggle(row.id, m.projectId)} />
+                    {label(m.projectId)} <span style={{ color: "var(--sos-text-3)" }}>{Math.round(Math.min(1, m.score) * 100)}%</span>
+                  </label>
+                ))}
+                {extra.map((id) => (
+                  <label key={id} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] cursor-pointer" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }}>
+                    <input type="checkbox" checked onChange={() => toggle(row.id, id)} /> {label(id)}
+                  </label>
+                ))}
+                {others.length > 0 && (
+                  <select className="h-8 px-3 rounded-full border text-[13px]" style={inputStyle} value="" onChange={(e) => e.target.value && toggle(row.id, e.target.value)}>
+                    <option value="">{matches.length ? "+ other project" : "No match — pick a project"}</option>
+                    {others.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
+                  </select>
+                )}
+                {!matches.length && !others.length && !extra.length && <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>This client has no projects in Studio OS yet.</span>}
+              </div>
+            </div>
+          );
+        })}
+        <div className="flex justify-end gap-2 pt-1">
+          <Btn tone="ghost" onClick={onClose}>Cancel</Btn>
+          <Btn
+            tone="primary"
+            disabled={!count || busy}
+            icon={busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            onClick={async () => {
+              setBusy(true);
+              let n = 0;
+              for (const { row } of plan) {
+                const ids = chosen[row.id] || [];
+                if (!ids.length) continue;
+                await setInvoiceProjects(row, ids).catch(() => {});
+                n++;
+              }
+              onDone(n);
+            }}
+          >
+            Link {count} invoice{count === 1 ? "" : "s"}
+          </Btn>
+        </div>
+      </div>
+    </div>
   );
 };

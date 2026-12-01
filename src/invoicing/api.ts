@@ -133,13 +133,12 @@ export async function deleteService(id: string) {
 export const shareUrl = (token: string) => `${window.location.origin}/i/${token}`;
 
 /**
- * Mirrors an issued invoice into Studio OS payments, which feeds Money, Overview and
- * the client portal's Invoices (portal shows it once the invoice is shared).
+ * Mirrors an issued invoice into Studio OS payments (Money, Overview). The row sits on the
+ * invoice's primary project. The client portal only shows it once the invoice is shared.
  */
 export async function syncToPayments(inv: InvoiceRow): Promise<string | null> {
   if (!inv.project_id || !inv.number) return inv.payment_id;
-  const status =
-    inv.status === "cancelled" ? "draft" : inv.status === "paid" ? "paid" : inv.status === "partly_paid" ? "partly_paid" : inv.shared_with_client ? "sent" : "draft";
+  const status = inv.status === "paid" ? "paid" : inv.status === "partly_paid" ? "partly_paid" : "sent";
   const row: any = {
     project_id: inv.project_id,
     invoice_no: inv.number,
@@ -147,8 +146,8 @@ export async function syncToPayments(inv: InvoiceRow): Promise<string | null> {
     currency: inv.currency,
     tds_amount: inv.doc?.tdsAmount || 0,
     due_at: inv.due_date,
-    sent_at: inv.sent_at,
-    received_at: inv.status === "paid" ? new Date().toISOString() : null,
+    sent_at: inv.sent_at || `${inv.issue_date}T00:00:00Z`,
+    received_at: inv.status === "paid" ? inv.updated_at || new Date().toISOString() : null,
     received_amount: inv.amount_paid,
     status,
     file_url: inv.public_token ? shareUrl(inv.public_token) : null,
@@ -163,6 +162,58 @@ export async function syncToPayments(inv: InvoiceRow): Promise<string | null> {
   const created = ok(await sb().from("studio_payments").insert(row).select("id").single()) as any;
   await sb().from("studio_invoices").update({ payment_id: created.id }).eq("id", inv.id);
   return created.id;
+}
+
+// ─────────────────────────────────────────────── project links (an invoice can cover several projects)
+export async function listLinks(): Promise<Record<string, string[]>> {
+  const rows = ok(await sb().from("studio_invoice_projects").select("invoice_id, project_id").order("created_at")) as any[];
+  const map: Record<string, string[]> = {};
+  (rows || []).forEach((r) => (map[r.invoice_id] = [...(map[r.invoice_id] || []), r.project_id]));
+  return map;
+}
+
+/** Sets an invoice's projects (first = primary, which carries it in Money) and refreshes Money. */
+export async function setInvoiceProjects(inv: InvoiceRow, projectIds: string[]): Promise<InvoiceRow> {
+  const ids = [...new Set(projectIds.filter(Boolean))];
+  ok(await sb().from("studio_invoice_projects").delete().eq("invoice_id", inv.id).select("invoice_id"));
+  if (ids.length) ok(await sb().from("studio_invoice_projects").insert(ids.map((project_id) => ({ invoice_id: inv.id, project_id }))).select("invoice_id"));
+  let row = inv;
+  if ((inv.project_id || null) !== (ids[0] || null)) row = await saveInvoice({ id: inv.id, project_id: ids[0] || null });
+  if (!ids.length && row.payment_id) {
+    await sb().from("studio_payments").update({ archived_at: new Date().toISOString() }).eq("id", row.payment_id);
+    row = await saveInvoice({ id: row.id, payment_id: null });
+  } else if (ids.length) await syncToPayments(row).catch(() => {});
+  return row;
+}
+
+/** Scans every issued invoice into Money (creates / refreshes its payment row). */
+export async function syncAllToMoney(): Promise<{ synced: number; unlinked: number }> {
+  const rows = await listInvoices();
+  let synced = 0, unlinked = 0;
+  for (const r of rows) {
+    if (!r.number) continue;
+    if (!r.project_id) {
+      unlinked++;
+      continue;
+    }
+    if (r.status === "cancelled" && !r.payment_id) continue;
+    await syncToPayments(r).catch(() => {});
+    synced++;
+  }
+  return { synced, unlinked };
+}
+
+/** Share with the client: silently (portal only) or with a portal ring + email. */
+export async function shareInvoice(id: string, notify: boolean): Promise<{ rung: number; emailed: string[]; warning?: string }> {
+  const { data } = await sb().auth.getSession();
+  const res = await fetch(`/api/studio-os/invoices/${id}/share`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token || ""}` },
+    body: JSON.stringify({ notify }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Share failed (${res.status}).`);
+  return body;
 }
 
 /** Public share page (no sign-in): the invoice for a token. */
