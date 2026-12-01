@@ -1080,7 +1080,6 @@ const InvoiceEditor: React.FC<{
           )}
           {issued && !cancelled && (
             <>
-              <Btn icon={<Wallet className="w-4 h-4" />} onClick={() => setPayOpen(true)} disabled={!!busy || row?.status === "paid"}>Record payment</Btn>
               {row?.shared_with_client ? (
                 <>
                   <Btn onClick={unshare} disabled={!!busy}>Hide from portal</Btn>
@@ -1158,6 +1157,65 @@ const InvoiceEditor: React.FC<{
         </div>
       )}
 
+      {issued && row && !cancelled && (() => {
+        const dueAll = Math.max(0, (row.total || 0) - (row.doc?.tdsAmount || 0));
+        const got = Number(row.amount_paid || 0);
+        const pct = dueAll > 0 ? Math.min(100, Math.round((got / dueAll) * 100)) : 0;
+        return (
+          <div className="sos-card p-4 md:p-5 flex flex-col lg:flex-row lg:items-center gap-4">
+            <div className="lg:w-[300px] shrink-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>Payments</span>
+                <span className="text-[12px] font-semibold sos-tabular" style={{ color: pct >= 100 ? "var(--sos-green)" : "var(--sos-primary)" }}>{pct}%</span>
+              </div>
+              <p className="text-[18px] font-semibold sos-tabular mt-0.5" style={{ color: "var(--sos-text-1)" }}>
+                {money(got, d.currency)} <span className="text-[13px] font-medium" style={{ color: "var(--sos-text-3)" }}>of {money(dueAll, d.currency)}</span>
+              </p>
+              <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: "var(--sos-surface-2)" }}>
+                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: pct >= 100 ? "linear-gradient(90deg,#22C55E,#16A34A)" : "linear-gradient(90deg,#8B76FF,#5B3FE4)" }} />
+              </div>
+              {pct < 100 && <p className="text-[12px] mt-1.5 sos-tabular" style={{ color: "var(--sos-text-3)" }}>{money(Math.max(0, dueAll - got), d.currency)} outstanding</p>}
+            </div>
+            <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
+              {payments.length === 0 ? (
+                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No payments recorded yet{got > 0 ? " — the amount above was set by hand from the status" : ""}.</p>
+              ) : (
+                payments.map((p) => (
+                  <span key={p.id} className="group/pay inline-flex items-center gap-2 h-10 pl-3.5 pr-1.5 rounded-full border text-[13px]" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
+                    <Check className="w-3.5 h-3.5" style={{ color: "var(--sos-green)" }} />
+                    <span className="font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{money(p.amount, p.currency)}</span>
+                    <span style={{ color: "var(--sos-text-3)" }}>{fmtDate(p.paid_on)}{p.method ? ` · ${p.method}` : ""}{p.reference ? ` · ${p.reference}` : ""}</span>
+                    <button
+                      type="button"
+                      aria-label="Remove payment"
+                      title="Remove payment"
+                      className="w-7 h-7 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--sos-danger-bg)]"
+                      style={{ color: "var(--sos-danger-text)" }}
+                      onClick={async () => {
+                        if (!(await askConfirm(`Remove this payment of ${money(p.amount, p.currency)}?\nThe invoice's paid amount and status update automatically.`))) return;
+                        try {
+                          await removePayment(p.id);
+                          await afterPayments();
+                          pushToast("Payment removed.", "success");
+                        } catch (e: any) {
+                          pushToast(e?.message || "Couldn't remove the payment.", "warn");
+                        }
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+            <div className="shrink-0">
+              <Btn tone="primary" icon={<Wallet className="w-4 h-4" />} onClick={() => setPayOpen(true)} disabled={!!busy || pct >= 100}>
+                {pct >= 100 ? "Fully paid" : "Record payment"}
+              </Btn>
+            </div>
+          </div>
+        );
+      })()}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         <fieldset disabled={locked} className="space-y-5 min-w-0">
           <Section title="Client">
@@ -1337,39 +1395,10 @@ const InvoiceEditor: React.FC<{
           </Section>
 
         </fieldset>
-          {issued && (
-            <div className="mt-5">
-            <Section title="Payments" right={<span className="text-[13px] sos-tabular" style={{ color: "var(--sos-text-2)" }}>{money(row?.amount_paid || 0, d.currency)} of {money(Math.max(0, (row?.total || 0) - (row?.doc?.tdsAmount || 0)), d.currency)}</span>}>
-              {payments.length === 0 ? (
-                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No payments recorded yet.</p>
-              ) : (
-                payments.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-3 text-[14px]">
-                    <span style={{ color: "var(--sos-text-1)" }}>{fmtDate(p.paid_on)} · {p.method || "Payment"} {p.reference ? `· ${p.reference}` : ""}</span>
-                    <span className="flex items-center gap-2 font-semibold sos-tabular">
-                      {money(p.amount, p.currency)}
-                      <button type="button" aria-label="Remove payment" style={{ color: "var(--sos-text-3)" }} className="w-7 h-7 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--sos-danger-bg)] hover:text-[var(--sos-danger-text)]" title="Remove payment" onClick={async () => {
-                        if (!(await askConfirm(`Remove this payment of ${money(p.amount, p.currency)}?\nThe invoice's paid amount and status update automatically.`))) return;
-                        try {
-                          await removePayment(p.id);
-                          await afterPayments();
-                        } catch (e: any) {
-                          await askConfirm({ title: "Couldn't remove the payment", message: e?.message || "Please try again.", confirmLabel: "OK", tone: "neutral" });
-                        }
-                      }}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  </div>
-                ))
-              )}
-            </Section>
-            </div>
-          )}
 
 
         <div className="xl:sticky xl:top-4 space-y-2">
-          <div className="sos-card overflow-hidden" style={{ height: "min(1100px, calc(100vh - 140px))", background: "#525659" }}>
+          <div className="sos-card overflow-hidden" style={{ height: "calc(100vh - 96px)", minHeight: 640, background: "#525659" }}>
             {previewUrl ? (
               <iframe title="Invoice preview" src={`${previewUrl}#toolbar=0&navpanes=0&view=FitH`} className="w-full h-full border-0" />
             ) : (
