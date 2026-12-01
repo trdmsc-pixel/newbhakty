@@ -227,6 +227,62 @@ export function registerPhase4Routes(app: Express) {
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
 
+    const now = new Date().toISOString();
+    const nextStatus = body.data.status;
+    const invStatus = nextStatus === "paid" ? "paid" : nextStatus === "partly_paid" ? "partly_paid" : "issued";
+
+    // 1. Portal reads shared invoices from studio_invoices (id = studio_invoices.id), or legacy studio_payments (id = studio_payments.id).
+    const { data: invById } = await sb
+      .from("studio_invoices")
+      .select("id, client_id, project_id, number, status, total, amount_paid, payment_id, shared_with_client, doc")
+      .eq("id", body.data.payment_id)
+      .maybeSingle();
+
+    if (invById) {
+      if (invById.client_id !== contact.client_id || !invById.shared_with_client || invById.status === "cancelled") {
+        return res.status(404).json({ error: "Invoice not found." });
+      }
+      const invDue = Math.max(0, Number(invById.total || 0) - Number((invById.doc as any)?.tdsAmount || 0));
+      const invPaid = nextStatus === "paid" ? invDue : nextStatus === "sent" ? 0 : Number(invById.amount_paid || 0);
+      const { error: invErr } = await sb
+        .from("studio_invoices")
+        .update({
+          status: invStatus,
+          amount_paid: invPaid,
+          amount_payable: Math.max(0, invDue - invPaid),
+          doc: { ...(invById.doc || {}), amountPaid: invPaid },
+          updated_at: now,
+        })
+        .eq("id", invById.id);
+      if (invErr) return res.status(500).json({ error: invErr.message });
+
+      const receivedAt = nextStatus === "paid" ? now : null;
+      if (invById.payment_id) {
+        await sb
+          .from("studio_payments")
+          .update({
+            status: nextStatus,
+            received_amount: invPaid,
+            received_at: receivedAt,
+            updated_at: now,
+          })
+          .eq("id", invById.payment_id);
+      } else if (invById.number && invById.project_id) {
+        await sb
+          .from("studio_payments")
+          .update({
+            status: nextStatus,
+            received_amount: invPaid,
+            received_at: receivedAt,
+            updated_at: now,
+          })
+          .eq("project_id", invById.project_id)
+          .eq("invoice_no", invById.number);
+      }
+      return res.json({ ok: true, status: nextStatus, received_at: receivedAt });
+    }
+
+    // 2. Fallback: standalone studio_payments row.
     const { data: payment } = await sb
       .from("studio_payments")
       .select("id, project_id, invoice_no, amount, tds_amount, currency, status, received_amount")
@@ -244,8 +300,6 @@ export function registerPhase4Routes(app: Express) {
       return res.status(404).json({ error: "Invoice not found." });
     }
 
-    const now = new Date().toISOString();
-    const nextStatus = body.data.status;
     const dueAfterTds = Math.max(0, Number(payment.amount || 0) - Number(payment.tds_amount || 0));
     const receivedAmount =
       nextStatus === "paid"
@@ -282,7 +336,6 @@ export function registerPhase4Routes(app: Express) {
       inv = byNum.data;
     }
     if (inv && inv.status !== "cancelled") {
-      const invStatus = nextStatus === "paid" ? "paid" : nextStatus === "partly_paid" ? "partly_paid" : "issued";
       const invDue = Math.max(0, Number(inv.total || 0) - Number((inv.doc as any)?.tdsAmount || 0));
       const invPaid = nextStatus === "paid" ? invDue : nextStatus === "sent" ? 0 : Number(inv.amount_paid || 0);
       await sb
