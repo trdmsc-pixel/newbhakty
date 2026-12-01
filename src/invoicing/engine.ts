@@ -4,7 +4,7 @@
  *  - totals are computed from the lines here, every time, so the PDF can't drift
  *  - tax mode resolves from the client's country / state, using the issuer's state code
  */
-import { amountToWords } from "./amountToWords";
+import { amountToWords } from "./amountToWords.js";
 import type { InvoiceData, InvoiceLineData, SettingsData } from "./types";
 
 export type TaxMode = "NONE" | "CGST_SGST" | "IGST" | "EXPORT_LUT";
