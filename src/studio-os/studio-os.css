@@ -544,3 +544,51 @@
 @media (prefers-reduced-motion: reduce) {
   .studio-os-root .sos-shimmer:hover::before { animation: none; }
 }
+
+/* ==========================================================================
+   Aura mode — drifting colour fields behind glass panels (same as admin).
+   Toggle: .studio-os-aura on .studio-os-root, plus <AuraBackdrop/>.
+   ========================================================================== */
+.sos-aura-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.sos-aura-bg span { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(110px); opacity: .55; animation: sos-aura-drift 40s ease-in-out infinite alternate; will-change: transform; }
+.sos-aura-bg span:nth-child(1) { background: #7C8CFF; left: -18vmax; top: -20vmax; }
+.sos-aura-bg span:nth-child(2) { background: #E07BC8; right: -20vmax; top: 18vh; animation-duration: 52s; }
+.sos-aura-bg span:nth-child(3) { background: #F5B76A; left: 25vw; bottom: -30vmax; animation-duration: 60s; opacity: .4; }
+.studio-os-dark .sos-aura-bg span { opacity: .28; }
+.studio-os-dark .sos-aura-bg span:nth-child(3) { opacity: .2; }
+@keyframes sos-aura-drift { to { transform: translate3d(10vw, 14vh, 0) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .sos-aura-bg span { animation: none; } }
+
+.studio-os-root.studio-os-aura {
+  --sos-canvas: #EEF0F4;
+  --sos-surface: rgba(255, 255, 255, 0.42);
+  --sos-surface-2: rgba(255, 255, 255, 0.32);
+  --sos-border: rgba(255, 255, 255, 0.55);
+  background: #EEF0F4;
+}
+.studio-os-root.studio-os-dark.studio-os-aura {
+  --sos-canvas: #0C0D11;
+  --sos-surface: rgba(28, 28, 34, 0.55);
+  --sos-surface-2: rgba(40, 40, 48, 0.45);
+  --sos-border: rgba(255, 255, 255, 0.10);
+  background: #0C0D11;
+}
+/* The root isolates, so the aura (z -1) paints above its background but under all content. */
+.studio-os-root.studio-os-aura { isolation: isolate; }
+.studio-os-aura .sos-panel-full { background: transparent; }
+.studio-os-aura .sos-card,
+.studio-os-aura .sos-panel:not(.sos-panel-full),
+.studio-os-aura aside,
+.studio-os-aura header,
+.studio-os-aura nav,
+.studio-os-aura [role="dialog"],
+.studio-os-aura .sos-topbar {
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+}
+/* Phones/tablets skip the blur for speed — keep panels readable instead. */
+@media (hover: none), (max-width: 767px) {
+  .studio-os-root.studio-os-aura { --sos-surface: rgba(255, 255, 255, 0.72); --sos-surface-2: rgba(255, 255, 255, 0.55); }
+  .studio-os-root.studio-os-dark.studio-os-aura { --sos-surface: rgba(24, 24, 30, 0.82); --sos-surface-2: rgba(40, 40, 48, 0.7); }
+  .sos-aura-bg span { animation: none; filter: blur(80px); }
+}

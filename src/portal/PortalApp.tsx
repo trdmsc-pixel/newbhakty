@@ -4,6 +4,7 @@ import { EpisodeTracker, currentEpisode, episodeStates } from "../review/Episode
 import { NotificationBell, NotificationToast, usePortalNotifications, type PortalNotification } from "./PortalNotifications";
 import { SegToggle } from "../review/SegToggle";
 import { StudioLogo } from "../brand/StudioLogo";
+import { AuraBackdrop, ThemeCtx, ThemeSwitch, useStoredFlag, useTheme } from "../studio-os/aura";
 import { format, parseISO } from "date-fns";
 import {
   ArrowLeft,
@@ -210,7 +211,7 @@ const Pill: React.FC<{ bg: string; text: string; children: React.ReactNode }> = 
 const Brand: React.FC<{ onSignOut?: () => void; who?: string; extra?: React.ReactNode }> = ({ onSignOut, who, extra }) => (
   <header className="flex items-center justify-between gap-3 py-5">
     <div className="min-w-0">
-      <StudioLogo surface="light" height={24} />
+      <StudioLogo surface={useTheme().dark ? "dark" : "light"} height={24} />
       <p className="text-[12px] mt-1" style={{ color: "var(--sos-text-3)" }}>
         Client portal
       </p>
@@ -222,6 +223,7 @@ const Brand: React.FC<{ onSignOut?: () => void; who?: string; extra?: React.Reac
             {who}
           </span>
         )}
+        <ThemeSwitch className="hidden sm:inline-flex" />
         {extra}
         <button
           type="button"
@@ -1611,7 +1613,7 @@ const PortalSidebar: React.FC<{
     <aside className="hidden lg:flex flex-col justify-between w-[300px] fixed inset-y-0 left-0 z-40 border-r" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
       <div className="px-5 pt-7 pb-5 space-y-8 overflow-y-auto flex-1 min-h-0 overscroll-contain">
         <div className="px-2">
-          <StudioLogo surface="light" height={34} />
+          <StudioLogo surface={useTheme().dark ? "dark" : "light"} height={34} />
           <p className="text-[13px] mt-2 font-medium truncate" style={{ color: "var(--sos-text-3)" }}>Client portal{who ? ` · ${who}` : ""}</p>
         </div>
         <nav className="space-y-1" aria-label="Portal">
@@ -1654,6 +1656,7 @@ const PortalSidebar: React.FC<{
             <p className="text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{who}</p>
           </div>
         </div>
+        <div className="flex justify-center"><ThemeSwitch size="md" /></div>
         <button type="button" onClick={onSignOut} className="w-full h-12 rounded-full border flex items-center justify-center gap-2 text-[15px] font-semibold transition-colors hover:bg-[var(--sos-surface-2)]" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
           <LogOut className="w-[18px] h-[18px]" /> Sign out
         </button>
@@ -2070,6 +2073,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     if (window.location.pathname + window.location.search !== url) window.history.replaceState({}, "", url);
   }, [selected, tab, section]);
 
+  const [pDark, togglePDark] = useStoredFlag("tcs_portal_dark");
+  const [pAura, togglePAura] = useStoredFlag("tcs_portal_aura");
   const signOut = async () => {
     await supabase?.auth.signOut().catch(() => {});
     setSignedIn(false);
@@ -2121,7 +2126,9 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
   );
 
   return (
-    <div className="studio-os-root">
+    <ThemeCtx.Provider value={{ dark: pDark, aura: pAura, toggleDark: togglePDark, toggleAura: togglePAura }}>
+    <div className={`studio-os-root ${pDark ? "studio-os-dark" : ""} ${pAura ? "studio-os-aura" : ""}`}>
+      <AuraBackdrop on={pAura} />
       {checking ? (
         <div className="min-h-screen flex items-center justify-center">
           <Loader2 className="w-7 h-7 animate-spin" style={{ color: "var(--sos-primary)" }} />
@@ -2401,5 +2408,6 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
         </div>
       )}
     </div>
+    </ThemeCtx.Provider>
   );
 }

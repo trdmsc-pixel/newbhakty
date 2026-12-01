@@ -14,6 +14,7 @@ import {
   Lock,
   LogOut,
   Moon,
+  Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -31,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
+import { AuraBackdrop, ThemeCtx, ThemeSwitch, useStoredFlag } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
 const TimelineScreen = lazy(() => import("./screens/TimelineScreen").then((m) => ({ default: m.TimelineScreen })));
@@ -99,6 +101,7 @@ const StudioOSShell: React.FC<{
     isOwner,
     members,
   } = useStudioOS();
+  const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const me = members.find((m) => m.id === viewer.memberId);
   const meName = me?.name || viewer.name || "Shyam Sharma";
   const meInitials = me?.initials || meName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -280,7 +283,9 @@ const StudioOSShell: React.FC<{
   const pinnedProjects = projects.filter((p) => p.pinned);
 
   return (
-    <div className={`studio-os-root ${darkMode ? "studio-os-dark" : ""}`}>
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura }}>
+    <div className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+      <AuraBackdrop on={aura} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen flex">
         {/* Desktop / Tablet Left Sidebar */}
@@ -422,36 +427,8 @@ const StudioOSShell: React.FC<{
             </button>
 
             <div className="flex items-center justify-between gap-2 pt-2">
-              {/* Two-icon Sun/Moon pill */}
-              <div
-                className="inline-flex items-center p-1 rounded-full"
-                style={{ background: "var(--sos-surface-2)" }}
-              >
-                <button
-                  type="button"
-                  onClick={() => darkMode && toggleDarkMode()}
-                  className="w-7 h-7 rounded-full flex items-center justify-center transition-colors"
-                  style={{
-                    background: !darkMode ? "var(--sos-surface)" : "transparent",
-                    color: !darkMode ? "var(--sos-text-1)" : "var(--sos-text-3)",
-                  }}
-                  aria-label="Light mode"
-                >
-                  <Sun className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => !darkMode && toggleDarkMode()}
-                  className="w-7 h-7 rounded-full flex items-center justify-center transition-colors"
-                  style={{
-                    background: darkMode ? "var(--sos-surface)" : "transparent",
-                    color: darkMode ? "var(--sos-text-1)" : "var(--sos-text-3)",
-                  }}
-                  aria-label="Dark mode"
-                >
-                  <Moon className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              {/* Sun · Moon · Aura pill */}
+              <ThemeSwitch className={sidebarCollapsed ? "flex-col" : ""} />
 
               {!sidebarCollapsed && (
                 <button
@@ -757,6 +734,9 @@ const StudioOSShell: React.FC<{
                   <button type="button" onClick={toggleDarkMode} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
                     {darkMode ? <Sun className="w-[18px] h-[18px]" strokeWidth={1.75} /> : <Moon className="w-[18px] h-[18px]" strokeWidth={1.75} />} {darkMode ? "Light mode" : "Dark mode"}
                   </button>
+                  <button type="button" onClick={toggleAura} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
+                    <Sparkles className="w-[18px] h-[18px]" strokeWidth={1.75} /> {aura ? "Aura background: on" : "Aura background: off"}
+                  </button>
                   <button type="button" onClick={onNavigateHome} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
                     <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={1.75} /> Back to website
                   </button>
@@ -812,6 +792,7 @@ const StudioOSShell: React.FC<{
         </AnimatePresence>
       </div>
     </div>
+    </ThemeCtx.Provider>
   );
 };
 
