@@ -6,7 +6,7 @@ import { usePortalPresence } from "../components/PortalPresence";
 import { DeliveryTimelineCard } from "../components/DeliveryTimelineCard";
 import { ActivePill } from "../motion";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Sparkles, UserPlus } from "lucide-react";
+import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Trash2, Sparkles, UserPlus } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { GateStatusChip, HealthPill, StackedAvatars } from "../components/StatusChip";
 import { BoardScreen } from "./BoardScreen";
@@ -334,6 +334,7 @@ export const ProjectDetailScreen: React.FC = () => {
     generationBlocks,
     updateGate,
     updateProject,
+    deleteProject,
     updateTask,
     initGenerationBlocks,
     addGenerationBlock,
@@ -463,6 +464,13 @@ export const ProjectDetailScreen: React.FC = () => {
     updateProject(project.id, { status: project.status === "paid" ? "paid" : "delivered", closed_at: now, health: "on_track" });
     pushToast(`${project.code} completed & closed`, "success");
     setTab("deliverables");
+  };
+  const removeProject = async () => {
+    if (!window.confirm(`Delete ${project.code} — ${project.title}? This permanently removes its stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
+    const err = await deleteProject(project.id);
+    if (err) return pushToast(`Couldn't delete: ${err}`, "error");
+    pushToast(`${project.code} deleted`, "success");
+    setRoute("projects");
   };
   const reopenProject = () => {
     if (!window.confirm(`Reopen ${project.code}? It will show as active again in the client portal.`)) return;
@@ -615,6 +623,11 @@ export const ProjectDetailScreen: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4" /> Complete & close
                 </button>
               ))}
+            {isOwner && (
+              <button type="button" onClick={removeProject} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-2 h-11 px-5 text-[13px]" style={{ color: "var(--sos-danger-text)" }}>
+                <Trash2 className="w-4 h-4" /> Delete
+              </button>
+            )}
           </div>
         </div>
 

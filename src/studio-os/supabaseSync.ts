@@ -958,3 +958,13 @@ export async function resetStudioOSInSupabase(): Promise<string | null> {
     return err?.message || "Failed to reset Supabase seed data";
   }
 }
+
+/** Permanently deletes a project. Linked mail/inbox/messages are kept but unlinked; tasks, gates, payments etc. cascade. */
+export async function syncDeleteProject(projectId: string): Promise<string | null> {
+  if (!supabase) return null;
+  for (const t of ["studio_portal_messages", "studio_inbox_items", "studio_email_threads"]) {
+    await supabase.from(t).update({ project_id: null }).eq("project_id", projectId);
+  }
+  const { error } = await supabase.from("studio_projects").delete().eq("id", projectId);
+  return error ? error.message : null;
+}

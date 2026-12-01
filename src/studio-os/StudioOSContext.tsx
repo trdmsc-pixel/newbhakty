@@ -53,6 +53,7 @@ import {
   syncUpdateGate,
   syncUpdateGenerationBlock,
   syncUpdateProject,
+  syncDeleteProject,
   syncUpdateSettings,
   syncUpdateTask,
   syncUpsertHoliday,
@@ -161,6 +162,7 @@ interface StudioOSContextValue {
   moveTaskToNextWeek: (taskId: string) => void;
   addProject: (input: ProjectCreateInput) => StudioProject;
   updateProject: (projectId: string, patch: Partial<StudioProject>) => void;
+  deleteProject: (projectId: string) => Promise<string | null>;
   updateGate: (gateId: string, patch: Partial<StudioGate>) => void;
   updateSettings: (patch: Partial<StudioSettings>) => void;
   initGenerationBlocks: (projectId: string) => void;
@@ -839,6 +841,28 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [commitState, handleSyncError]
   );
 
+  const deleteProject = useCallback(
+    async (projectId: string) => {
+      if (syncStatusRef.current === "synced") {
+        const err = await syncDeleteProject(projectId);
+        if (err) {
+          handleSyncError(err, "delete project");
+          return err;
+        }
+      }
+      const cur = stateRef.current as any;
+      const next: any = { ...cur };
+      for (const k of Object.keys(cur)) {
+        const v = cur[k];
+        if (Array.isArray(v) && v.some((x: any) => x && typeof x === "object" && "project_id" in x)) next[k] = v.filter((x: any) => x?.project_id !== projectId);
+      }
+      next.projects = cur.projects.filter((p: any) => p.id !== projectId);
+      commitState(next);
+      return null;
+    },
+    [commitState, handleSyncError]
+  );
+
   const updateGate = useCallback(
     (gateId: string, patch: Partial<StudioGate>) => {
       const cur = stateRef.current;
@@ -1202,6 +1226,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     moveTaskToNextWeek,
     addProject,
     updateProject,
+    deleteProject,
     updateGate,
     updateSettings,
     initGenerationBlocks,

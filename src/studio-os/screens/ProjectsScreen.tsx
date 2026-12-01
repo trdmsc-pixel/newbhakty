@@ -36,12 +36,12 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
 }
 import { ViewSwitcher } from "../components/ViewSwitcher";
 import { format, parseISO } from "date-fns";
-import { Lock, Plus } from "lucide-react";
+import { Lock, Plus, Trash2 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
 
 export const ProjectsScreen: React.FC = () => {
-  const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, pushToast } = useStudioOS();
+  const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast } = useStudioOS();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const toggleSel = (id: string) =>
     setSelected((prev) => {
@@ -56,6 +56,13 @@ export const ProjectsScreen: React.FC = () => {
       updateProject(id, closing ? { status, closed_at: now, health: "on_track" } : status === "active" ? { status, closed_at: undefined } : { status });
     }
     pushToast(`${ids.length} project${ids.length > 1 ? "s" : ""} → ${STATUS_LABEL[status]}`, "success");
+  };
+  const removeProjects = async (ids: string[]) => {
+    const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.code).join(", ");
+    if (!window.confirm(`Delete ${names}? This permanently removes the project${ids.length > 1 ? "s" : ""} with stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
+    let ok = 0;
+    for (const id of ids) if (!(await deleteProject(id))) ok++;
+    pushToast(ok === ids.length ? `${ok} project${ok > 1 ? "s" : ""} deleted` : `Deleted ${ok} of ${ids.length}`, ok === ids.length ? "success" : "error");
   };
   const { supabaseSyncStatus } = useStudioOS();
   type PFilter = "active" | "waiting" | "risk" | "pipeline" | "paused" | "delivered" | "lost" | "all";
@@ -356,6 +363,16 @@ export const ProjectsScreen: React.FC = () => {
                     <option key={st} value={st}>{STATUS_LABEL[st]}</option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); removeProjects([p.id]); }}
+                  className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-[var(--sos-danger-bg)]"
+                  style={{ color: "var(--sos-danger-text)" }}
+                  aria-label={`Delete ${p.code}`}
+                  title="Delete project"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
               </SwipeRow>
             );
@@ -429,6 +446,9 @@ export const ProjectsScreen: React.FC = () => {
             </button>
             <button type="button" onClick={() => { if (window.confirm(`Mark ${selected.size} project(s) as lost / scrapped?`)) { setStatus([...selected], "lost"); setSelected(new Set()); } }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "rgba(239,68,68,0.9)" }}>
               Scrap
+            </button>
+            <button type="button" onClick={async () => { await removeProjects([...selected]); setSelected(new Set()); }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1" style={{ background: "#B42318" }}>
+              <Trash2 className="w-3.5 h-3.5" /> Delete
             </button>
             <button type="button" onClick={() => setSelected(new Set())} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10" aria-label="Clear selection">✕</button>
           </motion.div>
