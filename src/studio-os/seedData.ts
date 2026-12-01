@@ -28,7 +28,7 @@ export const GATE_TEMPLATES: Record<
 > = {
   film: {
     label: "Standard Film / Ad Film",
-    description: "G0 Brief → G4 Seedance 20s blocks → G6 Draft ◆ → G8 Final → G10 Paid",
+    description: "G0 Brief → G4 Seedance 20s blocks → G6 Draft ◆ → G8 Final → G10 Paid (synced from Invoices)",
     gates: [
       { code: "G0", name: "Brief / Script locked", needs_client_approval: true, estimate_days: 1 },
       { code: "G1", name: "Character sheets", needs_client_approval: true, estimate_days: 1.5 },
@@ -39,7 +39,6 @@ export const GATE_TEMPLATES: Record<
       { code: "G6", name: "First draft", needs_client_approval: true, estimate_days: 1 },
       { code: "G7", name: "Revisions (2 rounds)", needs_client_approval: false, estimate_days: 1.5 },
       { code: "G8", name: "Final delivery", needs_client_approval: false, estimate_days: 0.5 },
-      { code: "G9", name: "Invoice", needs_client_approval: false, estimate_days: 0.5 },
       { code: "G10", name: "Paid", needs_client_approval: false, estimate_days: 0 },
     ],
   },
@@ -57,7 +56,6 @@ export const GATE_TEMPLATES: Record<
       { code: "G6", name: "First draft", needs_client_approval: true, estimate_days: 1 },
       { code: "G7", name: "Revisions (2 rounds)", needs_client_approval: false, estimate_days: 1.5 },
       { code: "G8", name: "Final delivery", needs_client_approval: false, estimate_days: 0.5 },
-      { code: "G9", name: "Invoice", needs_client_approval: false, estimate_days: 0.5 },
       { code: "G10", name: "Paid", needs_client_approval: false, estimate_days: 0 },
     ],
   },
@@ -85,7 +83,6 @@ export const GATE_TEMPLATES: Record<
       { code: "G6", name: "First draft", needs_client_approval: true, estimate_days: 1 },
       { code: "G7", name: "Revisions", needs_client_approval: false, estimate_days: 1.5 },
       { code: "G8", name: "Final delivery", needs_client_approval: false, estimate_days: 0.5 },
-      { code: "G9", name: "Invoice", needs_client_approval: false, estimate_days: 0.5 },
       { code: "G10", name: "Paid", needs_client_approval: false, estimate_days: 0 },
     ],
   },

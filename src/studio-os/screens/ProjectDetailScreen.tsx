@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { ProjectBillingButton } from "../components/ProjectBillingButton";
 import { AnimatePresence, motion } from "motion/react";
 import { EpisodeTracker, currentEpisode } from "../../review/EpisodeTracker";
 import { StageHistoryButton, StageNoteBox, StageTimelineList, useStageTimeline } from "../components/StageHistory";
@@ -381,7 +382,8 @@ export const ProjectDetailScreen: React.FC = () => {
   const projectGates = useMemo(
     () =>
       gates
-        .filter((g) => g.project_id === project?.id)
+        // "Invoice" is no longer a stage (it lives in Invoices); old projects keep it as skipped.
+        .filter((g) => g.project_id === project?.id && !(g.code === "G9" && g.status === "skipped"))
         .sort((a, b) => a.order_index - b.order_index),
     [gates, project?.id]
   );
@@ -615,6 +617,7 @@ export const ProjectDetailScreen: React.FC = () => {
             >
               <UserPlus className="w-4 h-4" /> Team
             </button>
+            {isOwner && <ProjectBillingButton project={project} />}
             {isOwner &&
               (isClosed ? (
                 <button type="button" onClick={reopenProject} className="sos-jelly sos-jelly-ink inline-flex items-center gap-2 h-11 px-5 text-[13px]">

@@ -45,6 +45,7 @@ import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askChoice, askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
+import { BILLING_TONE, billingState, isDelivered, projectInvoices } from "../../invoicing/billing";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
 const loadPdf = () => import("../../invoicing/renderPdf");
@@ -407,7 +408,7 @@ type Filter = "all" | "draft" | "unpaid" | "paid" | "cancelled";
 
 export const InvoicesScreen: React.FC = () => {
   useMoneyHidden();
-  const { clients, projects, pushToast, reloadFromCloud } = useStudioOS();
+  const { clients, projects, gates, pushToast, reloadFromCloud } = useStudioOS();
   const [tab, setTab] = useState<Tab>("invoices");
   const [rows, setRows] = useState<InvoiceRow[]>([]);
   const [settings, setSettings] = useState<Partial<SettingsData>>({});
@@ -511,11 +512,26 @@ export const InvoicesScreen: React.FC = () => {
       if (intent.invoiceId) {
         const r = rows.find((x) => x.id === intent.invoiceId);
         if (r) setEditing({ draft: draftFromRow(r, links), row: r });
+      } else if (intent.preset === "open" && intent.projectId) {
+        const mine = projectInvoices(intent.projectId, rows, links);
+        const r = mine.find((x) => x.status !== "paid") || mine[0];
+        if (r) setEditing({ draft: draftFromRow(r, links), row: r });
       } else setEditing({ draft: newDraft({ projectId: intent.projectId, preset: intent.preset }), row: null });
     } catch {
       /* ignore */
     }
   }, [loading, rows, newDraft]);
+
+  // 50% advance → 50% on delivery: which projects are missing a step.
+  const [auditOpen, setAuditOpen] = useState(false);
+  const audit = useMemo(() => {
+    if (loading) return [];
+    return projects
+      .filter((p) => !["lead", "lost", "parked"].includes(p.status) && (Number(p.fee_amount) > 0 || projectInvoices(p.id, rows, links).length))
+      .map((p) => ({ p, b: billingState(p, projectInvoices(p.id, rows, links), isDelivered(p, gates)) }))
+      .filter((x) => ["advance_to_invoice", "advance_due", "balance_to_invoice", "balance_due"].includes(x.b.step))
+      .sort((a, b) => Number(b.b.tone === "danger") - Number(a.b.tone === "danger"));
+  }, [loading, projects, rows, links, gates]);
 
   const fy = financialYear();
   const stats = useMemo(() => {
@@ -649,6 +665,45 @@ export const InvoicesScreen: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {audit.length > 0 && (
+            <div className="sos-card p-4 md:p-5">
+              <button type="button" onClick={() => setAuditOpen((v) => !v)} className="w-full flex items-center justify-between gap-3 text-left">
+                <span>
+                  <span className="block text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Billing check · {audit.length} project{audit.length > 1 ? "s" : ""} need{audit.length > 1 ? "" : "s"} attention</span>
+                  <span className="block text-[12px]" style={{ color: "var(--sos-text-3)" }}>Rule: 50% advance before production, 50% balance on final delivery. {audit.filter((x) => x.b.tone === "danger").length ? `${audit.filter((x) => x.b.tone === "danger").length} urgent.` : ""}</span>
+                </span>
+                <ChevronDown className={`w-4 h-4 transition-transform ${auditOpen ? "rotate-180" : ""}`} style={{ color: "var(--sos-text-3)" }} />
+              </button>
+              {auditOpen && (
+                <div className="mt-3 divide-y" style={{ borderColor: "var(--sos-border)" }}>
+                  {audit.map(({ p, b }) => (
+                    <div key={p.id} className="flex flex-wrap items-center gap-3 py-2.5" style={{ borderColor: "var(--sos-border)" }}>
+                      <span className="w-[70px] text-[13px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{p.code}</span>
+                      <span className="flex-1 min-w-[160px]">
+                        <span className="block text-[14px] font-medium truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span>
+                        <span className="block text-[12px]" style={{ color: "var(--sos-text-3)" }}>{b.hint}</span>
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: BILLING_TONE[b.tone].bg, color: BILLING_TONE[b.tone].text }}>{b.label}</span>
+                      {b.action && (
+                        <Btn
+                          tone={b.action.preset === "open" ? "ghost" : "primary"}
+                          onClick={() => {
+                            if (b.action!.preset === "open") {
+                              const r = b.invoices.find((x) => x.status !== "paid") || b.invoices[0];
+                              if (r) setEditing({ draft: draftFromRow(r, links), row: r });
+                            } else setEditing({ draft: newDraft({ projectId: p.id, preset: b.action!.preset as any }), row: null });
+                          }}
+                        >
+                          {b.action.label}
+                        </Btn>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Pills id="inv-filter" value={filter} onChange={setFilter} options={[{ id: "all", label: "All" }, { id: "draft", label: "Drafts" }, { id: "unpaid", label: "Unpaid" }, { id: "paid", label: "Paid" }, { id: "cancelled", label: "Cancelled" }]} />

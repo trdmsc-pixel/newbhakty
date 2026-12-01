@@ -1570,9 +1570,36 @@ const InvoicesCard: React.FC<{
             <h2 className="sos-display text-[18px] font-semibold mb-3" style={{ color: "var(--sos-text-1)" }}>
               Invoices
             </h2>
+            {(() => {
+              // Payment plan: 50% advance to start, 50% balance on final delivery.
+              const ordered = [...invoices].sort((a, b) => (a.sent_at || "").localeCompare(b.sent_at || ""));
+              const all = ordered.length === 1 && ordered[0].status === "paid" && false;
+              const step = (inv: PortalInvoice | undefined, upcoming: string) =>
+                !inv ? { t: upcoming, c: "var(--sos-text-3)", bg: "var(--sos-surface-2)", icon: "○" }
+                : inv.status === "paid" ? { t: "Received", c: "var(--sos-ok-text)", bg: "var(--sos-ok-bg)", icon: "✓" }
+                : inv.status === "partly_paid" ? { t: "Part-paid", c: "var(--sos-primary)", bg: "var(--sos-violet-soft)", icon: "◐" }
+                : inv.status === "overdue" ? { t: "Overdue", c: "var(--sos-warn-text)", bg: "var(--sos-warn-bg)", icon: "!" }
+                : { t: "Invoiced", c: "var(--sos-primary)", bg: "var(--sos-violet-soft)", icon: "•" };
+              const rows = [
+                { name: "50% advance", when: "to start production", st: step(ordered[0], "Invoiced at kickoff") },
+                { name: "50% balance", when: "on final delivery", st: step(ordered[1], "After final delivery") },
+              ];
+              if (all) return null;
+              return (
+                <div className="grid grid-cols-2 gap-2 mb-3">
+                  {rows.map((r) => (
+                    <div key={r.name} className="rounded-[14px] p-3" style={{ background: r.st.bg }}>
+                      <p className="text-[12px] font-semibold" style={{ color: r.st.c }}>{r.st.icon} {r.st.t}</p>
+                      <p className="text-[13px] font-semibold mt-0.5" style={{ color: "var(--sos-text-1)" }}>{r.name}</p>
+                      <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{r.when}</p>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
             {invoices.length === 0 ? (
               <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-                No invoices yet.
+                No invoices yet — the advance invoice will appear here.
               </p>
             ) : (
               <div className="space-y-1.5">
