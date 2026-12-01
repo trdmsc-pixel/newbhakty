@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
+import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
 import { AuraBackdrop, ThemeCtx, ThemeSwitch, useStoredFlag } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
@@ -112,6 +113,7 @@ const StudioOSShell: React.FC<{
   const [mailCount, setMailCount] = useState(0);
   useEffect(() => {
     if (!isOwner) return;
+    setClientNoticeToast((m, t) => pushToast(m, t));
     // Load mail once in the background and keep it fresh (every 10 min), so the Mail tab opens instantly.
     import("./screens/MailScreen").then((m) => m.prefetchMail()).catch(() => {});
     // Email major client notifications (ready for review, new version, final files) right after they happen.
@@ -126,6 +128,10 @@ const StudioOSShell: React.FC<{
       ?.channel("studio-portal-notify")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "studio_portal_notifications" }, (p: any) => {
         if (p?.new?.email_status === "pending") flush();
+        onClientNotification(p?.new);
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "studio_portal_notifications" }, (p: any) => {
+        onClientEmailStatus(p?.new, p?.old?.email_status);
       })
       .subscribe();
     let alive = true;

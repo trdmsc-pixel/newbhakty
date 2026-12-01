@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { expectClientNotice } from "./clientNotice";
 import { addDays, format, parseISO } from "date-fns";
 import {
   ActivityLogItem,
@@ -835,7 +836,12 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
 
       if (syncStatusRef.current === "synced") {
-        syncUpdateProject(projectId, patch).then((err) => handleSyncError(err, "update project"));
+        syncUpdateProject(projectId, patch).then((err) => {
+          handleSyncError(err, "update project");
+          const proj = stateRef.current.projects.find((p) => p.id === projectId);
+          const visibleChange = ["status", "closed_at", "promised_date", "hard_deadline", "portal_visible", "review_link_url"].some((k) => k in patch);
+          if (!err && proj?.portal_visible && visibleChange) expectClientNotice(projectId, `${proj.code} project update`);
+        });
       }
     },
     [commitState, handleSyncError]
@@ -915,7 +921,13 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
 
       if (syncStatusRef.current === "synced") {
-        syncUpdateGate(updatedGate).then((err) => handleSyncError(err, "update gate"));
+        syncUpdateGate(updatedGate).then((err) => {
+          handleSyncError(err, "update gate");
+          const proj = stateRef.current.projects.find((p) => p.id === updatedGate.project_id);
+          if (!err && proj?.portal_visible && updatedGate.portal_visible !== false && (patch.status || patch.portal_visible)) {
+            expectClientNotice(proj.id, `“${updatedGate.name}” (${proj.code})`);
+          }
+        });
         syncInsertActivity(actItem).catch(() => {});
       }
     },
