@@ -4,9 +4,12 @@
  * portal / link → record payments. Issued invoices are cancelled, never deleted.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
-import { Ban, Check, Copy, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { Ban, Check, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
+import { ActivePill, EASE, ScreenTransition } from "../motion";
+import { INVOICE_THEMES, themeById } from "../../invoicing/InvoicePdf";
 import type { StudioClient, StudioProject } from "../types";
 import { CURRENCIES, TAX_MODES, buildDoc, computeTotals, fetchFxRate, financialYear, lineAmount, money, previewNumber, resolveTaxMode, type TaxMode } from "../../invoicing/engine";
 import {
@@ -19,7 +22,7 @@ import {
   saveClientBilling,
   type ClientBilling,
   type ImportReport,
-  deleteDraft,
+  deleteInvoice,
   deleteService,
   issueInvoice,
   listInvoices,
@@ -54,11 +57,18 @@ const Field: React.FC<{ label: string; hint?: string; className?: string; childr
     {hint && <span className="block text-[11px] mt-1" style={{ color: "var(--sos-text-3)" }}>{hint}</span>}
   </label>
 );
-const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost" | "danger"; icon?: React.ReactNode }> = ({ tone = "soft", icon, children, className, ...rest }) => (
-  <button
+/** Pill button: jelly press (spring), cursor glow + shimmer sweep, glow on primary. */
+const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
+const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost" | "danger"; icon?: React.ReactNode }> = ({ tone = "soft", icon, children, className, ...rest }) => {
+  const reduce = useReducedMotion();
+  return (
+  <motion.button
     type="button"
-    {...rest}
-    className={`h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${className || ""}`}
+    whileHover={reduce || rest.disabled ? undefined : { scale: 1.035, y: -1 }}
+    whileTap={reduce || rest.disabled ? undefined : { scale: 0.92 }}
+    transition={JELLY}
+    {...(rest as any)}
+    className={`sos-pill-btn sos-shimmer ${tone === "primary" ? "sos-glow-primary" : ""} h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed ${className || ""}`}
     style={
       tone === "primary"
         ? { background: "var(--sos-primary)", color: "#fff" }
@@ -69,17 +79,49 @@ const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "pr
             : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }
     }
   >
-    {icon}
-    {children}
-  </button>
-);
+    <span className="relative z-[3] inline-flex items-center gap-1.5">
+      {icon}
+      {children}
+    </span>
+  </motion.button>
+  );
+};
 const Section: React.FC<{ title: string; children: React.ReactNode; right?: React.ReactNode }> = ({ title, children, right }) => (
-  <div className="sos-card p-5 space-y-4">
+  <motion.div className="sos-card p-5 space-y-4" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE }}>
     <div className="flex items-center justify-between gap-3">
       <h3 className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{title}</h3>
       {right}
     </div>
     {children}
+  </motion.div>
+);
+
+/** Modal with backdrop fade and a slide/scale-in panel (wrap usage in AnimatePresence). */
+const Modal: React.FC<{ onClose: () => void; className?: string; children: React.ReactNode }> = ({ onClose, className, children }) => (
+  <motion.div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose}>
+    <motion.div
+      className={`sos-card w-full ${className || ""}`}
+      style={{ background: "var(--sos-surface)" }}
+      initial={{ opacity: 0, y: 18, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 12, scale: 0.98 }}
+      transition={{ duration: 0.26, ease: EASE }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </motion.div>
+  </motion.div>
+);
+
+/** Pill group with a sliding active indicator. */
+const Pills = <T extends string>({ id, value, options, onChange }: { id: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) => (
+  <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
+    {options.map((o) => (
+      <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-9 px-4 rounded-full text-[13px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
+        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+        <span className="relative z-[1]">{o.label}</span>
+      </button>
+    ))}
   </div>
 );
 
@@ -88,7 +130,7 @@ const STATUS: Record<string, { label: string; bg: string; text: string }> = {
   issued: { label: "Issued", bg: "#E8F0FF", text: "#1D4FD8" },
   shared: { label: "Shared", bg: "#E8F0FF", text: "#1D4FD8" },
   overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
-  partly_paid: { label: "Partly paid", bg: "#EEEBFD", text: "#4C2FD4" },
+  partly_paid: { label: "Advance received", bg: "#EEEBFD", text: "#4C2FD4" },
   paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
   cancelled: { label: "Cancelled", bg: "#FDECEC", text: "#B42318" },
 };
@@ -140,6 +182,7 @@ interface Draft {
   terms: string;
   declaration: string;
   copyLabel: string;
+  theme: string;
   amountPaid: number;
   internalNotes: string;
 }
@@ -160,7 +203,7 @@ const blankLine = (s: Partial<SettingsData>): InvoiceLineData => ({
 });
 
 function issuerSnapshot(s: Partial<SettingsData>) {
-  const k = ["legalName", "tradeName", "gstin", "pan", "cin", "addressLine1", "addressLine2", "city", "state", "stateCode", "country", "postalCode", "phone", "email", "website", "logoUrl", "signatureUrl"] as const;
+  const k = ["legalName", "tradeName", "gstin", "pan", "cin", "addressLine1", "addressLine2", "city", "state", "stateCode", "country", "postalCode", "phone", "email", "website", "logoUrl", "logoUrlOnDark", "signatureUrl"] as const;
   return Object.fromEntries(k.map((x) => [x, (s as any)[x] ?? null]));
 }
 function bankSnapshot(s: Partial<SettingsData>) {
@@ -222,6 +265,7 @@ function draftFromRow(r: InvoiceRow, links: Record<string, string[]> = {}): Draf
     terms: d.terms || "",
     declaration: d.declaration || "",
     copyLabel: d.copyLabel || "ORIGINAL FOR RECIPIENT",
+    theme: (d as any).theme || (r.number ? "classic" : ""),
     amountPaid: Number(r.amount_paid) || 0,
     internalNotes: d.internalNotes || "",
   };
@@ -268,8 +312,15 @@ function toDoc(d: Draft, s: Partial<SettingsData>, frozen?: InvoiceRow | null) {
     t
   );
   (doc as any).internalNotes = d.internalNotes || null;
+  (doc as any).theme = d.theme || (s as any).invoiceTheme || "classic";
   (doc as any).meta = { gstRate: d.gstRate, tdsPct: d.tdsPct, roundOff: d.roundOff, taxModeAuto: d.taxModeAuto } satisfies EditorMeta;
   return { doc, t };
+}
+
+/** Strong matches only. When the invoice quotes one project's exact fee, that beats a loose word match. */
+function preTick(ms: ProjectMatch[]) {
+  const fee = ms.filter((m) => /fee/.test(m.reason));
+  return (fee.length ? [...fee, ...ms.filter((m) => !fee.includes(m) && m.score >= 0.75)] : ms.filter((m) => m.score >= 0.55)).map((m) => m.projectId);
 }
 
 // ─────────────────────────────────────────────── screen
@@ -285,7 +336,7 @@ export const InvoicesScreen: React.FC = () => {
   const [services, setServices] = useState<ServiceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState<{ draft: Draft; row: InvoiceRow | null } | null>(null);
+  const [editing, setEditing] = useState<{ draft: Draft; row: InvoiceRow | null; edit?: boolean } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [editKey, setEditKey] = useState(0);
@@ -359,6 +410,7 @@ export const InvoicesScreen: React.FC = () => {
         terms: (settings.termsTemplate as string) || "",
         declaration: (settings.exportDeclaration as string) || "",
         copyLabel: "ORIGINAL FOR RECIPIENT",
+        theme: (settings as any).invoiceTheme || "classic",
         amountPaid: 0,
         internalNotes: "",
       };
@@ -416,10 +468,12 @@ export const InvoicesScreen: React.FC = () => {
 
   if (editing) {
     return (
+      <ScreenTransition id={`editor-${editing.row?.id || editKey}`}>
       <InvoiceEditor
         key={editing.row?.id || `new-${editKey}`}
         initial={editing.draft}
         row={editing.row}
+        startEditing={!!editing.edit}
         settings={settings}
         services={services}
         clients={clients}
@@ -444,11 +498,13 @@ export const InvoicesScreen: React.FC = () => {
         }}
         pushToast={pushToast}
       />
+      </ScreenTransition>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-[1200px]">
+    <ScreenTransition id="list">
+    <div className="space-y-6 w-full">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="sos-display text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Invoices</h1>
@@ -457,17 +513,7 @@ export const InvoicesScreen: React.FC = () => {
           </p>
         </div>
         <div className="flex gap-2">
-          {(["invoices", "services", "settings"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className="h-10 px-4 rounded-full text-[13px] font-semibold"
-              style={tab === t ? { background: "var(--sos-text-1)", color: "var(--sos-bg, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-            >
-              {t === "invoices" ? "Invoices" : t === "services" ? "Services" : "Settings"}
-            </button>
-          ))}
+          <Pills id="inv-tabs" value={tab} onChange={setTab} options={[{ id: "invoices", label: "Invoices" }, { id: "services", label: "Services" }, { id: "settings", label: "Settings" }]} />
           <Btn tone="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
             New invoice
           </Btn>
@@ -485,8 +531,10 @@ export const InvoicesScreen: React.FC = () => {
         </div>
       )}
 
-      {!loading && tab === "invoices" && (
-        <>
+      {!loading && (
+      <ScreenTransition id={tab}>
+      {tab === "invoices" && (
+        <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
               { label: "Outstanding", value: money(stats.outstanding, "INR"), sub: "issued, not yet paid" },
@@ -503,19 +551,7 @@ export const InvoicesScreen: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {(["all", "draft", "unpaid", "paid", "cancelled"] as Filter[]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFilter(f)}
-                  className="h-9 px-3.5 rounded-full text-[13px] font-semibold"
-                  style={filter === f ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-                >
-                  {f === "all" ? "All" : f === "draft" ? "Drafts" : f === "unpaid" ? "Unpaid" : f === "paid" ? "Paid" : "Cancelled"}
-                </button>
-              ))}
-            </div>
+            <Pills id="inv-filter" value={filter} onChange={setFilter} options={[{ id: "all", label: "All" }, { id: "draft", label: "Drafts" }, { id: "unpaid", label: "Unpaid" }, { id: "paid", label: "Paid" }, { id: "cancelled", label: "Cancelled" }]} />
             <div className="flex items-center gap-2">
             <Btn icon={<Sparkles className="w-4 h-4" />} onClick={() => setAutoOpen(true)}>Auto-link projects</Btn>
             <label className="relative">
@@ -524,6 +560,7 @@ export const InvoicesScreen: React.FC = () => {
             </label>
             </div>
           </div>
+          <AnimatePresence>
           {autoOpen && (
             <AutoLinkModal
               rows={rows}
@@ -538,6 +575,7 @@ export const InvoicesScreen: React.FC = () => {
               }}
             />
           )}
+          </AnimatePresence>
 
           <div className="sos-card overflow-hidden">
             {list.length === 0 ? (
@@ -547,17 +585,20 @@ export const InvoicesScreen: React.FC = () => {
                 <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Create one, or use Generate Invoice on a project.</p>
               </div>
             ) : (
-              <div className="divide-y" style={{ borderColor: "var(--sos-border)" }}>
-                {list.map((r) => {
+              <div className="divide-y sos-rows" style={{ borderColor: "var(--sos-border)" }}>
+                {list.map((r, ri) => {
                   const c = (r.doc?.customerSnapshot || {}) as Record<string, string>;
                   const linked = (links[r.id] || (r.project_id ? [r.project_id] : [])).map((id) => projects.find((p) => p.id === id)).filter(Boolean) as StudioProject[];
                   const proj = linked[0];
                   return (
-                    <button
+                    <div
                       key={r.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === "Enter" && setEditing({ draft: draftFromRow(r, links), row: r })}
                       onClick={() => setEditing({ draft: draftFromRow(r, links), row: r })}
-                      className="w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 hover:bg-[var(--sos-surface-2)] transition-colors"
+                      style={{ ["--i" as any]: Math.min(ri, 14) }}
+                      className="sos-row group w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 cursor-pointer"
                     >
                       <span className="w-[120px] font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{r.number || "Draft"}</span>
                       <span className="flex-1 min-w-[180px]">
@@ -566,18 +607,32 @@ export const InvoicesScreen: React.FC = () => {
                       </span>
                       <span className="text-[13px] w-[110px]" style={{ color: "var(--sos-text-2)" }}>{fmtDate(r.issue_date)}</span>
                       <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{money(r.total, r.currency)}</span>
-                      <span className="w-[100px] text-right"><Chip s={statusOf(r)} /></span>
-                    </button>
+                      <span className="w-[120px] text-right"><Chip s={statusOf(r)} /></span>
+                      <span className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
+                        <button type="button" aria-label={`Edit ${r.number || "draft"}`} title="Edit" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }}
+                          onClick={(e) => { e.stopPropagation(); setEditing({ draft: draftFromRow(r, links), row: r, edit: true }); }}>
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button type="button" aria-label={`Delete ${r.number || "draft"}`} title="Delete" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "#B42318" }}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (!window.confirm(r.number ? `Delete ${r.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
+                            try { await deleteInvoice(r); await refresh(); await reloadFromCloud(); pushToast(`${r.number || "Draft"} deleted.`, "success"); } catch (x: any) { pushToast(x?.message || "Delete failed.", "warn"); }
+                          }}>
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </span>
+                    </div>
                   );
                 })}
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
 
-      {!loading && tab === "services" && <ServicesPanel services={services} settings={settings} onChanged={refresh} pushToast={pushToast} />}
-      {!loading && tab === "settings" && (
+      {tab === "services" && <ServicesPanel services={services} settings={settings} onChanged={refresh} pushToast={pushToast} />}
+      {tab === "settings" && (
         <SettingsPanel
           settings={settings}
           nextNumber={nextNumber}
@@ -589,7 +644,10 @@ export const InvoicesScreen: React.FC = () => {
           }}
         />
       )}
+      </ScreenTransition>
+      )}
     </div>
+    </ScreenTransition>
   );
 };
 
@@ -597,6 +655,7 @@ export const InvoicesScreen: React.FC = () => {
 const InvoiceEditor: React.FC<{
   initial: Draft;
   row: InvoiceRow | null;
+  startEditing?: boolean;
   settings: Partial<SettingsData>;
   services: ServiceRow[];
   clients: StudioClient[];
@@ -607,7 +666,7 @@ const InvoiceEditor: React.FC<{
   onSaved: (row: InvoiceRow) => void;
   onDuplicate: (d: Draft) => void;
   pushToast: (m: string, t?: "success" | "info" | "warn") => void;
-}> = ({ initial, row, settings, services, clients, projects, allRows, billing, onClose, onSaved, onDuplicate, pushToast }) => {
+}> = ({ initial, row, startEditing, settings, services, clients, projects, allRows, billing, onClose, onSaved, onDuplicate, pushToast }) => {
   const [d, setD] = useState<Draft>(initial);
   const [busy, setBusy] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -615,7 +674,8 @@ const InvoiceEditor: React.FC<{
   const [payments, setPayments] = useState<InvoicePaymentRow[]>([]);
   const [payOpen, setPayOpen] = useState(false);
   const issued = !!row?.number;
-  const locked = issued; // issued invoices are frozen; only payments, sharing and cancel remain
+  const [unlocked, setUnlocked] = useState(!!startEditing && issued);
+  const locked = issued && !unlocked; // issued invoices open read-only; Edit unlocks them
   const cancelled = row?.status === "cancelled";
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
@@ -708,13 +768,51 @@ const InvoiceEditor: React.FC<{
     setBusy("Saving…");
     try {
       const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
-      await setInvoiceProjects(saved, d.projectIds).catch(() => {});
+      await setInvoiceProjects(saved, d.projectIds).catch((x) => pushToast(`Saved, but linking projects failed: ${x?.message || "error"}`, "warn"));
       setDirty(false);
       onSaved(saved);
       pushToast("Draft saved.", "success");
     } catch (e: any) {
       pushToast(e?.message || "Save failed.", "warn");
     } finally {
+      setBusy("");
+    }
+  };
+
+  /** Save edits to an issued invoice (keeps its number). */
+  const saveChanges = async () => {
+    const err = validate();
+    if (err) return pushToast(err, "warn");
+    if (!row) return;
+    setBusy("Saving…");
+    try {
+      const { status, ...payload } = rowPayload() as any;
+      const paidDue = Math.max(0, t.total - t.tdsAmount);
+      const newStatus = row.status === "cancelled" ? "cancelled" : t.amountPaid >= paidDue - 0.5 && t.amountPaid > 0 ? "paid" : t.amountPaid > 0 ? "partly_paid" : "issued";
+      let saved = await saveInvoice({ ...payload, status: newStatus });
+      saved = await setInvoiceProjects(saved, d.projectIds).catch(() => saved);
+      await syncToPayments(saved).catch(() => {});
+      setDirty(false);
+      setUnlocked(false);
+      onSaved(saved);
+      pushToast(`${saved.number} updated.`, "success");
+    } catch (e: any) {
+      pushToast(e?.message || "Save failed.", "warn");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const remove = async () => {
+    if (!row?.id) return;
+    if (!window.confirm(row.number ? `Delete ${row.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
+    setBusy("Deleting…");
+    try {
+      await deleteInvoice(row);
+      pushToast(`${row.number || "Draft"} deleted.`, "success");
+      onClose();
+    } catch (e: any) {
+      pushToast(e?.message || "Delete failed.", "warn");
       setBusy("");
     }
   };
@@ -727,7 +825,11 @@ const InvoiceEditor: React.FC<{
     try {
       const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
       let done = await issueInvoice(saved.id);
-      done = await setInvoiceProjects(done, d.projectIds).catch(() => done);
+      try {
+        done = await setInvoiceProjects(done, d.projectIds);
+      } catch (x: any) {
+        pushToast(`Issued, but linking projects failed: ${x?.message || "error"}`, "warn");
+      }
       if (d.clientId) {
         const c = d.customer;
         await saveClientBilling(d.clientId, { gstin: c.gstin, pan: c.pan, billingAddress: c.billingAddress, shippingAddress: c.shippingAddress, placeOfSupply: d.placeOfSupply, country: c.country, companyName: c.companyName }).catch(() => {});
@@ -762,13 +864,24 @@ const InvoiceEditor: React.FC<{
     if (notify && !window.confirm("Share and notify?\n\nThe client gets an email with the invoice link, and their portal rings.")) return;
     setBusy(notify ? "Sending…" : "Sharing…");
     try {
-      const res = await shareInvoice(row.id, notify);
+      // Not linked yet? Link the projects detected from the invoice so it shows in those project panels.
+      let ids = d.projectIds;
+      let base = row;
+      if (!ids.length) {
+        const pick = preTick(detectProjects(doc, d.clientId || null, projects as any));
+        if (pick.length) {
+          base = await setInvoiceProjects(row, pick);
+          ids = pick;
+          setD((p) => ({ ...p, projectIds: pick }));
+        }
+      }
+      const res = await shareInvoice(base.id, notify);
       const fresh = await saveInvoice({ id: row.id });
       await syncToPayments(fresh).catch(() => {});
       onSaved(fresh);
       if (res.warning) pushToast(res.warning, "warn");
       else if (notify) pushToast(`Emailed ${res.emailed.join(", ")}${res.rung ? " and rang their portal" : ""}.`, "success");
-      else pushToast(d.projectIds.length ? "Shared silently — it's in their portal, no email or ring." : "Shared. Link a project so it shows in their portal.", "success");
+      else pushToast(ids.length ? `Shared silently — it's in their portal${ids !== d.projectIds ? ` (linked to ${ids.map((id) => projects.find((p) => p.id === id)?.code).join(", ")})` : ""}, no email or ring.` : "Shared — it's under All invoices in their portal. Link a project to show it in a project panel too.", "success");
     } catch (e: any) {
       pushToast(e?.message || "Share failed.", "warn");
     } finally {
@@ -836,7 +949,7 @@ const InvoiceEditor: React.FC<{
   };
 
   return (
-    <div className="space-y-5 max-w-[1500px]">
+    <div className="space-y-5 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Btn tone="ghost" icon={<X className="w-4 h-4" />} onClick={() => (!dirty || window.confirm("Discard unsaved changes?")) && onClose()}>
@@ -847,7 +960,7 @@ const InvoiceEditor: React.FC<{
               {row?.number || "New invoice"} {row && <Chip s={statusOf(row)} />}
             </h1>
             <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-              {issued ? `Issued ${fmtDate(row?.issue_date)} · locked${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : "Draft — not numbered until you issue it."}
+              {issued ? `Issued ${fmtDate(row?.issue_date)}${unlocked ? " · editing — the number stays the same" : ""}${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : "Draft — not numbered until you issue it."}
             </p>
           </div>
         </div>
@@ -880,10 +993,17 @@ const InvoiceEditor: React.FC<{
               )}
             </>
           )}
+          {issued && !unlocked && <Btn icon={<Pencil className="w-4 h-4" />} onClick={() => setUnlocked(true)}>Edit</Btn>}
+          {issued && unlocked && (
+            <>
+              <Btn tone="ghost" onClick={() => { setD(initial); setUnlocked(false); setDirty(false); }}>Discard</Btn>
+              <Btn tone="primary" icon={<Save className="w-4 h-4" />} onClick={saveChanges} disabled={!!busy}>Save changes</Btn>
+            </>
+          )}
           {issued && <Btn icon={<Copy className="w-4 h-4" />} onClick={duplicate}>Duplicate</Btn>}
           {issued && !cancelled && <Btn tone="danger" icon={<Ban className="w-4 h-4" />} onClick={cancel}>Cancel</Btn>}
-          {!issued && row?.id && (
-            <Btn tone="danger" icon={<Trash2 className="w-4 h-4" />} onClick={async () => { if (window.confirm("Delete this draft?")) { await deleteDraft(row.id); onClose(); } }}>
+          {row?.id && (
+            <Btn tone="danger" icon={<Trash2 className="w-4 h-4" />} onClick={remove} disabled={!!busy}>
               Delete
             </Btn>
           )}
@@ -937,7 +1057,7 @@ const InvoiceEditor: React.FC<{
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         <fieldset disabled={locked} className="space-y-5 min-w-0">
           <Section title="Client">
             <div className="grid sm:grid-cols-2 gap-3">
@@ -974,6 +1094,11 @@ const InvoiceEditor: React.FC<{
               <Field label="Copy">
                 <select className={inputCls} style={inputStyle} value={d.copyLabel} onChange={(e) => set("copyLabel", e.target.value)}>
                   {["ORIGINAL FOR RECIPIENT", "DUPLICATE FOR TRANSPORTER", "TRIPLICATE FOR SUPPLIER"].map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </Field>
+              <Field label="Design">
+                <select className={inputCls} style={inputStyle} value={d.theme || "classic"} onChange={(e) => set("theme", e.target.value)}>
+                  {INVOICE_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               </Field>
               <Field label="Currency">
@@ -1145,6 +1270,7 @@ const InvoiceEditor: React.FC<{
         </div>
       </div>
 
+      <AnimatePresence>
       {payOpen && row && (
         <PaymentModal
           currency={d.currency}
@@ -1156,6 +1282,7 @@ const InvoiceEditor: React.FC<{
           }}
         />
       )}
+      </AnimatePresence>
     </div>
   );
 };
@@ -1166,8 +1293,7 @@ const PaymentModal: React.FC<{ currency: string; suggested: number; onClose: () 
   const [method, setMethod] = useState("Bank transfer");
   const [ref, setRef] = useState("");
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
-      <div className="sos-card w-full max-w-[440px] p-6 space-y-4" style={{ background: "var(--sos-surface)" }} onClick={(e) => e.stopPropagation()}>
+    <Modal onClose={onClose} className="max-w-[440px] p-6 space-y-4">
         <h2 className="text-[19px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}><Receipt className="w-5 h-5" /> Record payment</h2>
         <div className="grid grid-cols-2 gap-3">
           <Field label={`Amount (${currency})`}><input type="number" className={inputCls} style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
@@ -1183,8 +1309,7 @@ const PaymentModal: React.FC<{ currency: string; suggested: number; onClose: () 
           <Btn tone="ghost" onClick={onClose}>Cancel</Btn>
           <Btn tone="primary" icon={<Check className="w-4 h-4" />} disabled={!(Number(amount) > 0)} onClick={() => onSave({ amount: Number(amount), paid_on: date, method, reference: ref })}>Save</Btn>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 
@@ -1257,10 +1382,10 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
       )}
     </Field>
   );
-  const img = (k: "logoUrl" | "signatureUrl", label: string) => (
-    <Field label={label} hint="PNG with a transparent background works best. Stored with the invoice so PDFs never miss it.">
+  const img = (k: "logoUrl" | "logoUrlOnDark" | "signatureUrl", label: string, hint = "PNG with a transparent background works best. Stored with the invoice so PDFs never miss it.", dark = false) => (
+    <Field label={label} hint={hint}>
       <div className="flex items-center gap-3">
-        <div className="w-20 h-20 rounded-[14px] border flex items-center justify-center overflow-hidden" style={{ borderColor: "var(--sos-border)", background: "#fff" }}>
+        <div className="w-28 h-20 rounded-[14px] border flex items-center justify-center overflow-hidden p-1.5" style={{ borderColor: "var(--sos-border)", background: dark ? "#0E0E10" : "#fff" }}>
           {s[k] ? <img src={s[k]} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-[11px]" style={{ color: "#999" }}>None</span>}
         </div>
         <label className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center cursor-pointer" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
@@ -1272,7 +1397,31 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
     </Field>
   );
   return (
-    <div className="space-y-5 max-w-[900px]">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start w-full">
+      <Section title="Invoice design" right={<Palette className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />}>
+        <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>Default look for new invoices. Each invoice can also pick its own design (Invoice details → Design).</p>
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          {INVOICE_THEMES.map((t) => {
+            const on = (s.invoiceTheme || "classic") === t.id;
+            return (
+              <motion.button
+                key={t.id}
+                type="button"
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.96 }}
+                transition={JELLY}
+                onClick={() => setS({ ...s, invoiceTheme: t.id })}
+                className="text-left rounded-[16px] p-3 border-2 transition-colors"
+                style={{ borderColor: on ? "var(--sos-primary)" : "var(--sos-border)", background: "var(--sos-surface-2)", boxShadow: on ? "0 10px 26px -14px rgba(91,63,228,.7)" : "none" }}
+              >
+                <ThemeThumb id={t.id} />
+                <span className="block text-[13px] font-semibold mt-2" style={{ color: "var(--sos-text-1)" }}>{t.name} {on && <Check className="inline w-3.5 h-3.5" style={{ color: "var(--sos-primary)" }} />}</span>
+                <span className="block text-[11px]" style={{ color: "var(--sos-text-3)" }}>{t.blurb}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+      </Section>
       <Section title="Company (printed on every invoice)">
         <div className="grid sm:grid-cols-2 gap-3">
           {f("legalName", "Legal name", { className: "sm:col-span-2" })}
@@ -1291,8 +1440,9 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
           {f("email", "Email")}
           {f("website", "Website")}
         </div>
-        <div className="grid sm:grid-cols-2 gap-3">
-          {img("logoUrl", "Logo")}
+        <div className="grid sm:grid-cols-3 gap-3">
+          {img("logoUrl", "Logo", "Used on white invoices. Transparent PNG, square or stacked works best.")}
+          {img("logoUrlOnDark", "Logo for dark headers", "White-text version, used by the Noir Gold design.", true)}
           {img("signatureUrl", "Signature / stamp")}
         </div>
       </Section>
@@ -1339,7 +1489,7 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
         {f("exportDeclaration", "Export (LUT) declaration", { area: 2, hint: "Printed on export invoices. Put your current LUT ARN here." })}
       </Section>
       <ImportSection />
-      <div className="flex justify-end sticky bottom-4">
+      <div className="flex justify-end sticky bottom-4 xl:col-span-2">
         <Btn tone="primary" icon={saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Settings2 className="w-4 h-4" />} disabled={saving} onClick={async () => { setSaving(true); try { await onSaved(s as Partial<SettingsData>, next !== nextNumber ? next : undefined); } finally { setSaving(false); } }}>
           Save settings
         </Btn>
@@ -1453,11 +1603,6 @@ const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string
         .map((r) => ({ row: r, matches: detectProjects(r.doc, r.client_id, projects as any) })),
     [rows, links, projects]
   );
-  // Pre-tick strong matches. When the invoice quotes one project's exact fee, that beats a loose word match.
-  const preTick = (ms: ProjectMatch[]) => {
-    const fee = ms.filter((m) => /fee/.test(m.reason));
-    return (fee.length ? [...fee, ...ms.filter((m) => !fee.includes(m) && m.score >= 0.75)] : ms.filter((m) => m.score >= 0.55)).map((m) => m.projectId);
-  };
   const [chosen, setChosen] = useState<Record<string, string[]>>(() => Object.fromEntries(plan.map((x) => [x.row.id, preTick(x.matches)])));
   const [busy, setBusy] = useState(false);
   const label = (id: string) => {
@@ -1467,8 +1612,7 @@ const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string
   const toggle = (inv: string, pid: string) => setChosen((c) => ({ ...c, [inv]: c[inv]?.includes(pid) ? c[inv].filter((x) => x !== pid) : [...(c[inv] || []), pid] }));
   const count = Object.values(chosen).filter((v) => (v as string[]).length).length;
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
-      <div className="sos-card w-full max-w-[760px] max-h-[86vh] overflow-y-auto p-6 space-y-4" style={{ background: "var(--sos-surface)" }} onClick={(e) => e.stopPropagation()}>
+    <Modal onClose={onClose} className="max-w-[860px] max-h-[86vh] overflow-y-auto p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Auto-link projects</h2>
@@ -1532,6 +1676,30 @@ const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string
             Link {count} invoice{count === 1 ? "" : "s"}
           </Btn>
         </div>
+    </Modal>
+  );
+};
+
+/** Miniature of an invoice design for the picker. */
+const ThemeThumb: React.FC<{ id: string }> = ({ id }) => {
+  const t = themeById(id);
+  const [page, accent, ink] = t.swatch;
+  const dark = id === "noir";
+  return (
+    <div className="relative w-full aspect-[1/1.18] rounded-[10px] overflow-hidden border" style={{ background: dark ? "#fff" : page, borderColor: "var(--sos-border)" }}>
+      {t.sideBar && <div className="absolute inset-y-0 left-0 w-[6%]" style={{ background: t.sideBar }} />}
+      <div className="absolute inset-x-0 top-0 p-[7%]" style={{ background: dark ? page : "transparent", paddingLeft: t.sideBar ? "13%" : undefined }}>
+        <div className="h-[5px] w-[30%] rounded-full mb-[6%]" style={{ background: accent }} />
+        <div className={`${id === "mono" ? "h-[9px]" : "h-[6px]"} w-[62%] rounded-sm mb-[4%]`} style={{ background: dark ? "#fff" : ink }} />
+        <div className="h-[3px] w-[44%] rounded-full mb-[3%]" style={{ background: dark ? "#777" : "#bbb" }} />
+        <div className="h-[3px] w-[38%] rounded-full" style={{ background: dark ? "#777" : "#bbb" }} />
+      </div>
+      <div className="absolute inset-x-[7%] top-[46%]" style={{ left: t.sideBar ? "13%" : undefined }}>
+        <div className="h-[2px] w-full mb-[6%]" style={{ background: accent }} />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-[6px] w-full mb-[4%] rounded-sm" style={{ background: id === "emerald" && i % 2 ? "#EAF4EF" : id === "ivory" ? "#EFE6D6" : "#EEE" }} />
+        ))}
+        <div className="h-[8px] w-[45%] ml-auto mt-[6%] rounded-sm" style={{ background: id === "noir" ? "#0E0E10" : accent, opacity: id === "classic" || id === "mono" ? 0.85 : 1 }} />
       </div>
     </div>
   );

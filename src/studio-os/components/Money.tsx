@@ -44,7 +44,7 @@ export function fmtMoney(amount: number, currency: CurrencyCode | string = "INR"
 export const PAY_CHIP: Record<PayStatus, { label: string; bg: string; text: string }> = {
   draft: { label: "Draft", bg: "#F1F2F4", text: "#4B5260" },
   sent: { label: "Sent", bg: "#E8F0FF", text: "#1D4FD8" },
-  partly_paid: { label: "Partly paid", bg: "#EEEBFD", text: "#4C2FD4" },
+  partly_paid: { label: "Advance received", bg: "#EEEBFD", text: "#4C2FD4" },
   paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
   overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
 };
@@ -275,7 +275,7 @@ export const MarkReceivedModal: React.FC<{ payment: StudioPayment; onClose: () =
         </Field>
       </div>
       <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: settles ? "#E7F7EE" : "#FFF1E6", color: settles ? "#17663F" : "#9A3412" }}>
-        {settles ? "This settles the invoice → Paid." : `Partly paid — ${fmtMoney(remaining, payment.currency)} remains outstanding.`}
+        {settles ? "This settles the invoice → Paid." : `Advance received — ${fmtMoney(remaining, payment.currency)} remains outstanding.`}
       </p>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="sos-pill-btn px-4 h-11 text-[14px] font-medium border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>

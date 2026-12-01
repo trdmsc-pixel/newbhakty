@@ -528,3 +528,19 @@
 @media (min-width: 2240px) { .portal-scale { zoom: 1.1; --pz: 1.1; } }
 @media (min-width: 2560px) { .portal-scale { zoom: 1.16; --pz: 1.16; } }
 @media (min-width: 3200px) { .portal-scale { zoom: 1.3; --pz: 1.3; } }
+
+/* Invoices: jelly press, shimmer sweep and glow (light + dark). */
+.studio-os-root .sos-shimmer::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.38) 50%, transparent 70%);
+  transform: translateX(-130%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .studio-os-root .sos-shimmer:hover:not(:disabled)::before { animation: sos-sheen 1.05s var(--sos-ease); }
+}
+.studio-os-root .sos-glow-primary { box-shadow: 0 8px 22px -10px rgba(91, 63, 228, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+.studio-os-root.studio-os-dark .sos-glow-primary { box-shadow: 0 8px 26px -8px rgba(124, 102, 240, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+.studio-os-root.studio-os-dark .sos-shimmer::before { background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.18) 50%, transparent 70%); }
+@media (prefers-reduced-motion: reduce) {
+  .studio-os-root .sos-shimmer:hover::before { animation: none; }
+}

@@ -1546,7 +1546,7 @@ const InvoicesCard: React.FC<{ invoices: PortalInvoice[] }> = ({ invoices }) => 
                       : i.status === "overdue"
                       ? { bg: "#FFF3E0", text: "#9A4A00", label: "Due" }
                       : i.status === "partly_paid"
-                      ? { bg: "#E8F0FF", text: "#1D4FD8", label: "Part paid" }
+                      ? { bg: "#E8F0FF", text: "#1D4FD8", label: "Advance received" }
                       : { bg: "#E8F0FF", text: "#1D4FD8", label: "Sent" };
                   return (
                     <div key={i.id} className="flex items-center gap-3 px-3.5 py-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
@@ -1768,7 +1768,16 @@ const FilesTab: React.FC<{ projects: PortalProject[]; deliverables: PortalDelive
 };
 
 /** All invoices, with what's due. */
-const InvoicesTab: React.FC<{ projects: PortalProject[]; invoices: PortalInvoice[] }> = ({ projects, invoices }) => {
+const InvoicesTab: React.FC<{ projects: PortalProject[]; invoices: PortalInvoice[] }> = ({ projects, invoices: rows }) => {
+  // One invoice can cover several projects (it's listed once per project in the data) — show and count it once.
+  const seen = new Set<string>();
+  const invoices = rows.filter((i) => {
+    const k = i.invoice_no || i.id;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const projectsOf = (i: PortalInvoice) => rows.filter((r) => (r.invoice_no || r.id) === (i.invoice_no || i.id) && r.project_id).map((r) => r.project_id);
   const due = invoices.filter((i) => i.status !== "paid");
   const totals: Record<string, number> = {};
   for (const i of due) totals[i.currency] = (totals[i.currency] || 0) + Number(i.amount || 0);
@@ -1781,15 +1790,32 @@ const InvoicesTab: React.FC<{ projects: PortalProject[]; invoices: PortalInvoice
         </p>
       </div>
       {projects.map((p) => {
-        const list = invoices.filter((i) => i.project_id === p.id);
+        // Grouped under its first project; a shared invoice says which other projects it covers.
+        const list = invoices.filter((i) => projectsOf(i)[0] === p.id);
         if (!list.length) return null;
         return (
           <div key={p.id} className="space-y-2">
-            <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: "var(--sos-text-3)" }}>{p.title}</p>
+            <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: "var(--sos-text-3)" }}>
+              {p.title}
+              {list.some((i) => projectsOf(i).length > 1) && (
+                <span className="normal-case font-semibold tracking-normal">
+                  {" "}· also covers {[...new Set(list.flatMap((i) => projectsOf(i).slice(1)))].map((id) => projects.find((x) => x.id === id)?.title).filter(Boolean).join(", ")}
+                </span>
+              )}
+            </p>
             <InvoicesCard invoices={list} />
           </div>
         );
       })}
+      {(() => {
+        const other = invoices.filter((i) => !projectsOf(i).length || !projects.some((p) => p.id === projectsOf(i)[0]));
+        return other.length ? (
+          <div className="space-y-2">
+            <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: "var(--sos-text-3)" }}>Other invoices</p>
+            <InvoicesCard invoices={other} />
+          </div>
+        ) : null;
+      })()}
       {!invoices.length && <div className="sos-card p-8 text-center text-[14px]" style={{ color: "var(--sos-text-3)" }}>No invoices yet.</div>}
     </div>
   );

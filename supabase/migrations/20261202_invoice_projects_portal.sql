@@ -33,3 +33,7 @@ create or replace view public.portal_invoices as
   where inv.shared_with_client and inv.status <> 'cancelled' and inv.number is not null
     and l.project_id is distinct from inv.project_id
     and public.portal_contact_role() in ('admin', 'finance');
+
+-- (applied 2026-12-01) Portal reads shared invoices straight from studio_invoices — every linked project,
+-- or no project (shown under All invoices) — and skips the Money mirror rows to avoid duplicates.
+-- See migration "portal_invoices_from_invoices" in the database for the final view definition.

@@ -89,15 +89,17 @@ const styles = StyleSheet.create({
     color: PRIMARY_TEXT,
   },
   band2Right: {
-    width: 95,
-    height: 95,
+    width: 128,
+    height: 80,
     alignItems: "flex-end",
     justifyContent: "flex-start",
   },
+  // Fits square and wide (stacked) logos in proportion.
   logoImage: {
-    width: 90,
-    height: 90,
+    width: 124,
+    height: 76,
     objectFit: "contain",
+    objectPosition: "right top",
   },
   band3: {
     flexDirection: "row",
@@ -291,7 +293,119 @@ interface InvoicePdfProps {
   settings?: SettingsData | null;
 }
 
+// ─────────────────────────────────────────────── invoice designs
+// "classic" is the original design, untouched. The others only override styles.
+type Over = Partial<Record<keyof typeof styles | "headerWrap" | "hLabel" | "hValue" | "hText" | "zebra", Record<string, any>>>;
+export interface InvoiceTheme {
+  id: string;
+  name: string;
+  blurb: string;
+  swatch: [string, string, string]; // page, accent, ink — for the settings picker
+  over: Over;
+  sideBar?: string;
+}
+
+const serifBold = { fontFamily: "Times-Bold", fontWeight: 400 as const };
+
+export const INVOICE_THEMES: InvoiceTheme[] = [
+  { id: "classic", name: "Classic Violet", blurb: "The original studio invoice.", swatch: ["#FFFFFF", ACCENT_COLOR, PRIMARY_TEXT], over: {} },
+  {
+    id: "noir",
+    name: "Noir Gold",
+    blurb: "Black header, gold accents. Premium and cinematic.",
+    swatch: ["#0E0E10", "#C8A24A", "#FFFFFF"],
+    over: {
+      headerWrap: { backgroundColor: "#0E0E10", marginHorizontal: -38, marginTop: -38, paddingHorizontal: 38, paddingTop: 30, paddingBottom: 16, marginBottom: 14 },
+      band1Left: { color: "#C8A24A" },
+      band1Right: { color: "#9A9AA2" },
+      band2: { marginBottom: 0 },
+      legalName: { color: "#FFFFFF" },
+      hLabel: { color: "#A6A6AE" },
+      hValue: { color: "#FFFFFF", fontWeight: 700 },
+      hText: { color: "#B8B8C0" },
+      tableRuleAccent: { backgroundColor: "#C8A24A", height: 1.6 },
+      totalBig: { color: "#0E0E10" },
+      amountPayableRow: { backgroundColor: "#0E0E10", color: "#C8A24A", paddingHorizontal: 10, paddingVertical: 7, marginTop: 4 },
+    },
+  },
+  {
+    id: "mono",
+    name: "Swiss Mono",
+    blurb: "Pure black and white, big type, strict grid.",
+    swatch: ["#FFFFFF", "#111111", "#111111"],
+    over: {
+      band1Left: { color: "#111111", fontSize: 22, letterSpacing: -0.4, textTransform: "none" },
+      band1: { alignItems: "flex-end", marginBottom: 16 },
+      legalName: { fontSize: 13, letterSpacing: 0.4 },
+      band3: { borderColor: "#111111", borderTopWidth: 1.5, borderBottomWidth: 0.6 },
+      tableRuleAccent: { backgroundColor: "#111111", height: 2 },
+      tableRow: { borderColor: "#E2E2E2" },
+      band8: { borderColor: "#111111", borderTopWidth: 1.5 },
+      totalBig: { fontSize: 16 },
+    },
+  },
+  {
+    id: "ivory",
+    name: "Editorial Ivory",
+    blurb: "Warm paper, serif headlines, terracotta accent.",
+    swatch: ["#FBF7EF", "#9A4A2E", "#2A2420"],
+    over: {
+      page: { backgroundColor: "#FBF7EF", color: "#2A2420" },
+      band1Left: { color: "#9A4A2E" },
+      band1Right: { color: "#8C7F72" },
+      legalName: { ...serifBold, fontSize: 15.5, lineHeight: 1.2, textTransform: "none", letterSpacing: 0 },
+      band3: { borderColor: "#E6DCCB" },
+      band8: { borderColor: "#E6DCCB" },
+      tableRuleAccent: { backgroundColor: "#9A4A2E", height: 0.8 },
+      tableRow: { borderColor: "#E9DFCF" },
+      itemName: { ...serifBold, fontSize: 10.5 },
+      totalBig: { ...serifBold, fontSize: 16 },
+      exportDeclaration: { backgroundColor: "#F4EDE0", borderColor: "#E6DCCB" },
+    },
+  },
+  {
+    id: "emerald",
+    name: "Emerald Ledger",
+    blurb: "Banker-green, banded rows and a boxed total.",
+    swatch: ["#FFFFFF", "#0F6B4F", "#10241D"],
+    over: {
+      band1Left: { color: "#0F6B4F" },
+      tableRuleAccent: { backgroundColor: "#0F6B4F", height: 1.2 },
+      tableHeader: { backgroundColor: "#E8F3EE", paddingHorizontal: 6, color: "#0F3D2E" },
+      tableRow: { paddingHorizontal: 6, borderColor: "#E3EEE9" },
+      zebra: { backgroundColor: "#F6FAF8" },
+      totalsStack: { backgroundColor: "#F2F8F5", padding: 10, borderWidth: 0.8, borderColor: "#CFE5DA" },
+      totalBig: { color: "#0F6B4F" },
+      amountPayableRow: { color: "#0F6B4F" },
+    },
+  },
+  {
+    id: "cobalt",
+    name: "Cobalt Edge",
+    blurb: "Bold blue edge stripe and a tinted details bar.",
+    swatch: ["#FFFFFF", "#2447D8", "#0F1630"],
+    sideBar: "#2447D8",
+    over: {
+      page: { paddingLeft: 50 },
+      band1Left: { color: "#2447D8" },
+      band3: { backgroundColor: "#EEF2FF", borderColor: "#EEF2FF", paddingHorizontal: 10 },
+      tableRuleAccent: { backgroundColor: "#2447D8", height: 1.4 },
+      totalBig: { color: "#2447D8" },
+      amountPayableRow: { color: "#2447D8" },
+    },
+  },
+];
+
+export const themeById = (id?: string | null) => INVOICE_THEMES.find((t) => t.id === id) || INVOICE_THEMES[0];
+
 export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
+  const theme = themeById((invoice as any).theme || (settings as any)?.invoiceTheme);
+  const o = theme.over;
+  // Classic → exactly the original styles; other designs merge their overrides.
+  const S = Object.fromEntries(Object.entries(styles).map(([k, v]) => [k, o[k as keyof typeof styles] ? { ...(v as object), ...o[k as keyof typeof styles] } : v])) as typeof styles;
+  const hLabel = o.hLabel ? { ...S.metaLabel, ...o.hLabel } : S.metaLabel;
+  const hValue = o.hValue ? { ...S.metaValue, ...o.hValue } : S.metaValue;
+  const hText = o.hText?.color || SECONDARY_TEXT;
   const currency = (invoice.currency || "INR").toUpperCase();
   const symbol = currency === "INR" ? "INR " : currency === "USD" ? "$ " : `${currency} `;
 
@@ -319,7 +433,9 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
   const mobile = issuerSnapshot.phone || settings?.phone || "+91 9958194155";
   const email = issuerSnapshot.email || settings?.email || "studio@thechantingstudio.in";
   const website = issuerSnapshot.website || settings?.website || "Thechantingstudio.in";
-  const logoUrl = issuerSnapshot.logoUrl || settings?.logoUrl || null;
+  // Studio logo by default (served from /branding); dark header designs use the white-text version.
+  const lightLogo = issuerSnapshot.logoUrl || settings?.logoUrl || "/branding/tcs-invoice-logo.png";
+  const logoUrl = o.headerWrap ? issuerSnapshot.logoUrlOnDark || (settings as any)?.logoUrlOnDark || "/branding/tcs-invoice-logo-on-dark.png" : lightLogo;
   const signatureUrl = issuerSnapshot.signatureUrl || settings?.signatureUrl || null;
 
   const bankSnapshot = (invoice.bankSnapshot || {}) as Record<string, string>;
@@ -350,56 +466,58 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
 
   return (
     <Document title={`${invoice.number}_${customerName.replace(/\s+/g, "_")}`}>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={S.page}>
+        {theme.sideBar ? <View fixed style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: 12, backgroundColor: theme.sideBar }} /> : null}
+        <View style={o.headerWrap || {}}>
         {/* Band 1: Document Labels */}
-        <View style={styles.band1}>
-          <Text style={styles.band1Left}>
+        <View style={S.band1}>
+          <Text style={S.band1Left}>
             {currency === "INR" ? "TAX INVOICE" : "MULTI CURRENCY"}
           </Text>
-          <Text style={styles.band1Right}>
+          <Text style={S.band1Right}>
             {invoice.copyLabel || "ORIGINAL FOR RECIPIENT"}
           </Text>
         </View>
 
         {/* Band 2: Issuer Block + Logo */}
-        <View style={styles.band2}>
-          <View style={styles.band2Left}>
-            <Text style={styles.legalName}>{issuerName}</Text>
+        <View style={S.band2}>
+          <View style={S.band2Left}>
+            <Text style={S.legalName}>{issuerName}</Text>
             <View style={{ flexDirection: "row", gap: 12, marginTop: 2 }}>
               <Text>
-                <Text style={styles.metaLabel}>GSTIN </Text>
-                <Text style={styles.metaValue}>{gstin}</Text>
+                <Text style={hLabel}>GSTIN </Text>
+                <Text style={hValue}>{gstin}</Text>
               </Text>
               <Text>
-                <Text style={styles.metaLabel}>PAN </Text>
-                <Text style={styles.metaValue}>{pan}</Text>
+                <Text style={hLabel}>PAN </Text>
+                <Text style={hValue}>{pan}</Text>
               </Text>
             </View>
-            <Text style={{ color: SECONDARY_TEXT, marginTop: 2, fontSize: 8.5 }}>
+            <Text style={{ color: hText, marginTop: 2, fontSize: 8.5 }}>
               {addr1}
             </Text>
-            <Text style={{ color: SECONDARY_TEXT, fontSize: 8.5 }}>{addr2}</Text>
-            <Text style={{ color: SECONDARY_TEXT, fontSize: 8.5 }}>{cityState}</Text>
+            <Text style={{ color: hText, fontSize: 8.5 }}>{addr2}</Text>
+            <Text style={{ color: hText, fontSize: 8.5 }}>{cityState}</Text>
             <View style={{ flexDirection: "row", gap: 12, marginTop: 2 }}>
               <Text>
-                <Text style={styles.metaLabel}>Mobile </Text>
-                <Text style={styles.metaValue}>{mobile}</Text>
+                <Text style={hLabel}>Mobile </Text>
+                <Text style={hValue}>{mobile}</Text>
               </Text>
               <Text>
-                <Text style={styles.metaLabel}>Email </Text>
-                <Text style={styles.metaValue}>{email}</Text>
+                <Text style={hLabel}>Email </Text>
+                <Text style={hValue}>{email}</Text>
               </Text>
             </View>
             <Text style={{ marginTop: 1 }}>
-              <Text style={styles.metaLabel}>Website </Text>
-              <Text style={styles.metaValue}>{website}</Text>
+              <Text style={hLabel}>Website </Text>
+              <Text style={hValue}>{website}</Text>
             </Text>
           </View>
 
-          <View style={styles.band2Right}>
+          <View style={S.band2Right}>
             {logoUrl ? (
               // eslint-disable-next-line jsx-a11y/alt-text
-              <Image src={logoUrl} style={styles.logoImage} />
+              <Image src={logoUrl} style={S.logoImage} />
             ) : (
               <View
                 style={{
@@ -418,74 +536,75 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
             )}
           </View>
         </View>
+        </View>
 
         {/* Band 3: Invoice Meta (3 equal columns) */}
-        <View style={styles.band3}>
-          <Text style={styles.band3Col}>
-            <Text style={styles.metaLabel}>Invoice #: </Text>
-            <Text style={styles.metaValue}>{invoice.number}</Text>
+        <View style={S.band3}>
+          <Text style={S.band3Col}>
+            <Text style={S.metaLabel}>Invoice #: </Text>
+            <Text style={S.metaValue}>{invoice.number}</Text>
           </Text>
-          <Text style={[styles.band3Col, { textAlign: "center" }]}>
-            <Text style={styles.metaLabel}>Invoice Date: </Text>
-            <Text style={styles.metaValue}>{formatDate(invoice.issueDate)}</Text>
+          <Text style={[S.band3Col, { textAlign: "center" }]}>
+            <Text style={S.metaLabel}>Invoice Date: </Text>
+            <Text style={S.metaValue}>{formatDate(invoice.issueDate)}</Text>
           </Text>
-          <Text style={[styles.band3Col, { textAlign: "right" }]}>
-            <Text style={styles.metaLabel}>Due Date: </Text>
-            <Text style={styles.metaValue}>{formatDate(invoice.dueDate)}</Text>
+          <Text style={[S.band3Col, { textAlign: "right" }]}>
+            <Text style={S.metaLabel}>Due Date: </Text>
+            <Text style={S.metaValue}>{formatDate(invoice.dueDate)}</Text>
           </Text>
         </View>
 
         {/* Band 4: Parties (3 equal columns or 2 if shipping off) */}
-        <View style={styles.band4}>
-          <View style={[styles.band4Col, { width: showShipping ? "32%" : "48%" }]}>
-            <Text style={styles.heading700}>Customer Details:</Text>
-            <Text style={styles.metaValue}>{customerName}</Text>
-            {customerCompany ? <Text style={styles.metaValue}>{customerCompany}</Text> : null}
+        <View style={S.band4}>
+          <View style={[S.band4Col, { width: showShipping ? "32%" : "48%" }]}>
+            <Text style={S.heading700}>Customer Details:</Text>
+            <Text style={S.metaValue}>{customerName}</Text>
+            {customerCompany ? <Text style={S.metaValue}>{customerCompany}</Text> : null}
             {customerPhone ? <Text style={{ color: SECONDARY_TEXT }}>Ph: {customerPhone}</Text> : null}
             {customerEmail ? <Text style={{ color: SECONDARY_TEXT }}>{customerEmail}</Text> : null}
           </View>
 
-          <View style={[styles.band4Col, { width: showShipping ? "32%" : "48%" }]}>
-            <Text style={styles.heading700}>Billing Address:</Text>
+          <View style={[S.band4Col, { width: showShipping ? "32%" : "48%" }]}>
+            <Text style={S.heading700}>Billing Address:</Text>
             {customerCompany ? <Text style={{ color: PRIMARY_TEXT }}>{customerCompany}</Text> : null}
             <Text style={{ color: SECONDARY_TEXT }}>{billingAddress || "—"}</Text>
           </View>
 
           {showShipping && (
-            <View style={[styles.band4Col, { width: "32%" }]}>
-              <Text style={styles.heading700}>Shipping Address:</Text>
+            <View style={[S.band4Col, { width: "32%" }]}>
+              <Text style={S.heading700}>Shipping Address:</Text>
               <Text style={{ color: SECONDARY_TEXT }}>{shippingAddress}</Text>
             </View>
           )}
         </View>
 
         {/* Band 5: Supply Info */}
-        <View style={styles.band5}>
+        <View style={S.band5}>
           <Text>
-            <Text style={styles.metaLabel}>Place of Supply:{"\n"}</Text>
-            <Text style={styles.metaValue}>{placeOfSupply}</Text>
+            <Text style={S.metaLabel}>Place of Supply:{"\n"}</Text>
+            <Text style={S.metaValue}>{placeOfSupply}</Text>
           </Text>
           <Text style={{ marginTop: 2 }}>
-            <Text style={styles.metaLabel}>Currency: </Text>
-            <Text style={styles.metaValue}>{currency}</Text>
+            <Text style={S.metaLabel}>Currency: </Text>
+            <Text style={S.metaValue}>{currency}</Text>
           </Text>
         </View>
 
         {/* Band 6: Line items table */}
-        <View style={styles.table}>
+        <View style={S.table}>
           {/* Top 1pt Accent Violet Rule */}
-          <View style={styles.tableRuleAccent} />
+          <View style={S.tableRuleAccent} />
 
           {/* Repeating Table Header */}
-          <View style={styles.tableHeader} fixed>
-            <Text style={styles.colNum}>#</Text>
-            <Text style={hasSacCodes ? [styles.colItem, { width: "42%" }] : styles.colItem}>
+          <View style={S.tableHeader} fixed>
+            <Text style={S.colNum}>#</Text>
+            <Text style={hasSacCodes ? [S.colItem, { width: "42%" }] : S.colItem}>
               Item
             </Text>
-            {hasSacCodes && <Text style={styles.colSac}>HSN/SAC</Text>}
-            <Text style={styles.colRate}>Rate / Item ({symbol.trim()})</Text>
-            <Text style={styles.colDisc}>Disc (%)</Text>
-            <Text style={styles.colAmount}>Amount ({symbol.trim()})</Text>
+            {hasSacCodes && <Text style={S.colSac}>HSN/SAC</Text>}
+            <Text style={S.colRate}>Rate / Item ({symbol.trim()})</Text>
+            <Text style={S.colDisc}>Disc (%)</Text>
+            <Text style={S.colAmount}>Amount ({symbol.trim()})</Text>
           </View>
 
           {/* Table Rows */}
@@ -493,22 +612,22 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
             const discStr =
               line.discountPct && Number(line.discountPct) > 0 ? `${line.discountPct}%` : "-";
             return (
-              <View key={line.id || idx} style={styles.tableRow} wrap={false}>
-                <Text style={styles.colNum}>{idx + 1}</Text>
-                <View style={hasSacCodes ? [styles.colItem, { width: "42%" }] : styles.colItem}>
-                  <Text style={styles.itemName}>{line.name}</Text>
+              <View key={line.id || idx} style={o.zebra && idx % 2 === 1 ? [S.tableRow, o.zebra] : S.tableRow} wrap={false}>
+                <Text style={S.colNum}>{idx + 1}</Text>
+                <View style={hasSacCodes ? [S.colItem, { width: "42%" }] : S.colItem}>
+                  <Text style={S.itemName}>{line.name}</Text>
                   {line.description && (
-                    <Text style={styles.itemDesc}>{line.description}</Text>
+                    <Text style={S.itemDesc}>{line.description}</Text>
                   )}
                 </View>
                 {hasSacCodes && (
-                  <Text style={styles.colSac}>{line.sacCode || "—"}</Text>
+                  <Text style={S.colSac}>{line.sacCode || "—"}</Text>
                 )}
-                <Text style={styles.colRate}>
+                <Text style={S.colRate}>
                   {Number(line.rate).toLocaleString("en-US", { minimumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.colDisc}>{discStr}</Text>
-                <Text style={[styles.colAmount, { fontWeight: 700 }]}>
+                <Text style={S.colDisc}>{discStr}</Text>
+                <Text style={[S.colAmount, { fontWeight: 700 }]}>
                   {Number(line.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}
                 </Text>
               </View>
@@ -517,18 +636,18 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
         </View>
 
         {/* Band 7: Totals Block */}
-        <View style={styles.totalsContainer} wrap={false}>
-          <View style={styles.totalsStack}>
+        <View style={S.totalsContainer} wrap={false}>
+          <View style={S.totalsStack}>
             {Number(invoice.discountAmount) > 0 && (
               <>
-                <View style={styles.totalsRow}>
+                <View style={S.totalsRow}>
                   <Text>Subtotal</Text>
                   <Text>
                     {symbol}
                     {Number(invoice.subtotal).toLocaleString("en-US", { minimumFractionDigits: 2 })}
                   </Text>
                 </View>
-                <View style={styles.totalsRow}>
+                <View style={S.totalsRow}>
                   <Text>Discount</Text>
                   <Text>
                     -{symbol}
@@ -541,7 +660,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
             )}
 
             {Number(invoice.cgst) > 0 && (
-              <View style={styles.totalsRow}>
+              <View style={S.totalsRow}>
                 <Text>CGST</Text>
                 <Text>
                   {symbol}
@@ -550,7 +669,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
               </View>
             )}
             {Number(invoice.sgst) > 0 && (
-              <View style={styles.totalsRow}>
+              <View style={S.totalsRow}>
                 <Text>SGST</Text>
                 <Text>
                   {symbol}
@@ -559,7 +678,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
               </View>
             )}
             {Number(invoice.igst) > 0 && (
-              <View style={styles.totalsRow}>
+              <View style={S.totalsRow}>
                 <Text>IGST</Text>
                 <Text>
                   {symbol}
@@ -568,7 +687,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
               </View>
             )}
             {Number(invoice.otherCharges) > 0 && (
-              <View style={styles.totalsRow}>
+              <View style={S.totalsRow}>
                 <Text>Other Charges</Text>
                 <Text>
                   {symbol}
@@ -577,7 +696,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
               </View>
             )}
             {Number(invoice.tdsAmount) > 0 && (
-              <View style={styles.totalsRow}>
+              <View style={S.totalsRow}>
                 <Text>TDS Deducted</Text>
                 <Text>
                   -{symbol}
@@ -586,7 +705,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
               </View>
             )}
             {Number(invoice.roundOff) !== 0 && (
-              <View style={styles.totalsRow}>
+              <View style={S.totalsRow}>
                 <Text>Round Off</Text>
                 <Text>
                   {invoice.roundOff > 0 ? "+" : ""}
@@ -596,7 +715,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
               </View>
             )}
 
-            <View style={[styles.totalsRow, styles.totalBig]}>
+            <View style={[S.totalsRow, S.totalBig]}>
               <Text>Total</Text>
               <Text>
                 {symbol}
@@ -606,7 +725,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
 
             {Number(invoice.amountPaid) > 0 && (
               <>
-                <View style={styles.totalsRow}>
+                <View style={S.totalsRow}>
                   <Text>Advance Received</Text>
                   <Text>
                     {symbol}
@@ -615,7 +734,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
                     })}
                   </Text>
                 </View>
-                <View style={[styles.totalsRow, { fontWeight: 700, color: PRIMARY_TEXT }]}>
+                <View style={[S.totalsRow, { fontWeight: 700, color: PRIMARY_TEXT }]}>
                   <Text>Balance Due</Text>
                   <Text>
                     {symbol}
@@ -631,7 +750,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
 
         {/* Amount in words */}
         {invoice.amountInWords && (
-          <View style={styles.amountInWords} wrap={false}>
+          <View style={S.amountInWords} wrap={false}>
             <Text>
               <Text style={{ fontWeight: 700 }}>Total amount (in words): </Text>
               <Text>{invoice.amountInWords}</Text>
@@ -640,10 +759,10 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
         )}
 
         {/* Bottom 1pt Accent Rule */}
-        <View style={styles.tableRuleAccent} wrap={false} />
+        <View style={S.tableRuleAccent} wrap={false} />
 
         {/* Amount Payable Row */}
-        <View style={styles.amountPayableRow} wrap={false}>
+        <View style={S.amountPayableRow} wrap={false}>
           <Text>Amount Payable:</Text>
           <Text>
             {symbol}
@@ -655,65 +774,65 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
         </View>
 
         {/* Band 8: Bank details (left) + Signatory (right) */}
-        <View style={styles.band8} wrap={false}>
-          <View style={styles.bankBlock}>
-            <Text style={styles.heading700}>Bank Details:</Text>
+        <View style={S.band8} wrap={false}>
+          <View style={S.bankBlock}>
+            <Text style={S.heading700}>Bank Details:</Text>
             {bankName ? (
-              <View style={styles.bankRow}>
-                <Text style={styles.bankLabel}>Bank:</Text>
-                <Text style={styles.bankVal}>{bankName}</Text>
+              <View style={S.bankRow}>
+                <Text style={S.bankLabel}>Bank:</Text>
+                <Text style={S.bankVal}>{bankName}</Text>
               </View>
             ) : null}
             {bankAccount ? (
-              <View style={styles.bankRow}>
-                <Text style={styles.bankLabel}>Account #:</Text>
-                <Text style={styles.bankVal}>{bankAccount}</Text>
+              <View style={S.bankRow}>
+                <Text style={S.bankLabel}>Account #:</Text>
+                <Text style={S.bankVal}>{bankAccount}</Text>
               </View>
             ) : null}
             {bankIfsc ? (
-              <View style={styles.bankRow}>
-                <Text style={styles.bankLabel}>IFSC Code:</Text>
-                <Text style={styles.bankVal}>{bankIfsc}</Text>
+              <View style={S.bankRow}>
+                <Text style={S.bankLabel}>IFSC Code:</Text>
+                <Text style={S.bankVal}>{bankIfsc}</Text>
               </View>
             ) : null}
             {bankBranch ? (
-              <View style={styles.bankRow}>
-                <Text style={styles.bankLabel}>Branch:</Text>
-                <Text style={styles.bankVal}>{bankBranch}</Text>
+              <View style={S.bankRow}>
+                <Text style={S.bankLabel}>Branch:</Text>
+                <Text style={S.bankVal}>{bankBranch}</Text>
               </View>
             ) : null}
             {bankSwift ? (
-              <View style={styles.bankRow}>
-                <Text style={styles.bankLabel}>Swift Code:</Text>
-                <Text style={styles.bankVal}>{bankSwift}</Text>
+              <View style={S.bankRow}>
+                <Text style={S.bankLabel}>Swift Code:</Text>
+                <Text style={S.bankVal}>{bankSwift}</Text>
               </View>
             ) : null}
             {upiId && currency === "INR" ? (
-              <View style={styles.bankRow}>
-                <Text style={styles.bankLabel}>UPI ID:</Text>
-                <Text style={styles.bankVal}>{upiId}</Text>
+              <View style={S.bankRow}>
+                <Text style={S.bankLabel}>UPI ID:</Text>
+                <Text style={S.bankVal}>{upiId}</Text>
               </View>
             ) : null}
           </View>
 
           {/* Signatory (Guaranteed NO hyphen break) */}
-          <View style={styles.signatoryBlock}>
-            <Text style={styles.signatoryFor}>For {issuerName}</Text>
+          <View style={S.signatoryBlock}>
+            <Text style={S.signatoryFor}>For {issuerName}</Text>
             <View style={{ height: 45, justifyContent: "center" }}>
               {signatureUrl ? (
                 // eslint-disable-next-line jsx-a11y/alt-text
-                <Image src={signatureUrl} style={styles.signatoryImage} />
+                <Image src={signatureUrl} style={S.signatoryImage} />
               ) : (
                 <Text style={{ fontSize: 8, color: "#AAAAAA" }}>[ Authorized Signature ]</Text>
               )}
             </View>
-            <Text style={styles.signatoryTitle}>Authorized Signatory</Text>
+            <Text style={S.signatoryTitle}>Authorized Signatory</Text>
           </View>
         </View>
 
         {/* LUT Export Declaration if applicable */}
         {isExport && (
-          <View style={styles.exportDeclaration} wrap={false}>
+          <View style={S.exportDeclaration} wrap={false}>
             <Text>
               <Text style={{ fontWeight: 700 }}>Export Declaration: </Text>
               <Text>
@@ -726,24 +845,24 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
         )}
 
         {/* Band 9: Notes & Terms */}
-        <View style={styles.notesTerms} wrap={false}>
+        <View style={S.notesTerms} wrap={false}>
           {invoice.notes && (
             <View style={{ marginBottom: 6 }}>
-              <Text style={styles.heading700}>Notes:</Text>
+              <Text style={S.heading700}>Notes:</Text>
               <Text>{invoice.notes}</Text>
             </View>
           )}
 
           {invoice.terms && (
             <View>
-              <Text style={styles.heading700}>Terms and Conditions:</Text>
+              <Text style={S.heading700}>Terms and Conditions:</Text>
               <Text>{invoice.terms}</Text>
             </View>
           )}
         </View>
 
         {/* Repeating Multi-Page Footer */}
-        <View style={styles.footer} fixed>
+        <View style={S.footer} fixed>
           <Text>Invoice #: {invoice.number} &bull; {issuerName}</Text>
           <Text
             render={({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>

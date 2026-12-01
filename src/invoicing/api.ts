@@ -370,3 +370,9 @@ export async function importInvoiceGen(file: any, onProgress?: (m: string) => vo
   await saveSettings(merged, report.nextNumber);
   return report;
 }
+
+/** Deletes an invoice (any status). Its Money row is archived; links and payments go with it. */
+export async function deleteInvoice(inv: Pick<InvoiceRow, "id" | "payment_id">) {
+  if (inv.payment_id) await sb().from("studio_payments").update({ archived_at: new Date().toISOString() }).eq("id", inv.payment_id);
+  ok(await sb().from("studio_invoices").delete().eq("id", inv.id).select("id"));
+}
