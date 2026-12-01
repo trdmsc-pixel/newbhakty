@@ -46,6 +46,8 @@ export interface AdminShellProps {
   publishing?: boolean;
   hasUnpublished?: boolean;
   children: React.ReactNode;
+  /** Rendered at the top level (outside the scrolling page), e.g. the Copilot drawer. */
+  overlay?: React.ReactNode;
 }
 
 /** Publish button used in the sidebar and the mobile menu. */
@@ -97,6 +99,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   publishing,
   hasUnpublished,
   children,
+  overlay,
 }) => {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -143,6 +146,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   return (
     <div className={`tcs-admin ${darkMode ? "tcs-admin-dark" : ""} ${glass ? "tcs-admin-glass" : ""}`}>
+      {overlay}
       {glass && (
         <div className="tcs-admin-aurora" aria-hidden="true">
           <span />
@@ -372,6 +376,16 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
             {/* Right Controls */}
             <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event("tcs:admin-copilot"))}
+                title="Website Copilot (⌘/Ctrl+J)"
+                className="a-shine inline-flex items-center gap-2 px-4 h-[2.6rem] rounded-full text-[0.875rem] font-semibold text-white transition-transform hover:-translate-y-[1px]"
+                style={{ background: "var(--a-accent-grad, var(--a-accent))" }}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span className="hidden sm:inline">Copilot</span>
+              </button>
               <a
                 href="/"
                 target="_blank"

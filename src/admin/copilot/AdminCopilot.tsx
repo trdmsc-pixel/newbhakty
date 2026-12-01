@@ -2,7 +2,7 @@
  * Admin Copilot — change anything on the website from one chat.
  * Two modes: AI (Gemini, free-form) and Commands (instant, no AI). Both propose the
  * same plan; you tick, Apply (to the draft) and Undo. "publish" pushes it live.
- * Open with the floating button or ⌘/Ctrl+J.
+ * Open with the Copilot button in the admin header (next to Live site) or ⌘/Ctrl+J.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -109,8 +109,13 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, onS
         setOpen((o) => (o === "closed" ? "drawer" : "closed"));
       } else if (e.key === "Escape") setOpen((o) => (o === "focus" ? "drawer" : o === "drawer" ? "closed" : o));
     };
+    const toggle = () => setOpen((o) => (o === "closed" ? "drawer" : "closed"));
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("tcs:admin-copilot", toggle);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("tcs:admin-copilot", toggle);
+    };
   }, []);
   useEffect(() => {
     if (open !== "closed") setTimeout(() => inputRef.current?.focus(), 120);
@@ -229,27 +234,6 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, onS
   const focus = open === "focus";
   return (
     <>
-      <AnimatePresence>
-        {open === "closed" && (
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, scale: 0.8, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 10 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.92 }}
-            transition={{ type: "spring", stiffness: 480, damping: 18 }}
-            onClick={() => setOpen("drawer")}
-            className="a-shine fixed z-[70] right-5 bottom-5 md:right-7 md:bottom-7 h-12 pl-4 pr-5 rounded-full text-white font-semibold inline-flex items-center gap-2 shadow-xl"
-            style={{ background: "var(--a-accent-grad, var(--a-accent))", fontSize: 14 }}
-            aria-label="Open website Copilot (Ctrl+J)"
-            title="Website Copilot (⌘/Ctrl+J)"
-          >
-            <Sparkles className="w-4 h-4" /> Copilot
-          </motion.button>
-        )}
-      </AnimatePresence>
-
       <AnimatePresence>
         {open !== "closed" && (
           <>

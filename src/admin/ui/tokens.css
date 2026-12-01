@@ -270,10 +270,10 @@
    ========================================================================== */
 
 /* Everything in the admin is rem-based: this one value scales text, buttons and spacing. */
-@media (min-width: 768px) { html.tcs-admin-root { font-size: 18.5px; } }
-@media (min-width: 1200px) and (min-height: 700px) { html.tcs-admin-root { font-size: 20px; } }
-@media (min-width: 1360px) and (min-height: 820px) { html.tcs-admin-root { font-size: 21px; } }
-@media (min-width: 1800px) and (min-height: 960px) { html.tcs-admin-root { font-size: 22px; } }
+@media (min-width: 768px) { html.tcs-admin-root { font-size: 14px; } }
+@media (min-width: 1200px) and (min-height: 700px) { html.tcs-admin-root { font-size: 15px; } }
+@media (min-width: 1360px) and (min-height: 820px) { html.tcs-admin-root { font-size: 15.5px; } }
+@media (min-width: 1800px) and (min-height: 960px) { html.tcs-admin-root { font-size: 16.5px; } }
 
 /* Small print stays readable */
 .tcs-admin .text-admin-eyebrow { font-size: 0.75rem; }

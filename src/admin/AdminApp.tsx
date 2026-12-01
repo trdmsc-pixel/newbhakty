@@ -796,18 +796,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       onPublish={handleSaveSettings}
       publishing={isSavingSettings}
       hasUnpublished={hasUnsavedSettings}
-    >
-      {/* Hidden file input for uploads */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*,video/*"
-        onChange={handleFileChange}
-        className="hidden"
-      />
-
-      {/* Website Copilot: change anything from one chat (AI or instant Commands) */}
-      <AdminCopilot
+      overlay={
+<AdminCopilot
         data={{
           settings: editSettings,
           works: portfolioWorks.map((w: any) => ({ id: w.id, title: w.title, published: w.published, featured: w.featured, confidential: w.confidential })),
@@ -818,6 +808,16 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         onWork={(id, patch) => handleUpdateWork(id, patch)}
         onLogo={(id, visible) => handleUpdateBrandLogo(id, { is_visible: visible })}
         onPublish={handleSaveSettings}
+      />
+      }
+    >
+      {/* Hidden file input for uploads */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        onChange={handleFileChange}
+        className="hidden"
       />
 
       {/* Tab content wrapped in AnimatePresence with direction-aware sliding fades */}
