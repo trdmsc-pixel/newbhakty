@@ -43,6 +43,8 @@ import {
 import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing/types";
 import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
 const loadPdf = () => import("../../invoicing/renderPdf");
@@ -131,21 +133,27 @@ const STATUS: Record<string, { label: string; bg: string; text: string }> = {
   issued: { label: "Issued", bg: "#E8F0FF", text: "#1D4FD8" },
   shared: { label: "Shared", bg: "#E8F0FF", text: "#1D4FD8" },
   overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
-  partly_paid: { label: "Advance received", bg: "#EEEBFD", text: "#4C2FD4" },
+  partly_paid: { label: "Part-paid", bg: "#EEEBFD", text: "#4C2FD4" },
   paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
   cancelled: { label: "Cancelled", bg: "#FDECEC", text: "#B42318" },
 };
 const todayStr = () => format(new Date(), "yyyy-MM-dd");
 const statusOf = (r: InvoiceRow) => {
-  if (r.status === "issued" || r.status === "partly_paid") {
+  if (r.status === "issued") {
     if (r.due_date && r.due_date < todayStr() && r.amount_payable > 0.5) return "overdue";
     if (r.status === "issued" && r.shared_with_client) return "shared";
   }
   return r.status;
 };
-const Chip: React.FC<{ s: string }> = ({ s }) => {
+const paidPct = (r: InvoiceRow) => {
+  const due = Math.max(0, Number(r.total || 0) - Number((r.doc as any)?.tdsAmount || 0));
+  return due > 0 ? Math.min(99, Math.max(1, Math.round((Number(r.amount_paid || 0) / due) * 100))) : 0;
+};
+const Chip: React.FC<{ s: string; row?: InvoiceRow }> = ({ s, row }) => {
   const c = STATUS[s] || STATUS.draft;
-  return <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: c.bg, color: c.text }}>{c.label}</span>;
+  const late = s === "partly_paid" && row?.due_date && row.due_date < todayStr();
+  const label = s === "partly_paid" && row ? `${c.label} · ${paidPct(row)}%` : c.label;
+  return <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: c.bg, color: c.text, boxShadow: late ? "inset 0 0 0 1px #F59E0B" : undefined }} title={late ? "Part-paid — balance overdue" : undefined}>{label}</span>;
 };
 const fmtDate = (d?: string | null) => {
   try {
@@ -329,6 +337,7 @@ type Tab = "invoices" | "services" | "settings";
 type Filter = "all" | "draft" | "unpaid" | "paid" | "cancelled";
 
 export const InvoicesScreen: React.FC = () => {
+  useMoneyHidden();
   const { clients, projects, pushToast, reloadFromCloud } = useStudioOS();
   const [tab, setTab] = useState<Tab>("invoices");
   const [rows, setRows] = useState<InvoiceRow[]>([]);
@@ -559,14 +568,14 @@ export const InvoicesScreen: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: "Outstanding", value: money(stats.outstanding, "INR"), sub: "issued, not yet paid" },
+              { label: "Outstanding", money: true, value: privateMoney(money(stats.outstanding, "INR")), sub: "issued, not yet paid" },
               { label: "Overdue", value: String(stats.overdue), sub: "past due date" },
-              { label: `Received FY ${fy}`, value: money(stats.paidFy, "INR"), sub: "payments recorded" },
+              { label: `Received FY ${fy}`, money: true, value: privateMoney(money(stats.paidFy, "INR")), sub: "payments recorded" },
               { label: "Drafts", value: String(stats.drafts), sub: "not issued yet" },
             ].map((s) => (
               <div key={s.label} className="sos-card p-4">
                 <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>{s.label}</p>
-                <p className="text-[22px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{s.value}</p>
+                <p className="text-[22px] font-semibold sos-tabular flex items-center gap-1.5" style={{ color: "var(--sos-text-1)" }}>{s.value}{(s as any).money && <MoneyEye />}</p>
                 <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{s.sub}</p>
               </div>
             ))}
@@ -628,8 +637,8 @@ export const InvoicesScreen: React.FC = () => {
                         <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{proj ? `${linked.map((p) => p.code).join(" + ")} · ${linked.length > 1 ? `${linked.length} projects` : proj.title}` : `Not linked · ${r.doc?.lines?.[0]?.name || ""}`}</span>
                       </span>
                       <span className="text-[13px] w-[110px]" style={{ color: "var(--sos-text-2)" }}>{fmtDate(r.issue_date)}</span>
-                      <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{money(r.total, r.currency)}</span>
-                      <span className="w-[120px] text-right"><Chip s={statusOf(r)} /></span>
+                      <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{privateMoney(money(r.total, r.currency))}</span>
+                      <span className="w-[120px] text-right"><Chip s={statusOf(r)} row={r} /></span>
                       <span className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                         <button type="button" aria-label={`Edit ${r.number || "draft"}`} title="Edit" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }}
                           onClick={(e) => { e.stopPropagation(); setEditing({ draft: draftFromRow(r, links), row: r, edit: true }); }}>
@@ -638,7 +647,7 @@ export const InvoicesScreen: React.FC = () => {
                         <button type="button" aria-label={`Delete ${r.number || "draft"}`} title="Delete" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "#B42318" }}
                           onClick={async (e) => {
                             e.stopPropagation();
-                            if (!window.confirm(r.number ? `Delete ${r.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
+                            if (!await askConfirm(r.number ? `Delete ${r.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
                             try { await deleteInvoice(r); await refresh(); await reloadFromCloud(); pushToast(`${r.number || "Draft"} deleted.`, "success"); } catch (x: any) { pushToast(x?.message || "Delete failed.", "warn"); }
                           }}>
                           <Trash2 className="w-4 h-4" />
@@ -828,7 +837,7 @@ const InvoiceEditor: React.FC<{
 
   const remove = async () => {
     if (!row?.id) return;
-    if (!window.confirm(row.number ? `Delete ${row.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
+    if (!await askConfirm(row.number ? `Delete ${row.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
     setBusy("Deleting…");
     try {
       await deleteInvoice(row);
@@ -843,7 +852,7 @@ const InvoiceEditor: React.FC<{
   const issue = async () => {
     const err = validate();
     if (err) return pushToast(err, "warn");
-    if (!window.confirm("Issue this invoice?\n\nIt gets the next invoice number and is then locked. A mistake after issuing is fixed by cancelling it and issuing a corrected copy.")) return;
+    if (!await askConfirm("Issue this invoice?\n\nIt gets the next invoice number and is then locked. A mistake after issuing is fixed by cancelling it and issuing a corrected copy.")) return;
     setBusy("Issuing…");
     try {
       const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
@@ -884,7 +893,7 @@ const InvoiceEditor: React.FC<{
 
   const share = async (notify: boolean) => {
     if (!row) return;
-    if (notify && !window.confirm("Share and notify?\n\nThe client gets an email with the invoice link, and their portal rings.")) return;
+    if (notify && !await askConfirm("Share and notify?\n\nThe client gets an email with the invoice link, and their portal rings.")) return;
     setBusy(notify ? "Sending…" : "Sharing…");
     try {
       // Not linked yet? Link the projects detected from the invoice so it shows in those project panels.
@@ -913,7 +922,7 @@ const InvoiceEditor: React.FC<{
   };
   const unshare = () => update({ shared_with_client: false }, "Hidden from the client portal.");
   const cancel = async () => {
-    const reason = window.prompt("Reason for cancelling this invoice? (kept on record)");
+    const reason = await askPrompt("Reason for cancelling this invoice? (kept on record)");
     if (!reason) return;
     await update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: reason, shared_with_client: false }, "Invoice cancelled. Its number stays on record.");
   };
@@ -975,12 +984,12 @@ const InvoiceEditor: React.FC<{
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Btn tone="ghost" icon={<X className="w-4 h-4" />} onClick={() => (!dirty || window.confirm("Discard unsaved changes?")) && onClose()}>
+          <Btn tone="ghost" icon={<X className="w-4 h-4" />} onClick={async () => (!dirty || await askConfirm("Discard unsaved changes?")) && onClose()}>
             Close
           </Btn>
           <div>
             <h1 className="sos-display text-[26px] font-semibold flex items-center gap-3" style={{ color: "var(--sos-text-1)" }}>
-              {row?.number || "New invoice"} {row && <Chip s={statusOf(row)} />}
+              {row?.number || "New invoice"} {row && <Chip s={statusOf(row)} row={row} />}
             </h1>
             <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
               {issued ? `Issued ${fmtDate(row?.issue_date)}${unlocked ? " · editing — the number stays the same" : ""}${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : "Draft — not numbered until you issue it."}
@@ -1268,7 +1277,7 @@ const InvoiceEditor: React.FC<{
                     <span style={{ color: "var(--sos-text-1)" }}>{fmtDate(p.paid_on)} · {p.method || "Payment"} {p.reference ? `· ${p.reference}` : ""}</span>
                     <span className="flex items-center gap-2 font-semibold sos-tabular">
                       {money(p.amount, p.currency)}
-                      <button type="button" aria-label="Remove payment" style={{ color: "var(--sos-text-3)" }} onClick={async () => { if (window.confirm("Remove this payment?")) { await removePayment(p.id); await afterPayments(); } }}>
+                      <button type="button" aria-label="Remove payment" style={{ color: "var(--sos-text-3)" }} onClick={async () => { if (await askConfirm("Remove this payment?")) { await removePayment(p.id); await afterPayments(); } }}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </span>
@@ -1742,7 +1751,7 @@ const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string
             <div key={row.id} className="rounded-[16px] p-4 space-y-2" style={{ background: "var(--sos-surface-2)" }}>
               <div className="flex justify-between gap-3 text-[14px]">
                 <span className="font-semibold" style={{ color: "var(--sos-text-1)" }}>{row.number} · {c.companyName || c.displayName}</span>
-                <span className="sos-tabular" style={{ color: "var(--sos-text-2)" }}>{money(row.total, row.currency)}</span>
+                <span className="sos-tabular" style={{ color: "var(--sos-text-2)" }}>{privateMoney(money(row.total, row.currency))}</span>
               </div>
               <p className="text-[12px] line-clamp-2" style={{ color: "var(--sos-text-3)" }}>{(row.doc?.lines || []).map((l) => [l.name, l.description].filter(Boolean).join(" — ")).join(" · ")}</p>
               <div className="flex flex-wrap gap-2">

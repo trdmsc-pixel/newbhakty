@@ -21,6 +21,7 @@ import { useStudioOS } from "../StudioOSContext";
 import type { StudioGate, StudioProject } from "../types";
 import { resolveStudioReviewUrl, uploadReviewImage, useProjectDeliverables } from "./ProjectDeliverables";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 // ───────────────────────────────────────────────────────────── shared bits
 const card = "sos-card p-5 md:p-6 space-y-4";
@@ -221,7 +222,7 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
     if (!supabase) return;
     const shot = shots.find((s) => s.id === id);
     if (patch.status === "client_review" && shot && !shot.preview_deliverable_id && !shot.preview_url && !patch.preview_url && !patch.preview_deliverable_id) {
-      if (!window.confirm(`Send ${shot.shot_code} for client review without a preview attached?`)) return;
+      if (!await askConfirm(`Send ${shot.shot_code} for client review without a preview attached?`)) return;
     }
     const { error } = await supabase.from("studio_shots").update(patch).eq("id", id);
     if (error) return pushToast(error.message, "warn");
@@ -229,7 +230,7 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
   };
   const bulkStatus = async (status: string) => {
     if (!supabase || !selected.length) return;
-    if (!window.confirm(`Set ${selected.length} shot(s) to ${shotStatus(status).label}?${status === "client_review" ? "\n\nThe client will see them as awaiting review." : ""}`)) return;
+    if (!await askConfirm(`Set ${selected.length} shot(s) to ${shotStatus(status).label}?${status === "client_review" ? "\n\nThe client will see them as awaiting review." : ""}`)) return;
     const { error } = await supabase.from("studio_shots").update({ status }).in("id", selected);
     if (error) return pushToast(error.message, "warn");
     setSelected([]);
@@ -237,7 +238,7 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
     reload();
   };
   const remove = async (s: Shot) => {
-    if (!supabase || !window.confirm(`Remove shot ${s.shot_code}?`)) return;
+    if (!supabase || !await askConfirm(`Remove shot ${s.shot_code}?`)) return;
     await supabase.from("studio_shots").update({ archived_at: new Date().toISOString() }).eq("id", s.id);
     reload();
   };
@@ -602,8 +603,8 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
     }
   };
   const sendForReview = async (a: Asset) => {
-    if (!a.current_version_id && !window.confirm(`Send "${a.name}" for review without a version attached?`)) return;
-    if (!window.confirm(`Publish "${a.name}" to the client portal and ask for approval?\n\nThe client gets a notification and an email.`)) return;
+    if (!a.current_version_id && !await askConfirm(`Send "${a.name}" for review without a version attached?`)) return;
+    if (!await askConfirm(`Publish "${a.name}" to the client portal and ask for approval?\n\nThe client gets a notification and an email.`)) return;
     await patch(a.id, { status: "in_review", portal_visible: true });
     pushToast(`${a.name} sent for client review`, "success");
   };
@@ -731,7 +732,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                             <button type="button" disabled={busy === a.id} onClick={() => { uploadFor.current = a.id; fileRef.current?.click(); }} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]">
                               {busy === a.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} Upload image
                             </button>
-                            <button type="button" onClick={() => { const u = window.prompt("Link to this version (Drive, Frame.io, PDF, YouTube…)"); if (u && /^https?:\/\//.test(u.trim())) addVersion(a, u.trim()); }} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]">
+                            <button type="button" onClick={async () => { const u = await askPrompt("Link to this version (Drive, Frame.io, PDF, YouTube…)"); if (u && /^https?:\/\//.test(u.trim())) addVersion(a, u.trim()); }} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]">
                               <Paperclip className="w-3.5 h-3.5" /> Add link
                             </button>
                           </div>
@@ -744,7 +745,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                             <button type="button" onClick={() => patch(a.id, { status: "locked" })} className="sos-jelly sos-jelly-ink inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><Lock className="w-3.5 h-3.5" /> Lock reference</button>
                           )}
                           {a.status === "locked" && (
-                            <button type="button" onClick={() => window.confirm(`Unlock "${a.name}"? It goes back to Approved.`) && patch(a.id, { status: "approved" })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><RotateCcw className="w-3.5 h-3.5" /> Unlock</button>
+                            <button type="button" onClick={async () => await askConfirm(`Unlock "${a.name}"? It goes back to Approved.`) && patch(a.id, { status: "approved" })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><RotateCcw className="w-3.5 h-3.5" /> Unlock</button>
                           )}
                           {a.status !== "draft" && (
                             <button type="button" onClick={() => patch(a.id, { portal_visible: !a.portal_visible })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2">
@@ -754,7 +755,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                           <label className="inline-flex items-center gap-1.5 text-[12px] mt-2" style={{ color: "var(--sos-text-2)" }}>
                             <input type="checkbox" checked={a.downloadable} onChange={(e) => patch(a.id, { downloadable: e.target.checked })} /> Client can download
                           </label>
-                          <button type="button" onClick={() => window.confirm(`Remove "${a.name}"?`) && patch(a.id, { archived_at: new Date().toISOString() } as any)} className="ml-auto mt-2 inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "#B42318" }}>
+                          <button type="button" onClick={async () => await askConfirm(`Remove "${a.name}"?`) && patch(a.id, { archived_at: new Date().toISOString() } as any)} className="ml-auto mt-2 inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "#B42318" }}>
                             <Trash2 className="w-3.5 h-3.5" /> Remove
                           </button>
                         </div>
@@ -858,7 +859,7 @@ export const ChangeRequestsAdmin: React.FC<{ project: StudioProject; focus?: str
     reload();
   };
   const propose = async (cr: ChangeRequest) => {
-    if (!window.confirm(`Send this proposal to the client?\n\n${p.amount ? `${project.currency} ${p.amount}` : "No extra cost"}${p.days ? ` · +${p.days} days` : ""}\n\nNothing changes in invoices or dates until you update them yourself.`)) return;
+    if (!await askConfirm(`Send this proposal to the client?\n\n${p.amount ? `${project.currency} ${p.amount}` : "No extra cost"}${p.days ? ` · +${p.days} days` : ""}\n\nNothing changes in invoices or dates until you update them yourself.`)) return;
     await set(cr.id, { status: "proposed", proposed_amount: p.amount ? Number(p.amount) : null, currency: project.currency, proposed_days: p.days ? Number(p.days) : null, proposal_note: p.note.trim() || null, proposed_at: new Date().toISOString() }, "Proposal sent to the client");
     setProposeId(null);
     setP({ amount: "", days: "", note: "" });
@@ -906,7 +907,7 @@ export const ChangeRequestsAdmin: React.FC<{ project: StudioProject; focus?: str
                       {cr.status === "proposed" ? "Revise proposal" : "Propose cost & time"}
                     </button>
                   )}
-                  {["submitted", "under_review"].includes(cr.status) && <button type="button" onClick={() => window.confirm("Decline this request?") && set(cr.id, { status: "rejected", decided_at: new Date().toISOString() }, "Request declined")} className="sos-jelly sos-jelly-ghost h-8 px-3 text-[12px]">Decline</button>}
+                  {["submitted", "under_review"].includes(cr.status) && <button type="button" onClick={async () => await askConfirm("Decline this request?") && set(cr.id, { status: "rejected", decided_at: new Date().toISOString() }, "Request declined")} className="sos-jelly sos-jelly-ghost h-8 px-3 text-[12px]">Decline</button>}
                   {cr.status === "accepted" && <button type="button" onClick={() => set(cr.id, { status: "done" }, "Change marked done")} className="sos-jelly sos-jelly-green h-8 px-3 text-[12px]">Mark done</button>}
                 </div>
               )}

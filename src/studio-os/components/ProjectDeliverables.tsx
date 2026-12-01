@@ -9,6 +9,7 @@ import { DeliverableAI } from "./DeliverableAI";
 import { downloadZip } from "../../review/zipDownload";
 import { StudioGate, StudioProject } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 export interface Deliverable {
   id: string;
@@ -203,7 +204,7 @@ const ClientUploadsPanel: React.FC<{ projectId: string; focus?: string }> = ({ p
   };
   const remove = async (it: (typeof items)[number]) => {
     const warn = downloaded.has(it.id) ? "" : "\n\nYou haven't downloaded it in this session — make sure you have a copy.";
-    if (!window.confirm(`Delete “${it.name}” permanently?\n\nIt is removed from storage (frees ${it.size ? `${(it.size / 1048576).toFixed(1)} MB` : "the space"}) and disappears from the client portal.${warn}`)) return;
+    if (!await askConfirm(`Delete “${it.name}” permanently?\n\nIt is removed from storage (frees ${it.size ? `${(it.size / 1048576).toFixed(1)} MB` : "the space"}) and disappears from the client portal.${warn}`)) return;
     setBusy(it.id);
     const { error: e1 } = await supabase!.storage.from("client-uploads").remove([it.path]);
     if (e1) {
@@ -333,7 +334,7 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
     reload();
   };
   const editDownload = async (d: Deliverable) => {
-    const next = window.prompt("Direct download link for the master file (Drive, Dropbox, WeTransfer…). Leave empty to remove.", d.download_url || "");
+    const next = await askPrompt("Direct download link for the master file (Drive, Dropbox, WeTransfer…). Leave empty to remove.", d.download_url || "");
     if (next === null) return;
     await supabase?.from("studio_deliverables").update({ download_url: next.trim() || null }).eq("id", d.id);
     reload();
@@ -351,7 +352,7 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
     reload();
   };
   const archive = async (d: Deliverable) => {
-    if (!window.confirm(`Remove “${d.title}”?`)) return;
+    if (!await askConfirm(`Remove “${d.title}”?`)) return;
     await supabase?.from("studio_deliverables").update({ archived_at: new Date().toISOString() }).eq("id", d.id);
     reload();
   };

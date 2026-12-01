@@ -44,6 +44,7 @@ import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../re
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ProductionPanel, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
 import { ThemedSelect } from "../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../components/ConfirmDialog";
 
 // ---------------------------------------------------------------------------
 // Types (mirror the portal_* views — no internal fields exist on these)
@@ -125,6 +126,7 @@ interface PortalInvoice {
   due_at: string | null;
   received_at: string | null;
   file_url: string | null;
+  paid_amount?: number | null;
 }
 
 const fmtDate = (d?: string | null) => {
@@ -868,7 +870,7 @@ const ApprovalCard: React.FC<{
     let t = await player.current?.getTime();
     player.current?.pause();
     if (t == null && isVideo) {
-      const typed = window.prompt("Type the time you see in the player (e.g. 1:24)");
+      const typed = await askPrompt("Type the time you see in the player (e.g. 1:24)");
       t = typed ? parseTime(typed) : null;
     }
     const id = nextId.current++;
@@ -1444,42 +1446,11 @@ const ProjectView: React.FC<{
         />
       ))}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-        <div className={gates.some((g) => g.episode) ? "lg:col-span-3" : "lg:col-span-2"}>
+      <div className={`grid grid-cols-1 gap-5 items-start ${gates.some((g) => g.episode) ? "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "lg:grid-cols-2"}`}>
+        <div className="space-y-5 min-w-0">
           <Stepper gates={gates} />
-          {tasks.length > 0 && (
-            <div className="sos-card p-5 md:p-6">
-              <h2 className="sos-display text-[18px] font-semibold mb-3" style={{ color: "var(--sos-text-1)" }}>
-                Milestones & to-dos
-              </h2>
-              <div className="space-y-1.5">
-                {[...tasks]
-                  .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || (a.due_date || "9999").localeCompare(b.due_date || "9999"))
-                  .map((t) => (
-                    <div key={t.id} className="flex items-center gap-3 px-3.5 py-2.5 rounded-[14px]" style={{ background: "var(--sos-surface-2)", opacity: t.status === "done" ? 0.6 : 1, boxShadow: t.responsibility === "client" && t.status !== "done" ? "inset 3px 0 0 #F59E0B" : undefined }}>
-                      {t.responsibility === "client" ? (
-                        <button type="button" disabled={taskBusy === t.id} onClick={() => toggleClientTask(t)} className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-110" style={{ background: t.status === "done" ? "var(--sos-green)" : "var(--sos-surface)", color: "#fff", border: t.status === "done" ? "none" : "1.5px solid #F59E0B" }} aria-label={t.status === "done" ? "Mark not done" : "Mark done"}>
-                          {taskBusy === t.id ? <Loader2 className="w-3 h-3 animate-spin" style={{ color: "#F59E0B" }} /> : t.status === "done" && <Check className="w-3 h-3" />}
-                        </button>
-                      ) : (
-                      <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0" style={{ background: t.status === "done" ? "var(--sos-green)" : "var(--sos-surface)", color: "#fff", border: t.status === "done" ? "none" : "1.5px solid var(--sos-border)" }}>
-                        {t.status === "done" && <Check className="w-3 h-3" />}
-                      </span>
-                      )}
-                      <span className="flex-1 min-w-0 text-[14px]" style={{ color: "var(--sos-text-1)", textDecoration: t.status === "done" ? "line-through" : undefined }}>
-                        {t.title}
-                        {t.responsibility === "client" && t.status !== "done" && <span className="ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full align-middle" style={{ background: "#FFF3E0", color: "#9A4A00" }}>Your to-do</span>}
-                      </span>
-                      <span className="text-[12px] sos-tabular shrink-0" style={{ color: "var(--sos-text-3)" }}>
-                        {t.status === "done" ? `done ${fmtDate(t.completed_at)}` : t.due_date ? `due ${fmtDate(t.due_date)}` : ""}
-                      </span>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
         </div>
-        <div className={`${gates.some((g) => g.episode) ? "lg:col-span-2" : "lg:col-span-3"} space-y-5`}>
+        <div className="space-y-5 min-w-0">
           <div className="sos-card p-5 md:p-6">
             <h2 className="sos-display text-[18px] font-semibold mb-3" style={{ color: "var(--sos-text-1)" }}>
               Deliverables &amp; versions
@@ -1529,7 +1500,49 @@ const ProjectView: React.FC<{
           </div>
 
           {showInvoices && <InvoicesCard invoices={invoices} onStatusChange={onInvoiceStatus} />}
-        </div>
+                  {tasks.length > 0 && (
+            <div className="sos-card p-5 md:p-6">
+              <div className="flex items-center justify-between gap-3 mb-1">
+                <h2 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
+                  Milestones &amp; to-dos
+                </h2>
+                <span className="text-[13px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>
+                  {tasks.filter((t) => t.status === "done").length}/{tasks.length}
+                </span>
+              </div>
+              <p className="text-[13px] mb-3" style={{ color: "var(--sos-text-3)" }}>
+                {tasks.some((t) => t.responsibility === "client" && t.status !== "done") ? "Items marked “Your to-do” are waiting on you — tick them off here." : "What the studio is working through for this project."}
+              </p>
+              <div className="h-1.5 rounded-full overflow-hidden mb-4" style={{ background: "var(--sos-surface-2)" }}>
+                <div className="h-full rounded-full transition-all" style={{ width: `${Math.round((tasks.filter((t) => t.status === "done").length / Math.max(1, tasks.length)) * 100)}%`, background: "linear-gradient(90deg, #22C55E, #16A34A)" }} />
+              </div>
+              <div className="space-y-1.5">
+                {[...tasks]
+                  .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || (a.due_date || "9999").localeCompare(b.due_date || "9999"))
+                  .map((t) => (
+                    <div key={t.id} className="flex items-center gap-3 px-3.5 py-2.5 rounded-[14px]" style={{ background: "var(--sos-surface-2)", opacity: t.status === "done" ? 0.6 : 1, boxShadow: t.responsibility === "client" && t.status !== "done" ? "inset 3px 0 0 #F59E0B" : undefined }}>
+                      {t.responsibility === "client" ? (
+                        <button type="button" disabled={taskBusy === t.id} onClick={() => toggleClientTask(t)} className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-110" style={{ background: t.status === "done" ? "var(--sos-green)" : "var(--sos-surface)", color: "#fff", border: t.status === "done" ? "none" : "1.5px solid #F59E0B" }} aria-label={t.status === "done" ? "Mark not done" : "Mark done"}>
+                          {taskBusy === t.id ? <Loader2 className="w-3 h-3 animate-spin" style={{ color: "#F59E0B" }} /> : t.status === "done" && <Check className="w-3 h-3" />}
+                        </button>
+                      ) : (
+                      <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0" style={{ background: t.status === "done" ? "var(--sos-green)" : "var(--sos-surface)", color: "#fff", border: t.status === "done" ? "none" : "1.5px solid var(--sos-border)" }}>
+                        {t.status === "done" && <Check className="w-3 h-3" />}
+                      </span>
+                      )}
+                      <span className="flex-1 min-w-0 text-[14px]" style={{ color: "var(--sos-text-1)", textDecoration: t.status === "done" ? "line-through" : undefined }}>
+                        {t.title}
+                        {t.responsibility === "client" && t.status !== "done" && <span className="ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full align-middle" style={{ background: "#FFF3E0", color: "#9A4A00" }}>Your to-do</span>}
+                      </span>
+                      <span className="text-[12px] sos-tabular shrink-0" style={{ color: "var(--sos-text-3)" }}>
+                        {t.status === "done" ? `done ${fmtDate(t.completed_at)}` : t.due_date ? `due ${fmtDate(t.due_date)}` : ""}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+</div>
       </div>
       </>
       )}
@@ -1570,7 +1583,7 @@ const InvoicesCard: React.FC<{
                       : i.status === "overdue"
                       ? { bg: "#FFF3E0", text: "#9A4A00", label: "Due" }
                       : i.status === "partly_paid"
-                      ? { bg: "#E8F0FF", text: "#1D4FD8", label: "Advance received" }
+                      ? { bg: "#EEEBFD", text: "#4C2FD4", label: `Part-paid${Number(i.paid_amount) > 0 && Number(i.amount) > 0 ? ` · ${Math.min(99, Math.max(1, Math.round((Number(i.paid_amount) / Math.max(1, Number(i.amount) - Number(i.tds_amount || 0))) * 100)))}%` : ""}` }
                       : { bg: "#E8F0FF", text: "#1D4FD8", label: "Sent" };
                   const selectValue = i.status === "paid" || i.status === "partly_paid" ? i.status : "sent";
                   const busy = busyId === i.id;
@@ -1607,7 +1620,7 @@ const InvoicesCard: React.FC<{
                               style={{ background: chip.bg, color: chip.text }}
                             >
                               <option value="sent">{i.status === "overdue" ? "Due" : "Sent"}</option>
-                              <option value="partly_paid">Advance received</option>
+                              <option value="partly_paid">Part-paid</option>
                               <option value="paid">Paid</option>
                             </ThemedSelect>
                           </>

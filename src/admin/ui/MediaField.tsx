@@ -4,13 +4,21 @@ import { useToast } from "../../context/ToastContext";
 import { Button } from "./Button";
 import { driveId, drivePoster, mediaUrl } from "../../home/useHome";
 import { uploadToCloudinary, MEDIA_UPLOAD_LIMIT_MB } from "../../lib/cloudinary";
+import { LibraryPicker } from "./LibraryPicker";
+import { resolveDuplicate, renameFile, type LibAsset } from "../mediaDuplicate";
 import { describeMedia, imagePreview, pickPosterFrame, type MediaMeta } from "./mediaAI";
 
 /**
  * Lets the admin shell register every upload in the global asset library,
  * without each tab having to wire it up.
  */
-export const MediaUploadContext = createContext<{ onUploaded?: (name: string, url: string, kind: "image" | "video") => void | Promise<unknown> }>({});
+export const MediaUploadContext = createContext<{
+  onUploaded?: (name: string, url: string, kind: "image" | "video") => void | Promise<unknown>;
+  /** The media library — used to spot re-uploads of the same file. */
+  assets?: LibAsset[];
+  /** Removes a library file without prompting; false if it's still used somewhere. */
+  removeAsset?: (id: string) => Promise<boolean>;
+}>({});
 
 export const uploadLimitHint = (type: "image" | "video" | "auto" = "auto") =>
   type === "video"
@@ -50,12 +58,13 @@ export const MediaField: React.FC<MediaFieldProps> = ({
 }) => {
   const [ai, setAi] = useState<{ busy: string; meta?: MediaMeta; poster?: { url: string; preview: string; reason: string }; error?: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState("");
-  const { onUploaded } = useContext(MediaUploadContext);
+  const { onUploaded, assets = [], removeAsset } = useContext(MediaUploadContext);
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [linkMode, setLinkMode] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -82,6 +91,19 @@ export const MediaField: React.FC<MediaFieldProps> = ({
       toast.error(`${file.name} is ${(file.size / 1048576).toFixed(1)} MB — the limit is ${MEDIA_UPLOAD_LIMIT_MB} MB per file.`);
       return;
     }
+    const kind0: "image" | "video" = isVid ? "video" : "image";
+    const decision = await resolveDuplicate(file.name, kind0, assets);
+    if (!decision) {
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    if (decision.kind === "use") {
+      onChange(decision.asset.url);
+      toast.success(`Using “${decision.asset.name}” from the library — nothing uploaded. Remember to save.`);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    file = renameFile(file, decision.name);
     setBusy(true);
     setProgress("Preparing…");
     try {
@@ -93,7 +115,10 @@ export const MediaField: React.FC<MediaFieldProps> = ({
       } catch {
         /* library registration is best-effort; the field already has the file */
       }
-      toast.success(`Uploaded ${file.name} — applied to this field. Remember to save.`);
+      if (decision.replace) {
+        const gone = await removeAsset?.(decision.replace.id).catch(() => false);
+        toast.success(gone ? `Replaced “${file.name}” in the library. Remember to save.` : `Uploaded the new “${file.name}”. The old copy is still used elsewhere, so it was kept.`);
+      } else toast.success(`Uploaded ${file.name} — applied to this field. Remember to save.`);
       void runAI(file, url, kind);
     } catch (err: any) {
       toast.error(err?.message || "Upload failed.");
@@ -108,13 +133,20 @@ export const MediaField: React.FC<MediaFieldProps> = ({
   const hostDrive = async () => {
     const id = driveId(cleanUrl);
     if (!id) return;
+    const decision = await resolveDuplicate(`drive_${id.slice(0, 10)}.mp4`, "video", assets);
+    if (!decision) return;
+    if (decision.kind === "use") {
+      onChange(decision.asset.url);
+      toast.success(`This Drive video is already hosted — using “${decision.asset.name}” from the library. Remember to save.`);
+      return;
+    }
     setBusy(true);
     setProgress("Reading Drive video…");
     try {
       const { prepareVideo } = await import("../../lib/videoPrep");
       const prepared = await prepareVideo(`/api/drive/${id}`, MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024, (p) => setProgress(p));
       if (!prepared) throw new Error("Could not read the Drive video.");
-      const name = `drive_${id.slice(0, 10)}.${prepared.ext}`;
+      const name = decision.name.replace(/\.[^.]+$/, "") + `.${prepared.ext}`;
       const file = new File([prepared.blob], name, { type: prepared.blob.type });
       const url = await uploadToCloudinary(file, (p) => setProgress(p), { skipVideoPrep: true });
       onChange(url);
@@ -123,6 +155,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
       } catch {
         /* best-effort */
       }
+      if (decision.replace) await removeAsset?.(decision.replace.id).catch(() => false);
       const notes = [prepared.trimmed ? `trimmed to ${Math.round(prepared.seconds)} s` : "", prepared.converted ? "converted to H.264 so it plays everywhere" : prepared.compressed ? "optimised" : "kept original quality"].filter(Boolean).join(", ");
       toast.success(`Drive video hosted on the site (${(prepared.blob.size / 1048576).toFixed(1)} MB, ${notes}). Remember to save.`);
       void runAI(file, url, "video");
@@ -242,10 +275,23 @@ export const MediaField: React.FC<MediaFieldProps> = ({
               Host on site · trim & optimise
             </Button>
           )}
-          {onOpenLibrary && (
-            <Button size="sm" variant="secondary" onClick={onOpenLibrary} icon={<FolderOpen className="w-3.5 h-3.5 text-[var(--a-accent)]" />}>
-              Library
+          {(assets.length > 0 || onOpenLibrary) && (
+            <Button size="sm" variant="secondary" onClick={() => (assets.length ? setPicking(true) : onOpenLibrary?.())} icon={<FolderOpen className="w-3.5 h-3.5 text-[var(--a-accent)]" />}>
+              From library
             </Button>
+          )}
+          {picking && (
+            <LibraryPicker
+              assets={assets}
+              type={type}
+              current={cleanUrl}
+              onClose={() => setPicking(false)}
+              onPick={(a) => {
+                setPicking(false);
+                onChange(a.url);
+                toast.success(`Using “${a.name}” from the library. Remember to save.`);
+              }}
+            />
           )}
           <Button
             size="sm"

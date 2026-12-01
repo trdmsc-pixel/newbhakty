@@ -1,3 +1,4 @@
+import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, format, parseISO } from "date-fns";
 import { ArrowUpRight, Check, FileText, Loader2, Paperclip, Plus, Receipt, Trash2, X } from "lucide-react";
@@ -6,6 +7,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { CurrencyCode, StudioPayment, StudioProject, StudioSettings } from "../types";
 import { newUuid } from "../uuid";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 export const DEFAULT_INVOICE_URL = "https://invoice-gen-blond.vercel.app/";
 export type PayStatus = StudioPayment["status"];
@@ -13,7 +15,7 @@ export type PayStatus = StudioPayment["status"];
 const today = () => format(new Date(), "yyyy-MM-dd");
 
 export function effectiveStatus(p: StudioPayment): PayStatus {
-  if ((p.status === "sent" || p.status === "partly_paid") && p.due_at && p.due_at < today()) return "overdue";
+  if (p.status === "sent" && p.due_at && p.due_at < today()) return "overdue";
   return p.status;
 }
 
@@ -33,7 +35,7 @@ export function toINR(amount: number, currency: CurrencyCode | string, s: Studio
   return amount;
 }
 
-export function fmtMoney(amount: number, currency: CurrencyCode | string = "INR"): string {
+export function fmtMoneyRaw(amount: number, currency: CurrencyCode | string = "INR"): string {
   try {
     return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount || 0);
   } catch {
@@ -41,11 +43,16 @@ export function fmtMoney(amount: number, currency: CurrencyCode | string = "INR"
   }
 }
 
+/** Display formatter — hidden behind the eye toggle (see ../privacy). */
+export function fmtMoney(amount: number, currency: CurrencyCode | string = "INR"): string {
+  return privateMoney(fmtMoneyRaw(amount, currency));
+}
+
 /** Chips meet WCAG AA (≥4.5:1) on their tinted backgrounds. */
 export const PAY_CHIP: Record<PayStatus, { label: string; bg: string; text: string }> = {
   draft: { label: "Draft", bg: "#F1F2F4", text: "#4B5260" },
   sent: { label: "Sent", bg: "#E8F0FF", text: "#1D4FD8" },
-  partly_paid: { label: "Advance received", bg: "#EEEBFD", text: "#4C2FD4" },
+  partly_paid: { label: "Part-paid", bg: "#EEEBFD", text: "#4C2FD4" },
   paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
   overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
 };
@@ -276,7 +283,7 @@ export const MarkReceivedModal: React.FC<{ payment: StudioPayment; onClose: () =
         </Field>
       </div>
       <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: settles ? "#E7F7EE" : "#FFF1E6", color: settles ? "#17663F" : "#9A3412" }}>
-        {settles ? "This settles the invoice → Paid." : `Advance received — ${fmtMoney(remaining, payment.currency)} remains outstanding.`}
+        {settles ? "This settles the invoice → Paid." : `Part-paid — ${fmtMoney(remaining, payment.currency)} remains outstanding.`}
       </p>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="sos-pill-btn px-4 h-11 text-[14px] font-medium border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
@@ -303,7 +310,7 @@ export const InvoicesTable: React.FC<{ payments: StudioPayment[]; showProject?: 
     reloadFromCloud();
   };
   const archive = async (p: StudioPayment) => {
-    if (!window.confirm(`Remove ${p.invoice_no || "this invoice"}?`)) return;
+    if (!await askConfirm(`Remove ${p.invoice_no || "this invoice"}?`)) return;
     await supabase?.from("studio_payments").update({ archived_at: new Date().toISOString() }).eq("id", p.id);
     pushToast("Invoice removed", "info");
     reloadFromCloud();
@@ -430,8 +437,9 @@ export const MoneySummary: React.FC<{ payments: StudioPayment[] }> = ({ payments
           <p className="text-[12px] font-semibold" style={{ color: c.accent ? "var(--sos-ink-text)" : "var(--sos-text-2)", opacity: c.accent ? 0.75 : 1 }}>
             {c.label}
           </p>
-          <p className="sos-num text-[22px] md:text-[26px] font-semibold leading-none" style={{ color: c.accent ? "var(--sos-ink-text)" : "var(--sos-text-1)" }}>
+          <p className="sos-num text-[22px] md:text-[26px] font-semibold leading-none flex items-center gap-1.5" style={{ color: c.accent ? "var(--sos-ink-text)" : "var(--sos-text-1)" }}>
             {fmtMoney(c.inr, "INR")}
+            {c.label !== "TDS pending (16A)" && <MoneyEye size={15} color={c.accent ? "var(--sos-ink-text)" : undefined} />}
           </p>
           <p className="text-[11px] sos-tabular" style={{ color: c.accent ? "var(--sos-ink-text)" : "var(--sos-text-3)", opacity: c.accent ? 0.75 : 1 }}>
             {[...c.m.entries()].filter(([cur]) => cur !== "INR").map(([cur, v]) => fmtMoney(v, cur)).join(" + ") || "INR only"}
@@ -446,6 +454,7 @@ export const MoneySummary: React.FC<{ payments: StudioPayment[] }> = ({ payments
 // Project → Money tab
 // ---------------------------------------------------------------------------
 export const ProjectMoneyTab: React.FC<{ project: StudioProject }> = ({ project }) => {
+  useMoneyHidden();
   const { payments } = useStudioOS();
   const [logOpen, setLogOpen] = useState(false);
   const mine = payments.filter((p) => p.project_id === project.id);
@@ -457,7 +466,7 @@ export const ProjectMoneyTab: React.FC<{ project: StudioProject }> = ({ project 
             Money · {project.code}
           </h2>
           <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
-            Fee {project.fee_amount ? fmtMoney(project.fee_amount, project.currency) : "not set"} · owner only
+            Fee {project.fee_amount ? fmtMoney(project.fee_amount, project.currency) : "not set"} · owner only <MoneyEye size={14} className="align-middle" />
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -593,7 +602,7 @@ export const ExpensesPanel: React.FC = () => {
     if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   };
   const remove = async (x: Expense) => {
-    if (!window.confirm(`Remove ${x.vendor} expense?`)) return;
+    if (!await askConfirm(`Remove ${x.vendor} expense?`)) return;
     await supabase?.from("studio_expenses").update({ archived_at: new Date().toISOString() }).eq("id", x.id);
     load();
   };

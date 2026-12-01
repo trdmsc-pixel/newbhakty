@@ -35,12 +35,13 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
   return { label: "In production", bg: "rgba(15,17,21,0.75)", fg: "#FFFFFF" };
 }
 import { ViewSwitcher } from "../components/ViewSwitcher";
-import { fmtMoney } from "../components/Money";
+import { fmtMoneyRaw as fmtMoney } from "../components/Money";
 import { format, parseISO } from "date-fns";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 const fmtProjectDate = (d?: string | null) => {
   try {
@@ -69,7 +70,7 @@ export const ProjectsScreen: React.FC = () => {
   };
   const removeProjects = async (ids: string[]) => {
     const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.code).join(", ");
-    if (!window.confirm(`Delete ${names}? This permanently removes the project${ids.length > 1 ? "s" : ""} with stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
+    if (!await askConfirm(`Delete ${names}? This permanently removes the project${ids.length > 1 ? "s" : ""} with stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
     let ok = 0;
     for (const id of ids) if (!(await deleteProject(id))) ok++;
     pushToast(ok === ids.length ? `${ok} project${ok > 1 ? "s" : ""} deleted` : `Deleted ${ok} of ${ids.length}`, ok === ids.length ? "success" : "error");
@@ -225,9 +226,9 @@ export const ProjectsScreen: React.FC = () => {
         })}
         <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
             const cl = clients.find((c) => c.id === clientFilter)?.name;
-            const name = window.prompt("Name this view", [cl, filter !== "all" ? filter.replace("risk", "at risk").replace("waiting", "waiting on client") : ""].filter(Boolean).join(" · ") || "My view");
+            const name = await askPrompt("Name this view", [cl, filter !== "all" ? filter.replace("risk", "at risk").replace("waiting", "waiting on client") : ""].filter(Boolean).join(" · ") || "My view");
             if (name?.trim()) persistViews([...views, { id: String(Date.now()), name: name.trim().slice(0, 40), filter, client: clientFilter, mode }]);
           }}
           className="shrink-0 h-8 px-3 rounded-full border border-dashed text-[12px] font-semibold"
@@ -450,7 +451,7 @@ export const ProjectsScreen: React.FC = () => {
             <button type="button" onClick={() => { setStatus([...selected], "delivered"); setSelected(new Set()); }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "linear-gradient(135deg, #22C55E, #17A34A)" }}>
               ✓ Mark done
             </button>
-            <button type="button" onClick={() => { if (window.confirm(`Mark ${selected.size} project(s) as lost / scrapped?`)) { setStatus([...selected], "lost"); setSelected(new Set()); } }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "rgba(239,68,68,0.9)" }}>
+            <button type="button" onClick={async () => { if (await askConfirm(`Mark ${selected.size} project(s) as lost / scrapped?`)) { setStatus([...selected], "lost"); setSelected(new Set()); } }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "rgba(239,68,68,0.9)" }}>
               Scrap
             </button>
             <button type="button" onClick={async () => { await removeProjects([...selected]); setSelected(new Set()); }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1" style={{ background: "#B42318" }}>

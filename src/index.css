@@ -267,3 +267,38 @@ html.lenis, html.lenis body {
 .studio-os-root.studio-os-dark.studio-os-aura .sos-select-menu {
   background: rgba(24, 25, 32, 0.90);
 }
+
+/* ---- Themed confirm / prompt dialog (src/components/ConfirmDialog.tsx) ---- */
+.tcs-dlg { --d-bg: rgba(255,255,255,0.92); --d-text: #0F1115; --d-muted: #5F6672; --d-line: rgba(15,17,21,0.08); --d-soft: #F3F4F7; --d-primary: #5B3FE4;
+  position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(12,13,17,0); -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px);
+  transition: background 180ms ease, backdrop-filter 180ms ease; font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; }
+.tcs-dlg.is-in { background: rgba(12,13,17,0.38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.tcs-dlg-dark { --d-bg: rgba(24,25,31,0.94); --d-text: #F2F2F5; --d-muted: #A9ABB8; --d-line: rgba(255,255,255,0.09); --d-soft: rgba(255,255,255,0.06); --d-primary: #8B76FF; }
+.tcs-dlg__card { width: 100%; max-width: 420px; background: var(--d-bg); color: var(--d-text); border: 1px solid var(--d-line); border-radius: 24px; padding: 24px;
+  box-shadow: 0 30px 80px -20px rgba(16,24,40,0.45), 0 2px 6px rgba(16,24,40,0.08); -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  transform: translateY(10px) scale(0.96); opacity: 0; transition: transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease; }
+.tcs-dlg.is-in .tcs-dlg__card { transform: none; opacity: 1; }
+.tcs-dlg__icon { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+.tcs-dlg__icon--danger { background: rgba(229,72,77,0.12); color: #E5484D; }
+.tcs-dlg__icon--primary, .tcs-dlg__icon--neutral { background: rgba(91,63,228,0.12); color: var(--d-primary); }
+.tcs-dlg__title { font-size: 17px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; margin: 0; }
+.tcs-dlg__msg { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--d-muted); white-space: pre-line; }
+.tcs-dlg__input { margin-top: 14px; width: 100%; height: 44px; border-radius: 14px; border: 1px solid var(--d-line); background: var(--d-soft); color: var(--d-text); padding: 0 14px; font-size: 14px; outline: none; }
+.tcs-dlg__input:focus { border-color: var(--d-primary); box-shadow: 0 0 0 3px rgba(91,63,228,0.18); }
+.tcs-dlg__row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+.tcs-dlg__btn { height: 42px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: transform 120ms ease, filter 160ms ease, background 160ms ease; }
+.tcs-dlg__btn:active { transform: scale(0.96); }
+.tcs-dlg__btn--ghost { background: transparent; color: var(--d-text); border-color: var(--d-line); }
+.tcs-dlg__btn--ghost:hover { background: var(--d-soft); }
+.tcs-dlg__btn--primary { background: linear-gradient(135deg, #7C5CFF, #5B3FE4); color: #fff; box-shadow: 0 8px 20px -8px rgba(91,63,228,0.7); }
+.tcs-dlg__btn--danger { background: linear-gradient(135deg, #F2555A, #D92D20); color: #fff; box-shadow: 0 8px 20px -8px rgba(217,45,32,0.7); }
+.tcs-dlg__btn--neutral { background: var(--d-soft); color: var(--d-text); }
+.tcs-dlg__btn--primary:hover, .tcs-dlg__btn--danger:hover { filter: brightness(1.06); }
+.tcs-dlg__choices { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.tcs-dlg__choice { text-align: left; padding: 12px 16px; border-radius: 16px; border: 1px solid var(--d-line); cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: transform 120ms ease, filter 160ms ease; }
+.tcs-dlg__choice:active { transform: scale(0.98); }
+.tcs-dlg__choice.tcs-dlg__btn--primary, .tcs-dlg__choice.tcs-dlg__btn--danger { border-color: transparent; }
+.tcs-dlg__choice-label { font-size: 14px; font-weight: 700; }
+.tcs-dlg__choice-hint { font-size: 12.5px; opacity: 0.8; }
+.tcs-dlg__choices .tcs-dlg__btn--ghost { margin-top: 4px; align-self: flex-end; }

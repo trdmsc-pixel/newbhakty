@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Plus,
 } from "lucide-react";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 export interface AssetsTabProps {
   assets: MediaAsset[];
@@ -61,7 +62,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
 
   const [compacting, setCompacting] = useState(false);
   const compactStorage = async () => {
-    if (!window.confirm("Free up storage?\n\nGitHub keeps deleted files in the media branch history. This rewrites the media branch so only the current files remain, and the deleted ones stop using space. Files in the library are not affected.")) return;
+    if (!await askConfirm("Free up storage?\n\nGitHub keeps deleted files in the media branch history. This rewrites the media branch so only the current files remain, and the deleted ones stop using space. Files in the library are not affected.")) return;
     setCompacting(true);
     try {
       const { adminAuthHeaders } = await import("../../lib/adminAuth");

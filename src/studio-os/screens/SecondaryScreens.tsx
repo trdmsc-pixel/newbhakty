@@ -24,6 +24,7 @@ import { supabase } from "../../lib/supabase";
 import { syncRemovePushSubscription, syncSavePushSubscription } from "../supabaseSync";
 import { ClientContact, HolidayRegion, StudioClient } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -551,8 +552,8 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
           {isOwner && (
           <button
             type="button"
-            onClick={() => {
-              if (window.confirm("Reset ALL Studio OS data to the demo seed? This deletes your real projects, tasks and invoices.")) resetDemoData();
+            onClick={async () => {
+              if (await askConfirm("Reset ALL Studio OS data to the demo seed? This deletes your real projects, tasks and invoices.")) resetDemoData();
             }}
             className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-medium border"
             style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}

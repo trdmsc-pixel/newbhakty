@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, RefreshCw } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { effectiveStatus, ExpensesPanel, GenerateInvoiceButton, InvoicesTable, LogInvoiceModal, MoneySummary, PayStatus } from "../components/Money";
+import { MoneyEye, useMoneyHidden } from "../privacy";
 
 /** Owner-only Money screen (also enforced by RLS on studio_payments / studio_expenses). */
 export const MoneyScreen: React.FC = () => {
+  useMoneyHidden();
   const { payments, settings, isOwner, reloadFromCloud, setRoute } = useStudioOS();
   // Invoices → Money: every issued invoice linked to a project gets (or refreshes) its row here.
   const [scan, setScan] = useState<{ busy: boolean; msg: string; unlinked: number }>({ busy: false, msg: "", unlinked: 0 });
@@ -44,6 +46,7 @@ export const MoneyScreen: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <MoneyEye label />
           <button
             type="button"
             onClick={() => runScan(false)}

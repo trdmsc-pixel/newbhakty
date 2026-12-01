@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useToast } from "../context/ToastContext";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { askConfirm, askPrompt } from "./ConfirmDialog";
 
 interface AnalyticsEvent {
   id: string;
@@ -176,7 +177,7 @@ export default function AnalyticsDashboard() {
   }, []);
 
   const clearLogs = async () => {
-    const confirmClear = window.confirm("Are you sure you want to permanently delete all analytics events and visitor location logs from the database, server, and local cache? This will free up storage on Supabase.");
+    const confirmClear = await askConfirm("Are you sure you want to permanently delete all analytics events and visitor location logs from the database, server, and local cache? This will free up storage on Supabase.");
     if (!confirmClear) return;
 
     setIsLoading(true);

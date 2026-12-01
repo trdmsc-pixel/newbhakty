@@ -14,6 +14,7 @@ import { uploadResumable } from "./resumableUpload";
 import { ReviewMedia, type ReviewMediaHandle, fmtTime, parseTime } from "../review/ReviewMedia";
 import { Receipt } from "../review/Receipt";
 import { ThemedSelect } from "../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../components/ConfirmDialog";
 
 // ───────────────────────────────────────────────────────────── shared
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -291,7 +292,7 @@ export const AttentionRequired: React.FC<{
   if (!total) return null;
 
   const approveGate = async (g: AttnGate) => {
-    if (!supabase || !window.confirm(`Approve "${g.name.replace(/^Ep \d+ · /, "")}"? The studio moves on to the next stage.`)) return;
+    if (!supabase || !await askConfirm(`Approve "${g.name.replace(/^Ep \d+ · /, "")}"? The studio moves on to the next stage.`)) return;
     setBusy(g.id);
     setErr("");
     const { data, error } = await supabase.rpc("portal_approve_gate", { p_gate_id: g.id, p_comment: null });
@@ -443,7 +444,7 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
   const v = versions.find((x) => x.id === vId) || versions[0];
   const decide = async (approve: boolean) => {
     if (!supabase) return;
-    if (approve && !window.confirm(`Approve "${a.name}"${v ? ` (${v.label || `v${v.version}`})` : ""}? The studio will treat it as the official reference.`)) return;
+    if (approve && !await askConfirm(`Approve "${a.name}"${v ? ` (${v.label || `v${v.version}`})` : ""}? The studio will treat it as the official reference.`)) return;
     setBusy(true);
     setErr("");
     const { error } = await supabase.rpc("portal_review_asset", { p_asset: a.id, p_version: v?.id || null, p_approve: approve, p_comment: note.trim() || null });
@@ -629,7 +630,7 @@ export const ProductionPanel: React.FC<{ projectId: string; onChanged?: () => vo
   const pct = shots.length ? Math.round((shots.filter((s) => s.client_status === "approved").length / shots.length) * 100) : 0;
   const review = async (s: PShot, approve: boolean) => {
     if (!supabase) return;
-    if (approve && !window.confirm(`Approve shot ${s.shot_code}?`)) return;
+    if (approve && !await askConfirm(`Approve shot ${s.shot_code}?`)) return;
     setBusy(true);
     setErr("");
     const { error } = await supabase.rpc("portal_review_shot", { p_shot: s.id, p_approve: approve, p_comment: note.trim() || null });
@@ -963,7 +964,7 @@ export const ChangeRequestsCard: React.FC<{ projectId: string; onChanged?: () =>
   };
   const decide = async (c: PChange, accept: boolean) => {
     if (!supabase) return;
-    if (!window.confirm(accept ? `Accept this proposal?\n\n${c.proposed_amount ? `${c.currency} ${Number(c.proposed_amount).toLocaleString()}` : "No extra cost"}${c.proposed_days ? ` · +${c.proposed_days} days` : ""}\n\nThe studio will update the scope, invoice and timeline.` : "Decline this proposal? Your original scope stays as it is.")) return;
+    if (!await askConfirm(accept ? `Accept this proposal?\n\n${c.proposed_amount ? `${c.currency} ${Number(c.proposed_amount).toLocaleString()}` : "No extra cost"}${c.proposed_days ? ` · +${c.proposed_days} days` : ""}\n\nThe studio will update the scope, invoice and timeline.` : "Decline this proposal? Your original scope stays as it is.")) return;
     setBusy(true);
     const { error } = await supabase.rpc("portal_decide_change_request", { p_id: c.id, p_accept: accept, p_comment: (comment[c.id] || "").trim() || null });
     setBusy(false);

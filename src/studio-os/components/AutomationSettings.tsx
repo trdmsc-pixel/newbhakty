@@ -7,6 +7,7 @@ import { GmailAccount } from "../InboxContext";
 import { studioApi } from "../api";
 import { SignaturesEditor } from "./SignaturesEditor";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 interface AIStatus {
   claude: boolean;
@@ -159,7 +160,7 @@ export const AutomationSettings: React.FC = () => {
   };
 
   const disconnect = async (acc: GmailAccount) => {
-    if (!window.confirm(`Disconnect ${acc.email}? Its stored token will be deleted.`)) return;
+    if (!await askConfirm(`Disconnect ${acc.email}? Its stored token will be deleted.`)) return;
     setBusy(acc.id);
     try {
       await studioApi("/api/studio-os/gmail/disconnect", { body: { account_id: acc.id } });
@@ -200,7 +201,7 @@ export const AutomationSettings: React.FC = () => {
   };
 
   const revokeToken = async (id: string) => {
-    if (!window.confirm("Revoke this token? Shortcuts using it will stop working.")) return;
+    if (!await askConfirm("Revoke this token? Shortcuts using it will stop working.")) return;
     await studioApi(`/api/studio-os/ingest-tokens/${id}`, { method: "DELETE" }).catch(() => {});
     load();
   };

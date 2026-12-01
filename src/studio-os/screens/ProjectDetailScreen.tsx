@@ -20,6 +20,7 @@ import { ApprovalHistory, AssetsAdmin, ChangeRequestsAdmin, ProjectMessagesPanel
 import { computeGenerationEstimate } from "../forecastEngine";
 import { GateStatus, GenerationBlockStatus, type StudioGate, type StudioTask, type StudioProject } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 const GATE_LABEL: Record<GateStatus, string> = { not_started: "Not started", in_work: "In work", waiting_on_client: "Awaiting client review", revising: "Revising", approved: "Completed", skipped: "Skipped" };
 const GATE_TONE: Record<GateStatus, { bg: string; fg: string }> = {
@@ -402,10 +403,10 @@ export const ProjectDetailScreen: React.FC = () => {
   const [multiEps, setMultiEps] = useState<number[]>([]);
   const [drawerGateId, setDrawerGateId] = useState<string | null>(null);
   /** Same stage, several episodes at once (e.g. "Generation" for Ep 3–5 → In work). */
-  const bulkEpisodeStatus = (eps: number[], stageSuffix: string, status: GateStatus) => {
+  const bulkEpisodeStatus = async (eps: number[], stageSuffix: string, status: GateStatus) => {
     const targets = projectGates.filter((g) => g.episode && eps.includes(g.episode) && g.name.replace(/^Ep \d+ · /, "") === stageSuffix && g.status !== status);
     if (!targets.length) return pushToast("Nothing to change", "info");
-    if (!window.confirm(`Set "${stageSuffix}" to ${GATE_LABEL[status]} for episodes ${eps.join(", ")}?\n\nThe client portal shows the change.`)) return;
+    if (!await askConfirm(`Set "${stageSuffix}" to ${GATE_LABEL[status]} for episodes ${eps.join(", ")}?\n\nThe client portal shows the change.`)) return;
     for (const g of targets) updateGate(g.id, { status });
     pushToast(`${stageSuffix} → ${GATE_LABEL[status]} for ${targets.length} episode${targets.length > 1 ? "s" : ""}`, "success");
   };
@@ -430,7 +431,7 @@ export const ProjectDetailScreen: React.FC = () => {
     : "—";
 
   /** Every milestone status change is visible in the client portal, so completing / un-completing asks first. */
-  const handleGateStatusChange = (gateId: string, status: GateStatus) => {
+  const handleGateStatusChange = async (gateId: string, status: GateStatus) => {
     const g = projectGates.find((x) => x.id === gateId);
     if (!g || g.status === status) return;
     if (status === "waiting_on_client") {
@@ -438,8 +439,8 @@ export const ProjectDetailScreen: React.FC = () => {
       return;
     }
     const shown = project?.portal_visible && g.portal_visible;
-    if (status === "approved" && !window.confirm(`Mark "${g.name}" as completed?${shown ? "\n\nThis shows as completed in the client portal." : ""}`)) return;
-    if (g.status === "approved" && !window.confirm(`Remove the completion from "${g.name}" and set it to ${GATE_LABEL[status]}?${shown ? "\n\nThe client portal will show it as not completed again." : ""}`)) return;
+    if (status === "approved" && !await askConfirm(`Mark "${g.name}" as completed?${shown ? "\n\nThis shows as completed in the client portal." : ""}`)) return;
+    if (g.status === "approved" && !await askConfirm(`Remove the completion from "${g.name}" and set it to ${GATE_LABEL[status]}?${shown ? "\n\nThe client portal will show it as not completed again." : ""}`)) return;
     updateGate(gateId, { status });
     pushToast(`${g.name} → ${GATE_LABEL[status]}${shown ? " · client portal updated" : ""}`, "success");
   };
@@ -449,7 +450,7 @@ export const ProjectDetailScreen: React.FC = () => {
   const openTaskList = tasks.filter((t) => t.project_id === project.id && t.status !== "done");
   const openGateList = projectGates.filter((g) => g.status !== "approved" && g.status !== "skipped");
 
-  const closeProject = () => {
+  const closeProject = async () => {
     const lines = [
       `Complete and close ${project.code} — ${project.title}?`,
       "",
@@ -458,7 +459,7 @@ export const ProjectDetailScreen: React.FC = () => {
       openTaskList.length ? `• ${openTaskList.length} open task${openTaskList.length > 1 ? "s" : ""} will be marked done` : null,
       "• Mark the final file(s) in Deliverables so the client can download them",
     ].filter(Boolean);
-    if (!window.confirm(lines.join("\n"))) return;
+    if (!await askConfirm(lines.join("\n"))) return;
     const now = new Date().toISOString();
     for (const g of openGateList) updateGate(g.id, { status: "approved", approved_at: g.approved_at || now });
     for (const t of openTaskList) updateTask(t.id, { status: "done", is_in_now: false });
@@ -467,14 +468,14 @@ export const ProjectDetailScreen: React.FC = () => {
     setTab("deliverables");
   };
   const removeProject = async () => {
-    if (!window.confirm(`Delete ${project.code} — ${project.title}? This permanently removes its stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
+    if (!await askConfirm(`Delete ${project.code} — ${project.title}? This permanently removes its stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
     const err = await deleteProject(project.id);
     if (err) return pushToast(`Couldn't delete: ${err}`, "error");
     pushToast(`${project.code} deleted`, "success");
     setRoute("projects");
   };
-  const reopenProject = () => {
-    if (!window.confirm(`Reopen ${project.code}? It will show as active again in the client portal.`)) return;
+  const reopenProject = async () => {
+    if (!await askConfirm(`Reopen ${project.code}? It will show as active again in the client portal.`)) return;
     updateProject(project.id, { status: "active", closed_at: undefined });
     pushToast(`${project.code} reopened`, "info");
   };

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { VideoBlock, PricingTier, PortfolioTab } from "../types";
 import { PORTFOLIO_VIDEOS, PRICING_TIERS } from "../data";
+import { askConfirm, askPrompt } from "../components/ConfirmDialog";
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,7 +76,7 @@ interface SiteDataContextProps {
   updatePricingTiers: (tiers: PricingTier[]) => Promise<boolean>;
   updatePortfolioTabs: (tabs: PortfolioTab[]) => Promise<boolean>;
   addMediaAsset: (name: string, url: string, type: "image" | "video") => Promise<MediaAsset | null>;
-  deleteMediaAsset: (id: string) => Promise<boolean>;
+  deleteMediaAsset: (id: string, opts?: { silent?: boolean }) => Promise<boolean>;
   updateBrandLogos: (logos: BrandLogo[]) => Promise<boolean>;
   updateTestimonials: (testimonials: Testimonial[]) => Promise<boolean>;
 }
@@ -829,23 +830,25 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // 6. DELETE MEDIA ASSET
   // Deletes the file from GitHub storage (media branch) and the library row, via the server.
-  const deleteMediaAsset = async (id: string): Promise<boolean> => {
+  const deleteMediaAsset = async (id: string, opts: { silent?: boolean } = {}): Promise<boolean> => {
     const asset = mediaAssets.find((item) => item.id === id);
     if (!asset) return false;
-    if (!window.confirm(`Delete "${asset.name}"?\n\nThe file is removed from GitHub storage and the library. This cannot be undone.`)) return false;
+    if (!opts.silent && !await askConfirm(`Delete "${asset.name}"?\n\nThe file is removed from GitHub storage and the library. This cannot be undone.`)) return false;
     const { adminAuthHeaders } = await import("../lib/adminAuth");
     const call = async (force: boolean) =>
       fetch(`/api/media-asset/${encodeURIComponent(id)}${force ? "?force=1" : ""}`, { method: "DELETE", headers: await adminAuthHeaders() });
     try {
       let res = await call(false);
       if (res.status === 409) {
+        if (opts.silent) return false;
         const body = await res.json().catch(() => ({}));
         const where = (body.usedIn || []).slice(0, 8).join("\n• ");
-        if (!window.confirm(`This file is still used on the site:\n• ${where}\n\nDelete anyway? Those places will show nothing until you pick another file.`)) return false;
+        if (!await askConfirm(`This file is still used on the site:\n• ${where}\n\nDelete anyway? Those places will show nothing until you pick another file.`)) return false;
         res = await call(true);
       }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (opts.silent) return false;
         window.alert(body.error || `Delete failed (${res.status}).`);
         return false;
       }

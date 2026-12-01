@@ -255,6 +255,19 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                           <GripVertical className="w-4 h-4 text-[var(--a-inverse-text)]" />
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          const ok = await onDeleteWork(work.id);
+                          if (ok && selectedWork?.id === work.id) setSelectedWorkId("");
+                        }}
+                        className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-[var(--a-danger-text,#E5484D)] opacity-50 group-hover/row:opacity-100 hover:bg-[rgba(229,72,77,0.12)] transition"
+                        title={`Delete ${work.title}`}
+                        aria-label={`Delete ${work.title}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                       <ListRow
                         id={work.id}
                         className="flex-1 min-w-0"

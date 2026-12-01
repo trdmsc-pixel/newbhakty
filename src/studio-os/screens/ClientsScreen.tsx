@@ -36,6 +36,7 @@ type Filter = "all" | "active" | "portal" | "waiting" | "unread";
 const VIEW_KEY = "sos_clients_view";
 import { CLIENT_FOCUS_KEY } from "../components/ClientPulse";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 interface PortalMessage {
   id: string;
@@ -401,7 +402,7 @@ export const ClientsScreen: React.FC = () => {
       }
     },
     onRevoke: async (ct) => {
-      if (!window.confirm(`Turn off portal access for ${ct.name}?`)) return;
+      if (!await askConfirm(`Turn off portal access for ${ct.name}?`)) return;
       try {
         await studioApi("/api/studio-os/portal/revoke", { body: { contact_id: ct.id } });
         pushToast("Portal access turned off", "success");
@@ -411,7 +412,7 @@ export const ClientsScreen: React.FC = () => {
       }
     },
     onRemoveContact: async (ct) => {
-      if (!window.confirm(`Remove ${ct.name} from this client?`)) return;
+      if (!await askConfirm(`Remove ${ct.name} from this client?`)) return;
       try {
         await studioApi(`/api/studio-os/contacts/${ct.id}`, { method: "DELETE" });
         pushToast("Contact removed", "success");
@@ -425,7 +426,7 @@ export const ClientsScreen: React.FC = () => {
   /** Permanently delete a client and everything linked to them (typed-name confirmation). */
   const deleteClient = async (c: StudioClient) => {
     const projectCount = projects.filter((p) => p.client_id === c.id).length;
-    const typed = window.prompt(
+    const typed = await askPrompt(
       [
         `Permanently delete ${c.name}?`,
         "",

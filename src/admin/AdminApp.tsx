@@ -47,6 +47,7 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
+import { askConfirm, askPrompt } from "../components/ConfirmDialog";
 
 // Notification Audio Context
 let notificationAudioContext: AudioContext | null = null;
@@ -386,7 +387,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleDeleteSubmission = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this inquiry?")) return false;
+    if (!await askConfirm("Are you sure you want to delete this inquiry?")) return false;
     setSubmissions((prev) => prev.filter((s) => s.id !== id));
     if (!supabase) return true;
     try {
@@ -433,7 +434,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleDeleteWork = async (id: string) => {
-    if (!confirm("Are you sure you want to remove this film from the portfolio?")) return false;
+    if (!await askConfirm("Are you sure you want to remove this film from the portfolio?")) return false;
     const updated = portfolioWorks.filter((w) => w.id !== id);
     await updatePortfolioWorks(updated);
     toast.success("Film removed from curation");
@@ -470,7 +471,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleDeleteTab = async (id: string) => {
-    if (!confirm("Delete this portfolio category? Films under this category will remain.")) return false;
+    if (!await askConfirm("Delete this portfolio category? Films under this category will remain.")) return false;
     const updated = portfolioTabs.filter((t) => t.id !== id);
     await updatePortfolioTabs(updated);
     toast.success("Portfolio category removed");
@@ -504,7 +505,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleDeleteBrandLogo = async (id: string) => {
-    if (!confirm("Remove this client logo from the marquee?")) return false;
+    if (!await askConfirm("Remove this client logo from the marquee?")) return false;
     const updated = brandLogos.filter((l) => l.id !== id);
     await updateBrandLogos(updated);
     toast.success("Client logo removed");
@@ -540,7 +541,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleDeleteTestimonial = async (id: string) => {
-    if (!confirm("Delete this testimonial?")) return false;
+    if (!await askConfirm("Delete this testimonial?")) return false;
     const updated = testimonials.filter((t) => t.id !== id);
     await updateTestimonials(updated);
     toast.success("Testimonial removed");
@@ -573,7 +574,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleDeleteNavItem = async (id: string) => {
-    if (!confirm("Delete this navigation item?")) return false;
+    if (!await askConfirm("Delete this navigation item?")) return false;
     const updated = navigationMenu.filter((item) => item.id !== id);
     await updateNavigationMenu(updated);
     toast.success("Navigation link removed");
@@ -608,8 +609,23 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    let file = e.target.files?.[0];
+    let replaceOld: string | undefined;
     if (!file) return;
+    e.target.value = "";
+    {
+      const { resolveDuplicate, renameFile } = await import("./mediaDuplicate");
+      const isVid = file.type.startsWith("video") || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+      const d = await resolveDuplicate(file.name, isVid ? "video" : "image", mediaAssets as any);
+      if (!d) return;
+      if (d.kind === "use") {
+        if (uploadModal.targetKey) handleSettingChange(uploadModal.targetKey, d.asset.url);
+        toast.success(`Using “${d.asset.name}” from the library — nothing uploaded.`);
+        return;
+      }
+      file = renameFile(file, d.name);
+      replaceOld = d.replace?.id;
+    }
 
     setUploadModal({
       active: true,
@@ -628,6 +644,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       // Add to global media assets
       const isVideo = file.type.startsWith("video") || file.name.endsWith(".mp4") || file.name.endsWith(".webm");
       await addMediaAsset(file.name, uploadedUrl, isVideo ? "video" : "image");
+      if (replaceOld) await deleteMediaAsset(replaceOld, { silent: true });
 
       // If tied to a specific setting or work
       if (uploadModal.targetKey) {
@@ -827,7 +844,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       />
 
       {/* Tab content wrapped in AnimatePresence with direction-aware sliding fades */}
-      <MediaUploadContext.Provider value={{ onUploaded: (name, url, kind) => addMediaAsset(name, url, kind) }}>
+      <MediaUploadContext.Provider value={{ onUploaded: (name, url, kind) => addMediaAsset(name, url, kind), assets: mediaAssets, removeAsset: (id) => deleteMediaAsset(id, { silent: true }) }}>
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTab}
