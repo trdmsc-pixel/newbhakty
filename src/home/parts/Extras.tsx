@@ -3,8 +3,8 @@ import type { VideoBlock } from "../../types";
 import type { Home } from "../useHome";
 import { mediaUrl } from "../useHome";
 import { track } from "../tracking";
-import { AutoVideo, IconArrow, IconClose, IconPlay, Reveal } from "./Media";
-import { Player, WorkSection, trapTab, useLightbox } from "./Work";
+import { AutoVideo, IconArrow, IconPlay, Reveal } from "./Media";
+import { Player, StageClose, WorkSection, backdropClose, trapTab, useLightbox } from "./Work";
 
 /** One admin-defined extra section (Homepage → Gallery & sections → Extra sections). */
 export interface Extra extends Record<string, string> {
@@ -24,15 +24,13 @@ export interface Extra extends Record<string, string> {
 const VideoLightbox: React.FC<{ url: string; poster: string; title: string; onClose: () => void }> = ({ url, poster, title, onClose }) => {
   const closeRef = useLightbox(onClose);
   return (
-    <div className="hp-lb" role="dialog" aria-modal="true" aria-label={title || "Video"} onKeyDown={trapTab}>
+    <div className="hp-lb" role="dialog" aria-modal="true" aria-label={title || "Video"} onKeyDown={trapTab} onClick={backdropClose(onClose)}>
       <div className="hp-lb__top">
         <span className="hp-micro hp-muted">{title}</span>
-        <button ref={closeRef} type="button" className="hp-icon-btn" aria-label="Close" onClick={onClose}>
-          <IconClose />
-        </button>
       </div>
       <div className="hp-lb__body">
         <div className="hp-lb__stage">
+          <StageClose ref={closeRef} onClose={onClose} />
           <Player url={url} poster={poster} title={title || "Video"} />
         </div>
       </div>

@@ -15,8 +15,8 @@ export const isConstrained = () => {
 
 export const canHover = () => typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
 
-export const isVideoFile = (url: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url || "") || !!driveId(url || "");
-export const videoType = (url: string) => (/\.webm(\?|#|$)/i.test(url) ? "video/webm" : driveId(url) ? undefined : "video/mp4");
+export const isVideoFile = (url: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url || "") || !!driveId(url || "") || /^\/api\/drive\//.test(url || "");
+export const videoType = (url: string) => (/\.webm(\?|#|$)/i.test(url) ? "video/webm" : driveId(url) || /^\/api\/drive\//.test(url) ? undefined : "video/mp4");
 
 /** Makes a video harder to save: no download button, no picture-in-picture, no right-click menu. */
 export const noSave = {

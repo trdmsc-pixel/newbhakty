@@ -89,7 +89,7 @@ export function mediaUrl(url: string): string {
   if (!url) return url;
   // Drive links play as a plain video file (no Drive player, no download button).
   const gd = driveId(url);
-  if (gd) return `https://drive.usercontent.google.com/download?id=${gd}&export=download&confirm=t`;
+  if (gd) return `/api/drive/${gd}`;
   const m = url.match(/^\/api\/media\/([A-Za-z0-9][A-Za-z0-9._-]{0,250})$/);
   return m ? `https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/media/${encodeURIComponent(m[1])}` : url;
 }

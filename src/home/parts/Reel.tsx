@@ -1,8 +1,8 @@
 import React, { useMemo, useRef, useState } from "react";
 import type { Home } from "../useHome";
 import { toSeconds } from "../useHome";
-import { IconClose, LogoMark } from "./Media";
-import { Player, trapTab, useLightbox } from "./Work";
+import { LogoMark } from "./Media";
+import { Player, StageClose, backdropClose, trapTab, useLightbox } from "./Work";
 import { embedUrl } from "./Media";
 
 interface Cue {
@@ -30,15 +30,13 @@ export const ReelLightbox: React.FC<{ h: Home; logoUrl: string; fallbackUrl: str
   const active = showCues ? cues.filter((c) => t >= c.at && t < c.at + len).pop() : undefined;
 
   return (
-    <div className="hp-lb" role="dialog" aria-modal="true" aria-label="Showreel" onKeyDown={trapTab}>
+    <div className="hp-lb" role="dialog" aria-modal="true" aria-label="Showreel" onKeyDown={trapTab} onClick={backdropClose(onClose)}>
       <div className="hp-lb__top">
         <span className="hp-micro hp-muted">{h.s("hp_reel_label")}</span>
-        <button ref={closeRef} type="button" className="hp-icon-btn" aria-label="Close reel" onClick={onClose}>
-          <IconClose />
-        </button>
       </div>
       <div className="hp-lb__body">
         <div className="hp-lb__stage">
+          <StageClose ref={closeRef} onClose={onClose} label="Close reel" />
           <Player url={url} poster={h.s("hp_reel_poster")} title="The Chanting Studio showreel" onTime={setT} videoRef={videoRef} />
           {active && (
             <div key={active.i} className="hp-cue" data-style={active.style || "display"} style={{ ["--cue-ms" as any]: `${len * 1000}ms` }} aria-live="polite">

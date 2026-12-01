@@ -784,3 +784,19 @@
 }
 .hp .hp-portrait--cutout .hp-portrait__cap { position: static; margin-top: -8px; text-align: center; }
 .hp .hp-portrait:not(.hp-portrait--cutout) .hp-portrait__img, .hp .hp-portrait:not(.hp-portrait--cutout) .hp-portrait__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* Lightbox: header and floating bars step aside; close sits on the video's top-right corner. */
+html.hp-lb-open .hp-header, html.hp-lb-open .hp-mbar, html.hp-lb-open .hp-consent { visibility: hidden; }
+.hp-lb { z-index: 1000; cursor: zoom-out; }
+.hp-lb__stage, .hp-lb__info, .hp-lb button, .hp-lb a { cursor: auto; }
+.hp-lb button, .hp-lb a { cursor: pointer; }
+.hp-lb__x {
+  position: absolute; top: 12px; right: 12px; z-index: 5;
+  width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center;
+  background: rgba(10, 10, 12, 0.62); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  transition: background .2s, transform .2s;
+}
+.hp-lb__x:hover { background: rgba(10, 10, 12, 0.85); transform: scale(1.06); }
+.hp-lb__x:focus-visible { outline: 2px solid var(--accent, #fff); outline-offset: 2px; }
+@media (max-width: 760px) { .hp-lb__x { top: 8px; right: 8px; width: 40px; height: 40px; } }

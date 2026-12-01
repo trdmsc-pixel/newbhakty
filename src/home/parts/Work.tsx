@@ -348,6 +348,7 @@ export function useLightbox(onClose: () => void) {
     const prev = document.activeElement as HTMLElement | null;
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
+    document.documentElement.classList.add("hp-lb-open");
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -355,12 +356,25 @@ export function useLightbox(onClose: () => void) {
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = overflow;
+      document.documentElement.classList.remove("hp-lb-open");
       window.removeEventListener("keydown", onKey);
       prev?.focus?.();
     };
   }, [onClose]);
   return closeRef;
 }
+
+/** Click anywhere outside the video frame, the project text or a control closes the lightbox. */
+export const backdropClose = (onClose: () => void) => (e: React.MouseEvent) => {
+  if (!(e.target as Element).closest(".hp-lb__stage, .hp-lb__info, button, a, input")) onClose();
+};
+
+/** Close button pinned to the top-right corner of the video frame. */
+export const StageClose = React.forwardRef<HTMLButtonElement, { onClose: () => void; label?: string }>(({ onClose, label = "Close video" }, ref) => (
+  <button ref={ref} type="button" className="hp-lb__x" aria-label={label} onClick={onClose}>
+    <IconClose />
+  </button>
+));
 
 /** Keeps Tab inside the dialog. */
 export const trapTab = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -421,7 +435,7 @@ const ProjectLightbox: React.FC<{
   const go = (d: 1 | -1) => list.length > 1 && onNavigate(list[(idx + d + list.length) % list.length]);
   const full = fullVideoOf(work);
   return (
-    <div className="hp-lb" role="dialog" aria-modal="true" aria-label={work.title} onKeyDown={trapTab}>
+    <div className="hp-lb" role="dialog" aria-modal="true" aria-label={work.title} onKeyDown={trapTab} onClick={backdropClose(onClose)}>
       <div className="hp-lb__top">
         <span className="hp-micro hp-muted">
           {idx + 1} / {list.length}
@@ -437,13 +451,11 @@ const ProjectLightbox: React.FC<{
               </button>
             </>
           )}
-          <button ref={closeRef} type="button" className="hp-icon-btn" aria-label="Close" onClick={onClose}>
-            <IconClose />
-          </button>
         </div>
       </div>
       <div className="hp-lb__project">
         <div className="hp-lb__stage" key={work.id}>
+          <StageClose ref={closeRef} onClose={onClose} />
           {full ? <Player url={full} poster={work.imageUrl} title={work.title} /> : work.imageUrl ? <img src={mediaUrl(work.imageUrl)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
         </div>
         <div className="hp-lb__info">
