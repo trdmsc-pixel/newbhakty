@@ -26,6 +26,7 @@ import {
   Search,
   Sparkles,
   Sun,
+  UploadCloud,
   X,
 } from "lucide-react";
 
@@ -40,8 +41,34 @@ export interface AdminShellProps {
   commandItems: CommandItem[];
   /** Small "needs input" counts beside website items. */
   websiteBadges?: Record<string, number>;
+  /** Publish all website edits (always reachable from the sidebar). */
+  onPublish?: () => void;
+  publishing?: boolean;
+  hasUnpublished?: boolean;
   children: React.ReactNode;
 }
+
+/** Publish button used in the sidebar and the mobile menu. */
+const PublishButton: React.FC<{ onPublish: () => void; publishing?: boolean; pending?: boolean; compact?: boolean; big?: boolean }> = ({ onPublish, publishing, pending, compact, big }) => (
+  <button
+    type="button"
+    onClick={onPublish}
+    disabled={publishing}
+    title={pending ? "Publish all changes to the live website (⌘S)" : "Everything is published (⌘S)"}
+    aria-label="Publish changes"
+    className={`a-shine relative w-full inline-flex items-center justify-center gap-2 rounded-full font-semibold text-white transition-transform active:scale-[0.97] disabled:opacity-70 cursor-pointer ${big ? "h-12 text-[0.9375rem]" : compact ? "h-10" : "h-11 text-[0.9em]"}`}
+    style={{ background: "var(--a-accent)", boxShadow: pending ? "0 8px 22px -10px var(--a-accent)" : "none" }}
+  >
+    {publishing ? <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" /> : <UploadCloud className="w-4 h-4" />}
+    {!compact && <span>{publishing ? "Publishing…" : pending ? "Publish changes" : "Published"}</span>}
+    {pending && !publishing && (
+      <span className="absolute top-1.5 right-2 flex h-2.5 w-2.5" aria-label="Unpublished changes">
+        <span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-70 animate-ping" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+      </span>
+    )}
+  </button>
+);
 
 export const MAIN_WEBSITE_TABS = [
   { id: "design", label: "Design", icon: Palette },
@@ -66,6 +93,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   onToggleDarkMode,
   commandItems,
   websiteBadges = {},
+  onPublish,
+  publishing,
+  hasUnpublished,
   children,
 }) => {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -238,8 +268,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </div>
           </div>
 
-          {/* Sidebar Bottom: Live Site, Light/Dark Toggle, Sign Out */}
+          {/* Sidebar Bottom: Publish, Light/Dark Toggle, Sign Out */}
           <div className="px-3 py-[0.6em] border-t space-y-2" style={{ borderColor: "var(--a-line)" }}>
+            {onPublish && <PublishButton onPublish={onPublish} publishing={publishing} pending={hasUnpublished} compact={sidebarCollapsed} />}
 
             <div className="flex items-center justify-between gap-2 pt-1">
               {/* Two-icon Sun / Moon pill matching Studio OS */}
@@ -505,7 +536,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               </div>
             </div>
 
-            <div className="p-3 border-t shrink-0" style={{ borderColor: "var(--a-line)" }}>
+            <div className="p-3 border-t shrink-0 space-y-2" style={{ borderColor: "var(--a-line)" }}>
+              {onPublish && <PublishButton onPublish={onPublish} publishing={publishing} pending={hasUnpublished} big />}
               <button
                 type="button"
                 onClick={onLogout}

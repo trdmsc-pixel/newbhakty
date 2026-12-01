@@ -792,6 +792,9 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       onToggleDarkMode={toggleDarkMode}
       commandItems={commandItems}
       websiteBadges={websiteBadges}
+      onPublish={handleSaveSettings}
+      publishing={isSavingSettings}
+      hasUnpublished={hasUnsavedSettings}
     >
       {/* Hidden file input for uploads */}
       <input

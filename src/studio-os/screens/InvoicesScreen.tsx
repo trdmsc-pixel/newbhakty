@@ -340,6 +340,9 @@ export const InvoicesScreen: React.FC = () => {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [editKey, setEditKey] = useState(0);
+  // Settings tab registers its save here so the header can save too (no scrolling to the bottom).
+  const settingsSave = useRef<null | (() => Promise<void>)>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [billing, setBilling] = useState<Record<string, ClientBilling>>({});
   const [links, setLinks] = useState<Record<string, string[]>>({});
   const [autoOpen, setAutoOpen] = useState(false);
@@ -514,6 +517,24 @@ export const InvoicesScreen: React.FC = () => {
         </div>
         <div className="flex gap-2">
           <Pills id="inv-tabs" value={tab} onChange={setTab} options={[{ id: "invoices", label: "Invoices" }, { id: "services", label: "Services" }, { id: "settings", label: "Settings" }]} />
+          {tab === "settings" && (
+            <Btn
+              tone="primary"
+              icon={savingSettings ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              disabled={savingSettings}
+              onClick={async () => {
+                if (!settingsSave.current) return;
+                setSavingSettings(true);
+                try {
+                  await settingsSave.current();
+                } finally {
+                  setSavingSettings(false);
+                }
+              }}
+            >
+              Save settings
+            </Btn>
+          )}
           <Btn tone="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
             New invoice
           </Btn>
@@ -637,6 +658,7 @@ export const InvoicesScreen: React.FC = () => {
           settings={settings}
           nextNumber={nextNumber}
           issuedCount={rows.filter((r) => r.number).length}
+          saveRef={settingsSave}
           onSaved={async (s, n) => {
             await saveSettings(s, n);
             await refresh();
@@ -1449,12 +1471,20 @@ const ImageSetting: React.FC<{ label: string; hint: string; value: string | null
   );
 };
 
-const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: number; issuedCount: number; onSaved: (s: Partial<SettingsData>, n?: number) => Promise<void> }> = ({ settings, nextNumber, issuedCount, onSaved }) => {
+const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: number; issuedCount: number; saveRef?: React.MutableRefObject<null | (() => Promise<void>)>; onSaved: (s: Partial<SettingsData>, n?: number) => Promise<void> }> = ({ settings, nextNumber, issuedCount, saveRef, onSaved }) => {
   const [s, setS] = useState<Record<string, any>>(settings);
   const [next, setNext] = useState(nextNumber);
   const [saving, setSaving] = useState(false);
   useEffect(() => setS(settings), [settings]);
   useEffect(() => setNext(nextNumber), [nextNumber]);
+  // Header "Save settings" uses the same save, with the latest values.
+  useEffect(() => {
+    if (!saveRef) return;
+    saveRef.current = () => onSaved(s as Partial<SettingsData>, next !== nextNumber ? next : undefined);
+    return () => {
+      saveRef.current = null;
+    };
+  });
   const f = (k: string, label: string, opts: { hint?: string; area?: number; type?: string; className?: string } = {}) => (
     <Field label={label} hint={opts.hint} className={opts.className}>
       {opts.area ? (
