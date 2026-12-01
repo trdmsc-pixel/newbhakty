@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { mediaUrl } from "../useHome";
+import { drivePoster, driveId, mediaUrl } from "../useHome";
 
 // ───────────────────────────────────────────── environment helpers
 
@@ -15,8 +15,16 @@ export const isConstrained = () => {
 
 export const canHover = () => typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
 
-export const isVideoFile = (url: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url || "");
-export const videoType = (url: string) => (/\.webm(\?|#|$)/i.test(url) ? "video/webm" : "video/mp4");
+export const isVideoFile = (url: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url || "") || !!driveId(url || "");
+export const videoType = (url: string) => (/\.webm(\?|#|$)/i.test(url) ? "video/webm" : driveId(url) ? undefined : "video/mp4");
+
+/** Makes a video harder to save: no download button, no picture-in-picture, no right-click menu. */
+export const noSave = {
+  controlsList: "nodownload noremoteplayback",
+  disablePictureInPicture: true,
+  disableRemotePlayback: true,
+  onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+} as any;
 
 /** YouTube / Vimeo / Drive links → an embeddable player URL. */
 export function embedUrl(url: string): string | null {
@@ -25,8 +33,6 @@ export function embedUrl(url: string): string | null {
   if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
   const vm = url.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/([\w]+))?/i);
   if (vm) return `https://player.vimeo.com/video/${vm[1]}?autoplay=1${vm[2] ? `&h=${vm[2]}` : ""}&title=0&byline=0&portrait=0&dnt=1`;
-  const gd = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/i);
-  if (gd) return `https://drive.google.com/file/d/${gd[1]}/preview`;
   return null;
 }
 
@@ -94,7 +100,7 @@ interface AutoVideoProps {
  */
 export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poster: rawPoster, label, className = "", lazy = true, onPlaying, paused = false }) => {
   const sources = rawSources.map((u) => mediaUrl(u));
-  const poster = rawPoster ? mediaUrl(rawPoster) : rawPoster;
+  const poster = rawPoster ? mediaUrl(rawPoster) : drivePoster(rawSources.find(Boolean) || "");
   const ref = useRef<HTMLVideoElement | null>(null);
   const [near, setNear] = useState(!lazy);
   const [visible, setVisible] = useState(false);
@@ -143,6 +149,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poste
         preload={near && allowed ? "metadata" : "none"}
         poster={poster || undefined}
         aria-label={label}
+        {...noSave}
         onPlaying={() => {
           setPlaying(true);
           onPlaying?.();
@@ -158,7 +165,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poste
 /** Poster that plays a muted preview on hover (desktop only). */
 export const HoverVideo: React.FC<{ src: string; poster?: string; label: string; enabled: boolean; active: boolean }> = ({ src: rawSrc, poster: rawPoster, label, enabled, active }) => {
   const src = mediaUrl(rawSrc);
-  const poster = rawPoster ? mediaUrl(rawPoster) : rawPoster;
+  const poster = rawPoster ? mediaUrl(rawPoster) : drivePoster(rawSrc);
   const ref = useRef<HTMLVideoElement | null>(null);
   const [armed, setArmed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -182,10 +189,10 @@ export const HoverVideo: React.FC<{ src: string; poster?: string; label: string;
       {poster ? (
         <img src={poster} alt="" loading="lazy" decoding="async" />
       ) : src && isVideoFile(src) ? (
-        <video src={firstFrame(src)} muted playsInline preload="metadata" aria-hidden="true" style={{ opacity: 1 }} />
+        <video src={firstFrame(src)} muted playsInline preload="metadata" aria-hidden="true" style={{ opacity: 1 }} {...noSave} />
       ) : null}
       {ok && armed && (
-        <video ref={ref} className={playing ? "is-playing" : ""} src={src} muted loop playsInline preload="auto" aria-label={label} onPlaying={() => setPlaying(true)} autoPlay />
+        <video ref={ref} className={playing ? "is-playing" : ""} src={src} muted loop playsInline preload="auto" aria-label={label} {...noSave} onPlaying={() => setPlaying(true)} autoPlay />
       )}
     </>
   );

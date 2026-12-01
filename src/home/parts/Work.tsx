@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { VideoBlock } from "../../types";
 import type { Home } from "../useHome";
 import { track } from "../tracking";
-import { mediaUrl } from "../useHome";
-import { AutoVideo, HoverVideo, IconArrow, IconClose, IconLeft, IconPlay, IconRight, Reveal, embedUrl, firstFrame, isVideoFile, prefersReducedMotion } from "./Media";
+import { drivePoster, mediaUrl } from "../useHome";
+import { AutoVideo, HoverVideo, noSave, IconArrow, IconClose, IconLeft, IconPlay, IconRight, Reveal, embedUrl, firstFrame, isVideoFile, prefersReducedMotion } from "./Media";
 
 /** Work category value → the form's project type, for "Want something like this?". */
 export const CATEGORY_TO_TYPE: Record<string, string> = {
@@ -211,7 +211,7 @@ export const WorkSection: React.FC<WorkProps> = ({ h, works, initialFilter, filt
           <div className="hp-show__list" role="tablist" aria-label="Projects">
             {shown.map((w, i) => (
               <button key={w.id} type="button" role="tab" className="hp-show__item" aria-current={i === auto.i} aria-selected={i === auto.i} onClick={() => auto.setI(i)} onDoubleClick={() => openWork(w)}>
-                <span className="hp-show__thumb">{w.imageUrl ? <img src={mediaUrl(w.imageUrl)} alt="" loading="lazy" /> : previewOf(w) ? <video src={firstFrame(mediaUrl(previewOf(w)))} muted playsInline preload="metadata" /> : null}</span>
+                <span className="hp-show__thumb">{w.imageUrl ? <img src={mediaUrl(w.imageUrl)} alt="" loading="lazy" /> : previewOf(w) ? (drivePoster(previewOf(w)) ? <img src={drivePoster(previewOf(w))} alt="" loading="lazy" /> : <video src={firstFrame(mediaUrl(previewOf(w)))} muted playsInline preload="metadata" {...noSave} />) : null}</span>
                 <span>
                   <span className="hp-work__title" style={{ fontSize: 15, display: "block" }}>{w.title}</span>
                   <span className="hp-micro hp-muted">{[w.client, w.year].filter(Boolean).join(" · ")}</span>
@@ -230,7 +230,7 @@ export const WorkSection: React.FC<WorkProps> = ({ h, works, initialFilter, filt
           <div className="hp-strip" role="tablist" aria-label="Projects" ref={railRef}>
             {shown.map((w, i) => (
               <button key={w.id} type="button" role="tab" className="hp-strip__frame" aria-current={i === auto.i} aria-selected={i === auto.i} aria-label={w.title} onClick={() => auto.setI(i)}>
-                {w.imageUrl ? <img src={mediaUrl(w.imageUrl)} alt="" loading="lazy" /> : previewOf(w) ? <video src={firstFrame(mediaUrl(previewOf(w)))} muted playsInline preload="metadata" /> : null}
+                {w.imageUrl ? <img src={mediaUrl(w.imageUrl)} alt="" loading="lazy" /> : previewOf(w) ? (drivePoster(previewOf(w)) ? <img src={drivePoster(previewOf(w))} alt="" loading="lazy" /> : <video src={firstFrame(mediaUrl(previewOf(w)))} muted playsInline preload="metadata" {...noSave} />) : null}
               </button>
             ))}
           </div>
@@ -387,7 +387,7 @@ export const Player: React.FC<{ url: string; poster?: string; title: string; aut
   videoRef,
 }) => {
   const url = mediaUrl(rawUrl);
-  const poster = rawPoster ? mediaUrl(rawPoster) : rawPoster;
+  const poster = rawPoster ? mediaUrl(rawPoster) : drivePoster(rawUrl);
   const embed = embedUrl(url);
   if (embed) return <iframe src={embed} title={title} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen loading="lazy" />;
   if (!url) return null;
@@ -401,6 +401,7 @@ export const Player: React.FC<{ url: string; poster?: string; title: string; aut
       playsInline
       preload="metadata"
       aria-label={title}
+      {...noSave}
       onTimeUpdate={(e) => onTime?.((e.target as HTMLVideoElement).currentTime)}
     />
   );

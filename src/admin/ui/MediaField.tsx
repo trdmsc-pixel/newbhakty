@@ -2,6 +2,7 @@ import React, { createContext, useContext, useRef, useState } from "react";
 import { Upload, FolderOpen, Copy, Check, X, Film, Image as ImageIcon, Link2, Loader2 } from "lucide-react";
 import { useToast } from "../../context/ToastContext";
 import { Button } from "./Button";
+import { driveId, drivePoster, mediaUrl } from "../../home/useHome";
 import { uploadToCloudinary, MEDIA_UPLOAD_LIMIT_MB } from "../../lib/cloudinary";
 import { describeMedia, imagePreview, pickPosterFrame, type MediaMeta } from "./mediaAI";
 
@@ -34,7 +35,7 @@ export interface MediaFieldProps {
   aiContext?: string;
 }
 
-const looksLikeVideo = (url: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url) || /youtu\.?be|vimeo\.com/i.test(url);
+const looksLikeVideo = (url: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url) || /youtu\.?be|vimeo\.com|drive\.google\.com/i.test(url);
 
 export const MediaField: React.FC<MediaFieldProps> = ({
   value,
@@ -62,7 +63,8 @@ export const MediaField: React.FC<MediaFieldProps> = ({
   const cleanUrl = (value || "").trim();
   const isVideo = type === "video" || (type === "auto" && looksLikeVideo(cleanUrl));
   const isEmbed = /youtu\.?be|vimeo\.com/i.test(cleanUrl);
-  const fileName = cleanUrl ? cleanUrl.split("/").pop()?.split("?")[0] || cleanUrl : placeholder;
+  const isDrive = !!driveId(cleanUrl);
+  const fileName = isDrive ? "Google Drive · share as “Anyone with the link”" : cleanUrl ? cleanUrl.split("/").pop()?.split("?")[0] || cleanUrl : placeholder;
   const accept = type === "video" ? "video/*" : type === "image" ? "image/*" : "image/*,video/*";
 
   const handleCopy = () => {
@@ -166,7 +168,11 @@ export const MediaField: React.FC<MediaFieldProps> = ({
               <Loader2 className="w-5 h-5 animate-spin text-[var(--a-accent)]" />
             ) : cleanUrl && !isEmbed ? (
               isVideo ? (
-                <video ref={videoRef} src={cleanUrl} muted loop playsInline preload="metadata" className="w-full h-full object-cover" />
+                isDrive ? (
+                  <img src={drivePoster(cleanUrl)} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  <video ref={videoRef} src={mediaUrl(cleanUrl)} muted loop playsInline preload="metadata" className="w-full h-full object-cover" />
+                )
               ) : (
                 <img src={cleanUrl} alt="" className="w-full h-full object-contain p-0.5" referrerPolicy="no-referrer" />
               )
@@ -259,7 +265,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
                 applyLink();
               } else if (e.key === "Escape") setLinkMode(false);
             }}
-            placeholder={type === "video" ? "https://… .mp4 / .webm, YouTube or Vimeo link, or /api/media/…" : "https://… image link or /api/media/…"}
+            placeholder={type === "video" ? "Google Drive link, https://… .mp4 / .webm, YouTube / Vimeo, or /api/media/…" : "https://… image link or /api/media/…"}
             className="flex-1 min-w-0 h-10 px-3.5 rounded-[12px] border border-[var(--a-line)] bg-[var(--a-surface)] text-[var(--a-text)] text-sm font-mono outline-none focus:border-[var(--a-accent)]"
             aria-label="Media link"
           />

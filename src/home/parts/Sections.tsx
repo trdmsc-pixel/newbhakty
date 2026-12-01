@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import type { Home } from "../useHome";
-import { mediaUrl, whatsappLink } from "../useHome";
+import { drivePoster, mediaUrl, whatsappLink } from "../useHome";
 import type { BrandLogo, NavigationMenuItem, Testimonial } from "../../context/SiteDataContext";
 import { track } from "../tracking";
-import { AutoVideo, IconArrow, IconClose, IconMenu, IconPause, IconPlay, IconWhatsApp, LogoMark, Reveal, isConstrained, prefersReducedMotion, useInView, type LogoArrangement } from "./Media";
+import { AutoVideo, noSave, IconArrow, IconClose, IconMenu, IconPause, IconPlay, IconWhatsApp, LogoMark, Reveal, isConstrained, prefersReducedMotion, useInView, type LogoArrangement } from "./Media";
 
 export type Go = (target: string) => void;
 
@@ -715,7 +715,7 @@ export const Testimonials: React.FC<{ h: Home; list: Testimonial[] }> = ({ h, li
         <div className="hp-quotes">
           {quotes.map((q, i) => (
             <Reveal as="figure" key={q.id} className="hp-quote" delay={i * 80}>
-              {q.video_url && <video src={mediaUrl(q.video_url)} controls playsInline preload="metadata" aria-label={`Video testimonial from ${q.client_name}`} />}
+              {q.video_url && <video src={mediaUrl(q.video_url)} poster={drivePoster(q.video_url) || undefined} controls playsInline preload="metadata" {...noSave} aria-label={`Video testimonial from ${q.client_name}`} />}
               <blockquote>“{q.text.replace(/^[“"]|[”"]$/g, "")}”</blockquote>
               <figcaption>
                 <div style={{ fontWeight: 600 }}>{q.client_name}</div>

@@ -72,8 +72,24 @@ export function toSeconds(t: string): number {
  * the browser saves a serverless hop per asset (faster hero poster / LCP).
  * Drive streams and anything else keep going through the server.
  */
+/** Google Drive file id from any share link (file/d/ID, open?id=ID, uc?id=ID). */
+export function driveId(url: string): string | null {
+  if (!url || !/drive\.google\.com|drive\.usercontent\.google\.com|docs\.google\.com/i.test(url)) return null;
+  const m = url.match(/\/file\/d\/([\w-]{10,})/) || url.match(/[?&]id=([\w-]{10,})/);
+  return m ? m[1] : null;
+}
+
+/** Still frame Google makes for a Drive video — used as the poster when none is set. */
+export const drivePoster = (url: string) => {
+  const id = driveId(url);
+  return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1920` : "";
+};
+
 export function mediaUrl(url: string): string {
   if (!url) return url;
+  // Drive links play as a plain video file (no Drive player, no download button).
+  const gd = driveId(url);
+  if (gd) return `https://drive.usercontent.google.com/download?id=${gd}&export=download&confirm=t`;
   const m = url.match(/^\/api\/media\/([A-Za-z0-9][A-Za-z0-9._-]{0,250})$/);
   return m ? `https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/media/${encodeURIComponent(m[1])}` : url;
 }
