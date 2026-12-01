@@ -14,10 +14,10 @@ export const MediaUploadContext = createContext<{ onUploaded?: (name: string, ur
 
 export const uploadLimitHint = (type: "image" | "video" | "auto" = "auto") =>
   type === "video"
-    ? `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · MP4 / WebM / MOV · uploaded at full quality`
+    ? `MP4 / WebM / MOV · over 30 s is trimmed to 30 s · over ${MEDIA_UPLOAD_LIMIT_MB} MB is optimised to fit, keeping quality`
     : type === "image"
     ? `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · JPG / PNG / WebP / AVIF / GIF / SVG`
-    : `Max ${MEDIA_UPLOAD_LIMIT_MB} MB per file · images or videos`;
+    : `Images up to ${MEDIA_UPLOAD_LIMIT_MB} MB · videos trimmed to 30 s and optimised to fit`;
 
 export interface MediaFieldProps {
   value: string;
@@ -75,8 +75,9 @@ export const MediaField: React.FC<MediaFieldProps> = ({
   };
 
   const handleFile = async (file: File) => {
-    const tooBig = file.size > MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024 * (file.type.startsWith("video/") ? 4 : 1);
-    // Videos above the limit can still shrink during optimisation; images cannot.
+    const isVid = file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v|mkv)$/i.test(file.name);
+    // Videos are trimmed / optimised to fit (only the first 30 s is read); images are not.
+    const tooBig = isVid ? file.size > 8 * 1024 * 1024 * 1024 : file.size > MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024;
     if (tooBig) {
       toast.error(`${file.name} is ${(file.size / 1048576).toFixed(1)} MB — the limit is ${MEDIA_UPLOAD_LIMIT_MB} MB per file.`);
       return;
@@ -100,6 +101,36 @@ export const MediaField: React.FC<MediaFieldProps> = ({
       setBusy(false);
       setProgress("");
       if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  /** Drive link → trim to 30 s / optimise in the browser → host on the site (GitHub storage). */
+  const hostDrive = async () => {
+    const id = driveId(cleanUrl);
+    if (!id) return;
+    setBusy(true);
+    setProgress("Reading Drive video…");
+    try {
+      const { prepareVideo } = await import("../../lib/videoPrep");
+      const prepared = await prepareVideo(`/api/drive/${id}`, MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024, (p) => setProgress(p));
+      if (!prepared) throw new Error("Could not read the Drive video.");
+      const name = `drive_${id.slice(0, 10)}.${prepared.ext}`;
+      const file = new File([prepared.blob], name, { type: prepared.blob.type });
+      const url = await uploadToCloudinary(file, (p) => setProgress(p), { skipVideoPrep: true });
+      onChange(url);
+      try {
+        await onUploaded?.(name, url, "video");
+      } catch {
+        /* best-effort */
+      }
+      const notes = [prepared.trimmed ? `trimmed to ${Math.round(prepared.seconds)} s` : "", prepared.converted ? "converted to H.264 so it plays everywhere" : prepared.compressed ? "optimised" : "kept original quality"].filter(Boolean).join(", ");
+      toast.success(`Drive video hosted on the site (${(prepared.blob.size / 1048576).toFixed(1)} MB, ${notes}). Remember to save.`);
+      void runAI(file, url, "video");
+    } catch (err: any) {
+      toast.error(err?.message || "Couldn't process the Drive video. Check it's shared as “Anyone with the link”.");
+    } finally {
+      setBusy(false);
+      setProgress("");
     }
   };
 
@@ -206,6 +237,11 @@ export const MediaField: React.FC<MediaFieldProps> = ({
 
         {/* Action buttons */}
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {isDrive && !busy && (
+            <Button size="sm" variant="accent" onClick={hostDrive} title="Trims to 30 s and optimises to fit 50 MB, then hosts it on the site. Faster for visitors and saves Vercel bandwidth.">
+              Host on site · trim & optimise
+            </Button>
+          )}
           {onOpenLibrary && (
             <Button size="sm" variant="secondary" onClick={onOpenLibrary} icon={<FolderOpen className="w-3.5 h-3.5 text-[var(--a-accent)]" />}>
               Library

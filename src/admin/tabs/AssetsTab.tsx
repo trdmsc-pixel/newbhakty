@@ -105,9 +105,9 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
               variant="accent"
               onClick={onTriggerUpload}
               icon={<Upload className="w-4 h-4" />}
-              title="Max 50 MB per file"
+              title="Images up to 50 MB. Videos over 30 s are trimmed to 30 s; over 50 MB they are optimised to fit."
             >
-              Upload assets · max 50 MB
+              Upload assets
             </Button>
           </div>
         }
@@ -126,7 +126,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
           Drop media files here or click to upload
         </h3>
         <p className="text-admin-body text-[var(--a-text-3)] max-w-md mt-1.5">
-          Upload 4K Master videos (MP4, WebM) or high-resolution imagery up to 50 MB per file — large videos are optimised automatically
+          Upload 4K Master videos (MP4, WebM) or high-resolution imagery — videos over 30 s are trimmed to 30 s, and anything over 50 MB is optimised to fit while keeping quality
         </p>
       </button>
 

@@ -194,7 +194,7 @@ const compressVideo = async (
       }
 
       // Mix tracks
-      const tracks = [...videoStream.getVideoTracks()];
+      const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
       if (audioStream) {
         tracks.push(...audioStream.getAudioTracks());
       }
@@ -379,7 +379,8 @@ async function uploadInChunks(blob: Blob, fileName: string, onProgress?: (p: str
 
 export const uploadToCloudinary = async (
   file: File,
-  onProgress?: (progress: string) => void
+  onProgress?: (progress: string) => void,
+  opts: { skipVideoPrep?: boolean } = {}
 ): Promise<string> => {
   let activeBlob: Blob | File = file;
 
@@ -404,16 +405,29 @@ export const uploadToCloudinary = async (
     }
   }
 
-  if (file.type.startsWith("video/")) {
-    // Keep the original quality; only re-encode when the file is over the upload limit.
-    if (file.size > MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024) {
-      if (onProgress) {
-        onProgress("Optimizing video bitrate and resolution...");
+  let uploadName = file.name;
+  const isVideoFile = file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v|mkv)$/i.test(file.name);
+  if (isVideoFile && !opts.skipVideoPrep) {
+    // Over 30 s → trimmed to 30 s (frames copied, no quality loss). Over the limit →
+    // re-encoded at the best bitrate that fits, then shortened only if still too big.
+    try {
+      const { prepareVideo } = await import("./videoPrep");
+      const prepared = await prepareVideo(file, MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024, onProgress);
+      if (prepared) {
+        activeBlob = prepared.blob;
+        uploadName = file.name.replace(/\.[^.]+$/, "") + `.${prepared.ext}`;
       }
-      try {
-        activeBlob = await compressVideo(file, onProgress);
-      } catch (e) {
-        console.warn("Video compression failed, using original file", e);
+    } catch (e: any) {
+      console.warn("Video preparation failed", e);
+      // HEVC in a browser that can't decode it: say so rather than upload a file many visitors can't play.
+      if (/can't read/i.test(e?.message || "")) throw e;
+      if (file.size > MEDIA_UPLOAD_LIMIT_MB * 1024 * 1024) {
+        onProgress?.("Optimizing video bitrate and resolution...");
+        try {
+          activeBlob = await compressVideo(file, onProgress);
+        } catch {
+          /* fall through to the size check */
+        }
       }
     }
   }
@@ -426,7 +440,7 @@ export const uploadToCloudinary = async (
 
   // Vercel caps each request at 4.5 MB, so anything above ~3 MB goes up in chunks.
   if (activeBlob.size > SINGLE_REQUEST_MAX_BYTES) {
-    return uploadInChunks(activeBlob, targetNameFor(file, activeBlob), onProgress);
+    return uploadInChunks(activeBlob, uploadName !== file.name ? uploadName : targetNameFor(file, activeBlob), onProgress);
   }
 
   if (onProgress) {
@@ -444,7 +458,7 @@ export const uploadToCloudinary = async (
 
         const base64Data = reader.result as string;
 
-        let targetName = file.name;
+        let targetName = uploadName;
         // Adjust image extensions only if original was JPEG and compressed to JPEG
         if (
           file.type === "image/jpeg" &&

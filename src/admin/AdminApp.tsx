@@ -615,7 +615,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
     try {
       setUploadModal((prev) => ({ ...prev, percentage: 60, statusText: "Distributing to CDN..." }));
-      const uploadedUrl = await uploadToCloudinary(file);
+      const uploadedUrl = await uploadToCloudinary(file, (p) => setUploadModal((prev) => ({ ...prev, statusText: p })));
       setUploadModal((prev) => ({ ...prev, percentage: 100, statusText: "Complete!" }));
 
       // Add to global media assets
