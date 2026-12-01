@@ -1267,7 +1267,9 @@ const InvoiceEditor: React.FC<{
             <Field label="Internal note (never printed)"><textarea rows={2} className={areaCls} style={inputStyle} value={d.internalNotes} onChange={(e) => set("internalNotes", e.target.value)} /></Field>
           </Section>
 
+        </fieldset>
           {issued && (
+            <div className="mt-5">
             <Section title="Payments" right={<span className="text-[13px] sos-tabular" style={{ color: "var(--sos-text-2)" }}>{money(row?.amount_paid || 0, d.currency)} of {money(Math.max(0, (row?.total || 0) - (row?.doc?.tdsAmount || 0)), d.currency)}</span>}>
               {payments.length === 0 ? (
                 <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No payments recorded yet.</p>
@@ -1277,7 +1279,15 @@ const InvoiceEditor: React.FC<{
                     <span style={{ color: "var(--sos-text-1)" }}>{fmtDate(p.paid_on)} · {p.method || "Payment"} {p.reference ? `· ${p.reference}` : ""}</span>
                     <span className="flex items-center gap-2 font-semibold sos-tabular">
                       {money(p.amount, p.currency)}
-                      <button type="button" aria-label="Remove payment" style={{ color: "var(--sos-text-3)" }} onClick={async () => { if (await askConfirm("Remove this payment?")) { await removePayment(p.id); await afterPayments(); } }}>
+                      <button type="button" aria-label="Remove payment" style={{ color: "var(--sos-text-3)" }} className="w-7 h-7 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--sos-danger-bg)] hover:text-[var(--sos-danger-text)]" title="Remove payment" onClick={async () => {
+                        if (!(await askConfirm(`Remove this payment of ${money(p.amount, p.currency)}?\nThe invoice's paid amount and status update automatically.`))) return;
+                        try {
+                          await removePayment(p.id);
+                          await afterPayments();
+                        } catch (e: any) {
+                          await askConfirm({ title: "Couldn't remove the payment", message: e?.message || "Please try again.", confirmLabel: "OK", tone: "neutral" });
+                        }
+                      }}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </span>
@@ -1285,8 +1295,9 @@ const InvoiceEditor: React.FC<{
                 ))
               )}
             </Section>
+            </div>
           )}
-        </fieldset>
+
 
         <div className="xl:sticky xl:top-4 space-y-2">
           <div className="sos-card overflow-hidden" style={{ height: "min(1100px, calc(100vh - 140px))", background: "#525659" }}>
