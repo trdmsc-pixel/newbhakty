@@ -1325,11 +1325,12 @@ const ProjectView: React.FC<{
   showInvoices?: boolean;
   onBack: () => void;
   onChanged: () => void;
+  onInvoiceStatus?: (invoiceId: string, status: "sent" | "partly_paid" | "paid") => Promise<void>;
   section?: ProjectSection;
   onSection?: (s: ProjectSection) => void;
   sectionContent?: React.ReactNode;
   refreshKey?: number;
-}> = ({ project, gates, deliverables, invoices, tasks = [], revisions = [], stageNotes = [], viewerName, showInvoices = true, onBack, onChanged, section = "overview", onSection, sectionContent, refreshKey = 0 }) => {
+}> = ({ project, gates, deliverables, invoices, tasks = [], revisions = [], stageNotes = [], viewerName, showInvoices = true, onBack, onChanged, onInvoiceStatus, section = "overview", onSection, sectionContent, refreshKey = 0 }) => {
   const badges = useSectionBadges(project.id, refreshKey);
   const [taskBusy, setTaskBusy] = useState<string | null>(null);
   const toggleClientTask = async (t: PortalTask) => {
@@ -1527,7 +1528,7 @@ const ProjectView: React.FC<{
             )}
           </div>
 
-          {showInvoices && <InvoicesCard invoices={invoices} />}
+          {showInvoices && <InvoicesCard invoices={invoices} onStatusChange={onInvoiceStatus} />}
         </div>
       </div>
       </>
@@ -1537,7 +1538,21 @@ const ProjectView: React.FC<{
 };
 
 /** Invoices for one project (sidebar on desktop, below the files on phones). */
-const InvoicesCard: React.FC<{ invoices: PortalInvoice[] }> = ({ invoices }) => (
+const InvoicesCard: React.FC<{
+  invoices: PortalInvoice[];
+  onStatusChange?: (invoiceId: string, status: "sent" | "partly_paid" | "paid") => Promise<void>;
+}> = ({ invoices, onStatusChange }) => {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const changeStatus = async (id: string, next: "sent" | "partly_paid" | "paid") => {
+    if (!onStatusChange || busyId === id) return;
+    setBusyId(id);
+    try {
+      await onStatusChange(id, next);
+    } finally {
+      setBusyId(null);
+    }
+  };
+  return (
           <div className="sos-card p-5">
             <h2 className="sos-display text-[18px] font-semibold mb-3" style={{ color: "var(--sos-text-1)" }}>
               Invoices
@@ -1557,9 +1572,11 @@ const InvoicesCard: React.FC<{ invoices: PortalInvoice[] }> = ({ invoices }) => 
                       : i.status === "partly_paid"
                       ? { bg: "#E8F0FF", text: "#1D4FD8", label: "Advance received" }
                       : { bg: "#E8F0FF", text: "#1D4FD8", label: "Sent" };
+                  const selectValue = i.status === "paid" || i.status === "partly_paid" ? i.status : "sent";
+                  const busy = busyId === i.id;
                   return (
-                    <div key={i.id} className="flex items-center gap-3 px-3.5 py-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
-                      <div className="flex-1 min-w-0">
+                    <div key={i.id} className="flex flex-wrap items-center gap-2.5 px-3.5 py-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
+                      <div className="flex-1 min-w-[140px]">
                         <p className="text-[14px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
                           {money(Number(i.amount), i.currency)}
                         </p>
@@ -1567,19 +1584,50 @@ const InvoicesCard: React.FC<{ invoices: PortalInvoice[] }> = ({ invoices }) => 
                           {[i.invoice_no, i.due_at ? `due ${fmtDate(i.due_at)}` : null, i.received_at ? `paid ${fmtDate(i.received_at)}` : null].filter(Boolean).join(" · ")}
                         </p>
                       </div>
-                      <Pill bg={chip.bg} text={chip.text}>{chip.label}</Pill>
-                      {i.file_url && (
-                        <a href={i.file_url} target="_blank" rel="noreferrer noopener" className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }} aria-label="Download invoice">
-                          <Download className="w-4 h-4" />
-                        </a>
-                      )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {onStatusChange ? (
+                          <>
+                            {i.status !== "paid" && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => changeStatus(i.id, "paid")}
+                                className="h-7 px-2.5 rounded-full text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+                                style={{ background: "#E7F7EE", color: "#17663F" }}
+                              >
+                                {busy ? "Saving…" : "Mark paid"}
+                              </button>
+                            )}
+                            <ThemedSelect
+                              value={selectValue}
+                              disabled={busy}
+                              onChange={(e) => changeStatus(i.id, e.target.value as "sent" | "partly_paid" | "paid")}
+                              aria-label={`Status of ${i.invoice_no || "invoice"}`}
+                              className="h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer"
+                              style={{ background: chip.bg, color: chip.text }}
+                            >
+                              <option value="sent">{i.status === "overdue" ? "Due" : "Sent"}</option>
+                              <option value="partly_paid">Advance received</option>
+                              <option value="paid">Paid</option>
+                            </ThemedSelect>
+                          </>
+                        ) : (
+                          <Pill bg={chip.bg} text={chip.text}>{chip.label}</Pill>
+                        )}
+                        {i.file_url && (
+                          <a href={i.file_url} target="_blank" rel="noreferrer noopener" className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }} aria-label="Download invoice">
+                            <Download className="w-4 h-4" />
+                          </a>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
           </div>
-);
+  );
+};
 
 // ---------------------------------------------------------------------------
 // Portal hub: sidebar, review queue, files library, invoices, uploads, messages launcher
@@ -1778,7 +1826,11 @@ const FilesTab: React.FC<{ projects: PortalProject[]; deliverables: PortalDelive
 };
 
 /** All invoices, with what's due. */
-const InvoicesTab: React.FC<{ projects: PortalProject[]; invoices: PortalInvoice[] }> = ({ projects, invoices: rows }) => {
+const InvoicesTab: React.FC<{
+  projects: PortalProject[];
+  invoices: PortalInvoice[];
+  onStatusChange?: (invoiceId: string, status: "sent" | "partly_paid" | "paid") => Promise<void>;
+}> = ({ projects, invoices: rows, onStatusChange }) => {
   // One invoice can cover several projects (it's listed once per project in the data) — show and count it once.
   const seen = new Set<string>();
   const invoices = rows.filter((i) => {
@@ -1813,7 +1865,7 @@ const InvoicesTab: React.FC<{ projects: PortalProject[]; invoices: PortalInvoice
                 </span>
               )}
             </p>
-            <InvoicesCard invoices={list} />
+            <InvoicesCard invoices={list} onStatusChange={onStatusChange} />
           </div>
         );
       })}
@@ -1822,7 +1874,7 @@ const InvoicesTab: React.FC<{ projects: PortalProject[]; invoices: PortalInvoice
         return other.length ? (
           <div className="space-y-2">
             <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: "var(--sos-text-3)" }}>Other invoices</p>
-            <InvoicesCard invoices={other} />
+            <InvoicesCard invoices={other} onStatusChange={onStatusChange} />
           </div>
         ) : null;
       })()}
@@ -2051,6 +2103,37 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     }
     setLoading(false);
   }, []);
+
+  const handleInvoiceStatus = useCallback(
+    async (paymentId: string, status: "sent" | "partly_paid" | "paid") => {
+      if (!supabase) return;
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/portal/invoice-status", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ payment_id: paymentId, status }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        window.alert(json.error || "Could not update invoice status.");
+        return;
+      }
+      setInvoices((prev) =>
+        prev.map((inv) =>
+          inv.id === paymentId
+            ? { ...inv, status, received_at: json.received_at ?? null }
+            : inv,
+        ),
+      );
+      await load();
+    },
+    [load],
+  );
   // New notification → chime (inside the hook), toast, and refresh the project data.
   const notif = usePortalNotifications(Boolean(contact?.ok), (n) => {
     setToast(n);
@@ -2244,7 +2327,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   ) : tab === "files" ? (
                     <FilesTab projects={projects} deliverables={deliverables} />
                   ) : tab === "invoices" ? (
-                    <InvoicesTab projects={projects} invoices={invoices} />
+                    <InvoicesTab projects={projects} invoices={invoices} onStatusChange={handleInvoiceStatus} />
                   ) : tab === "account" ? (
                     <AccountTab name={contact?.name} organisation={contact?.organisation} loginId={contact?.login_id} onSignOut={signOut} />
                   ) : (
@@ -2267,6 +2350,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               showInvoices={!isXl}
               onBack={() => setSelected(null)}
               onChanged={load}
+              onInvoiceStatus={handleInvoiceStatus}
               section={section}
               onSection={(s) => {
                 setSection(s);
@@ -2387,7 +2471,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   </span>
                   {unread > 0 && <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#B42318] text-white text-[11px] font-bold flex items-center justify-center">{unread}</span>}
                 </button>
-                {tab === "projects" && project && <InvoicesCard invoices={invoices.filter((i) => i.project_id === project.id)} />}
+                {tab === "projects" && project && <InvoicesCard invoices={invoices.filter((i) => i.project_id === project.id)} onStatusChange={handleInvoiceStatus} />}
               </aside>
             )}
           </div>

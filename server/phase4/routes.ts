@@ -214,6 +214,92 @@ export function registerPhase4Routes(app: Express) {
     return res.json({ ok: true, email });
   });
 
+  app.post("/api/portal/invoice-status", async (req: Request, res: Response) => {
+    const contact = await portalContactFromJwt(extractBearerToken(req));
+    if (!contact) return res.status(401).json({ error: "Sign in required." });
+    const body = z
+      .object({
+        payment_id: z.string().uuid(),
+        status: z.enum(["sent", "partly_paid", "paid"]),
+      })
+      .safeParse(req.body || {});
+    if (!body.success) return res.status(400).json({ error: "Invalid request." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+
+    const { data: payment } = await sb
+      .from("studio_payments")
+      .select("id, project_id, invoice_no, amount, tds_amount, currency, status, received_amount")
+      .eq("id", body.data.payment_id)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (!payment) return res.status(404).json({ error: "Invoice not found." });
+
+    const { data: project } = await sb
+      .from("studio_projects")
+      .select("id, client_id, is_confidential, portal_visible")
+      .eq("id", payment.project_id)
+      .maybeSingle();
+    if (!project || project.client_id !== contact.client_id || project.is_confidential || !project.portal_visible) {
+      return res.status(404).json({ error: "Invoice not found." });
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus = body.data.status;
+    const dueAfterTds = Math.max(0, Number(payment.amount || 0) - Number(payment.tds_amount || 0));
+    const receivedAmount =
+      nextStatus === "paid"
+        ? dueAfterTds
+        : nextStatus === "sent"
+          ? 0
+          : Number(payment.received_amount || 0);
+    const receivedAt = nextStatus === "paid" ? now : null;
+
+    const { error: payErr } = await sb
+      .from("studio_payments")
+      .update({
+        status: nextStatus,
+        received_amount: receivedAmount,
+        received_at: receivedAt,
+        updated_at: now,
+      })
+      .eq("id", payment.id);
+    if (payErr) return res.status(500).json({ error: payErr.message });
+
+    // Sync linked Studio OS invoice (by payment_id first, then by invoice_no + client_id).
+    let { data: inv } = await sb
+      .from("studio_invoices")
+      .select("id, status, total, amount_paid, doc")
+      .eq("payment_id", payment.id)
+      .maybeSingle();
+    if (!inv && payment.invoice_no) {
+      const byNum = await sb
+        .from("studio_invoices")
+        .select("id, status, total, amount_paid, doc")
+        .eq("client_id", contact.client_id)
+        .eq("number", payment.invoice_no)
+        .maybeSingle();
+      inv = byNum.data;
+    }
+    if (inv && inv.status !== "cancelled") {
+      const invStatus = nextStatus === "paid" ? "paid" : nextStatus === "partly_paid" ? "partly_paid" : "issued";
+      const invDue = Math.max(0, Number(inv.total || 0) - Number((inv.doc as any)?.tdsAmount || 0));
+      const invPaid = nextStatus === "paid" ? invDue : nextStatus === "sent" ? 0 : Number(inv.amount_paid || 0);
+      await sb
+        .from("studio_invoices")
+        .update({
+          status: invStatus,
+          amount_paid: invPaid,
+          amount_payable: Math.max(0, invDue - invPaid),
+          doc: { ...(inv.doc || {}), amountPaid: invPaid },
+          updated_at: now,
+        })
+        .eq("id", inv.id);
+    }
+
+    return res.json({ ok: true, status: nextStatus, received_at: receivedAt });
+  });
+
   app.post("/api/studio-os/portal/revoke", async (req: Request, res: Response) => {
     const owner = await verifyOwnerJwt(extractBearerToken(req));
     if (!owner.ok) return res.status(401).json({ error: "Owner sign-in required." });
