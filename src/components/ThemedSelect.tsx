@@ -60,6 +60,8 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
   id,
   title,
   "aria-label": ariaLabel,
+  onClick: userOnClick,
+  onKeyDown: userOnKeyDown,
   ...rest
 }) => {
   const autoId = useId();
@@ -172,7 +174,8 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
   }, [open]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (disabled) return;
+    userOnKeyDown?.(e as unknown as React.KeyboardEvent<HTMLSelectElement>);
+    if (disabled || e.defaultPrevented) return;
     if (!open) {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -236,6 +239,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
         aria-controls={`${autoId}-listbox`}
         onClick={(e) => {
           e.stopPropagation();
+          userOnClick?.(e as unknown as React.MouseEvent<HTMLSelectElement>);
           open ? setOpen(false) : openMenu();
         }}
         onKeyDown={onKeyDown}
@@ -256,7 +260,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
           <AnimatePresence>
             {open && pos && (
               <div
-                className={pos.themeClass}
+                className={`sos-select-portal ${pos.themeClass}`.trim()}
                 style={{
                   position: "fixed",
                   top: pos.top,
@@ -264,6 +268,9 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
                   left: pos.left,
                   minWidth: pos.minWidth,
                   maxWidth: pos.maxWidth,
+                  minHeight: 0,
+                  height: "auto",
+                  background: "transparent",
                   zIndex: 9999,
                 }}
                 onClick={(e) => e.stopPropagation()}
@@ -278,15 +285,6 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
                   exit={reduce ? { opacity: 0 } : { opacity: 0, y: pos.flipUp ? 6 : -6, scale: 0.97 }}
                   transition={{ type: "spring", stiffness: 480, damping: 32, mass: 0.7 }}
                   className="sos-select-menu relative overflow-hidden rounded-[18px] p-1.5"
-                  style={{
-                    background: "color-mix(in srgb, var(--sos-surface, #ffffff) 92%, transparent)",
-                    border: "1px solid var(--sos-border, rgba(15, 17, 21, 0.1))",
-                    color: "var(--sos-text-1, #14151a)",
-                    backdropFilter: "blur(22px) saturate(170%)",
-                    WebkitBackdropFilter: "blur(22px) saturate(170%)",
-                    boxShadow:
-                      "0 20px 50px -14px rgba(15, 17, 21, 0.28), 0 0 0 1px rgba(124, 92, 255, 0.14), 0 0 32px -12px rgba(124, 92, 255, 0.35)",
-                  }}
                 >
                   <span className="sos-select-sheen" aria-hidden="true" />
                   <div

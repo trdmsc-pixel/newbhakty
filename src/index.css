@@ -244,3 +244,26 @@ html.lenis, html.lenis body {
 @media (prefers-reduced-motion: reduce) {
   .sos-select-sheen { animation: none; opacity: 0; }
 }
+.sos-select-portal,
+.studio-os-root.sos-select-portal,
+.studio-os-root.studio-os-aura.sos-select-portal,
+.studio-os-root.studio-os-dark.studio-os-aura.sos-select-portal {
+  min-height: 0 !important;
+  height: auto !important;
+  background: transparent !important;
+  isolation: auto !important;
+}
+.sos-select-menu {
+  background: var(--sos-surface, #ffffff);
+  border: 1px solid var(--sos-border, rgba(15, 17, 21, 0.1));
+  color: var(--sos-text-1, #14151a);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: 0 20px 50px -14px rgba(15, 17, 21, 0.28), 0 0 0 1px rgba(124, 92, 255, 0.14), 0 0 32px -12px rgba(124, 92, 255, 0.35);
+}
+.studio-os-root.studio-os-aura .sos-select-menu {
+  background: rgba(255, 255, 255, 0.88);
+}
+.studio-os-root.studio-os-dark.studio-os-aura .sos-select-menu {
+  background: rgba(24, 25, 32, 0.90);
+}

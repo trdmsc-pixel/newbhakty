@@ -89,10 +89,12 @@ export const TaskStatusSelect: React.FC<{
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.16, ease: EASE }}
-                className="fixed z-[60] w-60 p-1.5 rounded-[16px] border shadow-xl"
-                style={{ top: pos.top, left: pos.left, background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
+                className="sos-select-menu fixed z-[60] w-60 p-1.5 rounded-[18px] overflow-hidden"
+                style={{ top: pos.top, left: pos.left }}
                 onPointerDown={(e) => e.stopPropagation()}
               >
+                <span className="sos-select-sheen" aria-hidden="true" />
+                <div className="relative z-[1]">
                 {TASK_STATUS_ORDER.map((s) => (
                   <button
                     key={s.id}
@@ -113,6 +115,7 @@ export const TaskStatusSelect: React.FC<{
                     {s.id === status && <Check className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />}
                   </button>
                 ))}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>,
