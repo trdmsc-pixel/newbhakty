@@ -351,6 +351,7 @@ interface Msg {
 
 import { Receipt } from "../review/Receipt";
 import { EmailKindsCard } from "./PortalProduction";
+import { ThemedSelect } from "../components/ThemedSelect";
 export { Receipt };
 
 export function usePortalMessages(enabled: boolean) {
@@ -477,12 +478,12 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
         </div>
         <div className="space-y-2">
           {projects.length > 0 && (
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="h-10 px-3 rounded-[12px] border text-[13px] max-w-full" style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="About which project">
+            <ThemedSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} className="h-10 px-3 rounded-[12px] border text-[13px] max-w-full" style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="About which project">
               <option value="">General message</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>About: {p.title}</option>
               ))}
-            </select>
+            </ThemedSelect>
           )}
           <div className="flex items-end gap-2">
             <textarea

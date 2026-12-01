@@ -23,6 +23,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { supabase } from "../../lib/supabase";
 import { syncRemovePushSubscription, syncSavePushSubscription } from "../supabaseSync";
 import { ClientContact, HolidayRegion, StudioClient } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -422,7 +423,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             className="sm:col-span-5 h-10 px-3 rounded-[12px] border text-[13px]"
             style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
           />
-          <select
+          <ThemedSelect
             value={holRegion}
             onChange={(e) => setHolRegion(e.target.value as HolidayRegion)}
             className="sm:col-span-2 h-10 px-2.5 rounded-[12px] border text-[13px]"
@@ -432,7 +433,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             <option value="US">US</option>
             <option value="AR">AR</option>
             <option value="GLOBAL">GLOBAL</option>
-          </select>
+          </ThemedSelect>
           <button
             type="submit"
             className="sm:col-span-2 sos-pill-btn h-10 text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1"

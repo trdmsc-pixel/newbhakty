@@ -1,6 +1,7 @@
 import React from "react";
 import { useStudioOS } from "../StudioOSContext";
 import { ConfidenceMeter } from "./ConfidenceMeter";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export type SplitKind = "task" | "promise" | "deadline" | "approval" | "payment";
 
@@ -69,7 +70,7 @@ export const SplitReviewList: React.FC<{ items: ReviewItem[]; onChange: (items: 
                 <ConfidenceMeter value={it.confidence} />
               </div>
               <div className="flex flex-wrap items-center gap-2 pl-6">
-                <select
+                <ThemedSelect
                   value={it.project_id || ""}
                   onChange={(e) => update(it.key, { project_id: e.target.value || null })}
                   className="h-8 px-2 rounded-[10px] border text-[12px] max-w-[220px]"
@@ -83,7 +84,7 @@ export const SplitReviewList: React.FC<{ items: ReviewItem[]; onChange: (items: 
                         {p.emoji} {p.code} · {p.title}
                       </option>
                     ))}
-                </select>
+                </ThemedSelect>
                 <input
                   type="date"
                   value={it.due_date || ""}

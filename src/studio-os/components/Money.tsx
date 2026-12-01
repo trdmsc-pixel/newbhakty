@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
 import { CurrencyCode, StudioPayment, StudioProject, StudioSettings } from "../types";
 import { newUuid } from "../uuid";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export const DEFAULT_INVOICE_URL = "https://invoice-gen-blond.vercel.app/";
 export type PayStatus = StudioPayment["status"];
@@ -176,32 +177,32 @@ export const LogInvoiceModal: React.FC<{ projectId?: string; onClose: () => void
     <ModalShell title="Log invoice" sub="Record an invoice you generated or sent. Amounts never leave Studio OS." onClose={onClose}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Project" className="col-span-2">
-          <select value={pid} onChange={(e) => setPid(e.target.value)} className={inputCls} style={inputStyle}>
+          <ThemedSelect value={pid} onChange={(e) => setPid(e.target.value)} className={inputCls} style={inputStyle}>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.emoji} {p.code} · {p.title}
               </option>
             ))}
-          </select>
+          </ThemedSelect>
         </Field>
         <Field label="Invoice number">
           <input value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
         <Field label="Status">
-          <select value={status} onChange={(e) => setStatus(e.target.value as any)} className={inputCls} style={inputStyle}>
+          <ThemedSelect value={status} onChange={(e) => setStatus(e.target.value as any)} className={inputCls} style={inputStyle}>
             <option value="sent">Sent</option>
             <option value="draft">Draft</option>
-          </select>
+          </ThemedSelect>
         </Field>
         <Field label="Amount">
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className={`${inputCls} sos-tabular`} style={inputStyle} />
         </Field>
         <Field label="Currency">
-          <select value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)} className={inputCls} style={inputStyle}>
+          <ThemedSelect value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)} className={inputCls} style={inputStyle}>
             <option>INR</option>
             <option>USD</option>
             <option>EUR</option>
-          </select>
+          </ThemedSelect>
         </Field>
         <Field label="TDS expected">
           <input inputMode="decimal" value={tds} onChange={(e) => setTds(e.target.value)} placeholder="0" className={`${inputCls} sos-tabular`} style={inputStyle} />
@@ -637,29 +638,29 @@ export const ExpensesPanel: React.FC = () => {
           <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={`${inputCls} sos-tabular`} style={inputStyle} />
         </Field>
         <Field label="Currency">
-          <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className={inputCls} style={inputStyle}>
+          <ThemedSelect value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className={inputCls} style={inputStyle}>
             <option>INR</option>
             <option>USD</option>
             <option>EUR</option>
-          </select>
+          </ThemedSelect>
         </Field>
         <Field label="Category">
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as Expense["category"] })} className={inputCls} style={inputStyle}>
+          <ThemedSelect value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as Expense["category"] })} className={inputCls} style={inputStyle}>
             {(Object.keys(CATEGORY_LABEL) as Expense["category"][]).map((c) => (
               <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
             ))}
-          </select>
+          </ThemedSelect>
         </Field>
         <Field label="Paid on">
           <input type="date" value={form.paid_on} onChange={(e) => setForm({ ...form, paid_on: e.target.value })} className={`${inputCls} sos-tabular`} style={inputStyle} />
         </Field>
         <Field label="Project (optional)" className="col-span-2">
-          <select value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })} className={inputCls} style={inputStyle}>
+          <ThemedSelect value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })} className={inputCls} style={inputStyle}>
             <option value="">— General —</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>{p.code} · {p.title}</option>
             ))}
-          </select>
+          </ThemedSelect>
         </Field>
         <div className="col-span-2 md:col-span-2 flex items-end">
           <div className="inline-flex p-1 rounded-full w-full" style={{ background: "var(--sos-surface-2)" }} role="radiogroup" aria-label="Company or personal">

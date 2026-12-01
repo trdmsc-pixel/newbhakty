@@ -23,6 +23,7 @@ import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
 import { ComposeModal, loadMailAccounts, MailAccountInfo, signatureOptions } from "../components/ComposeModal";
 import { gmailThreadUrl } from "../InboxContext";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 type Filter = "important" | "unread" | "needs_reply" | "has_task" | "all";
 
@@ -346,12 +347,12 @@ export const MailScreen: React.FC = () => {
             ))}
           </div>
           <div className="flex gap-2">
-            <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)} className="h-11 px-3 rounded-full border text-[13px] max-w-[45%]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
+            <ThemedSelect aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)} className="h-11 px-3 rounded-full border text-[13px] max-w-[45%]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
               <option value="">All accounts</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.email}>{a.email}</option>
               ))}
-            </select>
+            </ThemedSelect>
             <form
               className="flex-1 flex items-center gap-2 px-4 h-11 rounded-full border"
               style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
@@ -640,11 +641,11 @@ const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: Mai
           <button type="button" disabled={Boolean(busy)} onClick={aiDraft} className="sos-pill-btn min-h-[44px] px-4 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
             {busy === "ai" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} AI Draft Reply
           </button>
-          <select aria-label="Signature" value={signature} onChange={(e) => setSignature(e.target.value)} className="h-11 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
+          <ThemedSelect aria-label="Signature" value={signature} onChange={(e) => setSignature(e.target.value)} className="h-11 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
             {signatureOptions(accounts).map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-          </select>
+          </ThemedSelect>
         </div>
         <div className="flex gap-2">
           <button type="button" disabled={Boolean(busy)} onClick={() => submit("draft")} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-1.5 disabled:opacity-50" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>

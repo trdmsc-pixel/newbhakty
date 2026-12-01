@@ -13,6 +13,7 @@ import { supabase } from "./portalSupabase";
 import { uploadResumable } from "./resumableUpload";
 import { ReviewMedia, type ReviewMediaHandle, fmtTime, parseTime } from "../review/ReviewMedia";
 import { Receipt } from "../review/Receipt";
+import { ThemedSelect } from "../components/ThemedSelect";
 
 // ───────────────────────────────────────────────────────────── shared
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -810,18 +811,18 @@ export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliv
     >
       <div className={`grid gap-4 ${b ? "xl:grid-cols-2" : "xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]"}`}>
         <div className="space-y-2 min-w-0">
-          <select value={a?.id} onChange={(e) => setAId(e.target.value)} className={`${fieldCls} h-10`} style={fieldStyle} aria-label="Version">
+          <ThemedSelect value={a?.id} onChange={(e) => setAId(e.target.value)} className={`${fieldCls} h-10`} style={fieldStyle} aria-label="Version">
             {versions.map((d) => <option key={d.id} value={d.id}>{d.title} {d.version || ""} · {fmtDate(d.created_at)}</option>)}
-          </select>
+          </ThemedSelect>
           {a && <ReviewMedia ref={playerA} url={a.url} resolveUrl={resolvePortalUrl} />}
           {a?.client_summary && <p className="text-[13px] px-3 py-2 rounded-[12px] whitespace-pre-line" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}><b>What changed:</b> {a.client_summary}</p>}
         </div>
         {b ? (
           <div className="space-y-2 min-w-0">
             <div className="flex gap-2">
-              <select value={b.id} onChange={(e) => setBId(e.target.value)} className={`${fieldCls} h-10 flex-1`} style={fieldStyle} aria-label="Compare with">
+              <ThemedSelect value={b.id} onChange={(e) => setBId(e.target.value)} className={`${fieldCls} h-10 flex-1`} style={fieldStyle} aria-label="Compare with">
                 {versions.filter((v) => v.id !== a?.id).map((d) => <option key={d.id} value={d.id}>{d.title} {d.version || ""} · {fmtDate(d.created_at)}</option>)}
-              </select>
+              </ThemedSelect>
               <button type="button" onClick={syncB} className="sos-jelly sos-jelly-ghost h-10 px-3 text-[12px] shrink-0" title="Jump this player to the same moment as the left one">Sync time</button>
             </div>
             <ReviewMedia ref={playerB} url={b.url} resolveUrl={resolvePortalUrl} />
@@ -1218,10 +1219,10 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
         <>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={`${fieldCls} h-11`} style={fieldStyle} />
           {projects.length > 0 && (
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${fieldCls} h-11`} style={fieldStyle} aria-label="About which project">
+            <ThemedSelect value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${fieldCls} h-11`} style={fieldStyle} aria-label="About which project">
               <option value="">General</option>
               {projects.map((p) => <option key={p.id} value={p.id}>About: {p.title}</option>)}
-            </select>
+            </ThemedSelect>
           )}
         </>
       )}

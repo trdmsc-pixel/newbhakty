@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { Loader2, Send, X } from "lucide-react";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export interface MailAccountInfo {
   id: string;
@@ -122,19 +123,19 @@ export const ComposeModal: React.FC<{
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label className="block">
             <span className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>From</span>
-            <select value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} style={inputStyle}>
+            <ThemedSelect value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} style={inputStyle}>
               {accounts.map((a) => (
                 <option key={a.id} value={a.email}>{a.email}</option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
           <label className="block">
             <span className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>Signature</span>
-            <select value={signature} onChange={(e) => setSignature(e.target.value)} className={inputCls} style={inputStyle}>
+            <ThemedSelect value={signature} onChange={(e) => setSignature(e.target.value)} className={inputCls} style={inputStyle}>
               {signatureOptions(accounts).map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </ThemedSelect>
           </label>
           <input aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} placeholder="To — name@company.com" className={`${inputCls} sm:col-span-2`} style={inputStyle} />
           <input aria-label="Cc" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Cc (optional)" className={`${inputCls} sm:col-span-2`} style={inputStyle} />

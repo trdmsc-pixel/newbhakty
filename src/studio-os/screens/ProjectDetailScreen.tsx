@@ -19,6 +19,7 @@ import { ProjectDeliverablesTab, SendForApprovalModal } from "../components/Proj
 import { ApprovalHistory, AssetsAdmin, ChangeRequestsAdmin, ProjectMessagesPanel, ReviewCommentsAdmin, ShotsAdmin, useFocusFlash } from "../components/ProductionAdmin";
 import { computeGenerationEstimate } from "../forecastEngine";
 import { GateStatus, GenerationBlockStatus, type StudioGate, type StudioTask, type StudioProject } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 const GATE_LABEL: Record<GateStatus, string> = { not_started: "Not started", in_work: "In work", waiting_on_client: "Awaiting client review", revising: "Revising", approved: "Completed", skipped: "Skipped" };
 const GATE_TONE: Record<GateStatus, { bg: string; fg: string }> = {
@@ -34,7 +35,7 @@ export const GateStatusSelect: React.FC<{ status: GateStatus; needsApproval?: bo
   const t = GATE_TONE[status];
   return (
     <span className="relative inline-flex items-center">
-      <select
+      <ThemedSelect
         value={status}
         onChange={(e) => onChange(e.target.value as GateStatus)}
         className="appearance-none h-7 pl-3 pr-7 rounded-full text-[12px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_rgba(91,63,228,0.12)]"
@@ -45,7 +46,7 @@ export const GateStatusSelect: React.FC<{ status: GateStatus; needsApproval?: bo
         {(["not_started", "in_work", ...(needsApproval ? (["waiting_on_client", "revising"] as GateStatus[]) : []), "approved", "skipped"] as GateStatus[]).map((s) => (
           <option key={s} value={s}>{s === "waiting_on_client" && status !== s ? "Send for client review…" : GATE_LABEL[s]}</option>
         ))}
-      </select>
+      </ThemedSelect>
       <ChevronDown className="w-3.5 h-3.5 absolute right-2 pointer-events-none" style={{ color: t.fg }} />
     </span>
   );
@@ -159,13 +160,13 @@ const EpisodePanel: React.FC<{ gates: StudioGate[]; selected: number; onSelect: 
         {multiMode && multi.length > 0 && (
           <>
             <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Set</span>
-            <select value={stage} onChange={(e) => setStage(e.target.value)} className="h-8 px-2.5 rounded-full border text-[12px] font-semibold" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
+            <ThemedSelect value={stage} onChange={(e) => setStage(e.target.value)} className="h-8 px-2.5 rounded-full border text-[12px] font-semibold" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
               {stages.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </ThemedSelect>
             <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>to</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value as GateStatus)} className="h-8 px-2.5 rounded-full border text-[12px] font-semibold" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
+            <ThemedSelect value={status} onChange={(e) => setStatus(e.target.value as GateStatus)} className="h-8 px-2.5 rounded-full border text-[12px] font-semibold" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
               {(["not_started", "in_work", "revising", "approved", "skipped"] as GateStatus[]).map((s) => <option key={s} value={s}>{GATE_LABEL[s]}</option>)}
-            </select>
+            </ThemedSelect>
             <button type="button" onClick={() => onBulk(multi, stage, status)} className="sos-jelly inline-flex items-center h-8 px-3.5 text-[12px]">Apply to Ep {multi.join(", ")}</button>
           </>
         )}
@@ -534,7 +535,7 @@ export const ProjectDetailScreen: React.FC = () => {
               <span className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors group-hover:bg-black/[0.05]" style={{ color: "var(--sos-text-3)" }} aria-hidden>
                 <ChevronDown className="w-4 h-4" />
               </span>
-              <select
+              <ThemedSelect
                 value={project.id}
                 onChange={(e) => openProject(e.target.value)}
                 className="absolute inset-0 opacity-0 cursor-pointer"
@@ -546,7 +547,7 @@ export const ProjectDetailScreen: React.FC = () => {
                     {p.emoji} {p.code} — {p.title}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </div>
 
             {/* Status chips */}

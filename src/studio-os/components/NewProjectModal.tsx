@@ -5,6 +5,7 @@ import { Calendar, Copy, Check, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { GATE_TEMPLATES } from "../seedData";
 import { CurrencyCode, GateTemplateKey, ProjectType } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export const NewProjectModal: React.FC = () => {
   const { newProjectOpen, setNewProjectOpen, clients, settings, addProject, openProject } = useStudioOS();
@@ -149,7 +150,7 @@ export const NewProjectModal: React.FC = () => {
               <label className="block text-[12px] font-medium mb-1" style={{ color: "var(--sos-text-2)" }}>
                 Client
               </label>
-              <select
+              <ThemedSelect
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
                 className="w-full h-11 px-3 text-[14px] rounded-[14px] border"
@@ -160,13 +161,13 @@ export const NewProjectModal: React.FC = () => {
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </div>
             <div>
               <label className="block text-[12px] font-medium mb-1" style={{ color: "var(--sos-text-2)" }}>
                 Gate Template
               </label>
-              <select
+              <ThemedSelect
                 value={template}
                 onChange={(e) => setTemplate(e.target.value as GateTemplateKey)}
                 className="w-full h-11 px-3 text-[14px] rounded-[14px] border"
@@ -177,7 +178,7 @@ export const NewProjectModal: React.FC = () => {
                     {k === "series_episode" ? "Series (multiple episodes)" : GATE_TEMPLATES[k].label}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </div>
             {template === "series_episode" && (
               <div className="col-span-full p-3.5 rounded-[16px] space-y-2" style={{ background: "var(--sos-violet-soft)" }}>
@@ -205,7 +206,7 @@ export const NewProjectModal: React.FC = () => {
               <label className="block text-[12px] font-medium mb-1" style={{ color: "var(--sos-text-2)" }}>
                 Type
               </label>
-              <select
+              <ThemedSelect
                 value={type}
                 onChange={(e) => setType(e.target.value as ProjectType)}
                 className="w-full h-11 px-3 text-[14px] rounded-[14px] border"
@@ -219,14 +220,14 @@ export const NewProjectModal: React.FC = () => {
                 <option value="reel">Reel</option>
                 <option value="own_film">Own Film</option>
                 <option value="internal">Internal</option>
-              </select>
+              </ThemedSelect>
             </div>
             <div>
               <label className="block text-[12px] font-medium mb-1" style={{ color: "var(--sos-text-2)" }}>
                 Fee ({currency})
               </label>
               <div className="flex gap-1.5">
-                <select
+                <ThemedSelect
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
                   className="w-20 h-11 px-2 text-[13px] rounded-[14px] border"
@@ -235,7 +236,7 @@ export const NewProjectModal: React.FC = () => {
                   <option value="INR">INR</option>
                   <option value="USD">USD</option>
                   <option value="EUR">EUR</option>
-                </select>
+                </ThemedSelect>
                 <input
                   type="number"
                   placeholder="Optional"

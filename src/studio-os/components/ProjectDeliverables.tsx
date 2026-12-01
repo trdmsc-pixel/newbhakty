@@ -8,6 +8,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { DeliverableAI } from "./DeliverableAI";
 import { downloadZip } from "../../review/zipDownload";
 import { StudioGate, StudioProject } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export interface Deliverable {
   id: string;
@@ -250,10 +251,10 @@ const ClientUploadsPanel: React.FC<{ projectId: string; focus?: string }> = ({ p
             <span className="block text-[14px] font-medium truncate" style={{ color: "var(--sos-text-1)" }}>{it.name}</span>
             <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{[it.note, it.contact_name, format(parseISO(it.created_at), "d MMM, HH:mm"), it.size ? `${(it.size / 1048576).toFixed(1)} MB` : ""].filter(Boolean).join(" · ")}</span>
           </button>
-          <select value={it.category || ""} onChange={(e) => setCategory(it.id, e.target.value)} className="h-8 px-2 rounded-full border text-[12px]" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }} aria-label="Category">
+          <ThemedSelect value={it.category || ""} onChange={(e) => setCategory(it.id, e.target.value)} className="h-8 px-2 rounded-full border text-[12px]" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }} aria-label="Category">
             <option value="">Uncategorised</option>
             {FILE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
+          </ThemedSelect>
           <button type="button" onClick={() => download(it)} className="inline-flex items-center gap-1 px-3 h-8 rounded-full text-[12px] font-semibold" style={downloaded.has(it.id) ? { background: "#E7F7EE", color: "#17663F" } : { background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
             <Download className="w-3.5 h-3.5" /> {downloaded.has(it.id) ? "Downloaded" : "Download"}
           </button>
@@ -391,18 +392,18 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadImage(f); e.target.value = ""; }} />
         </div>
         <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="v1" className="h-10 px-3 rounded-[12px] border text-[13px]" style={inputStyle} />
-        <select value={gateId} onChange={(e) => setGateId(e.target.value)} className="h-10 px-2 rounded-[12px] border text-[13px]" style={inputStyle}>
+        <ThemedSelect value={gateId} onChange={(e) => setGateId(e.target.value)} className="h-10 px-2 rounded-[12px] border text-[13px]" style={inputStyle}>
           <option value="">No stage</option>
           {gates.map((g) => (
             <option key={g.id} value={g.id}>
               {g.code} · {g.name}
             </option>
           ))}
-        </select>
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className="md:col-span-2 h-10 px-2 rounded-[12px] border text-[13px]" style={inputStyle} aria-label="Category">
+        </ThemedSelect>
+        <ThemedSelect value={category} onChange={(e) => setCategory(e.target.value)} className="md:col-span-2 h-10 px-2 rounded-[12px] border text-[13px]" style={inputStyle} aria-label="Category">
           <option value="">Category (optional)</option>
           {FILE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select>
+        </ThemedSelect>
         <input value={downloadUrl} onChange={(e) => setDownloadUrl(e.target.value)} placeholder="Optional: master-file download link (Drive / Dropbox / WeTransfer)" className="md:col-span-4 h-10 px-3 rounded-[12px] border text-[13px]" style={inputStyle} />
         <div className="md:col-span-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <label className="inline-flex items-center gap-2 text-[13px]" style={{ color: "var(--sos-text-2)" }}>

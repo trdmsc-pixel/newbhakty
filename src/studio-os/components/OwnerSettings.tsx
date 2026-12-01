@@ -8,6 +8,7 @@ import { StackedAvatars } from "./StatusChip";
 import { ROLE_LABEL } from "./Team";
 import { DEFAULT_INVOICE_URL } from "./Money";
 import { StudioMember } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 const inputCls = "h-11 px-3 rounded-[12px] border text-[13px]";
 const inputStyle = { background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
@@ -102,11 +103,11 @@ export const TeamSettings: React.FC = () => {
         <form onSubmit={add} className="grid grid-cols-2 md:grid-cols-6 gap-2.5 p-3 rounded-[18px]" style={{ background: "var(--sos-surface-2)" }}>
           <input aria-label="Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className={`${inputCls} md:col-span-2`} style={inputStyle} />
           <input aria-label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="email@…" className={`${inputCls} md:col-span-2`} style={inputStyle} />
-          <select aria-label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as StudioMember["role"] })} className={inputCls} style={inputStyle}>
+          <ThemedSelect aria-label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as StudioMember["role"] })} className={inputCls} style={inputStyle}>
             {(["producer", "artist", "editor", "music"] as const).map((r) => (
               <option key={r} value={r}>{ROLE_LABEL[r]}</option>
             ))}
-          </select>
+          </ThemedSelect>
           <input aria-label="Hours per day" inputMode="decimal" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} placeholder="h/day" className={`${inputCls} sos-tabular`} style={inputStyle} />
           <div className="col-span-2 md:col-span-4 flex items-center gap-1.5" role="radiogroup" aria-label="Avatar colour">
             {COLORS.map((c) => (
@@ -134,7 +135,7 @@ export const TeamSettings: React.FC = () => {
                   {m.linked ? "signed in" : m.invited_at ? `invited ${formatDistanceToNowStrict(parseISO(m.invited_at), { addSuffix: true })}` : "not invited"}
                 </p>
               </div>
-              <select
+              <ThemedSelect
                 aria-label={`${m.name} role`}
                 disabled={isOwnerRow}
                 value={m.role}
@@ -145,7 +146,7 @@ export const TeamSettings: React.FC = () => {
                 {(isOwnerRow ? (["owner"] as const) : (["producer", "artist", "editor", "music"] as const)).map((r) => (
                   <option key={r} value={r}>{ROLE_LABEL[r]}</option>
                 ))}
-              </select>
+              </ThemedSelect>
               <label className="inline-flex items-center gap-1 text-[12px]" style={{ color: "var(--sos-text-2)" }}>
                 <input
                   aria-label={`${m.name} hours per day`}

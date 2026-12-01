@@ -35,6 +35,7 @@ type View = "cards" | "list" | "directory";
 type Filter = "all" | "active" | "portal" | "waiting" | "unread";
 const VIEW_KEY = "sos_clients_view";
 import { CLIENT_FOCUS_KEY } from "../components/ClientPulse";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 interface PortalMessage {
   id: string;
@@ -122,7 +123,7 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
                   </button>
                 )}
                 {ct.is_portal_user && (
-                  <select
+                  <ThemedSelect
                     defaultValue={ct.portal_role || "admin"}
                     onChange={async (e) => {
                       const role = e.target.value;
@@ -141,7 +142,7 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
                     <option value="reviewer">Reviewer</option>
                     <option value="finance">Finance</option>
                     <option value="viewer">Viewer</option>
-                  </select>
+                  </ThemedSelect>
                 )}
                 <button type="button" onClick={() => a.onRemoveContact(ct)} className={smallBtn} style={{ color: "var(--sos-text-3)" }} aria-label={`Remove ${ct.name}`}>
                   <Trash2 className="w-3 h-3" />

@@ -40,6 +40,7 @@ import { format, parseISO } from "date-fns";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 const fmtProjectDate = (d?: string | null) => {
   try {
@@ -266,7 +267,7 @@ export const ProjectsScreen: React.FC = () => {
           );
         })}
       </div>
-        <select
+        <ThemedSelect
           value={clientFilter}
           onChange={(e) => setClientFilter(e.target.value)}
           className="h-10 pl-3.5 pr-8 rounded-full border text-[13px] font-semibold max-w-[220px]"
@@ -282,7 +283,7 @@ export const ProjectsScreen: React.FC = () => {
                 {c.name} ({projects.filter((p) => p.client_id === c.id).length})
               </option>
             ))}
-        </select>
+        </ThemedSelect>
         <div className="ml-auto">
           <SegToggle id="sos-projects-mode" size="sm" value={mode} onChange={setMode} options={[{ id: "list", label: "List" }, { id: "cards", label: "Cards" }]} />
         </div>
@@ -349,7 +350,7 @@ export const ProjectsScreen: React.FC = () => {
                         {p.fee_amount ? fmtMoney(p.fee_amount, p.currency) : "—"}
                       </span>
                       <span className="w-[140px] text-right">
-                        <select
+                        <ThemedSelect
                           value={p.status}
                           onClick={(e) => e.stopPropagation()}
                           onChange={(e) => setStatus([p.id], e.target.value as StudioProject["status"])}
@@ -361,7 +362,7 @@ export const ProjectsScreen: React.FC = () => {
                           {STATUS_ORDER.map((st) => (
                             <option key={st} value={st}>{STATUS_LABEL[st]}</option>
                           ))}
-                        </select>
+                        </ThemedSelect>
                       </span>
                       <span className="flex items-center gap-1.5 shrink-0">
                         <HealthPill health={p.health} />
@@ -430,7 +431,7 @@ export const ProjectsScreen: React.FC = () => {
           >
             <span className="font-semibold">{selected.size} selected</span>
             <button type="button" onClick={() => setSelected(new Set(filtered.map((p) => p.id)))} className="h-8 px-3 rounded-full text-[12px] hover:bg-white/10">Select all ({filtered.length})</button>
-            <select
+            <ThemedSelect
               value=""
               onChange={(e) => {
                 if (!e.target.value) return;
@@ -445,7 +446,7 @@ export const ProjectsScreen: React.FC = () => {
               {STATUS_ORDER.map((st) => (
                 <option key={st} value={st} style={{ color: "#000" }}>{STATUS_LABEL[st]}</option>
               ))}
-            </select>
+            </ThemedSelect>
             <button type="button" onClick={() => { setStatus([...selected], "delivered"); setSelected(new Set()); }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "linear-gradient(135deg, #22C55E, #17A34A)" }}>
               ✓ Mark done
             </button>

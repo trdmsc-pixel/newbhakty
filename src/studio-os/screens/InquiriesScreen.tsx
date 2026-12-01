@@ -10,6 +10,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { INQUIRY_SEEN_KEY, useInquiries, type InquiryTab as Tab } from "../inquiries";
 import { CredentialsModal, PortalLoginModal, type PortalLogin } from "../components/ClientManager";
 import type { ClientContact, ProjectType, StudioProject } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 const TYPES: { id: ProjectType; label: string }[] = [
   { id: "ad_film", label: "Ad film" },
@@ -267,16 +268,16 @@ const ConvertModal: React.FC<{
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={label} style={{ color: "var(--sos-text-2)" }}>Type</label>
-            <select className={field} style={fieldStyle} value={type} onChange={(e) => setType(e.target.value as ProjectType)}>
+            <ThemedSelect className={field} style={fieldStyle} value={type} onChange={(e) => setType(e.target.value as ProjectType)}>
               {TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
+            </ThemedSelect>
           </div>
           <div>
             <label className={label} style={{ color: "var(--sos-text-2)" }}>Stage</label>
-            <select className={field} style={fieldStyle} value={status} onChange={(e) => setStatus(e.target.value as any)}>
+            <ThemedSelect className={field} style={fieldStyle} value={status} onChange={(e) => setStatus(e.target.value as any)}>
               <option value="quoted">Quoting</option>
               <option value="active">Confirmed, in production</option>
-            </select>
+            </ThemedSelect>
           </div>
           <div>
             <label className={label} style={{ color: "var(--sos-text-2)" }}>Fee (optional)</label>

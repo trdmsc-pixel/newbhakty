@@ -4,6 +4,7 @@ import { whatsappLink } from "../useHome";
 import { getConsent, newEventId, readAttribution, readCookie, track } from "../tracking";
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
 import { IconArrow, IconWhatsApp } from "./Media";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 const COUNTRY_CODES: [string, string][] = [
   ["IN", "+91"], ["US", "+1"], ["GB", "+44"], ["AE", "+971"], ["SG", "+65"], ["AU", "+61"], ["CA", "+1"], ["DE", "+49"],
@@ -318,14 +319,14 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                   {h.s("hp_form_l_phone")} {reqPhone && <small>*</small>}
                 </label>
                 <div className="hp-phone">
-                  <select className="hp-select" aria-label="Country code" value={f.cc} onChange={set("cc")} autoComplete="tel-country-code">
+                  <ThemedSelect className="hp-select" aria-label="Country code" value={f.cc} onChange={set("cc")} autoComplete="tel-country-code">
                     {!COUNTRY_CODES.some(([, c]) => c === f.cc) && <option value={f.cc}>{f.cc}</option>}
                     {COUNTRY_CODES.map(([iso, code]) => (
                       <option key={iso} value={code}>
                         {iso} {code}
                       </option>
                     ))}
-                  </select>
+                  </ThemedSelect>
                   <input id="hp-phone" className="hp-input" type="tel" autoComplete="tel-national" inputMode="tel" value={f.phone} onChange={set("phone")} {...aria("phone")} />
                 </div>
                 {err("phone")}
@@ -361,14 +362,14 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 <label className="hp-label" htmlFor="hp-hear">
                   {h.s("hp_form_l_hear")}
                 </label>
-                <select id="hp-hear" className="hp-select" value={f.hear} onChange={set("hear")}>
+                <ThemedSelect id="hp-hear" className="hp-select" value={f.hear} onChange={set("hear")}>
                   <option value="">—</option>
                   {hearOpts.map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>
                   ))}
-                </select>
+                </ThemedSelect>
               </div>
               )}
               <div className="hp-hp" aria-hidden="true">

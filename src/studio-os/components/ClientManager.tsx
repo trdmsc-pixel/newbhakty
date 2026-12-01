@@ -9,6 +9,7 @@ import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
 import { SheetModal } from "../motion";
 import type { ClientContact, StudioClient } from "../types";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export interface PortalLogin {
   login_id: string;
@@ -186,11 +187,11 @@ export const ClientFormModal: React.FC<{
             <Field label="Organisation"><input value={f.organisation} onChange={(e) => set("organisation", e.target.value)} placeholder="Legal / company name" className={inputCls} style={inputStyle} /></Field>
             <Field label="Time zone"><input value={f.timezone} onChange={(e) => set("timezone", e.target.value)} className={inputCls} style={inputStyle} /></Field>
             <Field label="Currency">
-              <select value={f.currency} onChange={(e) => set("currency", e.target.value)} className={inputCls} style={inputStyle}>
+              <ThemedSelect value={f.currency} onChange={(e) => set("currency", e.target.value)} className={inputCls} style={inputStyle}>
                 <option>INR</option>
                 <option>USD</option>
                 <option>EUR</option>
-              </select>
+              </ThemedSelect>
             </Field>
             <Field label="Avg approval time (working days)"><input type="number" min={0} step={0.5} value={f.avg_approval_latency_days} onChange={(e) => set("avg_approval_latency_days", e.target.value)} className={inputCls} style={inputStyle} /></Field>
             <div className="flex items-end pb-2"><Toggle checked={f.is_confidential} onChange={(v) => set("is_confidential", v)} label="Confidential" hint="Fees never go to AI." /></div>

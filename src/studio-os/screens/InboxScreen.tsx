@@ -20,6 +20,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { InboxItem, InboxItemAction, InboxItemSource, useInbox, gmailThreadUrl } from "../InboxContext";
 import { studioApi } from "../api";
 import { ConfidenceMeter } from "../components/ConfidenceMeter";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 const HIGH = 0.85;
 
@@ -252,7 +253,7 @@ const SuggestionCard: React.FC<{ item: InboxItem }> = ({ item }) => {
           <div className="mt-4 pt-4 border-t grid grid-cols-1 sm:grid-cols-2 gap-3" style={{ borderColor: "var(--sos-border)" }}>
             <label className="block sm:col-span-2">
               <span className="block text-[11px] font-semibold mb-1" style={{ color: "var(--sos-text-3)" }}>Action</span>
-              <select
+              <ThemedSelect
                 value={actionChoice}
                 onChange={(e) => setActionChoice(e.target.value as InboxItemAction)}
                 className="w-full h-10 px-3 rounded-[12px] border text-[13px]"
@@ -263,7 +264,7 @@ const SuggestionCard: React.FC<{ item: InboxItem }> = ({ item }) => {
                     {ACTION_META[a].label}
                   </option>
                 ))}
-              </select>
+              </ThemedSelect>
             </label>
             {editable && (
               <label className="block sm:col-span-2">
@@ -280,7 +281,7 @@ const SuggestionCard: React.FC<{ item: InboxItem }> = ({ item }) => {
               <span className="block text-[11px] font-semibold mb-1" style={{ color: "var(--sos-text-3)" }}>
                 Project{needsProject ? " (required)" : ""}
               </span>
-              <select
+              <ThemedSelect
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
                 className="w-full h-10 px-3 rounded-[12px] border text-[13px]"
@@ -294,7 +295,7 @@ const SuggestionCard: React.FC<{ item: InboxItem }> = ({ item }) => {
                       {p.emoji} {p.code} · {p.title}
                     </option>
                   ))}
-              </select>
+              </ThemedSelect>
             </label>
             {(editable || actionChoice === "update_deadline") && (
               <label className="block">

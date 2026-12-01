@@ -20,6 +20,7 @@ import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
 import type { StudioGate, StudioProject } from "../types";
 import { resolveStudioReviewUrl, uploadReviewImage, useProjectDeliverables } from "./ProjectDeliverables";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 // ───────────────────────────────────────────────────────────── shared bits
 const card = "sos-card p-5 md:p-6 space-y-4";
@@ -321,10 +322,10 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
       {selected.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-[14px]" style={{ background: "var(--sos-violet-soft)" }}>
           <span className="text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{selected.length} selected</span>
-          <select className={`${input} h-8`} style={fieldStyle} value="" onChange={(e) => e.target.value && bulkStatus(e.target.value)}>
+          <ThemedSelect className={`${input} h-8`} style={fieldStyle} value="" onChange={(e) => e.target.value && bulkStatus(e.target.value)}>
             <option value="">Set status…</option>
             {SHOT_STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
+          </ThemedSelect>
           <button type="button" onClick={() => setSelected([])} className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Clear</button>
         </div>
       )}
@@ -365,9 +366,9 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
                       </button>
                       {linked.length > 0 && <span className="hidden lg:inline text-[11px] truncate max-w-[160px]" style={{ color: "var(--sos-text-3)" }}>{linked.map((a) => a.name).join(", ")}</span>}
                       {!s.portal_visible && <EyeOff className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label="Hidden from client" />}
-                      <select value={s.status} onChange={(e) => update(s.id, { status: e.target.value })} className="h-8 px-2 rounded-full text-[12px] font-semibold border-0 outline-none cursor-pointer" style={{ background: TONES[st.tone][0], color: TONES[st.tone][1] }} aria-label="Shot status">
+                      <ThemedSelect value={s.status} onChange={(e) => update(s.id, { status: e.target.value })} className="h-8 px-2 rounded-full text-[12px] font-semibold border-0 outline-none cursor-pointer" style={{ background: TONES[st.tone][0], color: TONES[st.tone][1] }} aria-label="Shot status">
                         {SHOT_STATUS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                      </select>
+                      </ThemedSelect>
                     </div>
                     {open && (
                       <div className="px-3 pb-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[13px]">
@@ -377,10 +378,10 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
                         </label>
                         <label className="space-y-1">
                           <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Assignee</span>
-                          <select className={`${input} w-full`} style={fieldStyle} value={s.assignee_member_id || ""} onChange={(e) => update(s.id, { assignee_member_id: e.target.value || null })}>
+                          <ThemedSelect className={`${input} w-full`} style={fieldStyle} value={s.assignee_member_id || ""} onChange={(e) => update(s.id, { assignee_member_id: e.target.value || null })}>
                             <option value="">Unassigned</option>
                             {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                          </select>
+                          </ThemedSelect>
                         </label>
                         <label className="space-y-1 md:col-span-2">
                           <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Description (client sees this)</span>
@@ -388,10 +389,10 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
                         </label>
                         <label className="space-y-1">
                           <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Preview (shared version)</span>
-                          <select className={`${input} w-full`} style={fieldStyle} value={s.preview_deliverable_id || ""} onChange={(e) => update(s.id, { preview_deliverable_id: e.target.value || null })}>
+                          <ThemedSelect className={`${input} w-full`} style={fieldStyle} value={s.preview_deliverable_id || ""} onChange={(e) => update(s.id, { preview_deliverable_id: e.target.value || null })}>
                             <option value="">— none —</option>
                             {deliverables.map((d) => <option key={d.id} value={d.id}>{d.title} {d.version || ""}{d.shared_with_client ? "" : " (not shared)"}</option>)}
-                          </select>
+                          </ThemedSelect>
                         </label>
                         <label className="space-y-1">
                           <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>…or preview link</span>
@@ -399,10 +400,10 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
                         </label>
                         <label className="space-y-1">
                           <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Final footage</span>
-                          <select className={`${input} w-full`} style={fieldStyle} value={s.final_deliverable_id || ""} onChange={(e) => update(s.id, { final_deliverable_id: e.target.value || null })}>
+                          <ThemedSelect className={`${input} w-full`} style={fieldStyle} value={s.final_deliverable_id || ""} onChange={(e) => update(s.id, { final_deliverable_id: e.target.value || null })}>
                             <option value="">— none —</option>
                             {deliverables.map((d) => <option key={d.id} value={d.id}>{d.title} {d.version || ""}</option>)}
-                          </select>
+                          </ThemedSelect>
                         </label>
                         <label className="space-y-1">
                           <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Internal notes (never shown to client)</span>

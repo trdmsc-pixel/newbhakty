@@ -223,3 +223,24 @@ html.lenis, html.lenis body {
   scrollbar-width: none;
 }
 
+
+/* ThemedSelect: glass sheen sweep + glow on open */
+@keyframes sos-select-sheen {
+  0% { opacity: 0; transform: translateX(-120%) skewX(-16deg); }
+  35% { opacity: 0.75; }
+  100% { opacity: 0; transform: translateX(140%) skewX(-16deg); }
+}
+.sos-select-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(124, 92, 255, 0.16) 45%, rgba(255, 255, 255, 0.35) 55%, transparent 75%);
+  animation: sos-select-sheen 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.studio-os-dark .sos-select-sheen {
+  background: linear-gradient(110deg, transparent 25%, rgba(164, 148, 247, 0.18) 45%, rgba(255, 255, 255, 0.14) 55%, transparent 75%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sos-select-sheen { animation: none; opacity: 0; }
+}

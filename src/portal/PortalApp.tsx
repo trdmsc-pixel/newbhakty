@@ -43,6 +43,7 @@ import { SketchOverlay, VoiceNoteButton } from "./PortalReviewTools";
 import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../review/ProjectThumb";
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ProductionPanel, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
+import { ThemedSelect } from "../components/ThemedSelect";
 
 // ---------------------------------------------------------------------------
 // Types (mirror the portal_* views — no internal fields exist on these)
@@ -1890,7 +1891,7 @@ const ClientUploads: React.FC<{ project: PortalProject }> = ({ project }) => {
         className="rounded-[16px] border-2 border-dashed p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
       >
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is it? (optional)" className="flex-1 min-w-0 h-11 px-3.5 rounded-[12px] border text-[14px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className="h-11 px-3 rounded-[12px] border text-[14px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Type of file">
+        <ThemedSelect value={category} onChange={(e) => setCategory(e.target.value)} className="h-11 px-3 rounded-[12px] border text-[14px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Type of file">
           <option value="">Type (optional)</option>
           <option value="brief">Brief</option>
           <option value="script">Script</option>
@@ -1901,7 +1902,7 @@ const ClientUploads: React.FC<{ project: PortalProject }> = ({ project }) => {
           <option value="audio">Audio / voice-over</option>
           <option value="music">Music</option>
           <option value="raw_footage">Raw footage</option>
-        </select>
+        </ThemedSelect>
         <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="sos-jelly h-11 px-5 text-[14px] inline-flex items-center justify-center gap-2 disabled:opacity-60">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} {busy ? "Uploading…" : "Choose or drop files"}
         </button>
@@ -2346,11 +2347,11 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                       <Search className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
                       <input value={listQuery} onChange={(e) => setListQuery(e.target.value)} placeholder="Search your projects…" aria-label="Search projects" className="flex-1 min-w-0 bg-transparent outline-none text-[14px]" style={{ color: "var(--sos-text-1)" }} />
                     </div>
-                    <select value={listSort} onChange={(e) => setListSort(e.target.value as typeof listSort)} aria-label="Sort projects" className="h-11 px-4 rounded-full border text-[14px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
+                    <ThemedSelect value={listSort} onChange={(e) => setListSort(e.target.value as typeof listSort)} aria-label="Sort projects" className="h-11 px-4 rounded-full border text-[14px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
                       <option value="recent">Recently updated</option>
                       <option value="due">Delivery date</option>
                       <option value="name">Name</option>
-                    </select>
+                    </ThemedSelect>
                   </div>
                 </div>
               )}

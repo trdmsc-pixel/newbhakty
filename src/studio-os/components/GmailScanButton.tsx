@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, Mail, X } from "lucide-react";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 type Target = "clients" | "projects" | "tasks";
 const COPY: Record<Target, { what: string; days: number[] }> = {
@@ -81,13 +82,13 @@ export const GmailScanButton: React.FC<{ target: Target }> = ({ target }) => {
             </button>
           </div>
           <div className="flex items-center gap-2">
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={busy} className="h-9 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="How far back">
+            <ThemedSelect value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={busy} className="h-9 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="How far back">
               {COPY[target].days.map((d) => (
                 <option key={d} value={d}>
                   Last {d} days
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
             <button type="button" disabled={busy} onClick={run} className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-60" style={{ background: "var(--sos-primary)" }}>
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} {busy ? "Reading mail…" : "Scan now"}
             </button>

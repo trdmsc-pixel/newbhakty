@@ -42,6 +42,7 @@ import {
 } from "../../invoicing/api";
 import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing/types";
 import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
 const loadPdf = () => import("../../invoicing/renderPdf");
@@ -1084,10 +1085,10 @@ const InvoiceEditor: React.FC<{
           <Section title="Client">
             <div className="grid sm:grid-cols-2 gap-3">
               <Field label="Studio OS client">
-                <select className={inputCls} style={inputStyle} value={d.clientId} onChange={(e) => pickClient(e.target.value)}>
+                <ThemedSelect className={inputCls} style={inputStyle} value={d.clientId} onChange={(e) => pickClient(e.target.value)}>
                   <option value="">— Choose client —</option>
                   {clients.map((c) => <option key={c.id} value={c.id}>{c.organisation || c.name}</option>)}
-                </select>
+                </ThemedSelect>
               </Field>
               <Field label="Contact name"><input className={inputCls} style={inputStyle} value={d.customer.displayName || ""} onChange={(e) => setCustomer("displayName", e.target.value)} /></Field>
               <Field label="Company"><input className={inputCls} style={inputStyle} value={d.customer.companyName || ""} onChange={(e) => setCustomer("companyName", e.target.value)} /></Field>
@@ -1114,19 +1115,19 @@ const InvoiceEditor: React.FC<{
                 <input type="date" className={inputCls} style={inputStyle} value={d.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
               </Field>
               <Field label="Copy">
-                <select className={inputCls} style={inputStyle} value={d.copyLabel} onChange={(e) => set("copyLabel", e.target.value)}>
+                <ThemedSelect className={inputCls} style={inputStyle} value={d.copyLabel} onChange={(e) => set("copyLabel", e.target.value)}>
                   {["ORIGINAL FOR RECIPIENT", "DUPLICATE FOR TRANSPORTER", "TRIPLICATE FOR SUPPLIER"].map((x) => <option key={x}>{x}</option>)}
-                </select>
+                </ThemedSelect>
               </Field>
               <Field label="Design">
-                <select className={inputCls} style={inputStyle} value={d.theme || "classic"} onChange={(e) => set("theme", e.target.value)}>
+                <ThemedSelect className={inputCls} style={inputStyle} value={d.theme || "classic"} onChange={(e) => set("theme", e.target.value)}>
                   {INVOICE_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
+                </ThemedSelect>
               </Field>
               <Field label="Currency">
-                <select className={inputCls} style={inputStyle} value={d.currency} onChange={(e) => set("currency", e.target.value)}>
+                <ThemedSelect className={inputCls} style={inputStyle} value={d.currency} onChange={(e) => set("currency", e.target.value)}>
                   {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-                </select>
+                </ThemedSelect>
               </Field>
               {d.currency !== "INR" && (
                 <Field label={`1 ${d.currency} in INR`} hint={d.fxSource} className="sm:col-span-2">
@@ -1140,7 +1141,7 @@ const InvoiceEditor: React.FC<{
             title="Items"
             right={
               services.filter((s) => s.is_active).length > 0 && (
-                <select
+                <ThemedSelect
                   className="h-9 px-3 rounded-full border text-[13px]"
                   style={inputStyle}
                   value=""
@@ -1154,7 +1155,7 @@ const InvoiceEditor: React.FC<{
                 >
                   <option value="">+ From services</option>
                   {services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                </ThemedSelect>
               )
             }
           >
@@ -1206,20 +1207,20 @@ const InvoiceEditor: React.FC<{
           <Section title="Tax & totals">
             <div className="grid sm:grid-cols-3 gap-3">
               <Field label="GST" hint={d.taxModeAuto ? "Auto from client country / state" : "Set manually"}>
-                <select className={inputCls} style={inputStyle} value={d.taxModeAuto ? "AUTO" : d.taxMode} onChange={(e) => (e.target.value === "AUTO" ? set("taxModeAuto", true) : setD((p) => ({ ...p, taxModeAuto: false, taxMode: e.target.value as TaxMode })))}>
+                <ThemedSelect className={inputCls} style={inputStyle} value={d.taxModeAuto ? "AUTO" : d.taxMode} onChange={(e) => (e.target.value === "AUTO" ? set("taxModeAuto", true) : setD((p) => ({ ...p, taxModeAuto: false, taxMode: e.target.value as TaxMode })))}>
                   <option value="AUTO">Auto ({TAX_MODES.find((m) => m.id === d.taxMode)?.label})</option>
                   {TAX_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                </select>
+                </ThemedSelect>
               </Field>
               <Field label="GST rate %"><input type="number" min="0" className={inputCls} style={inputStyle} value={d.gstRate} onChange={(e) => set("gstRate", Number(e.target.value))} /></Field>
               <Field label="TDS by client %" hint="194J: 10% (2% technical). On taxable value."><input type="number" min="0" max="30" className={inputCls} style={inputStyle} value={d.tdsPct} onChange={(e) => set("tdsPct", Number(e.target.value))} /></Field>
               <Field label="Invoice discount">
                 <div className="flex gap-2">
-                  <select className={inputCls} style={{ ...inputStyle, width: 110 }} value={d.discountType} onChange={(e) => set("discountType", e.target.value as any)}>
+                  <ThemedSelect className={inputCls} style={{ ...inputStyle, width: 110 }} value={d.discountType} onChange={(e) => set("discountType", e.target.value as any)}>
                     <option value="">None</option>
                     <option value="PERCENT">%</option>
                     <option value="FLAT">Flat</option>
-                  </select>
+                  </ThemedSelect>
                   {d.discountType && <input type="number" min="0" className={inputCls} style={inputStyle} value={d.discountValue} onChange={(e) => set("discountValue", Number(e.target.value))} />}
                 </div>
               </Field>
@@ -1321,9 +1322,9 @@ const PaymentModal: React.FC<{ currency: string; suggested: number; onClose: () 
           <Field label={`Amount (${currency})`}><input type="number" className={inputCls} style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Received on"><input type="date" className={inputCls} style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Method">
-            <select className={inputCls} style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>
+            <ThemedSelect className={inputCls} style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>
               {["Bank transfer", "UPI", "Wise", "PayPal", "Card", "Cash", "Cheque"].map((m) => <option key={m}>{m}</option>)}
-            </select>
+            </ThemedSelect>
           </Field>
           <Field label="Reference / UTR"><input className={inputCls} style={inputStyle} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
         </div>
@@ -1586,9 +1587,9 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
       <Section title="Defaults">
         <div className="grid sm:grid-cols-4 gap-3">
           <Field label="Currency">
-            <select className={inputCls} style={inputStyle} value={s.defaultCurrency || "INR"} onChange={(e) => setS({ ...s, defaultCurrency: e.target.value })}>
+            <ThemedSelect className={inputCls} style={inputStyle} value={s.defaultCurrency || "INR"} onChange={(e) => setS({ ...s, defaultCurrency: e.target.value })}>
               {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
+            </ThemedSelect>
           </Field>
           {f("paymentTermsDays", "Payment terms (days)", { type: "number" })}
           {f("defaultGstRate", "GST rate %", { type: "number" })}
@@ -1680,10 +1681,10 @@ const ProjectsCard: React.FC<{ value: string[]; projects: StudioProject[]; clien
           </span>
         ))}
         {pick.length > 0 && (
-          <select className="h-8 px-3 rounded-full border text-[13px]" style={inputStyle} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
+          <ThemedSelect className="h-8 px-3 rounded-full border text-[13px]" style={inputStyle} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
             <option value="">+ Link project</option>
             {pick.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
-          </select>
+          </ThemedSelect>
         )}
       </div>
       {suggestions.length > 0 && (
@@ -1757,10 +1758,10 @@ const AutoLinkModal: React.FC<{ rows: InvoiceRow[]; links: Record<string, string
                   </label>
                 ))}
                 {others.length > 0 && (
-                  <select className="h-8 px-3 rounded-full border text-[13px]" style={inputStyle} value="" onChange={(e) => e.target.value && toggle(row.id, e.target.value)}>
+                  <ThemedSelect className="h-8 px-3 rounded-full border text-[13px]" style={inputStyle} value="" onChange={(e) => e.target.value && toggle(row.id, e.target.value)}>
                     <option value="">{matches.length ? "+ other project" : "No match — pick a project"}</option>
                     {others.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
-                  </select>
+                  </ThemedSelect>
                 )}
                 {!matches.length && !others.length && !extra.length && <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>This client has no projects in Studio OS yet.</span>}
               </div>

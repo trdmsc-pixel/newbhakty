@@ -6,6 +6,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { GmailAccount } from "../InboxContext";
 import { studioApi } from "../api";
 import { SignaturesEditor } from "./SignaturesEditor";
+import { ThemedSelect } from "../../components/ThemedSelect";
 
 interface AIStatus {
   claude: boolean;
@@ -272,11 +273,11 @@ export const AutomationSettings: React.FC = () => {
             Re-reads recent emails to and from your clients' contacts and domains, then matches them to clients, projects and tasks — promises, replies owed, approvals and delivery updates. Run it after adding clients. Each email uses one Gemini Flash-Lite request (500/day free).
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <select value={scanDays} onChange={(e) => setScanDays(Number(e.target.value))} disabled={scan?.running} className="h-9 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="How far back">
+            <ThemedSelect value={scanDays} onChange={(e) => setScanDays(Number(e.target.value))} disabled={scan?.running} className="h-9 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="How far back">
               <option value={30}>Last 30 days</option>
               <option value={60}>Last 60 days</option>
               <option value={90}>Last 90 days</option>
-            </select>
+            </ThemedSelect>
             <button type="button" disabled={scan?.running || status?.google === false} onClick={scanClientMail} className="sos-pill-btn h-9 px-4 text-[13px] font-semibold border inline-flex items-center gap-1.5 disabled:opacity-50" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
               {scan?.running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />} {scan?.running ? "Scanning…" : "Scan now"}
             </button>
