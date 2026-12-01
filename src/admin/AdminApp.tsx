@@ -440,6 +440,12 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     return true;
   };
 
+  const handleReorderWorks = async (reordered: VideoBlock[]) => {
+    await updatePortfolioWorks(reordered);
+    toast.success("Updated film sequence");
+    return true;
+  };
+
   const handleAddTab = async (type: "video" | "image") => {
     const newTab: PortfolioTabType = {
       id: "tab_" + Date.now(),
@@ -869,6 +875,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onAddWork={handleAddWork}
               onUpdateWork={handleUpdateWork}
               onDeleteWork={handleDeleteWork}
+              onReorderWorks={handleReorderWorks}
               onAddTab={handleAddTab}
               onUpdateTab={handleUpdateTab}
               onDeleteTab={handleDeleteTab}
