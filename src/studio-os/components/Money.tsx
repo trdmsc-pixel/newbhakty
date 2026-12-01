@@ -58,19 +58,25 @@ export const PayChip: React.FC<{ status: PayStatus }> = ({ status }) => {
   );
 };
 
-export const GenerateInvoiceButton: React.FC<{ compact?: boolean }> = ({ compact }) => {
-  const { settings } = useStudioOS();
-  const url = settings.invoice_generator_url || DEFAULT_INVOICE_URL;
+/** Opens the built-in invoicing (Studio OS → Invoices) with a new draft, optionally for a project. */
+export const GenerateInvoiceButton: React.FC<{ compact?: boolean; projectId?: string }> = ({ compact, projectId }) => {
+  const { setRoute } = useStudioOS();
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
+    <button
+      type="button"
+      onClick={() => {
+        try {
+          sessionStorage.setItem("sos_invoice_intent", JSON.stringify({ projectId }));
+        } catch {
+          /* ignore */
+        }
+        setRoute("invoices");
+      }}
       className={`sos-pill-btn inline-flex items-center justify-center gap-1.5 ${compact ? "px-4 h-10 text-[13px]" : "px-5 h-11 text-[14px]"} font-semibold text-white`}
       style={{ background: "var(--sos-primary)" }}
     >
       Generate Invoice <ArrowUpRight className="w-4 h-4" />
-    </a>
+    </button>
   );
 };
 
@@ -454,7 +460,7 @@ export const ProjectMoneyTab: React.FC<{ project: StudioProject }> = ({ project 
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <GenerateInvoiceButton compact />
+          <GenerateInvoiceButton compact projectId={project.id} />
           <button type="button" onClick={() => setLogOpen(true)} className="sos-pill-btn px-4 h-10 text-[13px] font-semibold border inline-flex items-center gap-1.5" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
             <Plus className="w-4 h-4" /> Log Invoice
           </button>

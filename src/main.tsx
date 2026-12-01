@@ -12,6 +12,10 @@ const boot = async () => {
   if (path === '/studio-os' || path.startsWith('/studio-os/')) {
     const { default: StudioOSApp } = await import('./studio-os/StudioOSApp');
     root.render(<StrictMode><StudioOSApp onNavigateHome={goHome} /></StrictMode>);
+  } else if (path.startsWith('/i/')) {
+    // Client invoice share link.
+    const { default: PublicInvoice } = await import('./invoicing/PublicInvoice');
+    root.render(<StrictMode><PublicInvoice /></StrictMode>);
   } else if (path === '/portal' || path.startsWith('/portal/')) {
     const { default: PortalApp } = await import('./portal/PortalApp');
     root.render(<StrictMode><PortalApp onNavigateHome={goHome} /></StrictMode>);

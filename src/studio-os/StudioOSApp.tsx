@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   FolderKanban,
   Inbox,
+  FileText,
   Kanban,
   LayoutDashboard,
   Lock,
@@ -40,6 +41,7 @@ import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 const OverviewScreen = lazy(() => import("./screens/OverviewScreen").then((m) => ({ default: m.OverviewScreen })));
 const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").then((m) => ({ default: m.WeeklyReviewScreen })));
 import { useNewInquiryCount } from "./inquiries";
+const InvoicesScreen = lazy(() => import("./screens/InvoicesScreen").then((m) => ({ default: m.InvoicesScreen })));
 const InquiriesScreen = lazy(() => import("./screens/InquiriesScreen").then((m) => ({ default: m.InquiriesScreen })));
 const ClientsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.ClientsScreen })));
 const SettingsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.SettingsScreen })));
@@ -266,10 +268,11 @@ const StudioOSShell: React.FC<{
     // Studio — big picture
     { group: "Studio", id: "overview", label: "Overview", icon: <LayoutDashboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Studio", id: "weekly_review", label: "Weekly Review", icon: <ClipboardCheck className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: "Sun" },
+    { group: "Studio", id: "invoices", label: "Invoices", icon: <FileText className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
   ];
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "money", "weekly_review", "clients", "inquiries"];
+  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "money", "weekly_review", "clients", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -585,6 +588,7 @@ const StudioOSShell: React.FC<{
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
+            {route === "invoices" && (isOwner ? <InvoicesScreen /> : <TodayScreen />)}
             {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}
             {route === "overview" && <OverviewScreen />}
             {route === "settings" && (

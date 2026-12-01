@@ -1,0 +1,1344 @@
+/**
+ * Invoices — the studio's invoicing system inside Studio OS (ported from invoice-gen).
+ * Same printed invoice; drafts → issue (atomic, gapless number) → share to the client
+ * portal / link → record payments. Issued invoices are cancelled, never deleted.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { addDays, format, parseISO } from "date-fns";
+import { Ban, Check, Copy, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { useStudioOS } from "../StudioOSContext";
+import type { StudioClient, StudioProject } from "../types";
+import { CURRENCIES, TAX_MODES, buildDoc, computeTotals, fetchFxRate, financialYear, lineAmount, money, previewNumber, resolveTaxMode, type TaxMode } from "../../invoicing/engine";
+import {
+  addPayment,
+  importInvoiceGen,
+  loadClientBilling,
+  saveClientBilling,
+  type ClientBilling,
+  type ImportReport,
+  deleteDraft,
+  deleteService,
+  issueInvoice,
+  listInvoices,
+  listPayments,
+  listServices,
+  loadSettings,
+  removePayment,
+  saveInvoice,
+  saveService,
+  saveSettings,
+  shareUrl,
+  syncToPayments,
+  type EditorMeta,
+  type InvoicePaymentRow,
+  type InvoiceRow,
+  type ServiceRow,
+} from "../../invoicing/api";
+import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing/types";
+
+export const INVOICE_INTENT_KEY = "sos_invoice_intent";
+const loadPdf = () => import("../../invoicing/renderPdf");
+
+// ─────────────────────────────────────────────── small UI kit (Studio OS look)
+const inputCls = "w-full h-11 px-3.5 rounded-[14px] border text-[14px] outline-none focus:ring-2";
+const areaCls = "w-full px-3.5 py-2.5 rounded-[14px] border text-[14px] outline-none focus:ring-2";
+const inputStyle: React.CSSProperties = { background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
+const Field: React.FC<{ label: string; hint?: string; className?: string; children: React.ReactNode }> = ({ label, hint, className, children }) => (
+  <label className={`block ${className || ""}`}>
+    <span className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>{label}</span>
+    {children}
+    {hint && <span className="block text-[11px] mt-1" style={{ color: "var(--sos-text-3)" }}>{hint}</span>}
+  </label>
+);
+const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost" | "danger"; icon?: React.ReactNode }> = ({ tone = "soft", icon, children, className, ...rest }) => (
+  <button
+    type="button"
+    {...rest}
+    className={`h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${className || ""}`}
+    style={
+      tone === "primary"
+        ? { background: "var(--sos-primary)", color: "#fff" }
+        : tone === "danger"
+          ? { background: "transparent", color: "#B42318" }
+          : tone === "ghost"
+            ? { background: "transparent", color: "var(--sos-text-2)" }
+            : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }
+    }
+  >
+    {icon}
+    {children}
+  </button>
+);
+const Section: React.FC<{ title: string; children: React.ReactNode; right?: React.ReactNode }> = ({ title, children, right }) => (
+  <div className="sos-card p-5 space-y-4">
+    <div className="flex items-center justify-between gap-3">
+      <h3 className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{title}</h3>
+      {right}
+    </div>
+    {children}
+  </div>
+);
+
+const STATUS: Record<string, { label: string; bg: string; text: string }> = {
+  draft: { label: "Draft", bg: "#F1F2F4", text: "#4B5260" },
+  issued: { label: "Issued", bg: "#E8F0FF", text: "#1D4FD8" },
+  shared: { label: "Shared", bg: "#E8F0FF", text: "#1D4FD8" },
+  overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
+  partly_paid: { label: "Partly paid", bg: "#EEEBFD", text: "#4C2FD4" },
+  paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
+  cancelled: { label: "Cancelled", bg: "#FDECEC", text: "#B42318" },
+};
+const todayStr = () => format(new Date(), "yyyy-MM-dd");
+const statusOf = (r: InvoiceRow) => {
+  if (r.status === "issued" || r.status === "partly_paid") {
+    if (r.due_date && r.due_date < todayStr() && r.amount_payable > 0.5) return "overdue";
+    if (r.status === "issued" && r.shared_with_client) return "shared";
+  }
+  return r.status;
+};
+const Chip: React.FC<{ s: string }> = ({ s }) => {
+  const c = STATUS[s] || STATUS.draft;
+  return <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: c.bg, color: c.text }}>{c.label}</span>;
+};
+const fmtDate = (d?: string | null) => {
+  try {
+    return d ? format(parseISO(d), "d MMM yyyy") : "—";
+  } catch {
+    return d || "—";
+  }
+};
+
+// ─────────────────────────────────────────────── editor state
+interface Draft {
+  id?: string;
+  number: string | null;
+  status: InvoiceRow["status"];
+  clientId: string;
+  projectId: string;
+  issueDate: string;
+  dueDate: string;
+  currency: string;
+  fxRate: number;
+  fxSource: string;
+  placeOfSupply: string;
+  customer: Record<string, string>;
+  showShipping: boolean;
+  lines: InvoiceLineData[];
+  discountType: "PERCENT" | "FLAT" | "";
+  discountValue: number;
+  taxMode: TaxMode;
+  taxModeAuto: boolean;
+  gstRate: number;
+  otherCharges: number;
+  tdsPct: number;
+  roundOff: boolean;
+  notes: string;
+  terms: string;
+  declaration: string;
+  copyLabel: string;
+  amountPaid: number;
+  internalNotes: string;
+}
+
+const blankLine = (s: Partial<SettingsData>): InvoiceLineData => ({
+  id: crypto.randomUUID(),
+  invoiceId: "",
+  position: 1,
+  serviceId: null,
+  name: "",
+  description: "",
+  sacCode: (s as any).defaultSac || "",
+  quantity: 1,
+  rate: 0,
+  discountPct: 0,
+  gstRate: Number(s.defaultGstRate ?? 18),
+  amount: 0,
+});
+
+function issuerSnapshot(s: Partial<SettingsData>) {
+  const k = ["legalName", "tradeName", "gstin", "pan", "cin", "addressLine1", "addressLine2", "city", "state", "stateCode", "country", "postalCode", "phone", "email", "website", "logoUrl", "signatureUrl"] as const;
+  return Object.fromEntries(k.map((x) => [x, (s as any)[x] ?? null]));
+}
+function bankSnapshot(s: Partial<SettingsData>) {
+  const k = ["bankName", "bankAccountName", "bankAccountNumber", "bankIfsc", "bankBranch", "bankSwift", "upiId"] as const;
+  return Object.fromEntries(k.map((x) => [x, (s as any)[x] ?? null]));
+}
+
+/** Last billing details used for this client (so they never need typing twice). */
+function rememberedCustomer(rows: InvoiceRow[], clientId: string) {
+  const prev = rows.find((r) => r.client_id === clientId && r.doc?.customerSnapshot);
+  return (prev?.doc?.customerSnapshot || null) as Record<string, string> | null;
+}
+
+/** Client details come from the Studio OS client (contact + billing saved on the client). */
+function customerFromClient(c: StudioClient | undefined, b: ClientBilling = {}): Record<string, string> {
+  if (!c) return { displayName: "", companyName: "", email: "", phone: "", gstin: "", pan: "", billingAddress: "", shippingAddress: "", country: "India", placeOfSupply: "" };
+  const ct = c.contacts[0];
+  return {
+    displayName: ct?.name || c.name,
+    companyName: b.companyName || (c.organisation && c.organisation !== ct?.name ? c.organisation : ""),
+    email: ct?.email || "",
+    phone: ct?.phone || "",
+    gstin: b.gstin || "",
+    pan: b.pan || "",
+    billingAddress: b.billingAddress || "",
+    shippingAddress: b.shippingAddress || "",
+    country: b.country || "India",
+    placeOfSupply: b.placeOfSupply || "",
+  };
+}
+
+function draftFromRow(r: InvoiceRow): Draft {
+  const d = r.doc;
+  const m: Partial<EditorMeta> = d.meta || {};
+  return {
+    id: r.id,
+    number: r.number,
+    status: r.status,
+    clientId: r.client_id || "",
+    projectId: r.project_id || "",
+    issueDate: r.issue_date,
+    dueDate: r.due_date || r.issue_date,
+    currency: r.currency,
+    fxRate: Number(r.fx_rate) || 1,
+    fxSource: d.fxRateSource || "manual",
+    placeOfSupply: d.placeOfSupply || "",
+    customer: (d.customerSnapshot || {}) as Record<string, string>,
+    showShipping: !!d.showShipping,
+    lines: d.lines || [],
+    discountType: (d.discountType as any) || "",
+    discountValue: Number(d.discountValue) || 0,
+    taxMode: (d.taxMode as TaxMode) || "NONE",
+    taxModeAuto: m.taxModeAuto ?? false,
+    gstRate: m.gstRate ?? 18,
+    otherCharges: Number(d.otherCharges) || 0,
+    tdsPct: m.tdsPct ?? 0,
+    roundOff: m.roundOff ?? false,
+    notes: d.notes || "",
+    terms: d.terms || "",
+    declaration: d.declaration || "",
+    copyLabel: d.copyLabel || "ORIGINAL FOR RECIPIENT",
+    amountPaid: Number(r.amount_paid) || 0,
+    internalNotes: d.internalNotes || "",
+  };
+}
+
+function toDoc(d: Draft, s: Partial<SettingsData>, frozen?: InvoiceRow | null) {
+  const t = computeTotals({
+    lines: d.lines,
+    discountType: d.discountType || null,
+    discountValue: d.discountValue,
+    taxMode: d.taxMode,
+    gstRate: d.gstRate,
+    otherCharges: d.otherCharges,
+    tdsPct: d.tdsPct,
+    roundOff: d.roundOff,
+    amountPaid: d.amountPaid,
+  });
+  const doc = buildDoc(
+    {
+      id: d.id,
+      number: d.number || "DRAFT",
+      status: (d.status === "draft" ? "DRAFT" : "GENERATED") as any,
+      copyLabel: d.copyLabel,
+      issueDate: d.issueDate,
+      dueDate: d.dueDate,
+      customerId: d.clientId,
+      customerSnapshot: { ...d.customer, placeOfSupply: d.placeOfSupply },
+      // Issued invoices keep the issuer / bank details they were issued with.
+      issuerSnapshot: frozen?.number ? frozen.doc.issuerSnapshot : issuerSnapshot(s),
+      bankSnapshot: frozen?.number ? frozen.doc.bankSnapshot : bankSnapshot(s),
+      showShipping: d.showShipping,
+      placeOfSupply: d.placeOfSupply,
+      currency: d.currency,
+      fxRate: d.fxRate,
+      fxRateSource: d.fxSource,
+      discountType: d.discountType || null,
+      discountValue: d.discountValue || null,
+      taxMode: d.taxMode,
+      notes: d.notes || null,
+      terms: d.terms || null,
+      declaration: d.taxMode === "EXPORT_LUT" ? d.declaration || (s.exportDeclaration as string) || null : null,
+      lines: d.lines,
+    },
+    t
+  );
+  (doc as any).internalNotes = d.internalNotes || null;
+  (doc as any).meta = { gstRate: d.gstRate, tdsPct: d.tdsPct, roundOff: d.roundOff, taxModeAuto: d.taxModeAuto } satisfies EditorMeta;
+  return { doc, t };
+}
+
+// ─────────────────────────────────────────────── screen
+type Tab = "invoices" | "services" | "settings";
+type Filter = "all" | "draft" | "unpaid" | "paid" | "cancelled";
+
+export const InvoicesScreen: React.FC = () => {
+  const { clients, projects, pushToast, reloadFromCloud } = useStudioOS();
+  const [tab, setTab] = useState<Tab>("invoices");
+  const [rows, setRows] = useState<InvoiceRow[]>([]);
+  const [settings, setSettings] = useState<Partial<SettingsData>>({});
+  const [nextNumber, setNextNumber] = useState(1);
+  const [services, setServices] = useState<ServiceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<{ draft: Draft; row: InvoiceRow | null } | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [editKey, setEditKey] = useState(0);
+  const [billing, setBilling] = useState<Record<string, ClientBilling>>({});
+
+  const refresh = useCallback(async () => {
+    try {
+      const [inv, st, sv, bl] = await Promise.all([listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({}))]);
+      setBilling(bl);
+      setRows(inv);
+      setSettings(st.data);
+      setNextNumber(st.next_number);
+      setServices(sv);
+      setError("");
+    } catch (e: any) {
+      setError(e?.message || "Could not load invoices.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const newDraft = useCallback(
+    (opts: { projectId?: string; clientId?: string; preset?: "full" | "advance" | "balance" } = {}): Draft => {
+      const project = projects.find((p) => p.id === opts.projectId);
+      const clientId = opts.clientId || project?.client_id || "";
+      const client = clients.find((c) => c.id === clientId);
+      const remembered = clientId && !billing[clientId] ? rememberedCustomer(rows, clientId) : null;
+      const customer = remembered || customerFromClient(client, billing[clientId]);
+      const currency = project?.currency || (settings.defaultCurrency as string) || "INR";
+      const issue = todayStr();
+      const due = format(addDays(new Date(), Number(settings.paymentTermsDays ?? 7)), "yyyy-MM-dd");
+      const pos = customer.placeOfSupply || "";
+      const taxMode = resolveTaxMode({ country: customer.country, currency, placeOfSupply: pos, clientGstin: customer.gstin, issuerStateCode: settings.stateCode as string });
+      const line = blankLine(settings);
+      if (project) {
+        const fee = Number(project.fee_amount) || 0;
+        const part = opts.preset === "advance" ? 0.5 : opts.preset === "balance" ? 0.5 : 1;
+        line.name = project.title + (opts.preset === "advance" ? " — 50% advance" : opts.preset === "balance" ? " — balance 50%" : "");
+        line.description = opts.preset === "advance" ? "Advance to initiate production, as per agreed scope." : "";
+        line.rate = Math.round(fee * part * 100) / 100;
+      }
+      return {
+        number: null,
+        status: "draft",
+        clientId,
+        projectId: project?.id || "",
+        issueDate: issue,
+        dueDate: due,
+        currency,
+        fxRate: 1,
+        fxSource: "identity",
+        placeOfSupply: pos,
+        customer,
+        showShipping: false,
+        lines: [line],
+        discountType: "",
+        discountValue: 0,
+        taxMode,
+        taxModeAuto: true,
+        gstRate: Number(settings.defaultGstRate ?? 18),
+        otherCharges: 0,
+        tdsPct: 0,
+        roundOff: currency === "INR",
+        notes: (settings.notesTemplate as string) || "",
+        terms: (settings.termsTemplate as string) || "",
+        declaration: (settings.exportDeclaration as string) || "",
+        copyLabel: "ORIGINAL FOR RECIPIENT",
+        amountPaid: 0,
+        internalNotes: "",
+      };
+    },
+    [clients, projects, rows, settings, billing]
+  );
+
+  // "Generate Invoice" buttons elsewhere leave an intent (optionally a project) for this screen.
+  useEffect(() => {
+    if (loading) return;
+    try {
+      const raw = sessionStorage.getItem(INVOICE_INTENT_KEY);
+      if (!raw) return;
+      sessionStorage.removeItem(INVOICE_INTENT_KEY);
+      const intent = JSON.parse(raw);
+      if (intent.invoiceId) {
+        const r = rows.find((x) => x.id === intent.invoiceId);
+        if (r) setEditing({ draft: draftFromRow(r), row: r });
+      } else setEditing({ draft: newDraft({ projectId: intent.projectId, preset: intent.preset }), row: null });
+    } catch {
+      /* ignore */
+    }
+  }, [loading, rows, newDraft]);
+
+  const fy = financialYear();
+  const stats = useMemo(() => {
+    let outstanding = 0, overdue = 0, paidFy = 0, drafts = 0;
+    rows.forEach((r) => {
+      const inr = (n: number) => n * (Number(r.fx_rate) || 1);
+      if (r.status === "draft") drafts++;
+      if (r.status === "issued" || r.status === "partly_paid") {
+        outstanding += inr(r.amount_payable);
+        if (statusOf(r) === "overdue") overdue++;
+      }
+      if (r.financial_year === fy && r.status !== "cancelled") paidFy += inr(r.amount_paid);
+    });
+    return { outstanding, overdue, paidFy, drafts };
+  }, [rows, fy]);
+
+  const clientName = (id: string | null) => {
+    const c = clients.find((x) => x.id === id);
+    return c ? c.organisation || c.name : "";
+  };
+  const list = rows.filter((r) => {
+    const s = statusOf(r);
+    if (filter === "draft" && s !== "draft") return false;
+    if (filter === "unpaid" && !["issued", "shared", "overdue", "partly_paid"].includes(s)) return false;
+    if (filter === "paid" && s !== "paid") return false;
+    if (filter === "cancelled" && s !== "cancelled") return false;
+    const n = q.trim().toLowerCase();
+    if (!n) return true;
+    const c = r.doc?.customerSnapshot as Record<string, string> | undefined;
+    return [r.number, clientName(r.client_id), c?.displayName, c?.companyName, ...(r.doc?.lines || []).map((l) => l.name)].some((v) => (v || "").toLowerCase().includes(n));
+  });
+
+  if (editing) {
+    return (
+      <InvoiceEditor
+        key={editing.row?.id || `new-${editKey}`}
+        initial={editing.draft}
+        row={editing.row}
+        settings={settings}
+        services={services}
+        clients={clients}
+        projects={projects}
+        allRows={rows}
+        billing={billing}
+        onClose={() => {
+          setEditing(null);
+          void refresh();
+        }}
+        onSaved={(row) => {
+          setRows((prev) => [row, ...prev.filter((x) => x.id !== row.id)]);
+          setEditing({ draft: draftFromRow(row), row });
+          void reloadFromCloud();
+        }}
+        onDuplicate={(draft) => {
+          setEditKey((k) => k + 1);
+          setEditing({ draft, row: null });
+        }}
+        pushToast={pushToast}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6 max-w-[1200px]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="sos-display text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Invoices</h1>
+          <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
+            GST invoices in the studio's format. Next number: <b>{previewNumber(settings, nextNumber)}</b>
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {(["invoices", "services", "settings"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className="h-10 px-4 rounded-full text-[13px] font-semibold"
+              style={tab === t ? { background: "var(--sos-text-1)", color: "var(--sos-bg, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
+            >
+              {t === "invoices" ? "Invoices" : t === "services" ? "Services" : "Settings"}
+            </button>
+          ))}
+          <Btn tone="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
+            New invoice
+          </Btn>
+        </div>
+      </div>
+
+      {error && (
+        <div className="sos-card p-4 text-[14px]" style={{ color: "#B42318" }}>
+          {error} {/relation|does not exist/i.test(error) ? "— the invoicing tables need the latest database migration." : ""}
+        </div>
+      )}
+      {loading && (
+        <div className="sos-card p-10 flex justify-center" style={{ color: "var(--sos-text-3)" }}>
+          <Loader2 className="w-5 h-5 animate-spin" />
+        </div>
+      )}
+
+      {!loading && tab === "invoices" && (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { label: "Outstanding", value: money(stats.outstanding, "INR"), sub: "issued, not yet paid" },
+              { label: "Overdue", value: String(stats.overdue), sub: "past due date" },
+              { label: `Received FY ${fy}`, value: money(stats.paidFy, "INR"), sub: "payments recorded" },
+              { label: "Drafts", value: String(stats.drafts), sub: "not issued yet" },
+            ].map((s) => (
+              <div key={s.label} className="sos-card p-4">
+                <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>{s.label}</p>
+                <p className="text-[22px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{s.value}</p>
+                <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{s.sub}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {(["all", "draft", "unpaid", "paid", "cancelled"] as Filter[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFilter(f)}
+                  className="h-9 px-3.5 rounded-full text-[13px] font-semibold"
+                  style={filter === f ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
+                >
+                  {f === "all" ? "All" : f === "draft" ? "Drafts" : f === "unpaid" ? "Unpaid" : f === "paid" ? "Paid" : "Cancelled"}
+                </button>
+              ))}
+            </div>
+            <label className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, client, item" className="h-10 pl-9 pr-3 rounded-full border text-[14px] w-[260px]" style={inputStyle} />
+            </label>
+          </div>
+
+          <div className="sos-card overflow-hidden">
+            {list.length === 0 ? (
+              <div className="p-10 text-center">
+                <FileText className="w-6 h-6 mx-auto mb-2" style={{ color: "var(--sos-text-3)" }} />
+                <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>No invoices here yet.</p>
+                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Create one, or use Generate Invoice on a project.</p>
+              </div>
+            ) : (
+              <div className="divide-y" style={{ borderColor: "var(--sos-border)" }}>
+                {list.map((r) => {
+                  const c = (r.doc?.customerSnapshot || {}) as Record<string, string>;
+                  const proj = projects.find((p) => p.id === r.project_id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setEditing({ draft: draftFromRow(r), row: r })}
+                      className="w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 hover:bg-[var(--sos-surface-2)] transition-colors"
+                    >
+                      <span className="w-[120px] font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{r.number || "Draft"}</span>
+                      <span className="flex-1 min-w-[180px]">
+                        <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{c.companyName || c.displayName || clientName(r.client_id) || "—"}</span>
+                        <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{proj ? `${proj.code} · ${proj.title}` : r.doc?.lines?.[0]?.name || ""}</span>
+                      </span>
+                      <span className="text-[13px] w-[110px]" style={{ color: "var(--sos-text-2)" }}>{fmtDate(r.issue_date)}</span>
+                      <span className="text-[14px] font-semibold sos-tabular w-[130px] text-right" style={{ color: "var(--sos-text-1)" }}>{money(r.total, r.currency)}</span>
+                      <span className="w-[100px] text-right"><Chip s={statusOf(r)} /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {!loading && tab === "services" && <ServicesPanel services={services} settings={settings} onChanged={refresh} pushToast={pushToast} />}
+      {!loading && tab === "settings" && (
+        <SettingsPanel
+          settings={settings}
+          nextNumber={nextNumber}
+          issuedCount={rows.filter((r) => r.number).length}
+          onSaved={async (s, n) => {
+            await saveSettings(s, n);
+            await refresh();
+            pushToast("Invoice settings saved.", "success");
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────── editor
+const InvoiceEditor: React.FC<{
+  initial: Draft;
+  row: InvoiceRow | null;
+  settings: Partial<SettingsData>;
+  services: ServiceRow[];
+  clients: StudioClient[];
+  projects: StudioProject[];
+  allRows: InvoiceRow[];
+  billing: Record<string, ClientBilling>;
+  onClose: () => void;
+  onSaved: (row: InvoiceRow) => void;
+  onDuplicate: (d: Draft) => void;
+  pushToast: (m: string, t?: "success" | "info" | "warn") => void;
+}> = ({ initial, row, settings, services, clients, projects, allRows, billing, onClose, onSaved, onDuplicate, pushToast }) => {
+  const [d, setD] = useState<Draft>(initial);
+  const [busy, setBusy] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [payments, setPayments] = useState<InvoicePaymentRow[]>([]);
+  const [payOpen, setPayOpen] = useState(false);
+  const issued = !!row?.number;
+  const locked = issued; // issued invoices are frozen; only payments, sharing and cancel remain
+  const cancelled = row?.status === "cancelled";
+
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
+    setD((p) => ({ ...p, [k]: v }));
+    setDirty(true);
+  };
+  const setCustomer = (k: string, v: string) => {
+    setD((p) => ({ ...p, customer: { ...p.customer, [k]: v } }));
+    setDirty(true);
+  };
+  const setLine = (i: number, patch: Partial<InvoiceLineData>) => {
+    setD((p) => ({ ...p, lines: p.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
+    setDirty(true);
+  };
+
+  // Auto tax mode follows the client's country, currency, GSTIN and place of supply.
+  useEffect(() => {
+    if (!d.taxModeAuto || locked) return;
+    const m = resolveTaxMode({ country: d.customer.country, currency: d.currency, placeOfSupply: d.placeOfSupply, clientGstin: d.customer.gstin, issuerStateCode: settings.stateCode as string });
+    if (m !== d.taxMode) setD((p) => ({ ...p, taxMode: m }));
+  }, [d.taxModeAuto, d.customer.country, d.customer.gstin, d.currency, d.placeOfSupply, locked, settings.stateCode, d.taxMode]);
+
+  // Live FX for foreign-currency invoices (for INR reporting; the PDF prints the billed currency).
+  useEffect(() => {
+    if (locked) return;
+    let on = true;
+    fetchFxRate(d.currency).then((r) => on && setD((p) => (p.currency === d.currency ? { ...p, fxRate: r.rate, fxSource: r.source } : p)));
+    return () => {
+      on = false;
+    };
+  }, [d.currency, locked]);
+
+  useEffect(() => {
+    if (row?.id && row.number) listPayments(row.id).then(setPayments).catch(() => {});
+  }, [row?.id, row?.number]);
+
+  const { doc, t } = useMemo(() => toDoc(d, settings, row), [d, settings, row]);
+
+  // Live preview of the real PDF (debounced).
+  const previewTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (previewTimer.current) window.clearTimeout(previewTimer.current);
+    previewTimer.current = window.setTimeout(async () => {
+      try {
+        const { renderInvoicePdf } = await loadPdf();
+        const blob = await renderInvoicePdf(doc, settings);
+        const url = URL.createObjectURL(blob);
+        setPreviewUrl((old) => {
+          if (old) URL.revokeObjectURL(old);
+          return url;
+        });
+      } catch (e) {
+        console.warn("Preview failed", e);
+      }
+    }, 650);
+    return () => {
+      if (previewTimer.current) window.clearTimeout(previewTimer.current);
+    };
+  }, [doc, settings]);
+
+  const rowPayload = (): Partial<InvoiceRow> => ({
+    id: row?.id,
+    client_id: d.clientId || null,
+    project_id: d.projectId || null,
+    issue_date: d.issueDate,
+    due_date: d.dueDate,
+    currency: d.currency,
+    fx_rate: d.fxRate,
+    total: t.total,
+    amount_payable: t.amountPayable,
+    total_in_base: Math.round(t.total * d.fxRate * 100) / 100,
+    amount_paid: t.amountPaid,
+    doc: doc as any,
+  });
+
+  const validate = () => {
+    if (!d.customer.displayName && !d.customer.companyName) return "Add the client's name.";
+    if (!d.lines.length || d.lines.every((l) => !l.name.trim())) return "Add at least one line item.";
+    if (d.lines.some((l) => l.name.trim() && !(Number(l.rate) > 0))) return "Every line needs a rate.";
+    if (d.dueDate < d.issueDate) return "Due date is before the invoice date.";
+    if (d.taxMode !== "EXPORT_LUT" && d.taxMode !== "NONE" && d.customer.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i.test(d.customer.gstin)) return "The client GSTIN doesn't look valid (15 characters, e.g. 07ABCDE1234F1Z5).";
+    return "";
+  };
+
+  const saveDraft = async () => {
+    const err = validate();
+    if (err && d.lines.some((l) => l.name)) {
+      /* drafts may be incomplete; only warn */
+    }
+    setBusy("Saving…");
+    try {
+      const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
+      setDirty(false);
+      onSaved(saved);
+      pushToast("Draft saved.", "success");
+    } catch (e: any) {
+      pushToast(e?.message || "Save failed.", "warn");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const issue = async () => {
+    const err = validate();
+    if (err) return pushToast(err, "warn");
+    if (!window.confirm("Issue this invoice?\n\nIt gets the next invoice number and is then locked. A mistake after issuing is fixed by cancelling it and issuing a corrected copy.")) return;
+    setBusy("Issuing…");
+    try {
+      const saved = await saveInvoice({ ...rowPayload(), status: "draft" });
+      const done = await issueInvoice(saved.id);
+      if (d.clientId) {
+        const c = d.customer;
+        await saveClientBilling(d.clientId, { gstin: c.gstin, pan: c.pan, billingAddress: c.billingAddress, shippingAddress: c.shippingAddress, placeOfSupply: d.placeOfSupply, country: c.country, companyName: c.companyName }).catch(() => {});
+      }
+      await syncToPayments(done).catch(() => {});
+      setDirty(false);
+      onSaved(done);
+      pushToast(`Issued ${done.number}.`, "success");
+    } catch (e: any) {
+      pushToast(e?.message || "Issue failed.", "warn");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const update = async (patch: Partial<InvoiceRow>, msg: string) => {
+    if (!row) return;
+    setBusy("Saving…");
+    try {
+      const saved = await saveInvoice({ id: row.id, ...patch });
+      await syncToPayments(saved).catch(() => {});
+      onSaved(saved);
+      pushToast(msg, "success");
+    } catch (e: any) {
+      pushToast(e?.message || "Failed.", "warn");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const share = () => update({ shared_with_client: true, sent_at: row?.sent_at || new Date().toISOString() }, d.projectId ? "Shared — the client sees it in their portal." : "Marked as sent. Link it to a project to show it in the portal.");
+  const unshare = () => update({ shared_with_client: false }, "Hidden from the client portal.");
+  const cancel = async () => {
+    const reason = window.prompt("Reason for cancelling this invoice? (kept on record)");
+    if (!reason) return;
+    await update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: reason, shared_with_client: false }, "Invoice cancelled. Its number stays on record.");
+  };
+  const duplicate = () => {
+    const copy: Draft = { ...d, id: undefined, number: null, status: "draft", issueDate: todayStr(), dueDate: format(addDays(new Date(), Number(settings.paymentTermsDays ?? 7)), "yyyy-MM-dd"), amountPaid: 0, lines: d.lines.map((l) => ({ ...l, id: crypto.randomUUID() })) };
+    onDuplicate(copy);
+    pushToast("Copied into a new draft. Save or issue it.", "info");
+  };
+
+  const recordPayment = async (p: { amount: number; paid_on: string; method: string; reference: string }) => {
+    if (!row) return;
+    setBusy("Recording…");
+    try {
+      await addPayment({ invoice_id: row.id, amount: p.amount, currency: row.currency, amount_in_base: Math.round(p.amount * (Number(row.fx_rate) || 1) * 100) / 100, paid_on: p.paid_on, method: p.method, reference: p.reference, note: null });
+      await afterPayments();
+      pushToast("Payment recorded.", "success");
+    } catch (e: any) {
+      pushToast(e?.message || "Failed.", "warn");
+    } finally {
+      setBusy("");
+    }
+  };
+  const afterPayments = async () => {
+    if (!row) return;
+    const list = await listPayments(row.id);
+    setPayments(list);
+    const paid = Math.round(list.reduce((s, x) => s + Number(x.amount), 0) * 100) / 100;
+    const dueNow = Math.max(0, row.total - (row.doc?.tdsAmount || 0));
+    const status = paid >= dueNow - 0.5 ? "paid" : paid > 0 ? "partly_paid" : "issued";
+    const newDoc = { ...row.doc, amountPaid: paid };
+    const saved = await saveInvoice({ id: row.id, amount_paid: paid, amount_payable: Math.max(0, dueNow - paid), status, doc: newDoc as any });
+    await syncToPayments(saved).catch(() => {});
+    setD((p) => ({ ...p, amountPaid: paid }));
+    onSaved(saved);
+  };
+
+  const download = async () => {
+    setBusy("Preparing PDF…");
+    try {
+      const { downloadInvoicePdf } = await loadPdf();
+      await downloadInvoicePdf(doc, settings);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const link = row?.public_token ? shareUrl(row.public_token) : "";
+  const customerEmail = d.customer.email;
+  const waText = encodeURIComponent(`Hi ${d.customer.displayName || ""}, here is invoice ${row?.number || ""} from ${settings.tradeName || "The Chanting Studio"} for ${money(t.total, d.currency)}: ${link}`);
+  const clientProjects = projects.filter((p) => !d.clientId || p.client_id === d.clientId);
+
+  const pickClient = (id: string) => {
+    const c = clients.find((x) => x.id === id);
+    const remembered = billing[id] ? null : rememberedCustomer(allRows, id);
+    setD((p) => ({ ...p, clientId: id, customer: remembered || customerFromClient(c, billing[id]), placeOfSupply: (remembered?.placeOfSupply as string) || p.placeOfSupply, projectId: projects.find((x) => x.id === p.projectId)?.client_id === id ? p.projectId : "" }));
+    setDirty(true);
+  };
+
+  return (
+    <div className="space-y-5 max-w-[1500px]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Btn tone="ghost" icon={<X className="w-4 h-4" />} onClick={() => (!dirty || window.confirm("Discard unsaved changes?")) && onClose()}>
+            Close
+          </Btn>
+          <div>
+            <h1 className="sos-display text-[26px] font-semibold flex items-center gap-3" style={{ color: "var(--sos-text-1)" }}>
+              {row?.number || "New invoice"} {row && <Chip s={statusOf(row)} />}
+            </h1>
+            <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
+              {issued ? `Issued ${fmtDate(row?.issue_date)} · locked${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : "Draft — not numbered until you issue it."}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {busy && (
+            <span className="inline-flex items-center gap-1.5 text-[13px]" style={{ color: "var(--sos-text-3)" }}>
+              <Loader2 className="w-4 h-4 animate-spin" /> {busy}
+            </span>
+          )}
+          <Btn icon={<Download className="w-4 h-4" />} onClick={download} disabled={!!busy}>PDF</Btn>
+          {!issued && (
+            <>
+              <Btn icon={<Save className="w-4 h-4" />} onClick={saveDraft} disabled={!!busy}>Save draft</Btn>
+              <Btn tone="primary" icon={<Check className="w-4 h-4" />} onClick={issue} disabled={!!busy}>Issue invoice</Btn>
+            </>
+          )}
+          {issued && !cancelled && (
+            <>
+              <Btn icon={<Wallet className="w-4 h-4" />} onClick={() => setPayOpen(true)} disabled={!!busy || row?.status === "paid"}>Record payment</Btn>
+              {row?.shared_with_client ? (
+                <Btn onClick={unshare} disabled={!!busy}>Hide from portal</Btn>
+              ) : (
+                <Btn tone="primary" icon={<Sparkles className="w-4 h-4" />} onClick={share} disabled={!!busy}>Share with client</Btn>
+              )}
+            </>
+          )}
+          {issued && <Btn icon={<Copy className="w-4 h-4" />} onClick={duplicate}>Duplicate</Btn>}
+          {issued && !cancelled && <Btn tone="danger" icon={<Ban className="w-4 h-4" />} onClick={cancel}>Cancel</Btn>}
+          {!issued && row?.id && (
+            <Btn tone="danger" icon={<Trash2 className="w-4 h-4" />} onClick={async () => { if (window.confirm("Delete this draft?")) { await deleteDraft(row.id); onClose(); } }}>
+              Delete
+            </Btn>
+          )}
+        </div>
+      </div>
+
+      {issued && link && !cancelled && (
+        <div className="sos-card p-4 flex flex-wrap items-center gap-2">
+          <Link2 className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />
+          <span className="text-[13px] font-mono truncate flex-1 min-w-[200px]" style={{ color: "var(--sos-text-2)" }}>{link}</span>
+          <Btn icon={<Copy className="w-4 h-4" />} onClick={() => { navigator.clipboard?.writeText(link); pushToast("Link copied.", "success"); }}>Copy link</Btn>
+          <a className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`https://wa.me/${(d.customer.phone || "").replace(/[^\d]/g, "")}?text=${waText}`} target="_blank" rel="noreferrer">
+            <MessageCircle className="w-4 h-4" /> WhatsApp
+          </a>
+          {customerEmail && (
+            <a className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`mailto:${customerEmail}?subject=${encodeURIComponent(`Invoice ${row?.number} — ${settings.tradeName || "The Chanting Studio"}`)}&body=${waText}`}>
+              <Mail className="w-4 h-4" /> Email
+            </a>
+          )}
+          <a className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={link} target="_blank" rel="noreferrer">
+            <ExternalLink className="w-4 h-4" /> Open
+          </a>
+        </div>
+      )}
+      {issued && !cancelled && (
+        <div className="sos-card p-4 flex flex-wrap items-center gap-3">
+          <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Project</span>
+          <select
+            className="h-10 px-3 rounded-full border text-[13px] min-w-[240px]"
+            style={inputStyle}
+            value={row?.project_id || ""}
+            onChange={(e) => update({ project_id: e.target.value || null }, e.target.value ? "Linked — it now shows in Money and, once shared, the client portal." : "Unlinked from project.")}
+          >
+            <option value="">— Not linked —</option>
+            {projects.filter((p) => !row?.client_id || p.client_id === row.client_id).map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
+          </select>
+          <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Linking doesn't change the printed invoice.</span>
+        </div>
+      )}
+      {cancelled && (
+        <div className="sos-card p-4 text-[14px]" style={{ color: "#B42318" }}>
+          Cancelled {fmtDate(row?.cancelled_at?.slice(0, 10))}: {row?.cancel_reason}. Use Duplicate to re-issue corrected.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] gap-5 items-start">
+        <fieldset disabled={locked} className="space-y-5 min-w-0">
+          <Section title="Client">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label="Studio OS client">
+                <select className={inputCls} style={inputStyle} value={d.clientId} onChange={(e) => pickClient(e.target.value)}>
+                  <option value="">— Choose client —</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.organisation || c.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Project" hint="Linked invoices appear in Money and the client portal.">
+                <select className={inputCls} style={inputStyle} value={d.projectId} onChange={(e) => set("projectId", e.target.value)}>
+                  <option value="">— None —</option>
+                  {clientProjects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.title}</option>)}
+                </select>
+              </Field>
+              <Field label="Contact name"><input className={inputCls} style={inputStyle} value={d.customer.displayName || ""} onChange={(e) => setCustomer("displayName", e.target.value)} /></Field>
+              <Field label="Company"><input className={inputCls} style={inputStyle} value={d.customer.companyName || ""} onChange={(e) => setCustomer("companyName", e.target.value)} /></Field>
+              <Field label="Email"><input className={inputCls} style={inputStyle} value={d.customer.email || ""} onChange={(e) => setCustomer("email", e.target.value)} /></Field>
+              <Field label="Phone"><input className={inputCls} style={inputStyle} value={d.customer.phone || ""} onChange={(e) => setCustomer("phone", e.target.value)} /></Field>
+              <Field label="Client GSTIN" hint="Its first two digits set the state for GST."><input className={inputCls} style={inputStyle} value={d.customer.gstin || ""} onChange={(e) => setCustomer("gstin", e.target.value.toUpperCase())} /></Field>
+              <Field label="Country">
+                <input className={inputCls} style={inputStyle} value={d.customer.country || ""} onChange={(e) => setCustomer("country", e.target.value)} list="inv-countries" />
+                <datalist id="inv-countries">{["India", "United States", "United Kingdom", "United Arab Emirates", "Singapore", "Australia", "Canada", "Germany", "France"].map((c) => <option key={c} value={c} />)}</datalist>
+              </Field>
+              <Field label="Billing address" className="sm:col-span-2"><textarea rows={3} className={areaCls} style={inputStyle} value={d.customer.billingAddress || ""} onChange={(e) => setCustomer("billingAddress", e.target.value)} /></Field>
+              <Field label="Place of supply" hint="State (India) or city / country for exports."><input className={inputCls} style={inputStyle} value={d.placeOfSupply} onChange={(e) => set("placeOfSupply", e.target.value)} /></Field>
+              <label className="flex items-center gap-2 text-[14px] pt-6" style={{ color: "var(--sos-text-1)" }}>
+                <input type="checkbox" checked={d.showShipping} onChange={(e) => set("showShipping", e.target.checked)} /> Print a shipping address
+              </label>
+              {d.showShipping && <Field label="Shipping address" className="sm:col-span-2"><textarea rows={2} className={areaCls} style={inputStyle} value={d.customer.shippingAddress || ""} onChange={(e) => setCustomer("shippingAddress", e.target.value)} /></Field>}
+            </div>
+          </Section>
+
+          <Section title="Invoice details">
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Field label="Invoice date"><input type="date" className={inputCls} style={inputStyle} value={d.issueDate} onChange={(e) => set("issueDate", e.target.value)} /></Field>
+              <Field label="Due date">
+                <input type="date" className={inputCls} style={inputStyle} value={d.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+              </Field>
+              <Field label="Copy">
+                <select className={inputCls} style={inputStyle} value={d.copyLabel} onChange={(e) => set("copyLabel", e.target.value)}>
+                  {["ORIGINAL FOR RECIPIENT", "DUPLICATE FOR TRANSPORTER", "TRIPLICATE FOR SUPPLIER"].map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </Field>
+              <Field label="Currency">
+                <select className={inputCls} style={inputStyle} value={d.currency} onChange={(e) => set("currency", e.target.value)}>
+                  {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </Field>
+              {d.currency !== "INR" && (
+                <Field label={`1 ${d.currency} in INR`} hint={d.fxSource} className="sm:col-span-2">
+                  <input type="number" step="0.0001" className={inputCls} style={inputStyle} value={d.fxRate} onChange={(e) => { set("fxRate", Number(e.target.value)); set("fxSource", "manual"); }} />
+                </Field>
+              )}
+            </div>
+          </Section>
+
+          <Section
+            title="Items"
+            right={
+              services.filter((s) => s.is_active).length > 0 && (
+                <select
+                  className="h-9 px-3 rounded-full border text-[13px]"
+                  style={inputStyle}
+                  value=""
+                  onChange={(e) => {
+                    const s = services.find((x) => x.id === e.target.value);
+                    if (!s) return;
+                    const l = { ...blankLine(settings), serviceId: s.id, name: s.name, description: s.description || "", sacCode: s.sac_code || ((settings as any).defaultSac || ""), rate: Number(s.default_rate) || 0, gstRate: Number(s.gst_rate ?? settings.defaultGstRate ?? 18) };
+                    setD((p) => ({ ...p, lines: p.lines.length === 1 && !p.lines[0].name ? [l] : [...p.lines, l] }));
+                    setDirty(true);
+                  }}
+                >
+                  <option value="">+ From services</option>
+                  {services.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              )
+            }
+          >
+            {d.projectId && !issued && (() => {
+              const p = projects.find((x) => x.id === d.projectId);
+              if (!p?.fee_amount) return null;
+              return (
+                <div className="flex flex-wrap gap-2 text-[12px]">
+                  <span style={{ color: "var(--sos-text-3)" }}>Quick fill from {p.code} fee {money(p.fee_amount, p.currency)}:</span>
+                  {(["full", "advance", "balance"] as const).map((k) => (
+                    <button key={k} type="button" className="px-2.5 py-1 rounded-full font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
+                      onClick={() => {
+                        const part = k === "full" ? 1 : 0.5;
+                        const l = { ...blankLine(settings), name: p.title + (k === "advance" ? " — 50% advance" : k === "balance" ? " — balance 50%" : ""), rate: Math.round((p.fee_amount || 0) * part * 100) / 100 };
+                        setD((x) => ({ ...x, lines: [l] }));
+                        setDirty(true);
+                      }}>
+                      {k === "full" ? "Full fee" : k === "advance" ? "50% advance" : "Balance 50%"}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+            <div className="space-y-3">
+              {d.lines.map((l, i) => (
+                <div key={l.id} className="rounded-[16px] p-3 space-y-2" style={{ background: "var(--sos-surface-2)" }}>
+                  <div className="flex gap-2">
+                    <input className={inputCls} style={{ ...inputStyle, background: "var(--sos-surface)" }} placeholder="Item — e.g. AI Brand Film (60 s)" value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} />
+                    {d.lines.length > 1 && (
+                      <button type="button" aria-label="Remove line" className="w-11 shrink-0 rounded-[14px]" style={{ color: "var(--sos-text-3)" }} onClick={() => { setD((p) => ({ ...p, lines: p.lines.filter((_, j) => j !== i) })); setDirty(true); }}>
+                        <Trash2 className="w-4 h-4 mx-auto" />
+                      </button>
+                    )}
+                  </div>
+                  <textarea rows={2} className={areaCls} style={{ ...inputStyle, background: "var(--sos-surface)" }} placeholder="Scope / description printed under the item" value={l.description || ""} onChange={(e) => setLine(i, { description: e.target.value })} />
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <Field label="SAC"><input className={inputCls} style={{ ...inputStyle, background: "var(--sos-surface)" }} value={l.sacCode || ""} onChange={(e) => setLine(i, { sacCode: e.target.value })} /></Field>
+                    <Field label="Qty"><input type="number" min="0" step="0.5" className={inputCls} style={{ ...inputStyle, background: "var(--sos-surface)" }} value={l.quantity} onChange={(e) => setLine(i, { quantity: Number(e.target.value) })} /></Field>
+                    <Field label={`Rate (${d.currency})`}><input type="number" min="0" className={inputCls} style={{ ...inputStyle, background: "var(--sos-surface)" }} value={l.rate} onChange={(e) => setLine(i, { rate: Number(e.target.value) })} /></Field>
+                    <Field label="Disc %"><input type="number" min="0" max="100" className={inputCls} style={{ ...inputStyle, background: "var(--sos-surface)" }} value={l.discountPct} onChange={(e) => setLine(i, { discountPct: Number(e.target.value) })} /></Field>
+                    <Field label="Amount"><div className="h-11 px-3 flex items-center justify-end font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{money(lineAmount(l), d.currency)}</div></Field>
+                  </div>
+                </div>
+              ))}
+              <Btn icon={<Plus className="w-4 h-4" />} onClick={() => { setD((p) => ({ ...p, lines: [...p.lines, blankLine(settings)] })); setDirty(true); }}>Add line</Btn>
+            </div>
+          </Section>
+
+          <Section title="Tax & totals">
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Field label="GST" hint={d.taxModeAuto ? "Auto from client country / state" : "Set manually"}>
+                <select className={inputCls} style={inputStyle} value={d.taxModeAuto ? "AUTO" : d.taxMode} onChange={(e) => (e.target.value === "AUTO" ? set("taxModeAuto", true) : setD((p) => ({ ...p, taxModeAuto: false, taxMode: e.target.value as TaxMode })))}>
+                  <option value="AUTO">Auto ({TAX_MODES.find((m) => m.id === d.taxMode)?.label})</option>
+                  {TAX_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+              </Field>
+              <Field label="GST rate %"><input type="number" min="0" className={inputCls} style={inputStyle} value={d.gstRate} onChange={(e) => set("gstRate", Number(e.target.value))} /></Field>
+              <Field label="TDS by client %" hint="194J: 10% (2% technical). On taxable value."><input type="number" min="0" max="30" className={inputCls} style={inputStyle} value={d.tdsPct} onChange={(e) => set("tdsPct", Number(e.target.value))} /></Field>
+              <Field label="Invoice discount">
+                <div className="flex gap-2">
+                  <select className={inputCls} style={{ ...inputStyle, width: 110 }} value={d.discountType} onChange={(e) => set("discountType", e.target.value as any)}>
+                    <option value="">None</option>
+                    <option value="PERCENT">%</option>
+                    <option value="FLAT">Flat</option>
+                  </select>
+                  {d.discountType && <input type="number" min="0" className={inputCls} style={inputStyle} value={d.discountValue} onChange={(e) => set("discountValue", Number(e.target.value))} />}
+                </div>
+              </Field>
+              <Field label="Other charges"><input type="number" min="0" className={inputCls} style={inputStyle} value={d.otherCharges} onChange={(e) => set("otherCharges", Number(e.target.value))} /></Field>
+              <label className="flex items-center gap-2 text-[14px] pt-6" style={{ color: "var(--sos-text-1)" }}>
+                <input type="checkbox" checked={d.roundOff} onChange={(e) => set("roundOff", e.target.checked)} /> Round off total
+              </label>
+            </div>
+            <div className="rounded-[16px] p-4 space-y-1.5 text-[14px] sos-tabular" style={{ background: "var(--sos-surface-2)" }}>
+              {[
+                ["Subtotal", t.subtotal],
+                t.discountAmount ? ["Discount", -t.discountAmount] : null,
+                t.cgst ? [`CGST ${d.gstRate / 2}%`, t.cgst] : null,
+                t.sgst ? [`SGST ${d.gstRate / 2}%`, t.sgst] : null,
+                t.igst ? [`IGST ${d.gstRate}%`, t.igst] : null,
+                t.otherCharges ? ["Other charges", t.otherCharges] : null,
+                t.roundOff ? ["Round off", t.roundOff] : null,
+              ]
+                .filter(Boolean)
+                .map((x: any) => (
+                  <div key={x[0]} className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>{x[0]}</span><span>{money(x[1], d.currency)}</span></div>
+                ))}
+              <div className="flex justify-between text-[16px] font-semibold pt-1.5 border-t" style={{ color: "var(--sos-text-1)", borderColor: "var(--sos-border)" }}><span>Total</span><span>{money(t.total, d.currency)}</span></div>
+              {t.tdsAmount > 0 && <div className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>TDS withheld by client</span><span>−{money(t.tdsAmount, d.currency)}</span></div>}
+              {t.amountPaid > 0 && <div className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>Received</span><span>−{money(t.amountPaid, d.currency)}</span></div>}
+              <div className="flex justify-between font-semibold" style={{ color: "var(--sos-primary)" }}><span>Amount payable</span><span>{money(t.amountPayable, d.currency)}</span></div>
+              {d.currency !== "INR" && <div className="text-[12px] text-right" style={{ color: "var(--sos-text-3)" }}>≈ {money(t.total * d.fxRate, "INR")} at {d.fxRate}</div>}
+            </div>
+          </Section>
+
+          <Section title="Notes & terms">
+            <Field label="Notes (printed)"><textarea rows={3} className={areaCls} style={inputStyle} value={d.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
+            <Field label="Terms (printed)"><textarea rows={6} className={areaCls} style={inputStyle} value={d.terms} onChange={(e) => set("terms", e.target.value)} /></Field>
+            {d.taxMode === "EXPORT_LUT" && <Field label="Export declaration (printed)" hint="Add your LUT ARN in Settings."><textarea rows={2} className={areaCls} style={inputStyle} value={d.declaration} onChange={(e) => set("declaration", e.target.value)} /></Field>}
+            <Field label="Internal note (never printed)"><textarea rows={2} className={areaCls} style={inputStyle} value={d.internalNotes} onChange={(e) => set("internalNotes", e.target.value)} /></Field>
+          </Section>
+
+          {issued && (
+            <Section title="Payments" right={<span className="text-[13px] sos-tabular" style={{ color: "var(--sos-text-2)" }}>{money(row?.amount_paid || 0, d.currency)} of {money(Math.max(0, (row?.total || 0) - (row?.doc?.tdsAmount || 0)), d.currency)}</span>}>
+              {payments.length === 0 ? (
+                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No payments recorded yet.</p>
+              ) : (
+                payments.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between gap-3 text-[14px]">
+                    <span style={{ color: "var(--sos-text-1)" }}>{fmtDate(p.paid_on)} · {p.method || "Payment"} {p.reference ? `· ${p.reference}` : ""}</span>
+                    <span className="flex items-center gap-2 font-semibold sos-tabular">
+                      {money(p.amount, p.currency)}
+                      <button type="button" aria-label="Remove payment" style={{ color: "var(--sos-text-3)" }} onClick={async () => { if (window.confirm("Remove this payment?")) { await removePayment(p.id); await afterPayments(); } }}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  </div>
+                ))
+              )}
+            </Section>
+          )}
+        </fieldset>
+
+        <div className="xl:sticky xl:top-4 space-y-2">
+          <div className="sos-card overflow-hidden" style={{ height: "min(1100px, calc(100vh - 140px))", background: "#525659" }}>
+            {previewUrl ? (
+              <iframe title="Invoice preview" src={`${previewUrl}#toolbar=0&navpanes=0&view=FitH`} className="w-full h-full border-0" />
+            ) : (
+              <div className="h-full flex items-center justify-center text-white/70 text-[13px] gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" /> Rendering invoice…
+              </div>
+            )}
+          </div>
+          <p className="text-[12px] text-center" style={{ color: "var(--sos-text-3)" }}>Live preview of the exact PDF the client receives.</p>
+        </div>
+      </div>
+
+      {payOpen && row && (
+        <PaymentModal
+          currency={d.currency}
+          suggested={Math.max(0, (row.total || 0) - (row.doc?.tdsAmount || 0) - (row.amount_paid || 0))}
+          onClose={() => setPayOpen(false)}
+          onSave={async (p) => {
+            setPayOpen(false);
+            await recordPayment(p);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+const PaymentModal: React.FC<{ currency: string; suggested: number; onClose: () => void; onSave: (p: { amount: number; paid_on: string; method: string; reference: string }) => void }> = ({ currency, suggested, onClose, onSave }) => {
+  const [amount, setAmount] = useState(String(Math.round(suggested * 100) / 100));
+  const [date, setDate] = useState(todayStr());
+  const [method, setMethod] = useState("Bank transfer");
+  const [ref, setRef] = useState("");
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
+      <div className="sos-card w-full max-w-[440px] p-6 space-y-4" style={{ background: "var(--sos-surface)" }} onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-[19px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}><Receipt className="w-5 h-5" /> Record payment</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={`Amount (${currency})`}><input type="number" className={inputCls} style={inputStyle} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Received on"><input type="date" className={inputCls} style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Method">
+            <select className={inputCls} style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>
+              {["Bank transfer", "UPI", "Wise", "PayPal", "Card", "Cash", "Cheque"].map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </Field>
+          <Field label="Reference / UTR"><input className={inputCls} style={inputStyle} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Btn tone="ghost" onClick={onClose}>Cancel</Btn>
+          <Btn tone="primary" icon={<Check className="w-4 h-4" />} disabled={!(Number(amount) > 0)} onClick={() => onSave({ amount: Number(amount), paid_on: date, method, reference: ref })}>Save</Btn>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────── services
+const ServicesPanel: React.FC<{ services: ServiceRow[]; settings: Partial<SettingsData>; onChanged: () => void; pushToast: (m: string, t?: "success" | "info" | "warn") => void }> = ({ services, settings, onChanged, pushToast }) => {
+  const [edit, setEdit] = useState<Partial<ServiceRow> | null>(null);
+  const active = services.filter((s) => s.is_active);
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-center">
+        <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>Saved line items with their description, SAC and rate — one click to add to an invoice.</p>
+        <Btn tone="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setEdit({ name: "", sac_code: (settings as any).defaultSac || "998386", gst_rate: Number(settings.defaultGstRate ?? 18), currency: "INR", is_active: true })}>Add service</Btn>
+      </div>
+      {edit && (
+        <Section title={edit.id ? "Edit service" : "New service"}>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="Name" className="sm:col-span-2"><input className={inputCls} style={inputStyle} value={edit.name || ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+            <Field label="Description (printed under the item)" className="sm:col-span-2"><textarea rows={3} className={areaCls} style={inputStyle} value={edit.description || ""} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
+            <Field label="SAC code"><input className={inputCls} style={inputStyle} value={edit.sac_code || ""} onChange={(e) => setEdit({ ...edit, sac_code: e.target.value })} /></Field>
+            <Field label="Category"><input className={inputCls} style={inputStyle} value={edit.category || ""} onChange={(e) => setEdit({ ...edit, category: e.target.value })} placeholder="Brand film / Trailer / Retainer" /></Field>
+            <Field label="Default rate"><input type="number" className={inputCls} style={inputStyle} value={edit.default_rate ?? ""} onChange={(e) => setEdit({ ...edit, default_rate: Number(e.target.value) })} /></Field>
+            <Field label="GST %"><input type="number" className={inputCls} style={inputStyle} value={edit.gst_rate ?? 18} onChange={(e) => setEdit({ ...edit, gst_rate: Number(e.target.value) })} /></Field>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Btn tone="ghost" onClick={() => setEdit(null)}>Cancel</Btn>
+            <Btn tone="primary" disabled={!edit.name?.trim()} onClick={async () => { try { await saveService(edit); setEdit(null); onChanged(); pushToast("Service saved.", "success"); } catch (e: any) { pushToast(e?.message || "Failed.", "warn"); } }}>Save</Btn>
+          </div>
+        </Section>
+      )}
+      <div className="sos-card divide-y" style={{ borderColor: "var(--sos-border)" }}>
+        {active.length === 0 && <p className="p-6 text-[14px] text-center" style={{ color: "var(--sos-text-3)" }}>No services yet.</p>}
+        {active.map((s) => (
+          <div key={s.id} className="px-5 py-3.5 flex items-center gap-4">
+            <button type="button" className="flex-1 text-left min-w-0" onClick={() => setEdit(s)}>
+              <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
+              <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{[s.category, s.sac_code ? `SAC ${s.sac_code}` : "", s.description].filter(Boolean).join(" · ")}</span>
+            </button>
+            <span className="text-[14px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{s.default_rate ? money(s.default_rate, s.currency || "INR") : "—"}</span>
+            <button type="button" aria-label="Remove service" style={{ color: "var(--sos-text-3)" }} onClick={async () => { await deleteService(s.id); onChanged(); }}><Trash2 className="w-4 h-4" /></button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────── settings
+async function imageToDataUrl(file: File, max = 600): Promise<string> {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/png");
+}
+
+const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: number; issuedCount: number; onSaved: (s: Partial<SettingsData>, n?: number) => Promise<void> }> = ({ settings, nextNumber, issuedCount, onSaved }) => {
+  const [s, setS] = useState<Record<string, any>>(settings);
+  const [next, setNext] = useState(nextNumber);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setS(settings), [settings]);
+  useEffect(() => setNext(nextNumber), [nextNumber]);
+  const f = (k: string, label: string, opts: { hint?: string; area?: number; type?: string; className?: string } = {}) => (
+    <Field label={label} hint={opts.hint} className={opts.className}>
+      {opts.area ? (
+        <textarea rows={opts.area} className={areaCls} style={inputStyle} value={s[k] ?? ""} onChange={(e) => setS({ ...s, [k]: e.target.value })} />
+      ) : (
+        <input type={opts.type || "text"} className={inputCls} style={inputStyle} value={s[k] ?? ""} onChange={(e) => setS({ ...s, [k]: opts.type === "number" ? Number(e.target.value) : e.target.value })} />
+      )}
+    </Field>
+  );
+  const img = (k: "logoUrl" | "signatureUrl", label: string) => (
+    <Field label={label} hint="PNG with a transparent background works best. Stored with the invoice so PDFs never miss it.">
+      <div className="flex items-center gap-3">
+        <div className="w-20 h-20 rounded-[14px] border flex items-center justify-center overflow-hidden" style={{ borderColor: "var(--sos-border)", background: "#fff" }}>
+          {s[k] ? <img src={s[k]} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-[11px]" style={{ color: "#999" }}>None</span>}
+        </div>
+        <label className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center cursor-pointer" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
+          Upload
+          <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setS({ ...s, [k]: await imageToDataUrl(file) }); }} />
+        </label>
+        {s[k] && <Btn tone="ghost" onClick={() => setS({ ...s, [k]: null })}>Remove</Btn>}
+      </div>
+    </Field>
+  );
+  return (
+    <div className="space-y-5 max-w-[900px]">
+      <Section title="Company (printed on every invoice)">
+        <div className="grid sm:grid-cols-2 gap-3">
+          {f("legalName", "Legal name", { className: "sm:col-span-2" })}
+          {f("tradeName", "Trading as")}
+          {f("gstin", "GSTIN")}
+          {f("pan", "PAN")}
+          {f("cin", "CIN")}
+          {f("addressLine1", "Address line 1")}
+          {f("addressLine2", "Address line 2")}
+          {f("city", "City")}
+          {f("state", "State")}
+          {f("stateCode", "GST state code", { hint: "07 = Delhi. Decides CGST+SGST vs IGST." })}
+          {f("postalCode", "PIN code")}
+          {f("country", "Country")}
+          {f("phone", "Phone")}
+          {f("email", "Email")}
+          {f("website", "Website")}
+        </div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          {img("logoUrl", "Logo")}
+          {img("signatureUrl", "Signature / stamp")}
+        </div>
+      </Section>
+      <Section title="Bank & UPI">
+        <div className="grid sm:grid-cols-2 gap-3">
+          {f("bankName", "Bank")}
+          {f("bankAccountName", "Account name")}
+          {f("bankAccountNumber", "Account number")}
+          {f("bankIfsc", "IFSC")}
+          {f("bankBranch", "Branch")}
+          {f("bankSwift", "SWIFT (international)")}
+          {f("upiId", "UPI ID", { hint: "Shown on the client's invoice page as a scan-to-pay QR (INR)." })}
+        </div>
+      </Section>
+      <Section title="Numbering">
+        <div className="grid sm:grid-cols-4 gap-3">
+          {f("invoicePrefix", "Prefix")}
+          {f("invoicePadding", "Digits", { type: "number" })}
+          {f("invoiceSuffix", "Suffix", { hint: "{FY} inserts 2026-27" })}
+          <Field label="Next number" hint={issuedCount ? "Set to continue from your last invoice." : "Your first invoice number."}>
+            <input type="number" min="1" className={inputCls} style={inputStyle} value={next} onChange={(e) => setNext(Number(e.target.value))} />
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-[14px]" style={{ color: "var(--sos-text-1)" }}>
+          <input type="checkbox" checked={!!s.numberingResetsFY} onChange={(e) => setS({ ...s, numberingResetsFY: e.target.checked })} /> Restart at 1 every financial year (1 April)
+        </label>
+        <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>Next invoice will be <b>{previewNumber(s, next)}</b>. Numbers are assigned on issue, one at a time, so they never repeat or skip.</p>
+      </Section>
+      <Section title="Defaults">
+        <div className="grid sm:grid-cols-4 gap-3">
+          <Field label="Currency">
+            <select className={inputCls} style={inputStyle} value={s.defaultCurrency || "INR"} onChange={(e) => setS({ ...s, defaultCurrency: e.target.value })}>
+              {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          {f("paymentTermsDays", "Payment terms (days)", { type: "number" })}
+          {f("defaultGstRate", "GST rate %", { type: "number" })}
+          {f("defaultSac", "Default SAC", { hint: "998386 / 999612" })}
+        </div>
+      </Section>
+      <Section title="Templates">
+        {f("notesTemplate", "Notes", { area: 3 })}
+        {f("termsTemplate", "Terms & conditions", { area: 10 })}
+        {f("exportDeclaration", "Export (LUT) declaration", { area: 2, hint: "Printed on export invoices. Put your current LUT ARN here." })}
+      </Section>
+      <ImportSection />
+      <div className="flex justify-end sticky bottom-4">
+        <Btn tone="primary" icon={saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Settings2 className="w-4 h-4" />} disabled={saving} onClick={async () => { setSaving(true); try { await onSaved(s as Partial<SettingsData>, next !== nextNumber ? next : undefined); } finally { setSaving(false); } }}>
+          Save settings
+        </Btn>
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────── import from invoice-gen
+const ImportSection: React.FC = () => {
+  const [busy, setBusy] = useState("");
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [err, setErr] = useState("");
+  const { reloadFromCloud } = useStudioOS();
+  return (
+    <Section title="Import from the old invoice app">
+      <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
+        In the old invoice app, sign in and open <b>/api/export</b> to download its data, then choose that file here. Customers are merged into your Studio OS clients (matched by email, then name); invoices keep their numbers and exact printed content. Safe to run again.
+      </p>
+      <label className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer w-fit" style={{ background: "var(--sos-primary)", color: "#fff" }}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />} {busy || "Choose export file"}
+        <input
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          disabled={!!busy}
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            setErr("");
+            setReport(null);
+            setBusy("Reading…");
+            try {
+              const data = JSON.parse(await f.text());
+              const rep = await importInvoiceGen(data, setBusy);
+              setReport(rep);
+              await reloadFromCloud();
+            } catch (x: any) {
+              setErr(x?.message || "Import failed.");
+            } finally {
+              setBusy("");
+            }
+          }}
+        />
+      </label>
+      {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+      {report && (
+        <p className="text-[13px]" style={{ color: "var(--sos-text-1)" }}>
+          Imported {report.invoices} invoices ({report.skipped} already here), {report.payments} payments, {report.services} services. Clients: {report.clientsMatched} matched to existing, {report.clientsCreated} added. Next invoice number: {report.nextNumber}. Reload this page to see them.
+        </p>
+      )}
+    </Section>
+  );
+};

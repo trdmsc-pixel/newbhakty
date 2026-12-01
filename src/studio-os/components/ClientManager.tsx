@@ -3,7 +3,7 @@
  * All writes go through owner-authenticated server routes; the portal login
  * (Client ID + password) is provisioned server-side in Supabase Auth.
  */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Loader2, RefreshCw, X } from "lucide-react";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
@@ -136,6 +136,12 @@ export const ClientFormModal: React.FC<{
     notes: client?.notes || "",
   }));
   const [ct, setCt] = useState({ name: "", email: "", phone: "", whatsapp: "", role: "" });
+  // Billing details used on invoices (stored on this client).
+  const [bill, setBill] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!client?.id) return;
+    import("../../invoicing/api").then(({ loadClientBilling }) => loadClientBilling().then((all) => setBill((all[client.id] as Record<string, string>) || {}))).catch(() => {});
+  }, [client?.id]);
   const [portal, setPortal] = useState<PortalDraft>(emptyPortal(true));
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f, v: any) => setF((s) => ({ ...s, [k]: v }));
@@ -149,6 +155,8 @@ export const ClientFormModal: React.FC<{
       const clientBody = { ...f, organisation: f.organisation || f.name, avg_approval_latency_days: Number(f.avg_approval_latency_days) || 0 };
       if (editing) {
         await studioApi(`/api/studio-os/clients/${client!.id}`, { method: "PATCH", body: clientBody });
+        const { saveClientBilling } = await import("../../invoicing/api");
+        await saveClientBilling(client!.id, bill).catch(() => {});
         pushToast("Client updated", "success");
         onClose();
       } else {
@@ -189,6 +197,17 @@ export const ClientFormModal: React.FC<{
             <Field label="Notes" className="sm:col-span-2"><textarea value={f.notes} onChange={(e) => set("notes", e.target.value)} rows={2} className="w-full px-3.5 py-2.5 rounded-[14px] border text-[14px]" style={inputStyle} /></Field>
           </div>
         </Section>
+        {editing && (
+          <Section title="Billing (used on invoices)">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Field label="GSTIN"><input value={bill.gstin || ""} onChange={(e) => setBill({ ...bill, gstin: e.target.value.toUpperCase() })} placeholder="07ABCDE1234F1Z5" className={inputCls} style={inputStyle} /></Field>
+              <Field label="PAN"><input value={bill.pan || ""} onChange={(e) => setBill({ ...bill, pan: e.target.value.toUpperCase() })} className={inputCls} style={inputStyle} /></Field>
+              <Field label="Country"><input value={bill.country || ""} onChange={(e) => setBill({ ...bill, country: e.target.value })} placeholder="India" className={inputCls} style={inputStyle} /></Field>
+              <Field label="Place of supply"><input value={bill.placeOfSupply || ""} onChange={(e) => setBill({ ...bill, placeOfSupply: e.target.value })} placeholder="Delhi / Maharashtra / New York" className={inputCls} style={inputStyle} /></Field>
+              <Field label="Billing address" className="sm:col-span-2"><textarea value={bill.billingAddress || ""} onChange={(e) => setBill({ ...bill, billingAddress: e.target.value })} rows={2} className="w-full px-3.5 py-2.5 rounded-[14px] border text-[14px]" style={inputStyle} /></Field>
+            </div>
+          </Section>
+        )}
         {!editing && (
           <>
             <Section title="Main contact">

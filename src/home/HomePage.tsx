@@ -1,3 +1,4 @@
+import { scrollToY, startSmoothScroll } from "./smoothScroll";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./home.css";
 import { useSiteData } from "../context/SiteDataContext";
@@ -259,12 +260,15 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
     };
   }, [h, works]);
 
+  // Smooth inertial scrolling (follows the screen refresh rate, 120 fps on 120 Hz displays).
+  useEffect(() => startSmoothScroll(), []);
+
   // ── navigation helpers
   const go = useCallback(
     (target: string) => {
       if (!target) return;
       if (target === "#top") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        scrollToY(0);
         if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
         return;
       }
@@ -272,7 +276,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
         const el = document.getElementById(target.slice(1));
         if (el) {
           const y = el.getBoundingClientRect().top + window.scrollY - 72;
-          window.scrollTo({ top: y, behavior: "smooth" });
+          scrollToY(y);
           window.history.replaceState(null, "", window.location.pathname + window.location.search + target);
         } else if (thanks) {
           navigate(`/${target}`);
