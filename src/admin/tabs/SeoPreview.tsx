@@ -1,5 +1,15 @@
 import React, { useState } from "react";
-import { getMetadata, pages, type PageId } from "../../../lib/seo/pages";
+import { HOME_DEFAULTS } from "../../home/schema";
+const pages = {
+  home: { label: "Homepage", path: "/", title: "hp_seo_title", description: "hp_seo_description" },
+  brand: { label: "Brand Films", path: "/brand-films", title: "hp_v_brand_title", description: "hp_v_brand_desc" },
+  epic: { label: "Epic Cinema", path: "/epic-cinema", title: "hp_v_epic_title", description: "hp_v_epic_desc" },
+};
+type PageId = keyof typeof pages;
+function getMetadata(id: PageId, read: (key: string) => string | undefined) {
+  const page = pages[id];
+  return { title: read(page.title) ?? HOME_DEFAULTS[page.title], description: read(page.description) ?? HOME_DEFAULTS[page.description], url: "https://www.thechantingstudio.in" + page.path };
+}
 import { TextArea, TextInput } from "../ui/TextInput";
 
 type Metadata = ReturnType<typeof getMetadata>;
@@ -19,7 +29,7 @@ export function SeoPreview({ settings, change }: { settings: Record<string, stri
       if (!response.ok) throw Error();
       const html = new DOMParser().parseFromString(await response.text(), "text/html");
       const content = (selector: string) => html.querySelector(selector)?.getAttribute("content") || "";
-      setPublished({ id, data: { title: html.title, description: content('meta[name="description"]'), image: content('meta[property="og:image"]'), url: html.querySelector('link[rel="canonical"]')?.getAttribute("href") || "" } });
+      setPublished({ id, data: { title: html.title, description: content('meta[name="description"]'), url: html.querySelector('link[rel="canonical"]')?.getAttribute("href") || "" } });
     } catch { setPublished({ id, error: "Could not read the public page. Try again." }); }
   }
   const live = published?.id === id ? published : undefined;
@@ -39,12 +49,12 @@ export function SeoPreview({ settings, change }: { settings: Record<string, stri
       <div className="space-y-3 min-w-0">
         <p className="text-sm break-all">{draft.url}</p>
         <p className="text-xl text-[var(--a-blue)] break-words">{draft.title}</p><p className="text-sm break-words">{draft.description}</p>
-        <img loading="lazy" src={draft.image} alt="Social sharing preview" className="max-h-32 rounded-lg object-contain" />
-        <p className="text-xs">{id === "thanks" ? "Excluded from search. Sharing preview only." : "Illustrative preview. Search engines can choose different wording."}</p>
+
+        <p className="text-xs">Illustrative preview. Search engines can choose different wording.</p>
       </div>
     </div>
     {duplicate.map(([key,p]) => <p key={key}>Title or description also used on {p.label}.</p>)}
     <button type="button" className="rounded-full border border-[var(--a-line)] px-4 py-2" onClick={check}>Check published HTML</button>
-    {live && <p role="status">{live.error || (!live.data ? "Checking…" : mismatches.length ? "Published values differ from this draft: " + mismatches.join(", ") + ". Allow up to two minutes after publishing." : "The published title, description, social image and canonical URL match this draft.")}</p>}
+    {live && <p role="status">{live.error || (!live.data ? "Checking…" : mismatches.length ? "Published values differ from this draft: " + mismatches.join(", ") + ". The public HTML can differ from the settings loaded by the browser." : "The published title, description and canonical URL match this draft.")}</p>}
   </section>;
 }

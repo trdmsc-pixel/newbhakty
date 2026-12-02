@@ -16,28 +16,20 @@
   ],
   "rewrites": [
     {
-      "source": "/films/:id",
-      "destination": "/api/film?id=:id"
-    },
-    {
-      "source": "/",
-      "destination": "/api/seo?page=home"
+      "source": "/api/:path*",
+      "destination": "/api/index.ts"
     },
     {
       "source": "/brand-films",
-      "destination": "/api/seo?page=brand"
+      "destination": "/brand-films.html"
     },
     {
       "source": "/epic-cinema",
-      "destination": "/api/seo?page=epic"
+      "destination": "/epic-cinema.html"
     },
     {
       "source": "/thank-you",
-      "destination": "/api/seo?page=thanks"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "/api/index.ts"
+      "destination": "/thank-you.html"
     },
     {
       "source": "/((?!api).*)",
@@ -47,9 +39,6 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 60
-    },
-    "api/seo.ts": {
-      "includeFiles": "dist/index.html"
     }
   }
 }

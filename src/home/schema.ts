@@ -1195,10 +1195,6 @@ export const HOME_SCHEMA: HSection[] = [
     fields: [
       { key: "hp_seo_title", label: "Page title", type: "text", def: "The Chanting Studio — AI-Native Cinematic Studio, Delhi" },
       { key: "hp_seo_description", label: "Meta description", type: "textarea", def: "Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed, from an AI-native film studio in Delhi working worldwide." },
-      { key: "og_image_url", label: "Default social preview image", type: "media", media: "image", group: "ads", def: "/og.jpg" },
-      { key: "hp_v_brand_share_image", label: "Brand Films social image override", type: "media", media: "image", group: "ads", def: "" },
-      { key: "hp_v_epic_share_image", label: "Epic Cinema social image override", type: "media", media: "image", group: "ads", def: "" },
-      { key: "hp_thankyou_description", label: "Thank-you description", type: "textarea", def: "Thank you — your brief is with The Chanting Studio." },
       { key: "hp_thankyou_title", label: "/thank-you page title", type: "text", def: "Brief received — The Chanting Studio" },
     ],
   },
