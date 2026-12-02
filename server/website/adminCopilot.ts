@@ -1,3 +1,4 @@
+import { registerAdminSeo } from "./adminSeo.js";
 /**
  * Admin Copilot (AI mode): Gemini reads the website's editable settings and proposes
  * changes as tool calls. The browser validates them against the schema, shows an
@@ -68,6 +69,7 @@ const bodySchema = z.object({
 });
 
 export function registerAdminCopilotRoutes(app: Express) {
+  registerAdminSeo(app);
   app.post("/api/admin/copilot/chat", async (req: Request, res: Response) => {
     if (!(await isAdmin(req))) return res.status(401).json({ error: "Admin sign-in required." });
     const parsed = bodySchema.safeParse(req.body || {});

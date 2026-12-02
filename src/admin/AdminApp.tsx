@@ -1,3 +1,4 @@
+import { SeoCenter } from "./tabs/SeoCenter";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { AdminCopilot } from "./copilot/AdminCopilot";
 import { motion, AnimatePresence } from "motion/react";
@@ -851,6 +852,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {...tabTransition(tabDirection)}
           className="w-full"
         >
+          {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
           {["design", "content", "media", "form", "faq", "ads"].includes(activeTab) && (
             <HomepageTab
               key={activeTab}
