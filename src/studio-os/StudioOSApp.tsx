@@ -63,6 +63,7 @@ import { StudioRoute } from "./types";
 import { AnimatePresence, motion } from "motion/react";
 import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
+import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 
@@ -181,6 +182,47 @@ const StudioOSShell: React.FC<{
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Close the mobile menu whenever the route changes.
   useEffect(() => setMobileMenuOpen(false), [route, selectedProjectId]);
+
+  // Sync native Android StatusBar theme with Studio OS darkMode
+  useEffect(() => {
+    import("@capacitor/status-bar")
+      .then(({ StatusBar, Style }) => {
+        StatusBar.setStyle({ style: darkMode ? Style.Dark : Style.Light }).catch(() => {});
+        StatusBar.setBackgroundColor({ color: darkMode ? "#151518" : "#FFFFFF" }).catch(() => {});
+      })
+      .catch(() => {});
+  }, [darkMode]);
+
+  // Native Android hardware Back button navigation
+  useEffect(() => {
+    let removeListener: (() => void) | undefined;
+    import("@capacitor/app")
+      .then(({ App }) =>
+        App.addListener("backButton", () => {
+          if (mobileMenuOpen) {
+            setMobileMenuOpen(false);
+            return;
+          }
+          if (route === "project_detail") {
+            setRoute("projects");
+            return;
+          }
+          if (route !== "today") {
+            setRoute("today");
+            return;
+          }
+          App.minimizeApp().catch(() => {});
+        })
+      )
+      .then((handle) => {
+        removeListener = () => handle.remove();
+      })
+      .catch(() => {});
+
+    return () => {
+      removeListener?.();
+    };
+  }, [mobileMenuOpen, route, setRoute]);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const gPrefixRef = useRef<number>(0);
@@ -457,7 +499,7 @@ const StudioOSShell: React.FC<{
           {/* Top Bar */}
           <header
             className="sos-topbar sticky top-0 z-30 h-16 md:h-[72px] px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
-            style={{ borderColor: "var(--sos-border)" }}
+            style={{ borderColor: "var(--sos-border)", paddingTop: "env(safe-area-inset-top)" }}
           >
             <button
               type="button"
@@ -595,10 +637,14 @@ const StudioOSShell: React.FC<{
 
       {/* Mobile Frosted Bottom Tab Bar (<768px) */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[72px] px-3 border-t flex items-center justify-around backdrop-blur-xl"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 border-t flex items-center justify-around backdrop-blur-xl"
         style={{
           background: darkMode ? "rgba(21,21,24,0.92)" : "rgba(255,255,255,0.92)",
           borderColor: "var(--sos-border)",
+          minHeight: "calc(72px + env(safe-area-inset-bottom))",
+          paddingBottom: "calc(8px + env(safe-area-inset-bottom))",
+          transform: "translateZ(0)",
+          willChange: "transform",
         }}
       >
         <button
@@ -916,15 +962,20 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
 
   if (checkingAuth) {
     return (
-      <div className="studio-os-root flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#5B3FE4]" />
-      </div>
+      <>
+        <StudioOSLaunchLoader />
+        <div className="studio-os-root flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-[#5B3FE4]" />
+        </div>
+      </>
     );
   }
 
   if (!userEmail) {
     return (
-      <div className="studio-os-root flex items-center justify-center p-4">
+      <>
+        <StudioOSLaunchLoader />
+        <div className="studio-os-root flex items-center justify-center p-4">
         <div className="sos-card w-full max-w-md p-7 md:p-8 space-y-6">
           <div className="flex items-center justify-between">
             <div className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
@@ -1011,16 +1062,20 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
           </form>
         </div>
       </div>
+      </>
     );
   }
 
   return (
-    <StudioOSProvider>
-      <InboxProvider>
-        <ClientPulseProvider>
-          <StudioOSShell onNavigateHome={onNavigateHome} userEmail={userEmail} onLogout={handleLogout} />
-        </ClientPulseProvider>
-      </InboxProvider>
-    </StudioOSProvider>
+    <>
+      <StudioOSLaunchLoader />
+      <StudioOSProvider>
+        <InboxProvider>
+          <ClientPulseProvider>
+            <StudioOSShell onNavigateHome={onNavigateHome} userEmail={userEmail} onLogout={handleLogout} />
+          </ClientPulseProvider>
+        </InboxProvider>
+      </StudioOSProvider>
+    </>
   );
 }

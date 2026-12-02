@@ -119,7 +119,18 @@ function AppContent() {
     );
   }
 
-  if (path === "/studio-os" || path.startsWith("/studio-os/") || hash === "#studio-os") {
+  const isNativeStudioOS =
+    import.meta.env.VITE_STUDIO_OS_ONLY === "true" ||
+    (typeof window !== "undefined" && Boolean((window as any).Capacitor?.isNativePlatform?.()));
+
+  if (isNativeStudioOS || path === "/studio-os" || path.startsWith("/studio-os/") || hash === "#studio-os") {
+    const handleHome = () => {
+      if (isNativeStudioOS && typeof window !== "undefined") {
+        window.open("https://www.thechantingstudio.in", "_blank", "noopener,noreferrer");
+        return;
+      }
+      navigate("/");
+    };
     return (
       <Suspense
         fallback={
@@ -128,7 +139,7 @@ function AppContent() {
           </div>
         }
       >
-        <StudioOSApp onNavigateHome={() => navigate("/")} />
+        <StudioOSApp onNavigateHome={handleHome} />
       </Suspense>
     );
   }

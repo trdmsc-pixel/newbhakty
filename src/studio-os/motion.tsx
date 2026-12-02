@@ -16,10 +16,11 @@ export const ScreenTransition: React.FC<{ id: string; children: React.ReactNode 
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={id}
-        initial={{ opacity: 0, x: reduce ? 0 : 10 }}
+        initial={{ opacity: 0, x: reduce ? 0 : 8 }}
         animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: reduce ? 0 : -10 }}
-        transition={{ duration: reduce ? 0.01 : 0.2, ease: EASE }}
+        exit={{ opacity: 0, x: reduce ? 0 : -8 }}
+        transition={{ duration: reduce ? 0.01 : 0.13, ease: EASE }}
+        style={{ willChange: "transform, opacity" }}
       >
         {children}
       </motion.div>
@@ -77,7 +78,7 @@ export const SheetModal: React.FC<{
   const panel = reduce
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } }
     : mobile
-    ? { initial: { y: "100%" }, animate: { y: 0 }, exit: { y: "100%" }, transition: { type: "spring" as const, damping: 34, stiffness: 340, mass: 0.9 } }
+    ? { initial: { y: "100%" }, animate: { y: 0 }, exit: { y: "100%" }, transition: { type: "spring" as const, damping: 32, stiffness: 420, mass: 0.78 } }
     : { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.97 }, transition: { duration: 0.18, ease: EASE } };
 
   return (
