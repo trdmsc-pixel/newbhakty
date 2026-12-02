@@ -1,3 +1,4 @@
+import {Handoffs} from "../../review/Handoffs";
 import React, { useEffect, useMemo, useState } from "react";
 import { ProjectBillingButton } from "../components/ProjectBillingButton";
 import { AnimatePresence, motion } from "motion/react";
@@ -675,7 +676,7 @@ export const ProjectDetailScreen: React.FC = () => {
 
       {/* Main Content + Right Rail */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 space-y-5">
+        <div className={tab==="deliverables" ? "lg:col-span-12 min-w-0 space-y-5" : "lg:col-span-8 min-w-0 space-y-5"}>
           {tab === "approvals" && (
             <div className="sos-card p-5 md:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -935,6 +936,7 @@ export const ProjectDetailScreen: React.FC = () => {
           )}
           {tab === "deliverables" && (
             <>
+              {isOwner && <Handoffs key={project.id} db={supabase} studio projectId={project.id} clientId={project.client_id || ""}/>}
               <ReviewCommentsAdmin projectId={project.id} focus={focusKey} />
               <ProjectDeliverablesTab project={project} gates={projectGates} focus={focusKey} />
             </>
@@ -943,7 +945,7 @@ export const ProjectDetailScreen: React.FC = () => {
         </div>
 
         {/* Right Rail: Forecast + Next Milestone + Recent Activity */}
-        <aside className="lg:col-span-4 space-y-5">
+        <aside className={tab==="deliverables" ? "hidden" : "lg:col-span-4 space-y-5"}>
           {forecast && <DeliveryTimelineCard project={project} forecast={forecast} />}
           {nextGate && (
             <div className="sos-card px-5 py-3.5 text-[13px]" style={{ color: "var(--sos-text-2)" }}>

@@ -580,11 +580,9 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
   };
   const addVersion = async (a: Asset, url: string, label?: string) => {
     if (!supabase) return;
-    const next = (versions.filter((v) => v.asset_id === a.id)[0]?.version || 0) + 1;
-    const { data, error } = await supabase.from("studio_asset_versions").insert({ asset_id: a.id, version: next, url, label: label || `v${next}` }).select("id").single();
-    if (error) return pushToast(error.message, "warn");
-    await supabase.from("studio_assets").update({ current_version_id: data.id, ...(a.status === "approved" || a.status === "locked" ? {} : {}) }).eq("id", a.id);
-    pushToast(`v${next} added to ${a.name}`, "success");
+    const {data:next,error}=await supabase.rpc("studio_publish_asset_version",{p_asset:a.id,p_url:url,p_label:label || ""});
+    if(error)return pushToast(error.message,"warn");
+    pushToast(`Current version: v${next} · ${a.name}`,"success");
     await loadVersions();
     reload();
   };

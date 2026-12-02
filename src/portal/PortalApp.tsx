@@ -1,3 +1,5 @@
+import {Handoffs} from "../review/Handoffs";
+import {TransferReport} from "./TransferReport";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UpdateBanner } from "../studio-os/components/UpdateBanner";
 import { EpisodeTracker, currentEpisode, episodeStates } from "../review/EpisodeTracker";
@@ -1327,12 +1329,11 @@ const ProjectView: React.FC<{
   showInvoices?: boolean;
   onBack: () => void;
   onChanged: () => void;
-  onInvoiceStatus?: (invoiceId: string, status: "sent" | "partly_paid" | "paid") => Promise<void>;
   section?: ProjectSection;
   onSection?: (s: ProjectSection) => void;
   sectionContent?: React.ReactNode;
   refreshKey?: number;
-}> = ({ project, gates, deliverables, invoices, tasks = [], revisions = [], stageNotes = [], viewerName, showInvoices = true, onBack, onChanged, onInvoiceStatus, section = "overview", onSection, sectionContent, refreshKey = 0 }) => {
+}> = ({ project, gates, deliverables, invoices, tasks = [], revisions = [], stageNotes = [], viewerName, showInvoices = true, onBack, onChanged, section = "overview", onSection, sectionContent, refreshKey = 0 }) => {
   const badges = useSectionBadges(project.id, refreshKey);
   const [taskBusy, setTaskBusy] = useState<string | null>(null);
   const toggleClientTask = async (t: PortalTask) => {
@@ -1499,7 +1500,7 @@ const ProjectView: React.FC<{
             )}
           </div>
 
-          {showInvoices && <InvoicesCard invoices={invoices} onStatusChange={onInvoiceStatus} />}
+          {showInvoices && <InvoicesCard invoices={invoices} />}
                   {tasks.length > 0 && (
             <div className="sos-card p-5 md:p-6">
               <div className="flex items-center justify-between gap-3 mb-1">
@@ -1553,53 +1554,15 @@ const ProjectView: React.FC<{
 /** Invoices for one project (sidebar on desktop, below the files on phones). */
 const InvoicesCard: React.FC<{
   invoices: PortalInvoice[];
-  onStatusChange?: (invoiceId: string, status: "sent" | "partly_paid" | "paid") => Promise<void>;
-}> = ({ invoices, onStatusChange }) => {
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const changeStatus = async (id: string, next: "sent" | "partly_paid" | "paid") => {
-    if (!onStatusChange || busyId === id) return;
-    setBusyId(id);
-    try {
-      await onStatusChange(id, next);
-    } finally {
-      setBusyId(null);
-    }
-  };
+}> = ({ invoices }) => {
   return (
           <div className="sos-card p-5">
             <h2 className="sos-display text-[18px] font-semibold mb-3" style={{ color: "var(--sos-text-1)" }}>
               Invoices
             </h2>
-            {(() => {
-              // Payment plan: 50% advance to start, 50% balance on final delivery.
-              const ordered = [...invoices].sort((a, b) => (a.sent_at || "").localeCompare(b.sent_at || ""));
-              const all = ordered.length === 1 && ordered[0].status === "paid" && false;
-              const step = (inv: PortalInvoice | undefined, upcoming: string) =>
-                !inv ? { t: upcoming, c: "var(--sos-text-3)", bg: "var(--sos-surface-2)", icon: "○" }
-                : inv.status === "paid" ? { t: "Received", c: "var(--sos-ok-text)", bg: "var(--sos-ok-bg)", icon: "✓" }
-                : inv.status === "partly_paid" ? { t: "Part-paid", c: "var(--sos-primary)", bg: "var(--sos-violet-soft)", icon: "◐" }
-                : inv.status === "overdue" ? { t: "Overdue", c: "var(--sos-warn-text)", bg: "var(--sos-warn-bg)", icon: "!" }
-                : { t: "Invoiced", c: "var(--sos-primary)", bg: "var(--sos-violet-soft)", icon: "•" };
-              const rows = [
-                { name: "50% advance", when: "to start production", st: step(ordered[0], "Invoiced at kickoff") },
-                { name: "50% balance", when: "on final delivery", st: step(ordered[1], "After final delivery") },
-              ];
-              if (all) return null;
-              return (
-                <div className="grid grid-cols-2 gap-2 mb-3">
-                  {rows.map((r) => (
-                    <div key={r.name} className="rounded-[14px] p-3" style={{ background: r.st.bg }}>
-                      <p className="text-[12px] font-semibold" style={{ color: r.st.c }}>{r.st.icon} {r.st.t}</p>
-                      <p className="text-[13px] font-semibold mt-0.5" style={{ color: "var(--sos-text-1)" }}>{r.name}</p>
-                      <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{r.when}</p>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
             {invoices.length === 0 ? (
               <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-                No invoices yet — the advance invoice will appear here.
+                No invoices have been shared for this project.
               </p>
             ) : (
               <div className="space-y-1.5">
@@ -1612,8 +1575,6 @@ const InvoicesCard: React.FC<{
                       : i.status === "partly_paid"
                       ? { bg: "#EEEBFD", text: "#4C2FD4", label: `Part-paid${Number(i.paid_amount) > 0 && Number(i.amount) > 0 ? ` · ${Math.min(99, Math.max(1, Math.round((Number(i.paid_amount) / Math.max(1, Number(i.amount) - Number(i.tds_amount || 0))) * 100)))}%` : ""}` }
                       : { bg: "#E8F0FF", text: "#1D4FD8", label: "Sent" };
-                  const selectValue = i.status === "paid" || i.status === "partly_paid" ? i.status : "sent";
-                  const busy = busyId === i.id;
                   return (
                     <div key={i.id} className="flex flex-wrap items-center gap-2.5 px-3.5 py-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
                       <div className="flex-1 min-w-[140px]">
@@ -1624,36 +1585,9 @@ const InvoicesCard: React.FC<{
                           {[i.invoice_no, i.due_at ? `due ${fmtDate(i.due_at)}` : null, i.received_at ? `paid ${fmtDate(i.received_at)}` : null].filter(Boolean).join(" · ")}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {onStatusChange ? (
-                          <>
-                            {i.status !== "paid" && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => changeStatus(i.id, "paid")}
-                                className="h-7 px-2.5 rounded-full text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
-                                style={{ background: "#E7F7EE", color: "#17663F" }}
-                              >
-                                {busy ? "Saving…" : "Mark paid"}
-                              </button>
-                            )}
-                            <ThemedSelect
-                              value={selectValue}
-                              disabled={busy}
-                              onChange={(e) => changeStatus(i.id, e.target.value as "sent" | "partly_paid" | "paid")}
-                              aria-label={`Status of ${i.invoice_no || "invoice"}`}
-                              className="h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer"
-                              style={{ background: chip.bg, color: chip.text }}
-                            >
-                              <option value="sent">{i.status === "overdue" ? "Due" : "Sent"}</option>
-                              <option value="partly_paid">Part-paid</option>
-                              <option value="paid">Paid</option>
-                            </ThemedSelect>
-                          </>
-                        ) : (
-                          <Pill bg={chip.bg} text={chip.text}>{chip.label}</Pill>
-                        )}
+                      <div className="flex flex-wrap max-w-full items-center gap-2">
+                        <Pill bg={chip.bg} text={chip.text}>{chip.label}</Pill>
+                        {i.status !== "paid" && <TransferReport id={i.id} currency={i.currency}/>}
                         {i.file_url && (
                           <a href={i.file_url} target="_blank" rel="noreferrer noopener" className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }} aria-label="Download invoice">
                             <Download className="w-4 h-4" />
@@ -1705,7 +1639,7 @@ const PortalSidebar: React.FC<{
   ];
   const initials = (name || who || "C").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   return (
-    <aside className="hidden lg:flex flex-col justify-between w-[300px] fixed inset-y-0 left-0 z-40 border-r" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
+    <aside className="hidden lg:flex flex-col justify-between w-[244px] fixed inset-y-0 left-0 z-40 border-r" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
       <div className="px-5 pt-7 pb-5 space-y-8 overflow-y-auto flex-1 min-h-0 overscroll-contain">
         <div className="px-2">
           <StudioLogo surface={useTheme().dark ? "dark" : "light"} height={34} />
@@ -1869,8 +1803,7 @@ const FilesTab: React.FC<{ projects: PortalProject[]; deliverables: PortalDelive
 const InvoicesTab: React.FC<{
   projects: PortalProject[];
   invoices: PortalInvoice[];
-  onStatusChange?: (invoiceId: string, status: "sent" | "partly_paid" | "paid") => Promise<void>;
-}> = ({ projects, invoices: rows, onStatusChange }) => {
+}> = ({ projects, invoices: rows }) => {
   // One invoice can cover several projects (it's listed once per project in the data) — show and count it once.
   const seen = new Set<string>();
   const invoices = rows.filter((i) => {
@@ -1882,7 +1815,7 @@ const InvoicesTab: React.FC<{
   const projectsOf = (i: PortalInvoice) => rows.filter((r) => (r.invoice_no || r.id) === (i.invoice_no || i.id) && r.project_id).map((r) => r.project_id);
   const due = invoices.filter((i) => i.status !== "paid");
   const totals: Record<string, number> = {};
-  for (const i of due) totals[i.currency] = (totals[i.currency] || 0) + Number(i.amount || 0);
+  for (const i of due) totals[i.currency] = (totals[i.currency] || 0) + Math.max(0, Number(i.amount || 0) - Number(i.tds_amount || 0) - Number(i.paid_amount || 0));
   return (
     <div className="space-y-5">
       <div>
@@ -1905,7 +1838,7 @@ const InvoicesTab: React.FC<{
                 </span>
               )}
             </p>
-            <InvoicesCard invoices={list} onStatusChange={onStatusChange} />
+            <InvoicesCard invoices={list} />
           </div>
         );
       })}
@@ -1914,7 +1847,7 @@ const InvoicesTab: React.FC<{
         return other.length ? (
           <div className="space-y-2">
             <p className="text-[12px] font-bold uppercase tracking-wider px-1" style={{ color: "var(--sos-text-3)" }}>Other invoices</p>
-            <InvoicesCard invoices={other} onStatusChange={onStatusChange} />
+            <InvoicesCard invoices={other} />
           </div>
         ) : null;
       })()}
@@ -2074,6 +2007,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     setSection(sec);
   }, []);
   const [loading, setLoading] = useState(false);
+  const [loadError,setLoadError]=useState("");
+  const loadNumber=useRef(0);
   const [tab, setTab] = useState<PortalTab>(() => (new URLSearchParams(window.location.search).get("tab") as PortalTab) || "projects");
   const [listFilter, setListFilter] = useState<PortalFilter>("all");
   const [listQuery, setListQuery] = useState("");
@@ -2094,13 +2029,6 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     }
   };
   const isLarge = useIsLarge();
-  const [isXl, setIsXl] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1280px)");
-    const on = () => setIsXl(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
   const studioInfo = useStudioInfo();
   const portalReady = signedIn && Boolean(contact?.ok) && !contact?.must_set_password;
   const { messages, unread, reload: reloadMessages } = usePortalMessages(portalReady);
@@ -2121,8 +2049,12 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
 
   const load = useCallback(async () => {
     if (!supabase) return;
+    const seq=++loadNumber.current;
     setLoading(true);
+    try {
     const link = await supabase.rpc("portal_link_contact");
+    if(seq!==loadNumber.current)return;
+    if(link.error)throw link.error;
     const info = (link.data as any) || { ok: false };
     setContact(info);
     if (info.ok) {
@@ -2133,6 +2065,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
         supabase.from("portal_invoices").select("*").order("sent_at", { ascending: false, nullsFirst: false }),
       ]);
       const [t, rv] = await Promise.all([supabase.from("portal_tasks").select("*"), supabase.from("portal_revisions").select("*").order("created_at")]);
+      if(seq!==loadNumber.current)return;
+      if([p,g,d,i,t,rv].some(x=>x.error))throw Error();
       setPortalTasks(t.error ? [] : ((t.data || []) as PortalTask[]));
       setRevisions(rv.error ? [] : ((rv.data || []) as PortalRevision[]));
       setProjects((p.data || []) as PortalProject[]);
@@ -2141,39 +2075,12 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
       setInvoices((i.data || []) as PortalInvoice[]);
       setRefreshKey((k) => k + 1);
     }
+    setLoadError("");
+    } catch {if(seq===loadNumber.current)setLoadError("Couldn’t refresh project data. Retry to see the latest changes.");}
+    if(seq!==loadNumber.current)return;
     setLoading(false);
   }, []);
 
-  const handleInvoiceStatus = useCallback(
-    async (paymentId: string, status: "sent" | "partly_paid" | "paid") => {
-      if (!supabase) return;
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      const res = await fetch("/api/portal/invoice-status", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ payment_id: paymentId, status }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        window.alert(json.error || "Could not update invoice status.");
-        return;
-      }
-      setInvoices((prev) =>
-        prev.map((inv) =>
-          inv.id === paymentId
-            ? { ...inv, status, received_at: json.received_at ?? null }
-            : inv,
-        ),
-      );
-      await load();
-    },
-    [load],
-  );
   // New notification → chime (inside the hook), toast, and refresh the project data.
   const notif = usePortalNotifications(Boolean(contact?.ok), (n) => {
     setToast(n);
@@ -2206,6 +2113,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
   const [pDark, togglePDark] = useStoredFlag("tcs_portal_dark");
   const [pAura, togglePAura] = useStoredFlag("tcs_portal_aura");
   const signOut = async () => {
+    ++loadNumber.current;
+    setProjects([]);setGates([]);setDeliverables([]);setPortalTasks([]);setInvoices([]);setRevisions([]);setLoadError("");
     await supabase?.auth.signOut().catch(() => {});
     setSignedIn(false);
     setContact(null);
@@ -2259,6 +2168,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     <ThemeCtx.Provider value={{ dark: pDark, aura: pAura, toggleDark: togglePDark, toggleAura: togglePAura }}>
     <div className={`studio-os-root ${pDark ? "studio-os-dark" : ""} ${pAura ? "studio-os-aura" : ""}`}>
       <AuraBackdrop on={pAura} />
+      {signedIn && loadError && <div role="alert" className="sticky top-0 z-50 sos-card p-3 text-center">{loadError} <button className="underline" onClick={load}>Retry</button></div>}
       {checking ? (
         <div className="min-h-screen flex items-center justify-center">
           <Loader2 className="w-7 h-7 animate-spin" style={{ color: "var(--sos-primary)" }} />
@@ -2301,7 +2211,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               onSignOut={signOut}
             />
           )}
-          <div className="lg:ml-[300px] min-w-0">
+          <div className="lg:ml-[244px] min-w-0">
           <div className="px-4 md:px-8 xl:px-12 w-full">
           {isLarge ? (
             <div className="sticky top-0 z-30 -mx-4 md:-mx-8 xl:-mx-12 px-4 md:px-8 xl:px-12 h-[72px] flex items-center justify-end gap-3 backdrop-blur-md" style={{ background: "color-mix(in srgb, var(--sos-canvas) 80%, transparent)" }}>
@@ -2345,7 +2255,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               awaiting={gates.filter((g) => g.status === "waiting_on_client").length}
             />
           )}
-          <div className={`mt-2 mx-auto w-full ${tab === "messages" ? "max-w-[1400px]" : "max-w-[1500px] grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_330px] gap-7 items-start"}`}>
+          <div className={`mt-2 mx-auto w-full ${(tab !== "projects" || !!project) ? "max-w-[1400px]" : "max-w-[1500px] grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_330px] gap-7 items-start"}`}>
             <div className="min-w-0 space-y-4">
               {tab === "projects" && !selected && <div className="xl:hidden"><StudioClock info={studioInfo} compact onOpenCalendar={() => setTab("calendar")} /></div>}
               <AnimatePresence mode="wait" initial={false}>
@@ -2367,7 +2277,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   ) : tab === "files" ? (
                     <FilesTab projects={projects} deliverables={deliverables} />
                   ) : tab === "invoices" ? (
-                    <InvoicesTab projects={projects} invoices={invoices} onStatusChange={handleInvoiceStatus} />
+                    <InvoicesTab projects={projects} invoices={invoices} />
                   ) : tab === "account" ? (
                     <AccountTab name={contact?.name} organisation={contact?.organisation} loginId={contact?.login_id} onSignOut={signOut} />
                   ) : (
@@ -2387,10 +2297,9 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               revisions={revisions.filter((r) => r.project_id === project.id)}
               stageNotes={messages.filter((m: any) => m.from_studio && m.gate_id && m.project_id === project.id) as any}
               viewerName={contact?.name}
-              showInvoices={!isXl}
+              showInvoices={section === "overview"}
               onBack={() => setSelected(null)}
               onChanged={load}
-              onInvoiceStatus={handleInvoiceStatus}
               section={section}
               onSection={(s) => {
                 setSection(s);
@@ -2406,6 +2315,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   <ProductionPanel projectId={project.id} onChanged={load} />
                 ) : section === "reviews" ? (
                   <>
+                    <Handoffs key={project.id} db={supabase} projectId={project.id} clientId={project.client_id}/>
                     <ReviewStudio projectId={project.id} clientId={project.client_id} deliverables={deliverables.filter((d) => d.project_id === project.id)} />
                     <div className="grid gap-5 2xl:grid-cols-2 items-start">
                       <ChangeRequestsCard projectId={project.id} onChanged={load} />
@@ -2444,6 +2354,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               />
               {projects.length > 0 && (
                 <div className="space-y-3">
+                  {(listQuery || listFilter!=="all") && <button className="sos-jelly sos-jelly-ghost px-3 min-h-10" onClick={()=>{setListQuery("");setListFilter("all")}}>Clear filters · {visibleProjects.length} results</button>}
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1" role="tablist" aria-label="Filter projects">
                     {FILTERS.filter((f) => f.id === "all" || bucketCounts[f.id]).map((f) => {
                       const active = listFilter === f.id;
@@ -2498,7 +2409,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                 </motion.div>
               </AnimatePresence>
             </div>
-            {tab !== "messages" && (
+            {tab === "projects" && !project && (
               <aside className="hidden xl:block sticky top-[88px] space-y-4">
                 <StudioClock info={studioInfo} onOpenCalendar={() => setTab("calendar")} />
                 <button type="button" onClick={() => openMessages()} className="w-full sos-card p-5 flex items-center gap-3.5 text-left transition-transform hover:-translate-y-0.5">
@@ -2511,7 +2422,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   </span>
                   {unread > 0 && <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#B42318] text-white text-[11px] font-bold flex items-center justify-center">{unread}</span>}
                 </button>
-                {tab === "projects" && project && <InvoicesCard invoices={invoices.filter((i) => i.project_id === project.id)} onStatusChange={handleInvoiceStatus} />}
+                {tab === "projects" && project && <InvoicesCard invoices={invoices.filter((i) => i.project_id === project.id)} />}
               </aside>
             )}
           </div>

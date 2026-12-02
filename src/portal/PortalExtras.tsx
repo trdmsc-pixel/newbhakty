@@ -358,8 +358,14 @@ export function usePortalMessages(enabled: boolean) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const load = useCallback(async () => {
     if (!supabase || !enabled) return;
-    const { data } = await supabase.from("portal_messages").select("*").order("created_at", { ascending: true }).limit(300);
-    const list = (data || []) as Msg[];
+    const list: Msg[] = [];
+    for(let start=0;;start+=300){
+      const {data,error}=await supabase.from("portal_personal_messages").select("*").order("created_at",{ascending:false}).order("id",{ascending:false}).range(start,start+299);
+      if(error)return;
+      list.push(...(data || []));
+      if((data?.length || 0)<300)break;
+    }
+    list.reverse();
     setMessages(list);
     // Tell the studio its messages reached this client.
     if (list.some((m) => m.from_studio && !m.delivered_to_client_at)) supabase.rpc("portal_mark_messages_delivered").then(() => {}, () => {});
@@ -393,7 +399,7 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    if (messages.some((m) => m.from_studio && !m.read_by_client_at)) supabase?.rpc("portal_mark_messages_read").then(() => reload());
+    if (messages.some((m) => m.from_studio && !m.read_by_client_at)) supabase?.rpc("portal_read_visible_messages",{p_ids:messages.filter(m=>m.from_studio && !m.read_by_client_at).map(m=>m.id)}).then(() => reload());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length]);
 

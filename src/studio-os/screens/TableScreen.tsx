@@ -123,7 +123,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
             <button
               key={t}
               type="button"
-              onClick={() => setTab(t)}
+              onClick={() => {setTab(t);setSelectedIds([])}}
               className="relative px-4 py-1.5 min-h-[36px] rounded-full text-[13px] font-semibold capitalize transition-colors duration-200"
               style={{
                 color: tab === t ? "var(--sos-text-1)" : "var(--sos-text-2)",
@@ -131,7 +131,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
               aria-pressed={tab === t}
             >
               {tab === t && <ActivePill layoutId="sos-table-tab" style={{ background: "var(--sos-surface)", boxShadow: "0 1px 2px rgba(16,24,40,0.08)" }} />}
-              <span className="relative z-[1]">{t}</span>
+              <span className="relative z-[1]">{t==="all"?"Open":t}</span>
             </button>
           ))}
         </div>
@@ -143,11 +143,12 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
           <Search className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search key or title..."
+            onChange={(e) => {setQuery(e.target.value);setSelectedIds([])}}
+            aria-label="Search tasks by key or title" placeholder="Search key or title…"
             className="w-full bg-transparent outline-none text-[13px]"
             style={{ color: "var(--sos-text-1)" }}
           />
+          {query && <button aria-label="Clear task search" onClick={()=>{setQuery("");setSelectedIds([])}}>Clear</button>}
         </div>
       </div>
 

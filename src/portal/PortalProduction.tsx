@@ -67,9 +67,9 @@ export const resolvePortalUrl = async (url: string) => {
 export function usePortalRole() {
   const [me, setMe] = useState<{ role: string; email_kinds: string[] | null } | null>(null);
   useEffect(() => {
-    supabase?.rpc("portal_me").then(({ data, error }) => setMe(error ? { role: "admin", email_kinds: null } : ((data as any) || { role: "admin", email_kinds: null })));
+    supabase?.rpc("portal_me").then(({ data, error }) => setMe(error ? { role: "viewer", email_kinds: null } : ((data as any) || { role: "viewer", email_kinds: null })));
   }, []);
-  const role = me?.role || "admin";
+  const role = me?.role || "viewer";
   return { role, canApprove: role === "admin" || role === "approver", canComment: role !== "viewer" && role !== "finance", canFinance: role === "admin" || role === "finance", emailKinds: me?.email_kinds ?? null, loaded: Boolean(me) };
 }
 
@@ -739,11 +739,12 @@ export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliv
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [showResolved, setShowResolved] = useState(false);
+  const [manual, setManual] = useState<string | null>(null);
   if (!versions.length) return <Card title="Video review"><Empty icon={<Clapperboard className="w-7 h-7" />} text="Versions the studio shares appear here, with frame-accurate comments." /></Card>;
   const mine = comments.filter((c) => c.deliverable_id === a?.id);
   const roots = mine.filter((c) => !c.parent_id && (showResolved || !c.resolved_at)).sort((x, y) => (x.timecode ?? 1e9) - (y.timecode ?? 1e9));
   /** Read the exact playhead time and write it into the comment ("At 01:24 — "). */
-  const [manual, setManual] = useState<string | null>(null);
+
   const insertStamp = async (typed?: number) => {
     const t = typed ?? (await playerA.current?.getTime());
     if (t == null) {
@@ -1167,10 +1168,10 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
   const fileRef = useRef<HTMLInputElement>(null);
   const thread = threads.find((t) => t.root.id === openId) || null;
   const title = (pid?: string | null) => projects.find((p) => p.id === pid)?.title;
+  const unreadIds = (thread?.all || []).filter(m=>m.from_studio && !m.read_by_client_at).map(m=>m.id).join(",");
   useEffect(() => {
-    if (thread?.unread && supabase) supabase.rpc("portal_mark_messages_read").then(() => reload());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openId]);
+    if(unreadIds) supabase?.rpc("portal_read_visible_messages",{p_ids:unreadIds.split(",")}).then(({error})=>{if(!error)reload();});
+  }, [unreadIds,reload]);
   const uploadAll = async (): Promise<Array<{ name: string; path: string; size: number }>> => {
     if (!files.length || !supabase || !clientId) return [];
     const out = [];

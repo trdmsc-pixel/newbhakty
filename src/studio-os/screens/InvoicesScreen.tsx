@@ -1,3 +1,4 @@
+import {TransferQueue} from "../components/TransferQueue";
 /**
  * Invoices — the studio's invoicing system inside Studio OS (ported from invoice-gen).
  * Same printed invoice; drafts → issue (atomic, gapless number) → share to the client
@@ -636,6 +637,7 @@ export const InvoicesScreen: React.FC = () => {
         </div>
       </div>
 
+      {tab==="invoices" && <TransferQueue invoices={rows} refresh={refresh}/>}
       {error && (
         <div className="sos-card p-4 text-[14px]" style={{ color: "#B42318" }}>
           {error} {/relation|does not exist/i.test(error) ? "— the invoicing tables need the latest database migration." : ""}
