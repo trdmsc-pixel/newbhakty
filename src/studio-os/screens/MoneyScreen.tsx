@@ -36,16 +36,17 @@ export const MoneyScreen: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-16">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="sos-display text-[32px] md:text-[36px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>
             Money
           </h1>
           <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-            Invoices, receipts and TDS — owner only. INR equivalents use 1 USD = ₹{settings.usd_to_inr} · 1 EUR = ₹{settings.eur_to_inr}.
+            Invoices, receipts and TDS · owner only
+            <span className="ml-2 text-[12px]" style={{ color: "var(--sos-text-3)" }}>1 USD = ₹{settings.usd_to_inr} · 1 EUR = ₹{settings.eur_to_inr}</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
           <MoneyEye label />
           <button
             type="button"

@@ -69,8 +69,8 @@ interface ThreadDetail {
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "important", label: "Important" },
   { id: "unread", label: "Unread" },
-  { id: "needs_reply", label: "Needs Reply" },
-  { id: "has_task", label: "Has Pending Task" },
+  { id: "needs_reply", label: "Needs reply" },
+  { id: "has_task", label: "Has task" },
   { id: "all", label: "All" },
 ];
 
@@ -330,7 +330,7 @@ export const MailScreen: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Thread list */}
         <section className={`lg:col-span-5 space-y-3 ${selected ? "hidden lg:block" : ""}`} aria-label="Threads">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter mail">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap" role="tablist" aria-label="Filter mail">
             {FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -443,7 +443,8 @@ export const MailScreen: React.FC = () => {
         {/* Reader */}
         <section className={`lg:col-span-7 ${selected ? "" : "hidden lg:block"}`} aria-label="Conversation">
           {!selected ? (
-            <div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-3)" }}>
+            <div className="sos-card p-10 min-h-[420px] flex flex-col items-center justify-center gap-2 text-center text-[14px]" style={{ color: "var(--sos-text-3)" }}>
+              <Mail className="w-8 h-8 opacity-40" />
               Select a conversation to read it here.
             </div>
           ) : (

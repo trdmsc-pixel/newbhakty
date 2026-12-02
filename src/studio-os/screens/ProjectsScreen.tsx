@@ -372,7 +372,7 @@ export const ProjectsScreen: React.FC = () => {
                           ))}
                         </ThemedSelect>
                       </span>
-                      <span className="flex items-center gap-1.5 shrink-0">
+                      <span className="w-[150px] flex items-center justify-end gap-1.5 shrink-0">
                         <HealthPill health={p.health} />
                         <button
                           type="button"

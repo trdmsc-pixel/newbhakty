@@ -306,7 +306,7 @@ const StudioOSShell: React.FC<{
             <div className="flex items-center justify-between gap-2">
               {sidebarCollapsed ? null : (
                 <div className="min-w-0 flex-1">
-                  <StudioLogo surface={darkMode ? "dark" : "light"} height={22} />
+                  <StudioLogo surface="dark" height={22} />
                   <p className="text-[11px] mt-1 truncate" style={{ color: "var(--sos-text-3)" }}>
                     Studio OS
                   </p>
@@ -497,7 +497,8 @@ const StudioOSShell: React.FC<{
 
             {/* Right controls */}
             <div className="flex items-center gap-2.5">
-              <div className="hidden lg:flex items-center gap-2">
+              {/* Team faces only when there's a team — a lone avatar just repeats the profile chip. */}
+              <div className={`${members.filter((m) => m.is_active).length > 1 ? "hidden lg:flex" : "hidden"} items-center gap-2`}>
                 <StackedAvatars
                   items={members.filter((m) => m.is_active).map((m) => ({ initials: m.initials, color: m.color, name: m.name }))}
                   size={30}

@@ -176,7 +176,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                 <th className="py-3.5 px-3">Due</th>
                 <th className="py-3.5 px-3" title="Show this task and its due date in the client portal">Client</th>
                 <th className="py-3.5 px-3">Priority</th>
-                <th className="py-3.5 px-3">Project / Gate</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Project · Gate</th>
                 <th className="py-3.5 pr-5 pl-3 text-right">Est.</th>
               </tr>
             </thead>
@@ -199,7 +199,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                         className="w-4 h-4 accent-[#5B3FE4] rounded"
                       />
                     </td>
-                    <td className="py-3.5 px-3 text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>
+                    <td className="py-3.5 px-3 text-[12px] font-semibold sos-tabular whitespace-nowrap" style={{ color: "var(--sos-text-3)" }}>
                       {task.key}
                     </td>
                     <td className="py-3.5 px-3 max-w-md">
@@ -216,20 +216,24 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                       <AssigneePicker value={task.assignee_member_id} onChange={(id) => updateTask(task.id, { assignee_member_id: id })} size={28} />
                     </td>
                     <td className="py-3.5 px-3 text-[13px] sos-tabular whitespace-nowrap" style={{ color: "var(--sos-text-2)" }}>
-                      <input
-                        type="date"
-                        value={task.due_date ? task.due_date.slice(0, 10) : ""}
-                        onChange={(e) => updateTask(task.id, { due_date: e.target.value || undefined, do_date: e.target.value || undefined })}
-                        className="h-8 px-2 rounded-[10px] border text-[12px] sos-tabular bg-transparent"
-                        style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
-                        aria-label={`Due date for ${task.key}`}
-                      />
+                      {/* Readable date ("26 Nov") over a native picker — no mm/dd/yyyy box. */}
+                      <label className="relative inline-flex items-center h-8 px-3 rounded-full border text-[12px] font-semibold sos-tabular cursor-pointer hover:bg-[var(--sos-surface-2)]" style={{ borderColor: "var(--sos-border)", color: task.due_date && task.status !== "done" && task.due_date.slice(0, 10) < new Date().toISOString().slice(0, 10) ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>
+                        {task.due_date ? new Date(`${task.due_date.slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "Set date"}
+                        <input
+                          type="date"
+                          value={task.due_date ? task.due_date.slice(0, 10) : ""}
+                          onChange={(e) => updateTask(task.id, { due_date: e.target.value || undefined, do_date: e.target.value || undefined })}
+                          onClick={(e) => (e.currentTarget as any).showPicker?.()}
+                          className="absolute inset-0 opacity-0 cursor-pointer"
+                          aria-label={`Due date for ${task.key}`}
+                        />
+                      </label>
                     </td>
                     <td className="py-3.5 px-3 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => updateTask(task.id, { portal_visible: !task.portal_visible })}
-                        className="w-8 h-8 rounded-full flex items-center justify-center"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center"
                         style={task.portal_visible ? { background: "var(--sos-violet-soft)", color: "var(--sos-primary)" } : { color: "var(--sos-text-3)" }}
                         title={task.portal_visible ? "Visible to the client (title, status, due date) — click to hide" : "Hidden from the client — click to show in the portal"}
                         aria-pressed={task.portal_visible}
@@ -239,7 +243,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                       <button
                         type="button"
                         onClick={() => updateTask(task.id, task.responsibility === "client" ? { responsibility: "studio" } : { responsibility: "client", portal_visible: true })}
-                        className="w-8 h-8 rounded-full flex items-center justify-center"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center"
                         style={task.responsibility === "client" ? { background: "#FFF3E0", color: "#9A4A00" } : { color: "var(--sos-text-3)" }}
                         title={task.responsibility === "client" ? "Client's to-do — shows under “Your attention required” in the portal; the client can tick it off. Click to make it a studio task." : "Studio task — click to make it the client's to-do (shows under “Your attention required”)"}
                         aria-pressed={task.responsibility === "client"}
@@ -254,7 +258,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                       <button
                         type="button"
                         onClick={() => proj && openProject(proj.id)}
-                        className="text-[12px] font-medium hover:underline"
+                        className="text-[12px] font-medium hover:underline whitespace-nowrap"
                         style={{ color: "var(--sos-text-2)" }}
                       >
                         {proj?.emoji} {proj?.code}

@@ -73,7 +73,7 @@ export const StudioLogo: React.FC<{
 
   if (failed) {
     return (
-      <span className={`font-bold tracking-[-0.02em] truncate ${className}`} style={{ fontFamily: '"Outfit", sans-serif', fontSize: height * 0.75 }}>
+      <span className={`font-bold tracking-[-0.02em] truncate ${className}`} style={{ fontFamily: '"Outfit", sans-serif', fontSize: height * 0.75, color: surface === "dark" ? "#FFFFFF" : "#0F1115" }}>
         {markOnly ? "TCS" : "The Chanting Studio"}
       </span>
     );
