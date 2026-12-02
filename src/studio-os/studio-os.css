@@ -599,3 +599,103 @@
 .handoff-form label {display:grid;gap:.25rem;font-size:.875rem;}
 .handoff-form :is(input,select,textarea) {background:var(--sos-surface);color:var(--sos-text-1);border:1px solid var(--sos-border);border-radius:.65rem;padding:.55rem .7rem;min-width:0;max-width:100%;}
 .handoff-form button {min-height:40px;padding:.4rem .85rem;border:1px solid var(--sos-border);border-radius:.8rem;}
+
+/* Workspace surfaces and type hierarchy across the portal and Studio OS. */
+.studio-os-root {
+  --sos-canvas: #f2f4f7;
+  --sos-canvas-gradient: var(--sos-canvas);
+  --sos-border: #dce2ea;
+  --sos-surface-2: #edf1f6;
+  --sos-primary: #4e3aad;
+  --sos-ink: #24203d;
+  --sos-violet-soft: #ebe7fa;
+  --sos-shadow: 0 2px 5px rgba(18, 25, 43, .04);
+  --workspace-rail: #191829;
+  --workspace-padding: clamp(16px, 2.8vw, 44px);
+}
+.studio-os-root.studio-os-dark {
+  --sos-canvas: #10121a;
+  --sos-canvas-gradient: var(--sos-canvas);
+  --sos-surface: #191c28;
+  --sos-surface-2: #222637;
+  --sos-border: #353b50;
+  --sos-ink: #eee9ff;
+  --sos-ink-text: #201a36;
+  --sos-primary: #aa99fa;
+  --workspace-rail: #151626;
+}
+.studio-os-root .sos-panel-full { background: var(--sos-canvas); }
+.studio-os-root .sos-card { border-radius: 16px; }
+.studio-os-root .sos-panel:not(.sos-panel-full) { border-radius: 20px; }
+.studio-os-root .sos-panel-full > div > main {
+  max-width: 1680px;
+  margin-inline: auto;
+  padding-inline: var(--workspace-padding);
+}
+.studio-os-root .sos-panel-full > div > main h1,
+.client-workspace .portal-content h1 { font-size: clamp(1.8rem, 2.25vw, 2.65rem); line-height: 1.06; }
+.studio-os-root .sos-panel-full > aside,
+.client-workspace .portal-frame > aside {
+  background: var(--workspace-rail) !important;
+  --sos-surface: #1e1d30;
+  --sos-surface-2: #2e2c44;
+  --sos-text-1: #f5f3ff;
+  --sos-text-2: #d8d5e6;
+  --sos-text-3: #b5b1c6;
+  --sos-border: #3c394f;
+  --sos-primary: #c6b6ff;
+  --sos-ink: #daccff;
+  --sos-ink-text: #291945;
+}
+.studio-os-root .sos-panel-full > aside button[aria-current],
+.client-workspace .portal-frame > aside nav button { border-radius: 12px; }
+.studio-os-root .sos-panel-full > aside button[aria-current="page"] > :first-child { border-radius: 12px; }
+.studio-os-root .sos-topbar, .client-workspace .portal-topbar {
+  border-bottom: 1px solid var(--sos-border);
+  background: color-mix(in srgb, var(--sos-surface) 94%, transparent) !important;
+}
+.client-workspace .portal-location { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; font-weight: 650; }
+.client-workspace .portal-intro {
+  display: grid;
+  gap: clamp(18px, 3vw, 38px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: end;
+  background: linear-gradient(115deg, #221935, #30254d);
+  color: #f8f5ff;
+  border-radius: 20px;
+  padding: clamp(20px, 3vw, 42px);
+}
+.client-workspace .portal-intro h1 { margin-block: .35em .25em; color: inherit; }
+.client-workspace .portal-intro p { color: #e2d9ef; }
+.portal-eyebrow { font-size: .8rem; font-weight: 650; letter-spacing: .05em; }
+.portal-quick-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.portal-quick-links button { display: grid; align-content: center; justify-items: start; gap: 6px; min-height: 76px; padding: 10px; text-align: left; border: 1px solid #6a5b82; border-radius: 12px; background: #3d3057; font-size: .8rem; line-height: 1.2; }
+.portal-quick-links button:hover { background: #51416e; }
+.portal-quick-links strong { font-size: 1.4rem; }
+.portal-mobile-nav-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; border-radius: 16px; padding: 4px; }
+@media (min-width: 650px) { .portal-mobile-nav-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.workspace-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.workspace-filter input, .workspace-filter button { min-height: 42px; border: 1px solid var(--sos-border); border-radius: 10px; padding: 6px 10px; background: var(--sos-surface); color: var(--sos-text-1); }
+.workspace-filter input { flex: 1 1 165px; min-width: 0; }
+.workspace-filter button[aria-pressed="true"] { background: var(--sos-ink); color: var(--sos-ink-text); }
+.workspace-skip { position: fixed; inset: 8px auto auto 8px; transform: translateY(-150%); z-index: 100; background: var(--sos-ink); color: var(--sos-ink-text); padding: 10px 14px; }
+.workspace-skip:focus { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .studio-os-root .sos-card, .studio-os-root .sos-pill-btn, .studio-os-root .sos-jelly { transition: none; }
+  .studio-os-root .sos-pulse-badge { animation: none; }
+}
+
+/* The Studio OS wordmark sits on the dark rail in either theme. */
+.studio-os-root .sos-panel-full > aside > div:first-child > div:first-child img {
+  filter: brightness(0) invert(1) !important;
+}
+.studio-os-root .sos-panel-full > aside button:not([aria-current="page"]):hover,
+.client-workspace .portal-frame > aside nav button:not([aria-current="page"]):hover {
+  background: var(--sos-surface-2);
+}
+.studio-os-root .sos-tabbar { border-radius: 14px; padding: 5px; }
+.studio-os-root .sos-tabbar > button { min-height: 42px; }
+@media (max-width: 480px) {
+  .client-workspace .portal-mobile-nav-grid button svg { display: none; }
+  .studio-os-root .sos-tabbar { scroll-padding-inline: 8px; }
+}

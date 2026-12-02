@@ -204,21 +204,20 @@ export const PortalNav: React.FC<{ tab: PortalTab; onTab: (t: PortalTab) => void
     { id: "account", label: "Account", icon: <UserRound className="w-4 h-4" /> },
   ];
   return (
-    <nav className="sticky top-0 z-30 -mx-4 md:-mx-6 px-4 md:px-6 py-2.5 backdrop-blur-md" style={{ background: "color-mix(in srgb, var(--sos-canvas) 80%, transparent)" }} aria-label="Portal sections">
-      <div className="flex gap-1 p-1 rounded-full overflow-x-auto no-scrollbar" style={{ background: "var(--sos-surface)", border: "1px solid var(--sos-border)", boxShadow: "var(--sos-shadow)" }} role="tablist">
+    <nav className="portal-mobile-nav sticky top-0 z-30 -mx-4 md:-mx-6 px-4 md:px-6 py-2.5 backdrop-blur-md" style={{ background: "color-mix(in srgb, var(--sos-canvas) 80%, transparent)" }} aria-label="Portal sections">
+      <div className="portal-mobile-nav-grid" style={{ background: "var(--sos-surface)", border: "1px solid var(--sos-border)", boxShadow: "var(--sos-shadow)" }}>
         {items.map((it) => {
           const active = tab === it.id;
           return (
             <button
               key={it.id}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-current={active ? "page" : undefined}
               onClick={() => onTab(it.id)}
-              className="relative flex-1 min-w-[84px] h-10 px-3 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+              className="relative min-w-0 min-h-11 px-1 rounded-xl text-[12px] font-semibold inline-flex items-center justify-center"
               style={{ color: active ? "var(--sos-ink-text)" : "var(--sos-text-2)" }}
             >
-              {active && <motion.span layoutId="portal-tab-pill" className="absolute inset-0 rounded-full" style={{ background: "var(--sos-ink)" }} transition={{ duration: 0.24, ease: EASE }} />}
+              {active && <motion.span layoutId="portal-tab-pill" className="absolute inset-0 rounded-xl" style={{ background: "var(--sos-ink)" }} transition={{ duration: 0.24, ease: EASE }} />}
               <span className="relative z-[1] inline-flex items-center gap-1.5">
                 {it.icon}
                 <span>{it.label}</span>

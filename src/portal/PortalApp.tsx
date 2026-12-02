@@ -1642,7 +1642,7 @@ const PortalSidebar: React.FC<{
     <aside className="hidden lg:flex flex-col justify-between w-[244px] fixed inset-y-0 left-0 z-40 border-r" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
       <div className="px-5 pt-7 pb-5 space-y-8 overflow-y-auto flex-1 min-h-0 overscroll-contain">
         <div className="px-2">
-          <StudioLogo surface={useTheme().dark ? "dark" : "light"} height={34} />
+          <StudioLogo surface="dark" height={34} />
           <p className="text-[13px] mt-2 font-medium truncate" style={{ color: "var(--sos-text-3)" }}>Client portal{who ? ` · ${who}` : ""}</p>
         </div>
         <nav className="space-y-1" aria-label="Portal">
@@ -1660,7 +1660,7 @@ const PortalSidebar: React.FC<{
                     style={{ color: on ? "var(--sos-ink-text)" : "var(--sos-text-2)" }}
                     aria-current={on ? "page" : undefined}
                   >
-                    {on && <motion.span layoutId="portal-side-pill" className="absolute inset-0 rounded-full" style={{ background: "var(--sos-ink)" }} transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                    {on && <motion.span layoutId="portal-side-pill" className="absolute inset-0 rounded-xl" style={{ background: "var(--sos-ink)" }} transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
                     <span className="relative z-[1] flex items-center gap-3 min-w-0">
                       {it.icon}
                       <span className="truncate">{it.label}</span>
@@ -2166,7 +2166,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
 
   return (
     <ThemeCtx.Provider value={{ dark: pDark, aura: pAura, toggleDark: togglePDark, toggleAura: togglePAura }}>
-    <div className={`studio-os-root ${pDark ? "studio-os-dark" : ""} ${pAura ? "studio-os-aura" : ""}`}>
+    <div className={`studio-os-root client-workspace ${pDark ? "studio-os-dark" : ""} ${pAura ? "studio-os-aura" : ""}`}>
       <AuraBackdrop on={pAura} />
       {signedIn && loadError && <div role="alert" className="sticky top-0 z-50 sos-card p-3 text-center">{loadError} <button className="underline" onClick={load}>Retry</button></div>}
       {checking ? (
@@ -2193,7 +2193,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
           </div>
         </div>
       ) : (
-        <div className="min-h-screen portal-scale">
+        <div className="min-h-screen portal-frame">
+          <a className="workspace-skip" href="#client-main">Skip to content</a>
           {isLarge && (
             <PortalSidebar
               tab={tab}
@@ -2211,10 +2212,11 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               onSignOut={signOut}
             />
           )}
-          <div className="lg:ml-[244px] min-w-0">
+          <div className="portal-content lg:ml-[244px] min-w-0">
           <div className="px-4 md:px-8 xl:px-12 w-full">
           {isLarge ? (
-            <div className="sticky top-0 z-30 -mx-4 md:-mx-8 xl:-mx-12 px-4 md:px-8 xl:px-12 h-[72px] flex items-center justify-end gap-3 backdrop-blur-md" style={{ background: "color-mix(in srgb, var(--sos-canvas) 80%, transparent)" }}>
+            <div className="portal-topbar sticky top-0 z-30 -mx-4 md:-mx-8 xl:-mx-12 px-4 md:px-8 xl:px-12 h-[72px] flex items-center justify-end gap-3 backdrop-blur-md" style={{ background: "color-mix(in srgb, var(--sos-canvas) 80%, transparent)" }}>
+              <span className="portal-location">{({projects: project ? project.title : "Projects", messages:"Messages", calendar:"Timeline", files:"Files", invoices:"Invoices", account:"Account"})[tab]}</span>
               {contact?.ok && (
                 <>
                   <button type="button" onClick={() => openMessages()} className="relative h-11 pl-3.5 pr-4 rounded-full border inline-flex items-center gap-2 text-[14px] font-semibold transition-colors hover:bg-[var(--sos-surface-2)]" style={{ borderColor: unread ? "var(--sos-primary)" : "var(--sos-border)", color: unread ? "var(--sos-primary)" : "var(--sos-text-2)", background: tab === "messages" ? "var(--sos-violet-soft)" : "var(--sos-surface)" }} aria-label={unread ? `Messages, ${unread} unread` : "Messages"}>
@@ -2255,7 +2257,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               awaiting={gates.filter((g) => g.status === "waiting_on_client").length}
             />
           )}
-          <div className={`mt-2 mx-auto w-full ${(tab !== "projects" || !!project) ? "max-w-[1400px]" : "max-w-[1500px] grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_330px] gap-7 items-start"}`}>
+          <main id="client-main" className={`mt-4 mx-auto w-full ${(tab !== "projects" || !!project) ? "max-w-[1400px]" : "max-w-[1500px] grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_330px] gap-7 items-start"}`}>
             <div className="min-w-0 space-y-4">
               {tab === "projects" && !selected && <div className="xl:hidden"><StudioClock info={studioInfo} compact onOpenCalendar={() => setTab("calendar")} /></div>}
               <AnimatePresence mode="wait" initial={false}>
@@ -2332,12 +2334,24 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
           ) : (
             <div className="space-y-5">
               <div>
-                <h1 className="sos-display text-[30px] lg:text-[38px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>
-                  {contact?.name ? `Hello, ${contact.name.split(" ")[0]}` : "Your projects"}
-                </h1>
-                <p className="text-[14px] lg:text-[16px]" style={{ color: "var(--sos-text-2)" }}>
-                  Everything the studio is making for {contact?.organisation || "you"}.
-                </p>
+                <div className="portal-intro">
+                  <div>
+                    <p className="portal-eyebrow">{contact?.organisation || "The Chanting Studio"}</p>
+                    <h1 className="sos-display">Your projects</h1>
+                    <p>Follow production, review new work, and find your final files.</p>
+                  </div>
+                  <div className="portal-quick-links">
+                    <button type="button" onClick={() => {setListFilter("awaiting");setListQuery("");}}>
+                      <strong>{bucketCounts.awaiting || 0}</strong><span>Awaiting review</span>
+                    </button>
+                    <button type="button" onClick={() => setTab("files")}>
+                      <FolderOpen size={23}/><span>Open project files</span>
+                    </button>
+                    <button type="button" onClick={() => setTab("calendar")}>
+                      <CalendarDays size={23}/><span>View timeline</span>
+                    </button>
+                  </div>
+                </div>
               </div>
               <AttentionRequired
                 projects={projects}
@@ -2355,16 +2369,15 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               {projects.length > 0 && (
                 <div className="space-y-3">
                   {(listQuery || listFilter!=="all") && <button className="sos-jelly sos-jelly-ghost px-3 min-h-10" onClick={()=>{setListQuery("");setListFilter("all")}}>Clear filters · {visibleProjects.length} results</button>}
-                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1" role="tablist" aria-label="Filter projects">
-                    {FILTERS.filter((f) => f.id === "all" || bucketCounts[f.id]).map((f) => {
+                  <div className="flex gap-1.5 flex-wrap -mx-1 px-1 pb-1" role="group" aria-label="Filter projects">
+                    {FILTERS.filter((f) => f.id === "all" || f.id === listFilter || bucketCounts[f.id]).map((f) => {
                       const active = listFilter === f.id;
                       const count = f.id === "all" ? projects.length : bucketCounts[f.id] || 0;
                       return (
                         <button
                           key={f.id}
                           type="button"
-                          role="tab"
-                          aria-selected={active}
+                          aria-pressed={active}
                           onClick={() => setListFilter(f.id)}
                           className="relative shrink-0 h-10 lg:h-11 px-4 lg:px-5 rounded-full text-[13px] lg:text-[14px] font-semibold inline-flex items-center gap-2 border"
                           style={active ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)", borderColor: "var(--sos-ink)" } : { background: "var(--sos-surface)", color: "var(--sos-text-2)", borderColor: "var(--sos-border)" }}
@@ -2425,7 +2438,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                 {tab === "projects" && project && <InvoicesCard invoices={invoices.filter((i) => i.project_id === project.id)} />}
               </aside>
             )}
-          </div>
+          </main>
           <Footer />
           </div>
           </div>

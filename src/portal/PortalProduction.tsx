@@ -1249,9 +1249,13 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
     </div>
   );
   const subjectOf = (m: PMsg) => m.subject || (m.kind === "meeting_note" ? "Meeting notes" : m.kind === "announcement" ? "Announcement" : m.from_studio ? "From the studio" : "Your message");
+  const [threadQuery, setThreadQuery] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const visibleThreads = threads.filter(t => (!unreadOnly || t.unread) &&
+    [subjectOf(t.root), title(t.root.project_id), ...t.all.map(m=>m.body)].join(" ").toLowerCase().includes(threadQuery.trim().toLowerCase()));
   const reading = composing || Boolean(thread);
   return (
-    <div className="sos-card overflow-hidden lg:grid lg:grid-cols-[380px_minmax(0,1fr)] h-[calc((100dvh-130px)/var(--pz,1))] min-h-[520px]">
+    <div className="sos-card overflow-hidden lg:grid lg:grid-cols-[minmax(240px,32%)_minmax(0,1fr)] h-[calc((100dvh-130px)/var(--pz,1))] min-h-[520px]">
       {/* Thread list */}
       <div className={`${reading ? "hidden lg:flex" : "flex"} flex-col min-h-0 h-full lg:border-r`} style={{ borderColor: "var(--sos-border)" }}>
         <div className="px-5 pt-5 pb-3 space-y-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
@@ -1259,17 +1263,21 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
             <h1 className="sos-display text-[26px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>Messages</h1>
             <button type="button" onClick={() => { setComposing(true); setOpenId(null); }} className="sos-jelly h-10 px-4 text-[14px] inline-flex items-center gap-1.5"><PenLine className="w-4 h-4" /> New</button>
           </div>
+          <div className="workspace-filter">
+            <input aria-label="Search conversations" placeholder="Search conversations…" value={threadQuery} onChange={e=>setThreadQuery(e.target.value)}/>
+            <button type="button" aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(!unreadOnly)}>Unread</button>
+          </div>
           {statusLine && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>{statusLine}</p>}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2">
-          {!threads.length ? (
+          {!visibleThreads.length ? (
             <div className="p-6 text-center">
               <Inbox className="w-8 h-8 mx-auto mb-2" style={{ color: "var(--sos-text-3)" }} />
-              <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>No messages yet.</p>
+              <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>{threads.length ? "No conversations match your filters." : "No messages yet."}</p>
               <button type="button" onClick={() => setComposing(true)} className="mt-3 text-[14px] font-semibold" style={{ color: "var(--sos-primary)" }}>Write to the studio →</button>
             </div>
           ) : (
-            threads.map((t, i) => {
+            visibleThreads.map((t, i) => {
               const on = t.root.id === openId && !composing;
               return (
                 <motion.button

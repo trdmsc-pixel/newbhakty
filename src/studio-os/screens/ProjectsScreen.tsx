@@ -104,6 +104,7 @@ export const ProjectsScreen: React.FC = () => {
       /* ignore */
     }
   };
+  const [projectQuery, setProjectQuery] = useState("");
   const [clientFilter, setClientFilter] = useState<string>("");
   const [focusIdx, setFocusIdx] = useState(-1);
   const [sheetFor, setSheetFor] = useState<string[] | null>(null);
@@ -142,9 +143,10 @@ export const ProjectsScreen: React.FC = () => {
     return projects.filter((p) => {
       if (clientFilter && p.client_id !== clientFilter) return false;
       if (!matches(p, filter)) return false;
+      if (projectQuery.trim() && ![p.title, p.code, clients.find(c => c.id === p.client_id)?.name].join(" ").toLowerCase().includes(projectQuery.trim().toLowerCase())) return false;
       return true;
     });
-  }, [projects, filter, clientFilter, gates]);
+  }, [projects, filter, clientFilter, gates, projectQuery, clients]);
 
   // Keyboard: J/K or ↓/↑ move · X select · D done · S status · Enter open · Esc clear.
   useEffect(() => {
@@ -268,6 +270,11 @@ export const ProjectsScreen: React.FC = () => {
           );
         })}
       </div>
+        <div className="workspace-filter">
+          <input aria-label="Search projects" placeholder="Search by title, code or client" value={projectQuery} onChange={e=>{setProjectQuery(e.target.value);setSelected(new Set());setFocusIdx(-1);}}/>
+          <output aria-live="polite">{filtered.length} projects</output>
+          {(projectQuery || clientFilter || filter !== "active") && <button type="button" onClick={()=>{setProjectQuery("");setClientFilter("");setFilter("active");setSelected(new Set());setFocusIdx(-1);}}>Reset filters</button>}
+        </div>
         <ThemedSelect
           value={clientFilter}
           onChange={(e) => setClientFilter(e.target.value)}
