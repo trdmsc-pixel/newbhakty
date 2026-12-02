@@ -460,13 +460,17 @@ export const ProjectDetailScreen: React.FC = () => {
       "• The client portal will show it as Completed & closed",
       openGateList.length ? `• ${openGateList.length} remaining stage${openGateList.length > 1 ? "s" : ""} will be marked approved` : null,
       openTaskList.length ? `• ${openTaskList.length} open task${openTaskList.length > 1 ? "s" : ""} will be marked done` : null,
-      "• Mark the final file(s) in Deliverables so the client can download them",
+      "• Needs at least one final file shared in Deliverables, so the client has something to download",
     ].filter(Boolean);
     if (!await askConfirm(lines.join("\n"))) return;
     const now = new Date().toISOString();
+    // Checked first: nothing is approved or completed if the final files aren't there yet.
+    if (!(await updateProject(project.id, { status: project.status === "paid" ? "paid" : "delivered", closed_at: now, health: "on_track" }))) {
+      setTab("deliverables");
+      return;
+    }
     for (const g of openGateList) updateGate(g.id, { status: "approved", approved_at: g.approved_at || now });
     for (const t of openTaskList) updateTask(t.id, { status: "done", is_in_now: false });
-    updateProject(project.id, { status: project.status === "paid" ? "paid" : "delivered", closed_at: now, health: "on_track" });
     pushToast(`${project.code} completed & closed`, "success");
     setTab("deliverables");
   };

@@ -60,13 +60,14 @@ export const ProjectsScreen: React.FC = () => {
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
-  const setStatus = (ids: string[], status: StudioProject["status"]) => {
+  const setStatus = async (ids: string[], status: StudioProject["status"]) => {
     const now = new Date().toISOString();
+    let done = 0;
     for (const id of ids) {
       const closing = status === "delivered" || status === "paid";
-      updateProject(id, closing ? { status, closed_at: now, health: "on_track" } : status === "active" ? { status, closed_at: undefined } : { status });
+      if (await updateProject(id, closing ? { status, closed_at: now, health: "on_track" } : status === "active" ? { status, closed_at: undefined } : { status })) done++;
     }
-    pushToast(`${ids.length} project${ids.length > 1 ? "s" : ""} → ${STATUS_LABEL[status]}`, "success");
+    if (done) pushToast(`${done} project${done > 1 ? "s" : ""} → ${STATUS_LABEL[status]}`, "success");
   };
   const removeProjects = async (ids: string[]) => {
     const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.code).join(", ");

@@ -262,6 +262,11 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const patch: Record<string, any> = {};
       if (a.title) patch.title = String(a.title).slice(0, 120);
       if (a.status && [...STATUSES, "paid", "lost", "parked"].includes(a.status)) patch.status = a.status;
+      // Same rule as the app: no "delivered"/"paid" until final files are shared with the client.
+      if (["delivered", "paid"].includes(patch.status) && !["delivered", "paid"].includes(p.status)) {
+        const { count } = await sb.from("studio_deliverables").select("id", { count: "exact", head: true }).eq("project_id", p.id).eq("is_final", true).is("archived_at", null);
+        if (!count) throw new Error(`${p.code} has no final files shared yet. Share the final files in Studio OS (project → Files → Mark final) before marking it ${patch.status}.`);
+      }
       if (isDate(a.hard_deadline)) patch.hard_deadline = a.hard_deadline;
       if (isDate(a.promised_date)) patch.promised_date = a.promised_date;
       if (["p1", "p2", "p3"].includes(a.priority)) patch.priority = a.priority;

@@ -12,16 +12,18 @@ import {
 } from "recharts";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
+import { outstandingOf, toINR, fmtMoneyRaw } from "../components/Money";
+import { privateMoney, useMoneyHidden, MoneyEye } from "../privacy";
 
 export const OverviewScreen: React.FC = () => {
-  const { tasks, projects, payments, gates, timeEntries, openProject, setRoute } = useStudioOS();
+  const { tasks, projects, payments, gates, timeEntries, openProject, setRoute, settings, isOwner } = useStudioOS();
 
   const openCount = tasks.filter((t) => t.status !== "done").length;
   const doneCount = tasks.filter((t) => t.status === "done").length;
 
-  const usdPending = payments
-    .filter((p) => p.currency === "USD" && p.status !== "paid")
-    .reduce((s, p) => s + p.amount, 0);
+  useMoneyHidden(); // re-render when the eye is toggled
+  // Everything still owed to the studio, all currencies converted to ₹ (same rule as Money).
+  const outstandingInr = payments.reduce((s, p) => s + toINR(outstandingOf(p), p.currency, settings), 0);
 
   // % of planned delivery gates approved across active & delivered projects
   const gateStats = useMemo(() => {
@@ -137,11 +139,18 @@ export const OverviewScreen: React.FC = () => {
           </p>
         </div>
 
-        <div className="rounded-[24px] p-6" style={{ background: "var(--sos-yellow-card)", color: "#0F1115" }}>
-          <p className="text-[13px] font-medium">USD Pipeline / Invoiced</p>
-          <p className="sos-num text-[48px] font-semibold leading-none mt-2">${usdPending.toLocaleString()}</p>
-          <p className="text-[12px] opacity-75 mt-2">Owner-only snapshot</p>
-        </div>
+        {isOwner && (
+          <div className="rounded-[24px] p-6" style={{ background: "var(--sos-yellow-card)", color: "#0F1115" }}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13px] font-medium">Outstanding invoices</p>
+              <MoneyEye size={16} color="#0F1115" />
+            </div>
+            <p className="sos-num text-[44px] font-semibold leading-none mt-2" style={{ letterSpacing: "0.02em" }}>
+              {privateMoney(fmtMoneyRaw(outstandingInr, "INR"))}
+            </p>
+            <p className="text-[12px] opacity-75 mt-2">All currencies, in ₹ · owner only</p>
+          </div>
+        )}
       </div>
 
       {/* Monthly Striped Progress Bar ("% of planned gates approved") */}

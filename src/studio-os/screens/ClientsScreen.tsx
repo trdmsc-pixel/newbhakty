@@ -27,6 +27,7 @@ import {
 import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
+import { describeTimezone, shortTimezoneLabel, suggestedTimezone } from "../timezones";
 import { ClientFormModal, ContactFormModal, CredentialsModal, PortalLoginModal, type PortalLogin } from "../components/ClientManager";
 import { ActivePill, EASE } from "../motion";
 import type { ClientContact, StudioClient } from "../types";
@@ -79,8 +80,23 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
           <p className="font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{c.avg_approval_latency_days} working days</p>
         </div>
         <div className="sos-tile p-3">
-          <p style={{ color: "var(--sos-text-3)" }}>Time zone</p>
-          <p className="font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{c.timezone} · {c.currency}</p>
+          <p style={{ color: "var(--sos-text-3)" }}>Time zone · billing</p>
+          {(() => {
+            const d = describeTimezone(c.timezone);
+            const hint = suggestedTimezone(c);
+            return (
+              <>
+                <p className="font-semibold truncate" style={{ color: "var(--sos-text-1)" }} title={d.tz}>
+                  {d.city}{d.country ? `, ${d.country}` : ""}{d.offset ? ` · ${d.offset}` : ""} · {c.currency}
+                </p>
+                {hint && (
+                  <p className="mt-0.5" style={{ color: "var(--sos-amber, #9A3412)" }}>
+                    Still on the India default; the contact's phone suggests {shortTimezoneLabel(hint)}. Edit the client to set it.
+                  </p>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
 
@@ -668,7 +684,13 @@ export const ClientsScreen: React.FC = () => {
                   </div>
                   <span className="hidden lg:inline text-[12px] sos-tabular shrink-0" style={{ color: "var(--sos-text-3)" }}>
                     <Globe className="w-3 h-3 inline mr-1" />
-                    {c.timezone.split("/").pop()?.replace("_", " ")}
+                    {suggestedTimezone(c) ? (
+                      <span style={{ color: "var(--sos-amber, #9A3412)" }} title="Still on the India default, but a contact's phone is from another country">
+                        Time zone not set
+                      </span>
+                    ) : (
+                      <span title={c.timezone}>{shortTimezoneLabel(c.timezone)}</span>
+                    )}
                   </span>
                   {s.lastMsg && (
                     <span className="hidden xl:inline text-[11px] shrink-0" style={{ color: "var(--sos-text-3)" }}>
