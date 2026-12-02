@@ -1,3 +1,4 @@
+import { getMetadata } from "../../lib/seo/pages";
 import { scrollToY, startSmoothScroll } from "./smoothScroll";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./home.css";
@@ -218,16 +219,18 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
 
   // ── SEO: title, description, canonical, structured data
   useEffect(() => {
-    const title = thanks ? h.s("hp_thankyou_title") : lane ? h.s(`hp_v_${lane}_title`) : h.s("hp_seo_title");
-    const desc = lane ? h.s(`hp_v_${lane}_desc`) : h.s("hp_seo_description");
+    const { title, description: desc, image, url } = getMetadata(thanks ? "thanks" : lane || "home", h.s);
+    setMeta('meta[property="og:image"]', "content", image);
+    setMeta('meta[name="twitter:image"]', "content", image);
+    setMeta('meta[property="og:url"]', "content", url);
+    setMeta('meta[name="twitter:url"]', "content", url);
     if (title) document.title = title;
     setMeta('meta[name="description"]', "content", desc);
     setMeta('meta[property="og:title"]', "content", title);
     setMeta('meta[property="og:description"]', "content", desc);
     setMeta('meta[name="twitter:title"]', "content", title);
     setMeta('meta[name="twitter:description"]', "content", desc);
-    const path = thanks ? "/thank-you" : lane === "brand" ? "/brand-films" : lane === "epic" ? "/epic-cinema" : "/";
-    setMeta('link[rel="canonical"]', "href", `https://www.thechantingstudio.in${path}`);
+    setMeta('link[rel="canonical"]', "href", url);
   }, [h, lane, thanks]);
 
   useEffect(() => {
@@ -247,7 +250,6 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
         description: w.summary || w.description || `${w.title}${w.client ? ` — ${w.client}` : ""}`,
         thumbnailUrl: abs(w.imageUrl || ""),
         contentUrl: abs(fullVideoOf(w)),
-        uploadDate: `${(w.year || "2026").slice(0, 4)}-01-01`,
         genre: categoriesOf(w)[0] || undefined,
       }));
     const reel = h.s("hp_reel_mp4");
@@ -258,7 +260,6 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
         description: h.s("hp_seo_description"),
         thumbnailUrl: abs(h.s("hp_reel_poster") || h.s("hp_hero_poster")),
         contentUrl: abs(reel),
-        uploadDate: "2026-01-01",
         genre: undefined,
         ...(h.s("hp_reel_duration") ? { duration: h.s("hp_reel_duration") } : {}),
       } as any);

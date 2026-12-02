@@ -1,3 +1,4 @@
+import { SeoPreview } from "./SeoPreview";
 import React, { useMemo, useState } from "react";
 import { PageHeader } from "../shell/PageHeader";
 import { Field } from "../ui/Field";
@@ -461,6 +462,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
           <div className="min-w-0 flex-1">{strip}</div>
           {search}
         </div>
+        {group === "ads" && current?.id === "seo" && !query && <SeoPreview settings={editSettings} change={onSettingChange} />}
         {query ? (
           sections.length ? (
             sections.map((s) => <SectionPanel key={s.id} title={s.title} summary={s.summary} fields={s.fields} val={val} set={onSettingChange} forceAll />)
@@ -468,7 +470,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
             <p className="text-admin-meta text-[var(--a-text-3)] px-1">No setting matches “{q}”.</p>
           )
         ) : current ? (
-          <SectionPanel key={current.id} title={current.title} summary={current.summary} fields={current.fields} val={val} set={onSettingChange} />
+          <SectionPanel key={current.id} title={current.title} summary={current.summary} fields={current.id === "seo" ? current.fields.filter(f => f.media) : current.fields} val={val} set={onSettingChange} />
         ) : null}
       </div>
       </SettingsContext.Provider>

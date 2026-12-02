@@ -58,11 +58,11 @@ const Card: React.FC<{
   big?: boolean;
   autoplay?: boolean;
 }> = ({ h, w, cat, hover, setHover, onOpen, className = "", style, big, autoplay }) => (
-  <button
-    type="button"
+  <a
+    href={fullVideoOf(w) ? "/films/" + encodeURIComponent(w.id) : "#work"}
     className={`hp-gcard ${className}`}
     style={style}
-    onClick={onOpen}
+    onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onOpen(); }}
     onMouseEnter={() => setHover(w.id)}
     onMouseLeave={() => setHover(null)}
     onFocus={() => setHover(w.id)}
@@ -90,7 +90,7 @@ const Card: React.FC<{
         <IconPlay />
       </span>
     </div>
-  </button>
+  </a>
 );
 
 /** Auto-advancing index (pauses while hovered / hidden / reduced motion). */
@@ -472,6 +472,7 @@ const ProjectLightbox: React.FC<{
             <h2 className="hp-h2" style={{ fontSize: "clamp(28px, 4vw, 64px)", marginTop: 12 }}>
               {work.title}
             </h2>
+            {full && <a href={"/films/" + encodeURIComponent(work.id)}>Open film page</a>}
             {(work.summary || work.description) && <p>{work.summary || work.description}</p>}
             <p className="hp-micro" style={{ color: "var(--text)" }}>
               ROLE: <span className="hp-muted">{work.role || h.s("hp_work_role")}</span>

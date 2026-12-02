@@ -534,7 +534,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                       />
                     </Field>
                   </div>
-                  <Field label="Lightbox brief (2–3 lines)">
+                  <Field label="Film summary" help="Used in the gallery, public film page and its search and social descriptions.">
                     <TextArea value={editFilm.summary || ""} onChange={(e) => handleFieldChange("summary", e.target.value)} placeholder="What it was, who it was for, what it had to do." />
                   </Field>
                   <Field label="ROLE line" help="Empty = the default from Homepage → Selected work.">
