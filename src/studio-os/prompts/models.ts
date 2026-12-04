@@ -34,7 +34,7 @@ export const modelById = (id?: string) => MODELS.find((m) => m.id === id || (m.h
 
 /** A row of studio_mcp_models — the per-MCP catalog shown in the composer. */
 export interface McpModelRow {
-  id: string; server_id: string; model_id: string; label: string; kind: "video" | "image";
+  id: string; server_id: string; model_id: string; label: string; kind: "video" | "image" | "agent";
   limits: Partial<Record<RefType, number>>; roles: string[]; frames: boolean;
   duration_min: number | null; duration_max: number | null; duration_options: number[] | null;
   resolutions: string[]; aspect_ratios: string[]; credits_per_second: Record<string, number>;
@@ -48,7 +48,7 @@ export function specFromRow(r: McpModelRow, via: string): ModelSpec & { options?
   return {
     id: r.model_id,
     label: r.label,
-    kind: r.kind,
+    kind: r.kind === "image" ? "image" : "video",
     via: (via as ModelSpec["via"]) || "Any",
     hf: /higgsfield/i.test(via) ? r.model_id : undefined,
     limits: { image: r.limits?.image ?? (known ? 0 : 99), video: r.limits?.video ?? (known ? 0 : 99), audio: r.limits?.audio ?? (known ? 0 : 99) },

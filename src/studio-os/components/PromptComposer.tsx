@@ -33,8 +33,11 @@ export function useMcpCatalog() {
       supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).order("position"),
       supabase.from("studio_mcp_models").select("*").eq("enabled", true).order("position"),
     ]);
-    if (s) setServers(s as McpServerLite[]);
-    if (m) setRows(m as McpModelRow[]);
+    // An MCP whose synced catalog holds only agent models (Descript) can't generate images/videos — keep it out of the picker.
+    const ms = (m || []) as McpModelRow[];
+    const agentOnly = (id: string) => { const own = ms.filter((r) => r.server_id === id); return own.length > 0 && own.every((r) => r.kind === "agent"); };
+    if (s) setServers((s as McpServerLite[]).filter((x) => !agentOnly(x.id)));
+    setRows(ms.filter((r) => r.kind !== "agent"));
   }, []);
   useEffect(() => { load(); }, [load]);
   return { servers, rows, reload: load };

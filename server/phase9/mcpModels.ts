@@ -17,7 +17,7 @@ import { mapArgs, payloads, textOf, walk } from "./promptGenerate.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
 type Found = {
-  model_id: string; label?: string; kind?: "video" | "image"; limits?: Record<string, number>; frames?: boolean;
+  model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean;
   duration_min?: number; duration_max?: number; duration_options?: number[]; resolutions?: string[]; aspect_ratios?: string[];
   credits_per_second?: Record<string, number>; notes?: string; via: string;
   /** Runs without credits on this MCP: Higgsfield "Unlimited" (supports_unlim), PixVerse "Relax" (off_peak). null = known not to. */
@@ -228,6 +228,31 @@ export async function syncModels(serverId: string) {
       for (const m of p.description.matchAll(/[`'"]([a-z0-9][a-z0-9._:/-]{1,40})[`'"]/gi)) if (!/^(model|string|default)$/i.test(m[1])) ids.push(m[1]);
     }
     for (const id of ids) if (typeof id === "string" && ID_RE.test(id)) add({ model_id: id, label: labels.get(id), kind: k, via });
+  }
+
+  // 4) "Available models:" lists inside any tool option's description (Descript's Agent Underlord: `- claude-opus-5.5 (cost: high)`).
+  //    These are AI-agent models, not image/video generators — stored as kind "agent" so the composer never offers them for generation.
+  for (const t of tools) {
+    const props = { ...(t.inputSchema?.properties || {}), ...(t.inputSchema?.properties?.params?.properties || {}) };
+    for (const [key, p] of Object.entries<any>(props)) {
+      const d = typeof p?.description === "string" ? p.description : "";
+      const at = d.search(/available models?\s*:/i);
+      if (at < 0) continue;
+      let n = 0;
+      for (const m of d.slice(at).matchAll(/^\s*[-*•]\s*`?([a-z0-9][a-z0-9._:/-]{1,60})`?\s*(?:\(([^)]*)\))?/gim)) {
+        const id = m[1];
+        const extra = (m[2] || "").trim();
+        const cost = /cost\s*:\s*([a-z-]+)/i.exec(extra)?.[1];
+        const alias = /alias(?:\s+(?:of|for))?\s*:?\s*([a-z0-9._-]+)/i.exec(extra)?.[1];
+        add({
+          model_id: id, kind: "agent", via,
+          label: id === "auto" ? "Auto (agent picks)" : undefined,
+          notes: [`${t.name}.${key}`, cost ? `cost: ${cost}` : null, alias ? `alias of ${alias}` : null, !cost && !alias && extra ? extra.slice(0, 80) : null].filter(Boolean).join(" · "),
+        });
+        n++;
+      }
+      if (n) report.catalog_tools.push(`${t.name}.${key} (schema list) → ${n}`);
+    }
   }
 
   // upsert
