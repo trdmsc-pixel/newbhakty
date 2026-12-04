@@ -138,7 +138,24 @@ function labelFrom(tok: { id_token?: string; scope?: string }) {
 }
 
 /* ---------- token access ---------- */
-async function accessTokenFor(serverId: string): Promise<{ token: string; url: string } | null> {
+type Auth = { token: string; url: string; header?: string };
+/** OAuth token when signed in; otherwise the connector's API key (if one was added). */
+async function accessTokenFor(serverId: string): Promise<Auth | null> {
+  const a = await oauthTokenFor(serverId);
+  if (a) return a;
+  const sb = getServiceSupabase();
+  if (!sb) return null;
+  const [{ data: srv }, { data: c }] = await Promise.all([
+    sb.from("studio_mcp_servers").select("url").eq("id", serverId).maybeSingle(),
+    sb.from("studio_mcp_connections").select("api_key_sealed,api_key_header").eq("server_id", serverId).maybeSingle(),
+  ]);
+  const k = unseal(c?.api_key_sealed);
+  return srv && k ? { token: k, url: srv.url, header: c?.api_key_header || "authorization" } : null;
+}
+const authHeader = (a: Auth): Record<string, string> =>
+  !a.header || /^authorization$/i.test(a.header) ? { authorization: /^(bearer|basic|token) /i.test(a.token) ? a.token : `Bearer ${a.token}` } : { [a.header.toLowerCase()]: a.token };
+
+async function oauthTokenFor(serverId: string): Promise<{ token: string; url: string } | null> {
   const sb = getServiceSupabase();
   if (!sb) return null;
   const [{ data: srv }, { data: c }] = await Promise.all([
@@ -187,14 +204,14 @@ async function readRpc(r: globalThis.Response, id: number) {
 export async function mcpCall(serverId: string, tool: string, args: Record<string, unknown>) {
   const auth = await accessTokenFor(serverId);
   if (!auth) throw Object.assign(new Error("Not signed in to this MCP."), { status: 401 });
-  const base = { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${auth.token}` };
+  const base = { "content-type": "application/json", accept: "application/json, text/event-stream", ...authHeader(auth) };
   const init = await fetch(auth.url, {
     method: "POST",
     headers: base,
     signal: AbortSignal.timeout(15000),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "studio-os", version: "1.0.0" } } }),
   });
-  if (init.status === 401) throw Object.assign(new Error("Sign-in expired — reconnect this MCP."), { status: 401 });
+  if (init.status === 401 || init.status === 403) throw Object.assign(new Error(auth.header ? "The API key was refused by this MCP." : "Sign-in expired — reconnect this MCP."), { status: 401 });
   if (!init.ok) throw new Error(`MCP initialize failed (${init.status})`);
   const session = init.headers.get("mcp-session-id");
   await readRpc(init, 1);
@@ -323,18 +340,49 @@ export function registerMcpAuthRoutes(app: Express) {
     res.json({ ok: true });
   });
 
+  // API key for a connector: sealed server-side, never returned. Verified with tools/list before it's kept.
+  app.post("/api/studio-os/mcp-auth/api-key", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const serverId = String(req.body?.server_id || "");
+    const remove = req.body?.remove === true;
+    const { data: srv } = await sb.from("studio_mcp_servers").select("id,url").eq("id", serverId).maybeSingle();
+    if (!srv) return res.status(404).json({ error: "MCP not found." });
+    if (remove) {
+      await sb.from("studio_mcp_connections").update({ api_key_sealed: null, api_key_hint: null, api_key_header: null, api_key_set_at: null, updated_at: new Date().toISOString() }).eq("server_id", serverId);
+      return res.json({ ok: true });
+    }
+    const key = String(req.body?.key || "").trim();
+    const header = String(req.body?.header || "authorization").trim().toLowerCase();
+    if (key.length < 8 || key.length > 4000 || /\s/.test(key.replace(/^(bearer|token|basic) /i, ""))) return res.status(400).json({ error: "That doesn't look like an API key." });
+    if (!/^[a-z0-9-]{2,60}$/.test(header)) return res.status(400).json({ error: "Header name should be letters, numbers and dashes." });
+    const { data: existing } = await sb.from("studio_mcp_connections").select("server_id").eq("server_id", serverId).maybeSingle();
+    const fields = { api_key_sealed: seal(key), api_key_hint: key.slice(-4), api_key_header: header, api_key_set_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    if (existing) await sb.from("studio_mcp_connections").update(fields).eq("server_id", serverId);
+    else await sb.from("studio_mcp_connections").insert({ server_id: serverId, ...fields });
+    // Check it works (only when there's no OAuth sign-in, which would be used first).
+    let verified: boolean | null = null, note: string | null = null;
+    if (!(await oauthTokenFor(serverId))) {
+      try { const r: any = await mcpCall(serverId, "tools/list", {}); verified = Array.isArray(r?.tools); note = verified ? `${r.tools.length} tools available` : null; }
+      catch (e: any) { verified = false; note = e.message; }
+    } else note = "Saved. You're also signed in with OAuth, which is used first; the key is the fallback.";
+    res.json({ ok: true, verified, note, hint: fields.api_key_hint });
+  });
+
   app.get("/api/studio-os/mcp-auth/status", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
-    const { data } = await sb.from("studio_mcp_connections").select("server_id,account_label,connected_at,expires_at,refresh_token_sealed,access_token_sealed,last_error");
+    const { data } = await sb.from("studio_mcp_connections").select("server_id,account_label,connected_at,expires_at,refresh_token_sealed,access_token_sealed,last_error,api_key_sealed,api_key_hint,api_key_header,api_key_set_at");
     res.json({
       connections: (data || []).map((c: any) => {
         const expired = c.expires_at && new Date(c.expires_at).getTime() < Date.now() && !c.refresh_token_sealed;
         return {
           server_id: c.server_id,
-          signed_in: Boolean(c.access_token_sealed) && !expired,
-          expired: Boolean(c.access_token_sealed && expired),
+          signed_in: (Boolean(c.access_token_sealed) && !expired) || Boolean(c.api_key_sealed),
+          expired: Boolean(c.access_token_sealed && expired) && !c.api_key_sealed,
+          api_key: c.api_key_sealed ? { hint: c.api_key_hint, header: c.api_key_header || "authorization", set_at: c.api_key_set_at } : null,
           account: c.account_label,
           connected_at: c.connected_at,
           last_error: c.last_error,

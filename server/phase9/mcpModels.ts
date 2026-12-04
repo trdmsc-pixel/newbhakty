@@ -93,6 +93,38 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
   return [...out.values()];
 }
 
+/** YAML/TOON-style text catalogs (Magnific): "models[52]:\n  - slug: x\n    name: X\n    durations[3]: 5,8,10 …" */
+export function modelsFromText(text: string, kind: "video" | "image" | null, via: string): Found[] {
+  const out: Found[] = [];
+  const blocks = text.split(/\n\s*-\s+(?=(?:slug|id|model_id|model):\s)/).slice(1);
+  for (const b of blocks) {
+    const id = b.match(/^(?:slug|id|model_id|model):\s*"?([^"\n]+?)"?\s*$/m)?.[1]?.trim();
+    if (!id || !ID_RE.test(id)) continue;
+    // Only the item's own fields (4-space indent relative to "- "), not nested ones.
+    const own = (k: string) => b.match(new RegExp(`^\\s{2,4}${k}(?:\\[\\d+\\])?:\\s*(.+)$`, "m"))?.[1]?.trim();
+    const list = (k: string) => { const v = own(k); return v ? v.split(",").map((x) => x.trim().replace(/^"|"$/g, "")).filter(Boolean) : undefined; };
+    const f: Found = { model_id: id, via };
+    const name = b.match(/^\s{2,4}name:\s*"?([^"\n]+?)"?\s*$/m)?.[1];
+    if (name && name.length < 60) f.label = name;
+    if (kind) f.kind = kind;
+    const durs = list("durations")?.map(Number).filter((n) => n > 0);
+    if (durs?.length) {
+      f.duration_min = Math.min(...durs); f.duration_max = Math.max(...durs);
+      // A continuous run (4,5,6…30) is a range; keep explicit options only for gaps (5,10).
+      if (durs.length < 3 || durs.some((d, i) => i && d - durs[i - 1] !== 1)) f.duration_options = durs;
+    }
+    const res = list("resolutions");
+    if (res?.length) f.resolutions = res.slice(0, 10);
+    const ar = list("aspectRatios") || list("aspect_ratios");
+    if (ar?.length) f.aspect_ratios = ar.slice(0, 12);
+    if (/supportsStartFrame:\s*true/.test(b) || /\n\s+keyframes:/.test(b)) f.frames = true;
+    const summary = b.match(/summary:\s*"?([^"\n]+)"?/)?.[1] || own("description");
+    if (summary) f.notes = summary.replace(/^"|"$/g, "").slice(0, 200);
+    out.push(f);
+  }
+  return out;
+}
+
 /** Capabilities-style catalogs: { models: { "<id>": { display_name, parameters: { duration:{enum}, quality:{enum}, aspect_ratio:{enum}, images:{max_count}, … } } } } */
 export function modelsFromCapabilities(result: any, kind: "video" | "image", via: string, reference = false): Found[] {
   const out: Found[] = [];
@@ -169,7 +201,9 @@ export async function syncModels(serverId: string) {
     for (const args of catalogCalls(t).slice(0, 2)) {
       try {
         const out = await mcpCall(serverId, t.name, args);
-        const ms = modelsFromResult(out, (args.type as any) || kindOf(t.name.toLowerCase()), via);
+        const k = (args.type as any) || kindOf(t.name.toLowerCase());
+        let ms = modelsFromResult(out, k, via);
+        if (!ms.length) ms = modelsFromText(textOf(out), k, via);
         ms.forEach(add);
         report.catalog_tools.push(`${t.name}${Object.keys(args).length ? JSON.stringify(args) : ""} → ${ms.length}`);
       } catch (e: any) {

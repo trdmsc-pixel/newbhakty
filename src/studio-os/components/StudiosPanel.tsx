@@ -20,7 +20,7 @@ const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none bor
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 const TRANSPORT = { streamable_http: "Streamable HTTP", sse: "SSE" };
 const AUTH = { oauth: "OAuth", none: "No auth", api_key: "API key" };
-type Conn = { server_id: string; signed_in: boolean; expired: boolean; account: string | null; connected_at: string | null; last_error: string | null };
+type Conn = { server_id: string; signed_in: boolean; expired: boolean; account: string | null; connected_at: string | null; last_error: string | null; api_key?: { hint: string | null; header: string; set_at: string | null } | null };
 type Health = { state: "online" | "auth" | "degraded" | "down"; http: number; ms: number; error?: string; checked_at: string };
 const HEALTH: Record<Health["state"] | "checking" | "unknown", { label: string; bg: string; fg: string; hint: string }> = {
   online: { label: "Online", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", hint: "Server answered." },
@@ -97,6 +97,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
       pushToast?.(e.message || "Couldn't start sign-in", "warn");
     }
   };
+  const [keyFor, setKeyFor] = useState<string | null>(null);
   const signOut = async (s: Studio) => {
     if (!window.confirm(`Disconnect ${s.name}? Studio OS will stop running prompts on that account.`)) return;
     await studioApi("/api/studio-os/mcp-auth/disconnect", { body: { server_id: s.id } }).catch(() => {});
@@ -203,14 +204,14 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                       </div>
                     </div>
                   </div>
-                  {s.auth === "oauth" && isOwner && (() => {
+                  {s.auth !== "none" && isOwner && (() => {
                     const c = conns[s.id];
                     const busy = signing === s.id;
                     if (c?.signed_in) return (
                       <div className={`mt-3 flex items-center gap-2 rounded-xl px-2.5 py-2 ${vertical ? "flex-wrap gap-y-1.5" : ""}`} style={{ background: "var(--sos-ok-bg)" }}>
                         <KeyRound className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-ok-text)" }} />
                         <span className={`text-[11.5px] font-semibold truncate ${vertical ? "flex-1 min-w-0" : ""}`} style={{ color: "var(--sos-ok-text)" }} title={c.connected_at ? `Since ${new Date(c.connected_at).toLocaleString()}` : ""}>
-                          Signed in{c.account ? ` · ${c.account}` : ""}
+                          {c.account || !c.api_key ? `Signed in${c.account ? ` · ${c.account}` : ""}` : `API key ••••${c.api_key.hint || ""}`}
                         </span>
                         {vertical && <span className="basis-full h-0" />}
                         <button type="button" onClick={() => syncModels(s)} disabled={syncing === s.id} className={`${vertical ? "" : "ml-auto "} inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold`} style={{ background: "color-mix(in srgb, var(--sos-ok-text) 14%, transparent)", color: "var(--sos-ok-text)" }} title="Read this MCP's model list and prices">
@@ -227,8 +228,8 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                             </button>
                           );
                         })()}
-                        <button type="button" onClick={() => signIn(s)} className="ml-auto text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
-                        <button type="button" onClick={() => signOut(s)} className="p-1 rounded-full" style={{ color: "var(--sos-ok-text)" }} aria-label={`Disconnect ${s.name}`}><LogOut className="w-3.5 h-3.5" /></button>
+                        {s.auth === "oauth" && <button type="button" onClick={() => signIn(s)} className="ml-auto text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>}
+                        {(s.auth === "oauth" && (c.account || !c.api_key)) && <button type="button" onClick={() => signOut(s)} className="p-1 rounded-full" style={{ color: "var(--sos-ok-text)" }} aria-label={`Disconnect ${s.name}`}><LogOut className="w-3.5 h-3.5" /></button>}
                       </div>
                     );
                     return (
@@ -236,11 +237,13 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                         <span className="text-[11.5px] min-w-0 truncate" style={{ color: c?.expired || c?.last_error ? "var(--sos-warn-text)" : "var(--sos-text-2)" }} title={c?.last_error || ""}>
                           {c?.expired ? "Sign-in expired" : c?.last_error ? c.last_error : "Not signed in from Studio OS"}
                         </span>
-                        <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || !s.enabled} onClick={() => signIn(s)}
+                        {s.auth === "api_key" ? (
+                          <button type="button" onClick={() => setKeyFor(s.id)} className="ml-auto h-7 px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 text-white shrink-0" style={{ background: "var(--sos-primary-fill)" }}><KeyRound className="w-3 h-3" /> Add API key</button>
+                        ) : <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || !s.enabled} onClick={() => signIn(s)}
                           className="sos-pill-btn sos-shimmer sos-glow-primary ml-auto h-7 px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 text-white shrink-0 disabled:opacity-60"
                           style={{ background: "linear-gradient(135deg,#8B6CFF,#5B3FE4)" }}>
                           {busy ? <RefreshCw className="w-3 h-3 animate-spin" /> : <LogIn className="w-3 h-3" />} {busy ? "Waiting…" : c?.expired ? "Reconnect" : "Sign in"}
-                        </motion.button>
+                        </motion.button>}
                       </div>
                     );
                   })()}
@@ -252,12 +255,16 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                     {s.website && <a href={s.website} target="_blank" rel="noreferrer" className="sos-pill-btn shrink-0 h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-text-1)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}>Open <ExternalLink className="w-3 h-3" /></a>}
                     {isOwner && (
                       <span className="ml-auto flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <button type="button" onClick={() => setKeyFor(keyFor === s.id ? null : s.id)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: conns[s.id]?.api_key ? "var(--sos-ok-text)" : "var(--sos-text-2)" }} aria-label={`API key for ${s.name}`} title={conns[s.id]?.api_key ? `API key ••••${conns[s.id]?.api_key?.hint || ""}` : "Add an API key"}><KeyRound className="w-3.5 h-3.5" /></button>
                         <button type="button" onClick={() => startEdit(s)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={`Edit ${s.name}`} title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
                         <button type="button" onClick={() => toggle(s)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={s.enabled ? `Pause ${s.name}` : `Enable ${s.name}`} title={s.enabled ? "Pause" : "Enable"}>{s.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}</button>
                         <button type="button" onClick={() => remove(s)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" title="Remove" style={{ color: "var(--sos-danger-text)" }} aria-label={`Remove ${s.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
                       </span>
                     )}
                   </div>
+                  <AnimatePresence>
+                    {keyFor === s.id && isOwner && <ApiKeyForm studio={s} conn={conns[s.id]} onClose={() => setKeyFor(null)} onSaved={() => { loadConns(); refreshBal(s.id); }} />}
+                  </AnimatePresence>
                 </div>
               ))}
 
@@ -291,5 +298,59 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
         )}
       </AnimatePresence>
     </section>
+  );
+};
+
+/* ---------- API key for a connector ---------- */
+const HEADERS = [
+  { id: "authorization", label: "Authorization: Bearer" },
+  { id: "x-api-key", label: "X-API-Key" },
+  { id: "custom", label: "Custom header…" },
+];
+const ApiKeyForm: React.FC<{ studio: Studio; conn?: Conn; onClose: () => void; onSaved: () => void }> = ({ studio, conn, onClose, onSaved }) => {
+  const cur = conn?.api_key?.header || "authorization";
+  const [key, setKey] = useState("");
+  const [header, setHeader] = useState(HEADERS.some((h) => h.id === cur) ? cur : "custom");
+  const [custom, setCustom] = useState(HEADERS.some((h) => h.id === cur) ? "" : cur);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await studioApi<{ verified: boolean | null; note: string | null }>("/api/studio-os/mcp-auth/api-key", { body: { server_id: studio.id, key: key.trim(), header: header === "custom" ? custom.trim() : header } });
+      setKey("");
+      setMsg({ ok: r.verified !== false, text: r.verified === false ? `Saved, but ${studio.name} refused it: ${r.note}. Try another header type.` : r.note || "Saved." });
+      onSaved();
+    } catch (e: any) { setMsg({ ok: false, text: e.message }); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm(`Remove the API key for ${studio.name}?`)) return;
+    await studioApi("/api/studio-os/mcp-auth/api-key", { body: { server_id: studio.id, remove: true } }).catch(() => {});
+    onSaved(); onClose();
+  };
+  return (
+    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: EASE }} className="overflow-hidden">
+      <div className="mt-3 rounded-xl p-3 space-y-2" style={{ background: "var(--sos-surface-2)" }}>
+        <div className="flex items-center gap-2">
+          <KeyRound className="w-3.5 h-3.5" style={{ color: "var(--sos-primary)" }} />
+          <p className="text-[12px] font-semibold flex-1" style={{ color: "var(--sos-text-1)" }}>{studio.name} API key {conn?.api_key && <span className="font-normal" style={{ color: "var(--sos-text-3)" }}>· saved ••••{conn.api_key.hint}</span>}</p>
+          <button type="button" onClick={onClose} className="p-0.5 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-3.5 h-3.5" /></button>
+        </div>
+        <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={conn?.api_key ? "Paste a new key to replace it" : "Paste the API key"} className={`${inputCls} !py-2 font-mono text-[12.5px]`} style={inputStyle} />
+        <div className="flex gap-2">
+          <select value={header} onChange={(e) => setHeader(e.target.value)} className={`${inputCls} !py-2 !w-auto flex-1`} style={inputStyle} aria-label="How the key is sent">
+            {HEADERS.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}
+          </select>
+          {header === "custom" && <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="x-magnific-api-key" className={`${inputCls} !py-2 flex-1 font-mono text-[12px]`} style={inputStyle} />}
+        </div>
+        {msg && <p className="text-[11.5px]" style={{ color: msg.ok ? "var(--sos-ok-text)" : "var(--sos-danger-text)" }}>{msg.text}</p>}
+        <div className="flex items-center gap-2">
+          {conn?.api_key && <button type="button" onClick={remove} className="text-[11.5px] font-semibold" style={{ color: "var(--sos-danger-text)" }}>Remove key</button>}
+          <span className="flex-1" />
+          <Btn tone="primary" size="sm" icon={busy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} onClick={save} disabled={busy || key.trim().length < 8 || (header === "custom" && !custom.trim())}>{busy ? "Checking…" : "Save & test"}</Btn>
+        </div>
+        <p className="text-[10.5px]" style={{ color: "var(--sos-text-3)" }}>Encrypted on the server and never shown again. Used when you're not signed in with OAuth.</p>
+      </div>
+    </motion.div>
   );
 };
