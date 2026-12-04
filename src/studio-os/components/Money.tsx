@@ -52,7 +52,7 @@ export function fmtMoney(amount: number, currency: CurrencyCode | string = "INR"
 export const PAY_CHIP: Record<PayStatus, { label: string; bg: string; text: string }> = {
   draft: { label: "Draft", bg: "#F1F2F4", text: "#4B5260" },
   sent: { label: "Sent", bg: "#E8F0FF", text: "#1D4FD8" },
-  partly_paid: { label: "Part-paid", bg: "#EEEBFD", text: "#4C2FD4" },
+  partly_paid: { label: "Part-paid", bg: "var(--sos-violet-soft)", text: "var(--sos-primary)" },
   paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
   overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
 };

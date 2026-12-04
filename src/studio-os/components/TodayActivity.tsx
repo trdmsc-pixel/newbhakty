@@ -66,7 +66,7 @@ const TodayActivityInner: React.FC = () => {
     for (const m of msgs.data || [])
       out.push(
         m.from_studio
-          ? { at: m.created_at, dir: "out", icon: <MessageSquare className="w-3.5 h-3.5" />, color: "#5B3FE4", text: `${m.via === "claude" ? "Claude sent" : "You sent"} a note${m.gate_id ? ` on ${gateName(m.gate_id)}` : ""} to ${clientName(m.client_id)}`, pid: m.project_id, tab: m.gate_id ? "milestones" : "emails", focus: m.gate_id ? `gate:${m.gate_id}` : undefined }
+          ? { at: m.created_at, dir: "out", icon: <MessageSquare className="w-3.5 h-3.5" />, color: "var(--sos-brand)", text: `${m.via === "claude" ? "Claude sent" : "You sent"} a note${m.gate_id ? ` on ${gateName(m.gate_id)}` : ""} to ${clientName(m.client_id)}`, pid: m.project_id, tab: m.gate_id ? "milestones" : "emails", focus: m.gate_id ? `gate:${m.gate_id}` : undefined }
           : { at: m.created_at, dir: "in", icon: <MessageSquare className="w-3.5 h-3.5" />, color: "#0EA5E9", text: `${m.author_name || clientName(m.client_id)}: “${String(m.body).slice(0, 70)}${String(m.body).length > 70 ? "…" : ""}”`, pid: m.project_id, tab: m.gate_id ? "milestones" : "emails", focus: m.gate_id ? `gate:${m.gate_id}` : undefined }
       );
     for (const d of vers.data || []) out.push({ at: d.created_at, dir: "out", icon: <FileVideo className="w-3.5 h-3.5" />, color: "#7C3AED", text: `${d.is_final ? "Final files" : `Version ${d.version || ""}`} shared · ${d.title}`, pid: d.project_id, tab: "files", focus: `deliverable:${d.id}` });
@@ -87,7 +87,7 @@ const TodayActivityInner: React.FC = () => {
     for (const c of coms.data || [])
       out.push(
         c.from_studio
-          ? { at: c.created_at, dir: "out", icon: <MessageSquare className="w-3.5 h-3.5" />, color: "#5B3FE4", text: `You replied on a review comment`, pid: c.project_id, tab: "files", focus: `deliverable:${c.deliverable_id}` }
+          ? { at: c.created_at, dir: "out", icon: <MessageSquare className="w-3.5 h-3.5" />, color: "var(--sos-brand)", text: `You replied on a review comment`, pid: c.project_id, tab: "files", focus: `deliverable:${c.deliverable_id}` }
           : { at: c.created_at, dir: "in", icon: <MessageSquare className="w-3.5 h-3.5" />, color: "#E11D48", text: `${c.author_name || "Client"}${c.timecode != null ? ` @${Math.floor(c.timecode / 60)}:${String(Math.floor(c.timecode % 60)).padStart(2, "0")}` : ""}: “${String(c.body).slice(0, 60)}”`, pid: c.project_id, tab: "files", focus: `deliverable:${c.deliverable_id}` }
       );
     for (const r of crs.data || []) out.push({ at: r.created_at, dir: "in", icon: <ArrowDownLeft className="w-3.5 h-3.5" />, color: "#D97706", text: `Change request: ${r.title}`, pid: r.project_id, tab: "changes", focus: `cr:${r.id}` });
@@ -131,10 +131,10 @@ const TodayActivityInner: React.FC = () => {
     <section className="sos-card p-4 md:p-5 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="sos-display text-[17px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Sent & received today</h2>
-        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "#5B3FE4" }}>
+        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-brand)" }}>
           <ArrowUpRight className="w-3.5 h-3.5" /> {outN} sent
         </span>
-        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "#0EA5E9" }}>
+        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-info-strong, #0369A1)" }}>
           <ArrowDownLeft className="w-3.5 h-3.5" /> {inN} received
         </span>
       </div>
@@ -169,7 +169,7 @@ const TodayActivityInner: React.FC = () => {
               type="button"
               onClick={() => it.pid && openProject(it.pid, { tab: it.tab, focus: it.focus })}
               className="shrink-0 max-w-[280px] text-left flex items-start gap-2 p-2.5 rounded-[14px] border transition-transform hover:-translate-y-0.5"
-              style={{ borderColor: "var(--sos-border)", background: it.dir === "in" ? "rgba(14,165,233,0.05)" : "rgba(91,63,228,0.05)", ["--i" as any]: Math.min(i, 14) }}
+              style={{ borderColor: "var(--sos-border)", background: it.dir === "in" ? "rgba(14,165,233,0.05)" : "color-mix(in srgb, var(--sos-primary-fill) 5%, transparent)", ["--i" as any]: Math.min(i, 14) }}
             >
               <span className="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: it.color }}>{it.icon}</span>
               <span className="min-w-0">

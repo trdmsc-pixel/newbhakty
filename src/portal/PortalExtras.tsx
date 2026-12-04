@@ -422,9 +422,9 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
         </p>
       </div>
       <div className="sos-card sos-aurora sos-aurora-glow overflow-hidden">
-        <span className="sos-orb" style={{ width: 240, height: 240, top: -110, right: -80, background: "radial-gradient(circle, rgba(124,92,255,0.35), transparent 70%)" }} />
+        <span className="sos-orb" style={{ width: 240, height: 240, top: -110, right: -80, background: "radial-gradient(circle, color-mix(in srgb, var(--sos-primary-fill) 35%, transparent), transparent 70%)" }} />
         <div className="flex items-center gap-3 px-4 md:px-5 py-3.5 border-b" style={{ borderColor: "var(--sos-border)", background: "color-mix(in srgb, var(--sos-surface) 75%, transparent)", backdropFilter: "blur(10px)" }}>
-          <span className="relative w-10 h-10 rounded-full flex items-center justify-center text-white text-[13px] font-bold shrink-0" style={{ background: "linear-gradient(135deg, #8B6CFF, #5B3FE4 60%, #3B82F6)", boxShadow: "0 6px 16px -6px rgba(91,63,228,0.7)" }}>
+          <span className="relative w-10 h-10 rounded-full flex items-center justify-center text-white text-[13px] font-bold shrink-0" style={{ background: "var(--sos-grad)", boxShadow: "0 6px 16px -6px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }}>
             TCS
             <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center" style={{ borderColor: "var(--sos-surface)", background: status.open ? "#22C55E" : "#F59E0B", color: status.open ? "#22C55E" : "#F59E0B" }}>
               {status.open && <span className="sos-live-dot" style={{ width: 6, height: 6, color: "#22C55E" }} />}
@@ -463,7 +463,7 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
                 <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: EASE }} className={`flex ${m.from_studio ? "justify-start" : "justify-end"}`}>
                   <div
                     className={`sos-bubble max-w-[85%] px-4 py-2.5 rounded-[18px] text-[14px] ${m.from_studio ? "rounded-bl-[6px]" : "sos-bubble-me rounded-br-[6px] text-white"}`}
-                    style={m.from_studio ? { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" } : { background: "var(--sos-primary)" }}
+                    style={m.from_studio ? { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" } : { background: "var(--sos-primary-fill)" }}
                   >
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
                     <p className={`text-[10px] mt-1 flex flex-wrap items-center gap-x-1.5 ${m.from_studio ? "" : "justify-end text-white/75"}`} style={m.from_studio ? { color: "var(--sos-text-3)" } : undefined}>
@@ -503,7 +503,7 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
               style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
               aria-label="Message"
             />
-            <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-12 h-12 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0 transition-transform duration-200 hover:scale-105 active:scale-95" style={{ background: "linear-gradient(135deg, #8B6CFF, #5B3FE4 60%, #3B82F6)", boxShadow: text.trim() ? "0 8px 22px -8px rgba(91,63,228,0.8)" : "none" }} aria-label="Send">
+            <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-12 h-12 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0 transition-transform duration-200 hover:scale-105 active:scale-95" style={{ background: "var(--sos-grad)", boxShadow: text.trim() ? "0 8px 22px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" : "none" }} aria-label="Send">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </button>
           </div>
@@ -558,11 +558,11 @@ const EmailPrefCard: React.FC = () => {
               disabled={pref === null}
               onClick={() => choose(p.id)}
               className="text-left p-3.5 rounded-[16px] border transition-all duration-200"
-              style={on ? { borderColor: "var(--sos-primary)", background: "var(--sos-violet-soft)", boxShadow: "0 0 0 3px rgba(91,63,228,0.12)" } : { borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}
+              style={on ? { borderColor: "var(--sos-primary)", background: "var(--sos-violet-soft)", boxShadow: "0 0 0 3px color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)" } : { borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}
             >
               <span className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: on ? "var(--sos-primary)" : "var(--sos-text-1)" }}>
                 <span className="w-4 h-4 rounded-full border-2 flex items-center justify-center" style={{ borderColor: on ? "var(--sos-primary)" : "var(--sos-border)" }}>
-                  {on && <span className="w-2 h-2 rounded-full" style={{ background: "var(--sos-primary)" }} />}
+                  {on && <span className="w-2 h-2 rounded-full" style={{ background: "var(--sos-primary-fill)" }} />}
                 </span>
                 {p.title}
               </span>
@@ -618,7 +618,7 @@ export const AccountTab: React.FC<{ name?: string; organisation?: string; loginI
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
         <div className="sos-card p-5 space-y-3">
           <div className="flex items-center gap-3">
-            <span className="w-12 h-12 rounded-full flex items-center justify-center text-white text-[16px] font-bold" style={{ background: "var(--sos-primary)" }}>
+            <span className="w-12 h-12 rounded-full flex items-center justify-center text-white text-[16px] font-bold" style={{ background: "var(--sos-primary-fill)" }}>
               {(name || "C").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
             </span>
             <div className="min-w-0">
@@ -654,7 +654,7 @@ export const AccountTab: React.FC<{ name?: string; organisation?: string; loginI
               {msg.ok && <Check className="w-4 h-4" />} {msg.text}
             </p>
           )}
-          <button type="submit" disabled={busy} className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: "var(--sos-primary)" }}>
+          <button type="submit" disabled={busy} className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: "var(--sos-primary-fill)" }}>
             {busy && <Loader2 className="w-4 h-4 animate-spin" />} Update password
           </button>
         </form>
@@ -718,7 +718,7 @@ export const PortalAssistant: React.FC = () => {
         onClick={() => setOpen((o) => !o)}
         whileTap={reduce ? undefined : { scale: 0.95 }}
         className="fixed z-40 right-4 bottom-4 md:right-6 md:bottom-6 h-12 px-5 rounded-full text-white text-[14px] font-semibold shadow-xl inline-flex items-center gap-2"
-        style={{ background: "var(--sos-primary)" }}
+        style={{ background: "var(--sos-primary-fill)" }}
         aria-expanded={open}
         aria-label="Ask the studio assistant"
       >
@@ -754,7 +754,7 @@ export const PortalAssistant: React.FC = () => {
                 <div key={i} className={`flex ${t.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div
                     className={`max-w-[88%] px-3.5 py-2.5 rounded-[16px] whitespace-pre-wrap break-words ${t.role === "user" ? "text-white rounded-br-[6px]" : "rounded-bl-[6px]"}`}
-                    style={t.role === "user" ? { background: "var(--sos-primary)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
+                    style={t.role === "user" ? { background: "var(--sos-primary-fill)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
                   >
                     {t.text}
                   </div>
@@ -777,7 +777,7 @@ export const PortalAssistant: React.FC = () => {
                 className="flex-1 min-w-0 h-11 px-4 rounded-full border text-[14px]"
                 style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
               />
-              <button type="button" disabled={busy || !input.trim()} onClick={() => ask()} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary)" }} aria-label="Send">
+              <button type="button" disabled={busy || !input.trim()} onClick={() => ask()} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary-fill)" }} aria-label="Send">
                 <Send className="w-4 h-4" />
               </button>
             </div>

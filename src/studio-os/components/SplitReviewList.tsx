@@ -46,7 +46,7 @@ export const SplitReviewList: React.FC<{ items: ReviewItem[]; onChange: (items: 
     <div className="space-y-2">
       <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--sos-text-3)" }}>
         <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-          <input type="checkbox" checked={allChecked} onChange={(e) => onChange(items.map((i) => ({ ...i, checked: e.target.checked })))} className="w-4 h-4 accent-[#5B3FE4]" />
+          <input type="checkbox" checked={allChecked} onChange={(e) => onChange(items.map((i) => ({ ...i, checked: e.target.checked })))} className="w-4 h-4 accent-[var(--sos-primary)]" />
           {items.filter((i) => i.checked).length} of {items.length} selected
         </label>
         <span>Approvals, deadlines &amp; payments go to Inbox for a final check.</span>
@@ -57,7 +57,7 @@ export const SplitReviewList: React.FC<{ items: ReviewItem[]; onChange: (items: 
           return (
             <div key={it.key} className="p-3 rounded-[16px] border space-y-2" style={{ borderColor: "var(--sos-border)", background: it.checked ? "var(--sos-surface)" : "var(--sos-surface-2)", opacity: it.checked ? 1 : 0.6 }}>
               <div className="flex items-center gap-2">
-                <input type="checkbox" checked={it.checked} onChange={(e) => update(it.key, { checked: e.target.checked })} className="w-4 h-4 accent-[#5B3FE4] shrink-0" />
+                <input type="checkbox" checked={it.checked} onChange={(e) => update(it.key, { checked: e.target.checked })} className="w-4 h-4 accent-[var(--sos-primary)] shrink-0" />
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0" style={{ background: m.bg, color: m.text }}>
                   {m.label}
                 </span>

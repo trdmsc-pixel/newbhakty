@@ -121,12 +121,12 @@ const AIBriefCardInner: React.FC = () => {
 
   return (
     <section className="sos-card sos-aurora sos-aurora-glow p-4 md:p-5 space-y-3 overflow-hidden">
-      <span className="sos-orb" style={{ width: 220, height: 220, top: -90, right: -60, background: "radial-gradient(circle, rgba(124,92,255,0.45), transparent 70%)" }} />
+      <span className="sos-orb" style={{ width: 220, height: 220, top: -90, right: -60, background: "radial-gradient(circle, color-mix(in srgb, var(--sos-primary-fill) 45%, transparent), transparent 70%)" }} />
       <span className="sos-orb" style={{ width: 180, height: 180, bottom: -90, left: -40, background: "radial-gradient(circle, rgba(59,130,246,0.35), transparent 70%)", animationDelay: "-4s" }} />
       <div className="relative z-[1] space-y-3">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-2.5 min-w-0 text-left">
-          <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: "linear-gradient(135deg, #8B6CFF, #5B3FE4 60%, #3B82F6)", boxShadow: "0 6px 18px -6px rgba(91,63,228,0.7)" }}>
+          <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: "var(--sos-grad)", boxShadow: "0 6px 18px -6px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }}>
             <Sparkles className="w-4 h-4" />
           </span>
           <div className="min-w-0">

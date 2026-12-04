@@ -107,7 +107,7 @@ const DeliverableReview: React.FC<{ d: Deliverable }> = ({ d }) => {
                   <Play className="w-3 h-3" /> {fmtTime(note!.time!)}
                 </button>
               ) : (
-                <span className="shrink-0 px-2 h-7 rounded-full text-[12px] font-semibold flex items-center text-white" style={{ background: task.id === active ? "#B42318" : "var(--sos-primary)" }}>
+                <span className="shrink-0 px-2 h-7 rounded-full text-[12px] font-semibold flex items-center text-white" style={{ background: task.id === active ? "#B42318" : "var(--sos-primary-fill)" }}>
                   Pin {note!.pin!.n}
                 </span>
               )}
@@ -438,7 +438,7 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
         <input value={downloadUrl} onChange={(e) => setDownloadUrl(e.target.value)} placeholder="Optional: master-file download link (Drive / Dropbox / WeTransfer)" className="md:col-span-4 h-10 px-3 rounded-[12px] border text-[13px]" style={inputStyle} />
         <div className="md:col-span-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <label className="inline-flex items-center gap-2 text-[13px]" style={{ color: "var(--sos-text-2)" }}>
-            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} className="w-4 h-4 accent-[#5B3FE4]" />
+            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} className="w-4 h-4 accent-[var(--sos-primary)]" />
             Share with client in the portal
           </label>
           <label className="inline-flex items-center gap-2 text-[13px]" style={{ color: "var(--sos-text-2)" }}>
@@ -616,7 +616,7 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
 
         {latest && (
           <label className="flex items-start gap-2 text-[13px] p-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
-            <input type="checkbox" checked={reuse} onChange={(e) => setReuse(e.target.checked)} className="w-4 h-4 mt-0.5 accent-[#5B3FE4]" />
+            <input type="checkbox" checked={reuse} onChange={(e) => setReuse(e.target.checked)} className="w-4 h-4 mt-0.5 accent-[var(--sos-primary)]" />
             <span>
               Use the latest shared version: <strong style={{ color: "var(--sos-text-1)" }}>{latest.title}</strong>
             </span>
@@ -688,7 +688,7 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
           <button type="button" onClick={onClose} className="sos-pill-btn px-4 h-11 text-[14px] font-medium border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
             Cancel
           </button>
-          <button type="button" disabled={busy} onClick={send} className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white inline-flex items-center gap-2 disabled:opacity-50" style={{ background: "var(--sos-blue)" }}>
+          <button type="button" disabled={busy} onClick={send} className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white inline-flex items-center gap-2 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send to client
           </button>
         </div>

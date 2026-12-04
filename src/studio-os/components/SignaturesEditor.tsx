@@ -76,7 +76,7 @@ export const SignaturesEditor: React.FC = () => {
                 type="checkbox"
                 checked={r.signature_enabled}
                 onChange={(e) => setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, signature_enabled: e.target.checked } : x)))}
-                className="w-4 h-4 accent-[#5B3FE4]"
+                className="w-4 h-4 accent-[var(--sos-primary)]"
               />
               Use signature
             </label>

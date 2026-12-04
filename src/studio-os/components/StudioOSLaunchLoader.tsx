@@ -80,7 +80,7 @@ export const StudioOSLaunchLoader: React.FC = () => {
               <div
                 className="absolute -inset-4 rounded-full blur-2xl transition-opacity duration-500"
                 style={{
-                  background: "rgba(91, 63, 228, 0.22)",
+                  background: "color-mix(in srgb, var(--sos-primary-fill) 22%, transparent)",
                   opacity: glow ? 1 : 0,
                 }}
               />
@@ -117,7 +117,7 @@ export const StudioOSLaunchLoader: React.FC = () => {
                 animate={{ x: "0%" }}
                 transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
                 className="h-full rounded-full"
-                style={{ background: "linear-gradient(90deg, #5B3FE4, #2F6BFF)" }}
+                style={{ background: "var(--sos-grad-x)" }}
               />
             </div>
           </motion.div>

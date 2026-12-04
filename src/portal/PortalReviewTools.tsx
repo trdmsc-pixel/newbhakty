@@ -228,7 +228,7 @@ export const SketchOverlay: React.FC<{
       <div className="flex flex-col sm:flex-row gap-2">
         <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment (optional)" className="flex-1 min-w-0 h-10 px-3 rounded-[12px] border text-[14px]" style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} />
         <div className="flex gap-2">
-          <button type="button" disabled={busy || !count} onClick={send} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary)" }}>
+          <button type="button" disabled={busy || !count} onClick={send} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Add sketch
           </button>
           <button type="button" disabled={busy} onClick={onCancel} className="sos-pill-btn h-10 px-3 text-[13px] font-medium border inline-flex items-center gap-1" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>

@@ -231,7 +231,7 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
               className="relative shrink-0 w-24 rounded-xl overflow-hidden border text-left disabled:opacity-50 transition-transform hover:-translate-y-0.5" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
               <span className="block w-full h-16"><Media it={it} /></span>
               <span className="block px-1.5 py-1 text-[10.5px] font-semibold truncate" style={{ color: "var(--sos-text-2)" }}>{it.label || it.promptCode}</span>
-              {!on && <span className="absolute top-1 right-1 w-5 h-5 rounded-full grid place-items-center text-white" style={{ background: "rgba(91,63,228,.9)" }}><Plus className="w-3 h-3" /></span>}
+              {!on && <span className="absolute top-1 right-1 w-5 h-5 rounded-full grid place-items-center text-white" style={{ background: "color-mix(in srgb, var(--sos-primary-fill) 90%, transparent)" }}><Plus className="w-3 h-3" /></span>}
             </button>
           );
         })}

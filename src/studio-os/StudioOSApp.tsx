@@ -33,10 +33,11 @@ import {
   RotateCcw,
   Menu,
   X,
+  Palette,
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { AuraBackdrop, ThemeCtx, ThemeSwitch, useStoredFlag } from "./aura";
+import { AuraBackdrop, THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useStoredFlag, useStoredString, type ThemeId } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
 const TimelineScreen = lazy(() => import("./screens/TimelineScreen").then((m) => ({ default: m.TimelineScreen })));
@@ -77,6 +78,7 @@ import { studioApi } from "./api";
 import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
+import "./themes.css";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
@@ -88,6 +90,19 @@ function isOwnerEmail(email?: string | null): boolean {
   if (!email) return false;
   return OWNER_EMAILS.has(email.trim().toLowerCase());
 }
+
+const MobileThemeRow: React.FC = () => {
+  const ref = React.useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <button ref={ref} type="button" onClick={() => setOpen((v) => !v)} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
+        <Palette className="w-[18px] h-[18px]" strokeWidth={1.75} style={{ color: "var(--sos-primary)" }} /> Theme, dark mode & aura
+      </button>
+      <ThemeMenu anchor={ref.current} open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+};
 
 const StudioOSShell: React.FC<{
   onNavigateHome: () => void;
@@ -115,6 +130,7 @@ const StudioOSShell: React.FC<{
     members,
   } = useStudioOS();
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
+  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", THEME_IDS);
   const me = members.find((m) => m.id === viewer.memberId);
   const meName = me?.name || viewer.name || "Shyam Sharma";
   const meInitials = me?.initials || meName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -345,8 +361,8 @@ const StudioOSShell: React.FC<{
   const pinnedProjects = projects.filter((p) => p.pinned);
 
   return (
-    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura }}>
-    <div className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme }}>
+    <div data-sos-theme={theme} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <AuraBackdrop on={aura} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen flex">
@@ -580,7 +596,7 @@ const StudioOSShell: React.FC<{
                 type="button"
                 onClick={() => setQuickAddOpen(true)}
                 className="hidden md:inline-flex sos-pill-btn items-center gap-1.5 px-4 h-9 text-[13px] font-semibold text-white"
-                style={{ background: "var(--sos-blue)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 <Plus className="w-4 h-4" /> New Task
               </button>
@@ -593,7 +609,7 @@ const StudioOSShell: React.FC<{
               >
                 <div
                   className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center"
-                  style={{ background: me?.color || "#5B3FE4" }}
+                  style={{ background: me?.color || "var(--sos-primary-fill)" }}
                 >
                   {meInitials}
                 </div>
@@ -801,12 +817,7 @@ const StudioOSShell: React.FC<{
                   <button type="button" onClick={() => setRoute("settings")} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium mt-2" style={{ background: route === "settings" ? "var(--sos-ink)" : "transparent", color: route === "settings" ? "var(--sos-ink-text)" : "var(--sos-text-1)" }}>
                     <Settings className="w-[18px] h-[18px]" strokeWidth={1.75} /> Settings
                   </button>
-                  <button type="button" onClick={toggleDarkMode} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
-                    {darkMode ? <Sun className="w-[18px] h-[18px]" strokeWidth={1.75} /> : <Moon className="w-[18px] h-[18px]" strokeWidth={1.75} />} {darkMode ? "Light mode" : "Dark mode"}
-                  </button>
-                  <button type="button" onClick={toggleAura} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
-                    <Sparkles className="w-[18px] h-[18px]" strokeWidth={1.75} /> {aura ? "Aura background: on" : "Aura background: off"}
-                  </button>
+                  <MobileThemeRow />
                   <button type="button" onClick={onNavigateHome} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
                     <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={1.75} /> Back to website
                   </button>
@@ -982,7 +993,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
       <>
         <StudioOSLaunchLoader />
         <div className="studio-os-root flex items-center justify-center">
-          <Loader2 className="w-7 h-7 animate-spin text-[#5B3FE4]" />
+          <Loader2 className="w-7 h-7 animate-spin text-[var(--sos-primary)]" />
         </div>
       </>
     );
@@ -1051,7 +1062,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
             {authError && (
               <p
                 className={`text-[13px] px-3.5 py-2.5 rounded-[12px] ${
-                  authError.startsWith("Check") ? "bg-[#EEEBFD] text-[#5B3FE4]" : "bg-[#FDECEC] text-[#B42318]"
+                  authError.startsWith("Check") ? "bg-[var(--sos-violet-soft)] text-[var(--sos-primary)]" : "bg-[#FDECEC] text-[#B42318]"
                 }`}
               >
                 {authError}

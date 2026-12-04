@@ -195,10 +195,10 @@ export const OverviewScreen: React.FC = () => {
           </div>
           <div className="flex items-center gap-4 text-[13px] sos-tabular">
             <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: "var(--sos-primary)" }}>
-              <span className="w-2.5 h-2.5 rounded-full bg-[#5B3FE4]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--sos-primary-fill)]" />
               {weeklyTotals.active}h active
             </span>
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#F59E0B]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--sos-warn-text)]">
               <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
               {weeklyTotals.pause}h pause
             </span>
@@ -234,9 +234,9 @@ export const OverviewScreen: React.FC = () => {
                 type="monotone"
                 dataKey="activeHours"
                 name="Active focus (h)"
-                stroke="#5B3FE4"
+                stroke="var(--sos-brand)"
                 strokeWidth={3}
-                dot={{ r: 4, fill: "#5B3FE4", strokeWidth: 0 }}
+                dot={{ r: 4, fill: "var(--sos-brand)", strokeWidth: 0 }}
                 activeDot={{ r: 6 }}
               />
               <Line

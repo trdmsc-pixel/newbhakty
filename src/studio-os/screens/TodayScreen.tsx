@@ -259,7 +259,7 @@ export const TodayScreen: React.FC = () => {
             type="button"
             onClick={() => setEveningShutdownOpen(true)}
             className="sos-pill-btn inline-flex items-center gap-2 px-4 h-10"
-            style={{ background: shutdownWindow ? "var(--sos-primary)" : "var(--sos-ink)", color: shutdownWindow ? "#FFFFFF" : "var(--sos-ink-text)" }}
+            style={{ background: shutdownWindow ? "var(--sos-primary-fill)" : "var(--sos-ink)", color: shutdownWindow ? "#FFFFFF" : "var(--sos-ink-text)" }}
           >
             <Moon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span className="text-[13px] font-medium sos-tabular">{closesInText}</span>
@@ -323,7 +323,7 @@ export const TodayScreen: React.FC = () => {
                       onClick={() => openUpdate(u)}
                       onKeyDown={(e) => e.key === "Enter" && openUpdate(u)}
                     >
-                      <span className="mt-0.5 w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: approved ? "var(--sos-green)" : isMessage ? "var(--sos-primary)" : "#B42318" }}>
+                      <span className="mt-0.5 w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: approved ? "var(--sos-green)" : isMessage ? "var(--sos-primary-fill)" : "#B42318" }}>
                         {approved ? <Check className="w-4 h-4" /> : <MessageSquare className="w-3.5 h-3.5" />}
                       </span>
                       <div className="min-w-0 flex-1">

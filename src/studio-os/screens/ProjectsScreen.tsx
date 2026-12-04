@@ -31,7 +31,7 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
   if (p.status === "parked" || p.status === "on_hold") return { label: p.status === "parked" ? "Parked" : "On hold", bg: "#9A4A00", fg: "#FFFFFF" };
   if (p.status === "lead" || p.status === "quoted") return { label: p.status === "lead" ? "Lead" : "Quoted", bg: "#2563EB", fg: "#FFFFFF" };
   if (pGates.some((g) => g.status === "waiting_on_client")) return { label: "Awaiting client approval", bg: "#B45309", fg: "#FFFFFF" };
-  if (pGates.some((g) => g.status === "revising")) return { label: "Revising", bg: "#5B3FE4", fg: "#FFFFFF" };
+  if (pGates.some((g) => g.status === "revising")) return { label: "Revising", bg: "var(--sos-primary-fill)", fg: "var(--sos-on-primary)" };
   return { label: "In production", bg: "rgba(15,17,21,0.75)", fg: "#FFFFFF" };
 }
 import { ViewSwitcher } from "../components/ViewSwitcher";
@@ -318,7 +318,7 @@ export const ProjectsScreen: React.FC = () => {
                     onSnooze={() => setSheetFor([p.id])}
                     doneLabel={<>✓ Mark done</>}
                     snoozeLabel={<>Status ⋯</>}
-                    snoozeBg="#5B3FE4"
+                    snoozeBg="var(--sos-primary-fill)"
                   >
                     <div
                       id={`sos-prow-${p.id}`}
@@ -330,7 +330,7 @@ export const ProjectsScreen: React.FC = () => {
                       style={{
                         ["--i" as any]: Math.min(idx, 14),
                         background: selected.has(p.id) ? "var(--sos-violet-soft)" : undefined,
-                        boxShadow: focusIdx === idx ? "inset 0 0 0 2px rgba(124,92,255,0.45)" : undefined,
+                        boxShadow: focusIdx === idx ? "inset 0 0 0 2px color-mix(in srgb, var(--sos-primary-fill) 45%, transparent)" : undefined,
                       }}
                       className="sos-row group w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 cursor-pointer"
                     >
@@ -339,7 +339,7 @@ export const ProjectsScreen: React.FC = () => {
                         checked={selected.has(p.id)}
                         onClick={(e) => e.stopPropagation()}
                         onChange={() => toggleSel(p.id)}
-                        className="w-4 h-4 shrink-0 accent-[#5B3FE4] cursor-pointer"
+                        className="w-4 h-4 shrink-0 accent-[var(--sos-primary)] cursor-pointer"
                         aria-label={`Select ${p.code}`}
                       />
                       <span className="w-[100px] sm:w-[120px] font-semibold sos-tabular text-[14px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-1)" }}>
@@ -363,7 +363,7 @@ export const ProjectsScreen: React.FC = () => {
                           value={p.status}
                           onClick={(e) => e.stopPropagation()}
                           onChange={(e) => setStatus([p.id], e.target.value as StudioProject["status"])}
-                          className="inline-flex h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_rgba(124,92,255,0.15)]"
+                          className="inline-flex h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 15%, transparent)]"
                           style={SOFT_STATUS[p.status] || SOFT_STATUS.active}
                           aria-label={`Status of ${p.code}`}
                           title="Change status"
@@ -436,7 +436,7 @@ export const ProjectsScreen: React.FC = () => {
             exit={{ opacity: 0, y: 24, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 380, damping: 30 }}
             className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 pl-4 pr-2 py-2 rounded-full text-[13px] font-medium max-w-[calc(100vw-24px)]"
-            style={{ background: "#16181D", color: "#fff", boxShadow: "0 18px 50px -12px rgba(91,63,228,0.55), 0 0 0 1px rgba(255,255,255,0.06)" }}
+            style={{ background: "#16181D", color: "#fff", boxShadow: "0 18px 50px -12px color-mix(in srgb, var(--sos-primary-fill) 55%, transparent), 0 0 0 1px rgba(255,255,255,0.06)" }}
           >
             <span className="font-semibold">{selected.size} selected</span>
             <button type="button" onClick={() => setSelected(new Set(filtered.map((p) => p.id)))} className="h-8 px-3 rounded-full text-[12px] hover:bg-white/10">Select all ({filtered.length})</button>
@@ -506,7 +506,7 @@ export const ProjectsScreen: React.FC = () => {
                     style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
                   >
                     {p.emoji} {p.code}
-                    {p.is_confidential && <Lock className="w-3 h-3 text-[#5B3FE4]" />}
+                    {p.is_confidential && <Lock className="w-3 h-3 text-[var(--sos-primary)]" />}
                   </span>
                   <HealthPill health={p.health} />
                 </div>

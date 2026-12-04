@@ -15,7 +15,7 @@ const TASK_STATUS_META: Record<
     text: "#9A4A00",
     icon: "hourglass",
   },
-  in_review: { label: "In review", bg: "#EEEBFD", text: "#5B3FE4", dot: "#5B3FE4" },
+  in_review: { label: "In review", bg: "var(--sos-violet-soft)", text: "var(--sos-brand)", dot: "var(--sos-brand)" },
   revising: { label: "Revising", bg: "#FFF1E6", text: "#C2410C", dot: "#C2410C" },
   done: { label: "Done", bg: "#E7F7EE", text: "#17663F", icon: "check" },
 };
@@ -106,10 +106,10 @@ export const PriorityBadge: React.FC<{ priority: TaskPriority }> = ({ priority }
     priority === "urgent"
       ? "#C2410C"
       : priority === "high"
-      ? "#F59E0B"
+      ? "var(--sos-warn-text)"
       : priority === "normal"
       ? "#1D4FD8"
-      : "#9AA0AA";
+      : "var(--sos-text-3)";
   const label = priority.charAt(0).toUpperCase() + priority.slice(1);
   return (
     <span className="inline-flex items-center gap-1 text-[12px] font-medium" style={{ color }}>

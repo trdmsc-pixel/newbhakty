@@ -17,7 +17,7 @@ import { Btn } from "./PromptComposer";
 interface Studio { id: string; name: string; url: string; transport: "streamable_http" | "sse"; auth: "oauth" | "none" | "api_key"; capabilities: string[]; website: string | null; notes: string | null; enabled: boolean; position: number }
 
 const GRADIENTS = ["linear-gradient(135deg,#8B6CFF,#5B3FE4 55%,#4338CA)", "linear-gradient(135deg,#34D399,#0EA5E9)", "linear-gradient(135deg,#FBBF24,#F97316)", "linear-gradient(135deg,#F472B6,#8B5CF6)", "linear-gradient(135deg,#60A5FA,#2563EB)"];
-const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]";
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]";
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 const TRANSPORT = { streamable_http: "Streamable HTTP", sse: "SSE" };
 const AUTH = { oauth: "OAuth", none: "No auth", api_key: "API key" };
@@ -154,7 +154,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
     <section className={vertical ? "sos-card p-3" : "sos-card p-4 md:p-5"}>
       <div className={vertical ? "flex flex-col gap-2.5" : "flex items-center justify-between gap-3"}>
         <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-3 text-left min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--sos-primary)] ${vertical ? "w-full px-1 pt-1" : ""}`}>
-          <span className={`${vertical ? "w-9 h-9 rounded-xl" : "w-10 h-10 rounded-2xl"} grid place-items-center shrink-0`} style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Plug className={vertical ? "w-4 h-4" : "w-5 h-5"} /></span>
+          <span className={`${vertical ? "w-9 h-9 rounded-xl" : "w-10 h-10 rounded-2xl"} grid place-items-center shrink-0`} style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }}><Plug className={vertical ? "w-4 h-4" : "w-5 h-5"} /></span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
               MCP Connectors <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full sos-tabular" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{list.filter((s) => s.enabled).length}</span>
@@ -178,7 +178,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
               {list.map((s, i) => (
                 <div key={s.id} className={`sos-row group relative min-w-0 rounded-2xl border ${vertical ? "p-3" : "p-3.5"}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)", opacity: s.enabled ? 1 : 0.55 }}>
                   <div className="flex items-start gap-3">
-                    <span className={`sos-row-thumb ${vertical ? "w-9 h-9 text-[14px]" : "w-11 h-11 text-[16px]"} rounded-xl grid place-items-center text-white font-bold shrink-0`} style={{ background: GRADIENTS[i % GRADIENTS.length], boxShadow: "0 8px 18px -10px rgba(91,63,228,.7)" }}>{s.name.slice(0, 1).toUpperCase()}</span>
+                    <span className={`sos-row-thumb ${vertical ? "w-9 h-9 text-[14px]" : "w-11 h-11 text-[16px]"} rounded-xl grid place-items-center text-white font-bold shrink-0`} style={{ background: GRADIENTS[i % GRADIENTS.length], boxShadow: "0 8px 18px -10px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }}>{s.name.slice(0, 1).toUpperCase()}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <p className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{s.name}</p>
@@ -242,7 +242,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                           <button type="button" onClick={() => setKeyFor(s.id)} className="ml-auto h-7 px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 text-white shrink-0" style={{ background: "var(--sos-primary-fill)" }}><KeyRound className="w-3 h-3" /> Add API key</button>
                         ) : <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || !s.enabled} onClick={() => signIn(s)}
                           className="sos-pill-btn sos-shimmer sos-glow-primary ml-auto h-7 px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 text-white shrink-0 disabled:opacity-60"
-                          style={{ background: "linear-gradient(135deg,#8B6CFF,#5B3FE4)" }}>
+                          style={{ background: "var(--sos-grad)" }}>
                           {busy ? <RefreshCw className="w-3 h-3 animate-spin" /> : <LogIn className="w-3 h-3" />} {busy ? "Waiting…" : c?.expired ? "Reconnect" : "Sign in"}
                         </motion.button>}
                       </div>

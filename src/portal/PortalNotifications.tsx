@@ -49,7 +49,7 @@ const ICON: Record<string, React.ReactNode> = {
   final_delivery: <FileVideo className="w-4 h-4" />,
   revision_addressed: <CheckCircle2 className="w-4 h-4" />,
 };
-const TONE: Record<string, string> = { review_ready: "#D97706", revision_addressed: "#16A34A", final_delivery: "#16A34A", message: "#5B3FE4" };
+const TONE: Record<string, string> = { review_ready: "#D97706", revision_addressed: "#16A34A", final_delivery: "#16A34A", message: "var(--sos-brand)" };
 
 const ago = (iso: string) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -162,7 +162,7 @@ export const NotificationBell: React.FC<{ items: PortalNotification[]; unread: n
                 }}
                 className="w-full text-left flex items-start gap-3 px-2.5 py-2.5 rounded-[14px] hover:bg-black/[0.03]"
               >
-                <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: TONE[n.kind] || "#5B3FE4" }}>
+                <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: TONE[n.kind] || "var(--sos-brand)" }}>
                   {ICON[n.kind] || <Bell className="w-4 h-4" />}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -198,9 +198,9 @@ export const NotificationToast: React.FC<{ n: PortalNotification | null; onClose
           exit={{ opacity: 0, y: -24, scale: 0.96 }}
           transition={{ type: "spring", stiffness: 380, damping: 30 }}
           className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] w-[min(94vw,420px)] text-left flex items-start gap-3 p-3.5 rounded-[20px] shadow-2xl"
-          style={{ background: "#16181D", color: "#fff", boxShadow: "0 18px 50px -12px rgba(91,63,228,0.6)" }}
+          style={{ background: "#16181D", color: "#fff", boxShadow: "0 18px 50px -12px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }}
         >
-          <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: TONE[n.kind] || "#5B3FE4" }}>
+          <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: TONE[n.kind] || "var(--sos-brand)" }}>
             {ICON[n.kind] || <Bell className="w-4 h-4" />}
           </span>
           <span className="min-w-0">

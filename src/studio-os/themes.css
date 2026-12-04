@@ -1,0 +1,383 @@
+/* ==========================================================================
+   Studio OS themes — one set of tokens per palette, tuned for light and dark.
+   <div class="studio-os-root" data-sos-theme="volt|nebula|saffron|yamuna">
+   Every accent in the app reads these tokens (never a hard-coded hex):
+     --sos-primary      accent for text/icons on surfaces (AA on --sos-surface)
+     --sos-primary-fill solid accent fill            --sos-on-primary  text on that fill
+     --sos-grad / --sos-grad-x  accent gradient fills (diagonal / horizontal)
+     --sos-brand        mid-tone accent: readable as text AND under white icons
+     --sos-violet-soft  soft accent tint (chips)     --sos-soft-grad   soft tint gradient
+     --sos-accent-1..3  aurora border / glow colours --sos-aura-1..3   background aura fields
+     --rail-*           the left navigation rail
+   ========================================================================== */
+
+/* ---------- Nebula (default): violet · indigo · rose ---------- */
+.studio-os-root {
+  --sos-on-primary: #FFFFFF;
+  --sos-brand: #5B3FE4;
+  --sos-grad: linear-gradient(135deg, #7A5CF5 0%, #5B3FE4 55%, #4338CA 100%);
+  --sos-grad-x: linear-gradient(90deg, #8B6CFF, #5B3FE4 60%, #3B82F6);
+  --sos-soft-grad: linear-gradient(135deg, #EEE9FF, #E1E9FF);
+  --sos-accent-1: #7C5CFF;
+  --sos-accent-2: #3B82F6;
+  --sos-accent-3: #EC4899;
+  --sos-aura-1: #8C8CFF;
+  --sos-aura-2: #E58BD0;
+  --sos-aura-3: #F7C07A;
+  --sos-aura-opacity: 0.55;
+  --sos-glow: rgba(91, 63, 228, 0.5);
+  --sos-card-spot: rgba(91, 63, 228, 0.06);
+  --sos-card-edge: rgba(91, 63, 228, 0.22);
+  --sos-select: rgba(91, 63, 228, 0.22);
+}
+.studio-os-root.studio-os-dark {
+  --sos-brand: var(--sos-primary);
+  --sos-grad: linear-gradient(135deg, #7A62F0 0%, #6249E0 55%, #4A3DD6 100%);
+  --sos-grad-x: linear-gradient(90deg, #9A82FF, #6B52E5 60%, #4F8BFF);
+  --sos-soft-grad: linear-gradient(135deg, rgba(139, 118, 255, 0.20), rgba(91, 140, 255, 0.14));
+  --sos-aura-1: #5B4BFF;
+  --sos-aura-2: #B33FD0;
+  --sos-aura-3: #2563EB;
+  --sos-aura-opacity: 0.34;
+  --sos-glow: rgba(124, 102, 240, 0.6);
+  --sos-select: rgba(170, 153, 250, 0.32);
+}
+
+/* ---------- Volt Noir: neon lime on black ---------- */
+.studio-os-root[data-sos-theme="volt"] {
+  --sos-canvas: #F3F4EE;
+  --sos-canvas-gradient: #F3F4EE;
+  --sos-surface: #FFFFFF;
+  --sos-surface-2: #EEF0E7;
+  --sos-border: #DCE1D2;
+  --sos-text-1: #0B0D08;
+  --sos-text-2: #474D40;
+  --sos-text-3: #585F51;
+  --sos-ink: #0B0D08;
+  --sos-ink-text: #D9FF45;
+  --sos-primary: #3A6600;
+  --sos-primary-fill: #CCFF2E;
+  --sos-on-primary: #0A0C06;
+  --sos-brand: #3A6600;
+  --sos-violet-soft: #EDFAC9;
+  --sos-grad: linear-gradient(135deg, #E9FF85 0%, #CCFF2E 45%, #98E81C 100%);
+  --sos-grad-x: linear-gradient(90deg, #A6EE1C, #CCFF2E 55%, #5FE3A1);
+  --sos-soft-grad: linear-gradient(135deg, #F2FFD4, #E0F8EA);
+  --sos-accent-1: #9BE81E;
+  --sos-accent-2: #16C47F;
+  --sos-accent-3: #3A6600;
+  --sos-aura-1: #D6FF4A;
+  --sos-aura-2: #86F2C4;
+  --sos-aura-3: #F0FFA8;
+  --sos-aura-opacity: 0.55;
+  --sos-glow: rgba(150, 215, 20, 0.55);
+  --sos-card-spot: rgba(190, 255, 40, 0.12);
+  --sos-card-edge: rgba(120, 190, 10, 0.5);
+  --sos-select: rgba(204, 255, 46, 0.55);
+  --rail-bg: #0A0B09;
+  --rail-surface: #161813;
+  --rail-surface-2: #22261D;
+  --rail-border: #2C3127;
+  --rail-text-1: #F4F7EE;
+  --rail-text-2: #CDD3C4;
+  --rail-text-3: #A3AA98;
+  --rail-primary: #D4FF3A;
+  --rail-ink: #CCFF2E;
+  --rail-ink-text: #0A0C06;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="volt"] {
+  --sos-canvas: #060706;
+  --sos-canvas-gradient: #060706;
+  --sos-surface: #0F110E;
+  --sos-surface-2: #181B16;
+  --sos-border: #272C23;
+  --sos-text-1: #F2F5EC;
+  --sos-text-2: #BAC0B2;
+  --sos-text-3: #939B8B;
+  --sos-ink: #CCFF2E;
+  --sos-ink-text: #0A0C06;
+  --sos-primary: #CCFF3A;
+  --sos-primary-fill: #C6FA2A;
+  --sos-on-primary: #0A0C06;
+  --sos-brand: var(--sos-primary);
+  --sos-violet-soft: rgba(204, 255, 46, 0.12);
+  --sos-grad: linear-gradient(135deg, #E2FF6E 0%, #C6FA2A 45%, #7FD81A 100%);
+  --sos-grad-x: linear-gradient(90deg, #8FE21C, #C6FA2A 55%, #34E3A0);
+  --sos-soft-grad: linear-gradient(135deg, rgba(204, 255, 46, 0.14), rgba(43, 227, 143, 0.10));
+  --sos-accent-1: #CCFF2E;
+  --sos-accent-2: #2BE38F;
+  --sos-accent-3: #00D1B2;
+  --sos-aura-1: #8CFF1A;
+  --sos-aura-2: #0FB97E;
+  --sos-aura-3: #1E7A2E;
+  --sos-aura-opacity: 0.30;
+  --sos-glow: rgba(204, 255, 46, 0.42);
+  --sos-card-spot: rgba(204, 255, 46, 0.07);
+  --sos-card-edge: rgba(204, 255, 46, 0.5);
+  --sos-select: rgba(204, 255, 46, 0.35);
+  --rail-bg: #040504;
+  --rail-surface: #121410;
+}
+
+/* ---------- Saffron Dusk: marigold · saffron · temple rose ---------- */
+.studio-os-root[data-sos-theme="saffron"] {
+  --sos-canvas: #F8F3EC;
+  --sos-canvas-gradient: #F8F3EC;
+  --sos-surface: #FFFFFF;
+  --sos-surface-2: #F6EEE4;
+  --sos-border: #EADCCB;
+  --sos-text-1: #1C130B;
+  --sos-text-2: #5F5043;
+  --sos-text-3: #6B5B4D;
+  --sos-ink: #2B1508;
+  --sos-ink-text: #FFE3C2;
+  --sos-primary: #B03E08;
+  --sos-primary-fill: #FF8A1F;
+  --sos-on-primary: #1E0F04;
+  --sos-brand: #C2410C;
+  --sos-violet-soft: #FFEEDB;
+  --sos-grad: linear-gradient(135deg, #FFC24B 0%, #FF8A1F 50%, #F45C7E 100%);
+  --sos-grad-x: linear-gradient(90deg, #FFB23D, #FF8A1F 55%, #F45C7E);
+  --sos-soft-grad: linear-gradient(135deg, #FFF2E0, #FFE6EC);
+  --sos-accent-1: #FF9F1C;
+  --sos-accent-2: #F2557A;
+  --sos-accent-3: #FFC24B;
+  --sos-aura-1: #FFC46B;
+  --sos-aura-2: #FF94AD;
+  --sos-aura-3: #FFE2A6;
+  --sos-aura-opacity: 0.55;
+  --sos-glow: rgba(240, 120, 20, 0.5);
+  --sos-card-spot: rgba(255, 138, 31, 0.08);
+  --sos-card-edge: rgba(230, 110, 20, 0.4);
+  --sos-select: rgba(255, 138, 31, 0.3);
+  --rail-bg: #1C0E07;
+  --rail-surface: #2A170C;
+  --rail-surface-2: #3A2213;
+  --rail-border: #4A2E1B;
+  --rail-text-1: #FFF4E8;
+  --rail-text-2: #EBD6C1;
+  --rail-text-3: #C8AE95;
+  --rail-primary: #FFB45A;
+  --rail-ink: #FFB45A;
+  --rail-ink-text: #1E0F04;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="saffron"] {
+  --sos-canvas: #0F0A07;
+  --sos-canvas-gradient: #0F0A07;
+  --sos-surface: #19120D;
+  --sos-surface-2: #241912;
+  --sos-border: #3A2A1E;
+  --sos-text-1: #FBF2E8;
+  --sos-text-2: #D6C6B5;
+  --sos-text-3: #AC9A88;
+  --sos-ink: #FFB45A;
+  --sos-ink-text: #1E0F04;
+  --sos-primary: #FFAD5C;
+  --sos-primary-fill: #FF8A1F;
+  --sos-on-primary: #1E0F04;
+  --sos-brand: var(--sos-primary);
+  --sos-violet-soft: rgba(255, 138, 31, 0.14);
+  --sos-soft-grad: linear-gradient(135deg, rgba(255, 159, 28, 0.16), rgba(242, 85, 122, 0.12));
+  --sos-aura-1: #FF7A1A;
+  --sos-aura-2: #D62D63;
+  --sos-aura-3: #A33A08;
+  --sos-aura-opacity: 0.30;
+  --sos-glow: rgba(255, 138, 31, 0.45);
+  --sos-card-spot: rgba(255, 138, 31, 0.07);
+  --sos-card-edge: rgba(255, 170, 90, 0.5);
+  --sos-select: rgba(255, 138, 31, 0.35);
+  --rail-bg: #0C0603;
+  --rail-surface: #1D120A;
+}
+
+/* ---------- Yamuna: midnight river · moonlit cyan · indigo ---------- */
+.studio-os-root[data-sos-theme="yamuna"] {
+  --sos-canvas: #EEF3F7;
+  --sos-canvas-gradient: #EEF3F7;
+  --sos-surface: #FFFFFF;
+  --sos-surface-2: #E8EFF4;
+  --sos-border: #D4DFE7;
+  --sos-text-1: #09141F;
+  --sos-text-2: #475966;
+  --sos-text-3: #526472;
+  --sos-ink: #0A1D31;
+  --sos-ink-text: #A5EBFF;
+  --sos-primary: #0A6889;
+  --sos-primary-fill: #0E7EA8;
+  --sos-on-primary: #FFFFFF;
+  --sos-brand: #0B6E94;
+  --sos-violet-soft: #E1F3FA;
+  --sos-grad: linear-gradient(135deg, #1487B0 0%, #0E7AA3 50%, #2E4BC7 100%);
+  --sos-grad-x: linear-gradient(90deg, #22C3E6, #0E8FBF 55%, #3B5BDB);
+  --sos-soft-grad: linear-gradient(135deg, #E2F6FC, #E6EBFF);
+  --sos-accent-1: #22D3EE;
+  --sos-accent-2: #3B5BDB;
+  --sos-accent-3: #14B8A6;
+  --sos-aura-1: #86D8FC;
+  --sos-aura-2: #9AA8FF;
+  --sos-aura-3: #6EEBD8;
+  --sos-aura-opacity: 0.5;
+  --sos-glow: rgba(14, 126, 168, 0.5);
+  --sos-card-spot: rgba(14, 126, 168, 0.07);
+  --sos-card-edge: rgba(14, 126, 168, 0.35);
+  --sos-select: rgba(34, 211, 238, 0.3);
+  --rail-bg: #08131F;
+  --rail-surface: #102133;
+  --rail-surface-2: #183047;
+  --rail-border: #20395A;
+  --rail-text-1: #EEF8FD;
+  --rail-text-2: #C6DAE7;
+  --rail-text-3: #9DB6C8;
+  --rail-primary: #7DE3FF;
+  --rail-ink: #7DE3FF;
+  --rail-ink-text: #04121E;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="yamuna"] {
+  --sos-canvas: #050B12;
+  --sos-canvas-gradient: #050B12;
+  --sos-surface: #0C1621;
+  --sos-surface-2: #13212F;
+  --sos-border: #22354A;
+  --sos-text-1: #EAF4FA;
+  --sos-text-2: #B3C5D2;
+  --sos-text-3: #8DA2B3;
+  --sos-ink: #7DE3FF;
+  --sos-ink-text: #04121E;
+  --sos-primary: #72DDFF;
+  --sos-primary-fill: #0B78A3;
+  --sos-on-primary: #FFFFFF;
+  --sos-brand: var(--sos-primary);
+  --sos-violet-soft: rgba(34, 211, 238, 0.13);
+  --sos-grad: linear-gradient(135deg, #1583AD 0%, #0B76A0 50%, #3550D0 100%);
+  --sos-soft-grad: linear-gradient(135deg, rgba(34, 211, 238, 0.15), rgba(59, 91, 219, 0.14));
+  --sos-aura-1: #0EA5E9;
+  --sos-aura-2: #3B4FD8;
+  --sos-aura-3: #0D9488;
+  --sos-aura-opacity: 0.32;
+  --sos-glow: rgba(34, 190, 238, 0.45);
+  --sos-card-spot: rgba(34, 211, 238, 0.06);
+  --sos-card-edge: rgba(114, 221, 255, 0.45);
+  --sos-select: rgba(34, 211, 238, 0.3);
+  --rail-bg: #030810;
+  --rail-surface: #0B1726;
+}
+
+/* ---------- Shared wiring ---------- */
+.studio-os-root[data-sos-theme] .sos-panel-full > aside {
+  background: var(--rail-bg, var(--workspace-rail)) !important;
+  --sos-surface: var(--rail-surface, #1e1d30);
+  --sos-surface-2: var(--rail-surface-2, #2e2c44);
+  --sos-text-1: var(--rail-text-1, #f5f3ff);
+  --sos-text-2: var(--rail-text-2, #d8d5e6);
+  --sos-text-3: var(--rail-text-3, #b5b1c6);
+  --sos-border: var(--rail-border, #3c394f);
+  --sos-primary: var(--rail-primary, #c6b6ff);
+  --sos-ink: var(--rail-ink, #daccff);
+  --sos-ink-text: var(--rail-ink-text, #291945);
+}
+.studio-os-root ::selection { background: var(--sos-select); }
+.studio-os-root { accent-color: var(--sos-primary); caret-color: var(--sos-primary); }
+
+/* Text on accent fills always uses --sos-on-primary (black on lime/saffron, white on violet/river). */
+.studio-os-root [style*="background: var(--sos-primary-fill"],
+.studio-os-root [style*="background-color: var(--sos-primary-fill"],
+.studio-os-root [style*="background: var(--sos-grad"],
+.studio-os-root .bg-\[var\(--sos-primary-fill\)\] { color: var(--sos-on-primary) !important; }
+.studio-os-root :is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"], .bg-\[var\(--sos-primary-fill\)\])
+  :is(.text-white, [style*="color: rgb(255, 255, 255)"], [style*="color: var(--sos-ink-text)"]) { color: inherit !important; }
+
+/* Controls whose highlight is a sliding layer (motion pill) inside them: label follows the fill. */
+.studio-os-root :is(button, a, [role="tab"], label):has(> :is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"])) { color: var(--sos-on-primary) !important; }
+.studio-os-root :is(button, a, [role="tab"], label):has(> :is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"])) :is(.text-white, [style*="color: rgb(255, 255, 255)"], [style*="color: var(--sos-ink-text)"]) { color: inherit !important; }
+/* Count badges on an accent fill: a translucent chip in the label colour. */
+.studio-os-root :is(button, a, [role="tab"]):has(> :is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"])) [style*="background: rgba(255, 255, 255"] { background: color-mix(in srgb, var(--sos-on-primary) 16%, transparent) !important; }
+
+.studio-os-root { --sos-info-strong: #0369A1; }
+.studio-os-root.studio-os-dark { --sos-info-strong: #7DD3FC; }
+
+/* ---------- Aura: soft colour fields. Radial gradients instead of filter: blur — the
+   GPU paints them once, then only the transform moves (cheap at 120 Hz). ---------- */
+.sos-aura-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; }
+.sos-aura-bg span {
+  position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%;
+  filter: none; opacity: var(--sos-aura-opacity, 0.5);
+  background: radial-gradient(closest-side, var(--c) 0%, color-mix(in srgb, var(--c) 45%, transparent) 45%, transparent 100%);
+  animation: sos-aura-drift 46s ease-in-out infinite alternate; will-change: transform; transform: translate3d(0, 0, 0);
+}
+.sos-aura-bg span:nth-child(1) { --c: var(--sos-aura-1); left: -28vmax; top: -32vmax; }
+.sos-aura-bg span:nth-child(2) { --c: var(--sos-aura-2); right: -30vmax; top: 6vh; animation-duration: 58s; animation-delay: -12s; }
+.sos-aura-bg span:nth-child(3) { --c: var(--sos-aura-3); left: 12vw; bottom: -44vmax; animation-duration: 66s; animation-delay: -24s; opacity: calc(var(--sos-aura-opacity, 0.5) * 0.8); }
+.studio-os-dark .sos-aura-bg span, .studio-os-dark .sos-aura-bg span:nth-child(3) { opacity: var(--sos-aura-opacity, 0.3); }
+/* A faint vignette keeps dark-mode text crisp over the colour. */
+.studio-os-dark .sos-aura-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0%, transparent 40%, rgba(0, 0, 0, 0.45) 100%); }
+@keyframes sos-aura-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vw, 8vh, 0) scale(1.08); }
+  100% { transform: translate3d(-4vw, 14vh, 0) scale(0.96); }
+}
+@media (prefers-reduced-motion: reduce) { .sos-aura-bg span { animation: none; } }
+@media (hover: none), (max-width: 767px) { .sos-aura-bg span { animation-duration: 90s; } }
+
+/* ---------- Liquid glass in aura mode ---------- */
+.studio-os-root.studio-os-aura { background: var(--sos-canvas); --sos-canvas-gradient: transparent; isolation: isolate; }
+.studio-os-root.studio-os-aura .sos-panel-full, .studio-os-root.studio-os-aura .sos-panel-full > div { background: transparent !important; }
+.studio-os-root.studio-os-aura {
+  --sos-surface: color-mix(in srgb, #FFFFFF 68%, transparent);
+  --sos-surface-2: color-mix(in srgb, #FFFFFF 50%, transparent);
+  --sos-border: rgba(255, 255, 255, 0.7);
+  --sos-glass-edge: rgba(255, 255, 255, 0.9);
+}
+.studio-os-root.studio-os-dark.studio-os-aura {
+  --sos-surface: color-mix(in srgb, var(--sos-canvas) 72%, transparent);
+  --sos-surface-2: color-mix(in srgb, #FFFFFF 7%, transparent);
+  --sos-border: rgba(255, 255, 255, 0.10);
+  --sos-glass-edge: rgba(255, 255, 255, 0.10);
+}
+.studio-os-aura .sos-card,
+.studio-os-aura .sos-panel:not(.sos-panel-full) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: inset 0 1px 0 var(--sos-glass-edge), 0 1px 2px rgba(16, 24, 40, 0.04), 0 18px 40px -24px color-mix(in srgb, var(--sos-glow) 60%, transparent);
+}
+.studio-os-aura.studio-os-dark .sos-card,
+.studio-os-aura.studio-os-dark .sos-panel:not(.sos-panel-full) {
+  box-shadow: inset 0 1px 0 var(--sos-glass-edge), 0 20px 50px -28px rgba(0, 0, 0, 0.9);
+}
+/* Real blur only on the few chrome layers (topbar, dialogs, popovers). */
+.studio-os-aura header, .studio-os-aura [role="dialog"], .studio-os-aura .sos-topbar, .studio-os-aura .sos-pop-panel {
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+}
+.studio-os-aura aside, .studio-os-aura nav { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (hover: none), (max-width: 767px) {
+  .studio-os-root.studio-os-aura { --sos-surface: color-mix(in srgb, #FFFFFF 82%, transparent); --sos-surface-2: color-mix(in srgb, #FFFFFF 62%, transparent); }
+  .studio-os-root.studio-os-dark.studio-os-aura { --sos-surface: color-mix(in srgb, var(--sos-canvas) 84%, transparent); }
+}
+
+/* Smooth theme change where View Transitions are unavailable. */
+.studio-os-root.sos-theme-fade, .studio-os-root.sos-theme-fade * { transition: background-color 280ms ease, border-color 280ms ease, color 200ms ease !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 320ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* ---------- Theme picker ---------- */
+.sos-theme-menu {
+  position: fixed; z-index: 120; width: 288px; padding: 10px; border-radius: 20px;
+  background: var(--sos-surface); border: 1px solid var(--sos-border); color: var(--sos-text-1);
+  box-shadow: 0 30px 70px -24px rgba(0, 0, 0, 0.45), 0 4px 14px -6px rgba(0, 0, 0, 0.2);
+  transform-origin: bottom left;
+}
+.studio-os-aura .sos-theme-menu { background: color-mix(in srgb, var(--sos-canvas) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
+.sos-theme-card { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 14px; text-align: left; transition: background-color 160ms ease, transform 160ms ease; }
+.sos-theme-card:hover { background: var(--sos-surface-2); }
+.sos-theme-card:active { transform: scale(0.98); }
+.sos-theme-card[aria-checked="true"] { background: var(--sos-surface-2); box-shadow: inset 0 0 0 1.5px var(--sos-primary); }
+.sos-theme-swatch { position: relative; width: 46px; height: 46px; border-radius: 12px; overflow: hidden; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.sos-theme-swatch i { position: absolute; border-radius: 999px; }
+
+/* Jelly buttons paint the accent in ::before — label follows the theme's on-accent colour. */
+.studio-os-root .sos-jelly:not(.sos-jelly-green):not(.sos-jelly-ink):not(.sos-jelly-amber):not(.sos-jelly-ghost) { color: var(--sos-on-primary); }
+.studio-os-root .sos-jelly:not(.sos-jelly-green):not(.sos-jelly-ink):not(.sos-jelly-amber):not(.sos-jelly-ghost) :is(.text-white, [style*="color: rgb(255, 255, 255)"]) { color: inherit !important; }
+.studio-os-root .sos-jelly-amber { color: #241400; }
+
+/* Phones: the theme menu becomes a bottom sheet, thumb-reachable, inside the safe area. */
+@media (max-width: 560px) {
+  .sos-theme-menu { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; width: auto; border-radius: 24px; transform-origin: bottom center !important; }
+  .sos-theme-card { padding: 10px; }
+}

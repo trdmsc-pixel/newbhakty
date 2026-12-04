@@ -237,7 +237,7 @@ export const QuickAddModal: React.FC = () => {
                 onPointerLeave={() => listening && stopListening()}
                 className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center select-none touch-none"
                 style={{
-                  background: listening ? "var(--sos-primary)" : "var(--sos-surface)",
+                  background: listening ? "var(--sos-primary-fill)" : "var(--sos-surface)",
                   color: listening ? "#fff" : "var(--sos-text-2)",
                 }}
                 aria-label="Hold to record"
@@ -350,7 +350,7 @@ export const QuickAddModal: React.FC = () => {
                     type="checkbox"
                     checked={pinToNow}
                     onChange={(e) => setPinToNow(e.target.checked)}
-                    className="w-4 h-4 accent-[#5B3FE4] rounded"
+                    className="w-4 h-4 accent-[var(--sos-primary)] rounded"
                   />
                   Add directly to Today&apos;s Now (max 3)
                 </label>

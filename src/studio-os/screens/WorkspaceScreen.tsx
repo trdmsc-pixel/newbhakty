@@ -132,7 +132,7 @@ const Chip: React.FC<{ bg: string; fg: string; children: React.ReactNode }> = ({
   <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: bg, color: fg }}>{children}</span>
 );
 
-const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]";
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]";
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 /* ---------- screen ---------- */
@@ -342,7 +342,7 @@ export const WorkspaceScreen: React.FC = () => {
       <motion.div key={current.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.26, ease: EASE }} className="space-y-4">
         {/* Project */}
         <section className="sos-card sos-aurora relative overflow-hidden p-4">
-          <span className="sos-orb" style={{ width: 180, height: 180, right: -70, top: -80, background: "rgba(124,92,255,.32)" }} />
+          <span className="sos-orb" style={{ width: 180, height: 180, right: -70, top: -80, background: "color-mix(in srgb, var(--sos-primary-fill) 32%, transparent)" }} />
           <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] mb-2" style={{ color: "var(--sos-text-3)" }}>Project</p>
           <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-2)">{current.code}</Chip>
@@ -355,7 +355,7 @@ export const WorkspaceScreen: React.FC = () => {
               <span>{done}/{allForProject.length} generated</span><span>{progress}%</span>
             </div>
             <div className="sos-bar h-2 rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
-              <span className="block h-full rounded-full" style={{ width: `${progress}%`, background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)" }} />
+              <span className="block h-full rounded-full" style={{ width: `${progress}%`, background: "var(--sos-grad-x)" }} />
             </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
@@ -384,7 +384,7 @@ export const WorkspaceScreen: React.FC = () => {
         {/* Ask Claude */}
         <section className="sos-card p-4">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Bot className="w-[18px] h-[18px]" /></span>
+            <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }}><Bot className="w-[18px] h-[18px]" /></span>
             <p className="text-[14px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>Ask Claude to write prompts</p>
           </div>
           <p className="text-[12px] mt-2" style={{ color: "var(--sos-text-2)" }}>Copy the request, paste it in Claude (Studio OS connector on). New prompts land in the middle column live.</p>
@@ -446,7 +446,7 @@ export const WorkspaceScreen: React.FC = () => {
                   {active && <ActivePill layoutId={`ws-project-pill-${where}`} className="!rounded-[14px]" style={{ background: "var(--sos-violet-soft)", borderRadius: 14 }} />}
                   <span className="relative z-[1] flex items-center gap-3">
                     <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 transition-transform group-hover:scale-105"
-                      style={active ? { background: "linear-gradient(135deg,#8B6CFF,#5B3FE4 55%,#4338CA)", color: "#fff", boxShadow: "0 6px 16px -8px rgba(91,63,228,.8)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                      style={active ? { background: "var(--sos-grad)", color: "#fff", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
                       {p.code.slice(0, 3)}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -485,7 +485,7 @@ export const WorkspaceScreen: React.FC = () => {
       {/* Phone / tablet: app-style bar — project switcher + section tabs */}
       <div className="lg:hidden sticky top-0 z-30 -mx-4 px-4 pt-1 pb-2 space-y-2" style={{ background: "color-mix(in srgb, var(--sos-bg, var(--sos-surface-2)) 88%, transparent)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
         <button type="button" onClick={() => setSheet(true)} className="w-full flex items-center gap-3 p-2.5 pr-3 rounded-[16px] border text-left active:scale-[0.99] transition-transform" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
-          <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 text-white" style={{ background: "linear-gradient(135deg,#8B6CFF,#5B3FE4 55%,#4338CA)" }}>{current?.code.slice(0, 3) || "—"}</span>
+          <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 text-white" style={{ background: "var(--sos-grad)" }}>{current?.code.slice(0, 3) || "—"}</span>
           <span className="min-w-0 flex-1">
             <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{current?.title || "Pick a project"}</span>
             <span className="block text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>{current ? `${current.code} · ${clientName(current.client_id) || "—"} · ${projectAll.length} prompts` : "Tap to choose"}</span>
@@ -723,7 +723,7 @@ const PromptPager: React.FC<{
             return (
               <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={p.title}
                 className="relative shrink-0 h-9 pl-2 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors" style={{ color: active ? "#fff" : "var(--sos-text-2)" }}>
-                {active && <ActivePill layoutId="ws-page-pill" style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+                {active && <ActivePill layoutId="ws-page-pill" style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
                 <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "#fff" : STATUS[p.status].fg }} />
                 <span className="relative z-[1] sos-tabular">{p.code.split("-").pop()}</span>
                 <span className="relative z-[1] max-w-[120px] truncate font-medium opacity-90 hidden md:inline">{p.title}</span>
@@ -895,20 +895,20 @@ const PromptCard: React.FC<{
       style={p.revised_by === "claude" && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${CLAUDE_REV.ring}, 0 10px 30px -18px ${CLAUDE_REV.ring}` } : undefined}
     >
       <div className="flex items-start gap-3">
-        <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={p.kind === "video" ? { background: "linear-gradient(135deg,#EEE9FF,#E1E9FF)", color: "#5B3FE4" } : { background: "linear-gradient(135deg,#FFF2E2,#FFE7EC)", color: "#C2410C" }}>
+        <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={p.kind === "video" ? { background: "var(--sos-soft-grad)", color: "var(--sos-brand)" } : { background: "linear-gradient(135deg,#FFF2E2,#FFE7EC)", color: "#C2410C" }}>
           {p.kind === "video" ? <Film className="w-[18px] h-[18px]" /> : <ImageIcon className="w-[18px] h-[18px]" />}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</h3>
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
-            {p.source === "claude" && <Chip bg="linear-gradient(135deg,#F3EEFF,#E6EEFF)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
+            {p.source === "claude" && <Chip bg="var(--sos-soft-grad)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
             <RevisionBadge p={p} />
             <BeatChip beat={p.script_beat} beats={beats} onShow={onShowBeat}
               stale={!!p.script_beat && (p.script_version || 0) < scriptVersion && !!(beats.find((b) => b.id === p.script_beat) as any)?.changed}
               onPick={(id) => onPatch({ script_beat: id, script_version: id ? scriptVersion || null : null })} />
             {episodes > 1 && (
-              <label className="relative inline-flex items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold cursor-pointer" style={{ background: p.episode ? "color-mix(in srgb, #5B3FE4 12%, transparent)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
+              <label className="relative inline-flex items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold cursor-pointer" style={{ background: p.episode ? "var(--sos-violet-soft)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
                 {p.episode ? `Ep ${p.episode}` : "No episode"}
                 <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none" />
                 <select value={p.episode || ""} onChange={(e) => onPatch({ episode: e.target.value ? Number(e.target.value) : null })} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Episode">
@@ -1111,7 +1111,7 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?
     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
       <div className={`mt-3 rounded-2xl p-3.5 relative overflow-hidden ${live ? "sos-aurora" : ""}`} style={{ background: failed ? "var(--sos-danger-bg)" : "var(--sos-surface-2)" }}>
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-full grid place-items-center shrink-0" style={{ background: failed ? "rgba(220,38,38,.14)" : gen.status === "completed" ? "var(--sos-ok-bg)" : "rgba(91,63,228,.14)", color: failed ? "var(--sos-danger-text)" : gen.status === "completed" ? "var(--sos-ok-text)" : "var(--sos-primary)" }}>
+          <span className="w-7 h-7 rounded-full grid place-items-center shrink-0" style={{ background: failed ? "rgba(220,38,38,.14)" : gen.status === "completed" ? "var(--sos-ok-bg)" : "color-mix(in srgb, var(--sos-primary-fill) 14%, transparent)", color: failed ? "var(--sos-danger-text)" : gen.status === "completed" ? "var(--sos-ok-text)" : "var(--sos-primary)" }}>
             {failed ? <AlertTriangle className="w-3.5 h-3.5" /> : gen.status === "completed" ? <Check className="w-3.5 h-3.5" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           </span>
           <p className="text-[13px] font-semibold" style={{ color: failed ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>
@@ -1132,7 +1132,7 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--sos-border)" }}>
                     <motion.div className="h-full rounded-full" initial={false} animate={{ width: done ? "100%" : on ? ["15%", "85%", "15%"] : "0%" }}
                       transition={on ? { duration: 2.4, repeat: Infinity, ease: "easeInOut" } : { duration: 0.4, ease: EASE }}
-                      style={{ background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)" }} />
+                      style={{ background: "var(--sos-grad-x)" }} />
                   </div>
                   <p className="mt-1 text-[10.5px] font-semibold" style={{ color: done || on ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{s.label}</p>
                 </div>

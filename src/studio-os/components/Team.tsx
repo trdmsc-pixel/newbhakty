@@ -189,7 +189,7 @@ export const AssignMembersModal: React.FC<{ project: StudioProject; onClose: () 
                   </div>
                   {row && confidential && (
                     <label className="inline-flex items-center gap-1.5 text-[11px] font-medium min-h-[44px]" style={{ color: "var(--sos-text-2)" }}>
-                      <input type="checkbox" checked={row.can_view_confidential} onChange={(e) => toggleGrant(m.id, e.target.checked)} className="w-4 h-4 accent-[#5B3FE4]" />
+                      <input type="checkbox" checked={row.can_view_confidential} onChange={(e) => toggleGrant(m.id, e.target.checked)} className="w-4 h-4 accent-[var(--sos-primary)]" />
                       Can view
                     </label>
                   )}

@@ -77,7 +77,7 @@ export const DeliveryTimelineCard: React.FC<{ project: StudioProject; forecast: 
 
   return (
     <div className={`sos-card sos-aurora sos-aurora-glow ${forecast.health === "late" || forecast.health === "at_risk" ? "sos-aurora-amber" : forecast.health === "on_track" ? "sos-aurora-green" : ""} p-5 space-y-3.5 overflow-hidden`}>
-      <span className="sos-orb" style={{ width: 160, height: 160, top: -70, right: -50, background: `radial-gradient(circle, ${forecast.health === "late" || forecast.health === "at_risk" ? "rgba(245,158,11,0.4)" : "rgba(124,92,255,0.4)"}, transparent 70%)` }} />
+      <span className="sos-orb" style={{ width: 160, height: 160, top: -70, right: -50, background: `radial-gradient(circle, ${forecast.health === "late" || forecast.health === "at_risk" ? "rgba(245,158,11,0.4)" : "color-mix(in srgb, var(--sos-primary-fill) 40%, transparent)"}, transparent 70%)` }} />
       <div className="flex items-center justify-between">
         <span className="text-[12px] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-3)" }}>
           <CalendarClock className="w-4 h-4" style={{ color: "var(--sos-primary)" }} /> Delivery timeline

@@ -174,7 +174,7 @@ export const TeamSettings: React.FC = () => {
                     {m.invited_at || m.linked ? "Resend" : "Invite"}
                   </button>
                   <label className="inline-flex items-center gap-2 min-h-[44px] text-[12px] font-medium" style={{ color: "var(--sos-text-2)" }}>
-                    <input type="checkbox" checked={m.is_active} onChange={(e) => patch(m.id, { is_active: e.target.checked })} className="w-4 h-4 accent-[#5B3FE4]" />
+                    <input type="checkbox" checked={m.is_active} onChange={(e) => patch(m.id, { is_active: e.target.checked })} className="w-4 h-4 accent-[var(--sos-primary)]" />
                     Active
                   </label>
                 </>
@@ -232,7 +232,7 @@ export const MoneySettings: React.FC = () => {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>
         <label className="inline-flex items-center gap-2.5 min-h-[44px] text-[13px] font-medium cursor-pointer" style={{ color: "var(--sos-text-1)" }}>
-          <input type="checkbox" checked={settings.expenses_enabled} onChange={(e) => updateSettings({ expenses_enabled: e.target.checked })} className="w-5 h-5 accent-[#5B3FE4]" />
+          <input type="checkbox" checked={settings.expenses_enabled} onChange={(e) => updateSettings({ expenses_enabled: e.target.checked })} className="w-5 h-5 accent-[var(--sos-primary)]" />
           Enable Expenses module (Money → Expenses)
         </label>
         <button type="submit" className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>

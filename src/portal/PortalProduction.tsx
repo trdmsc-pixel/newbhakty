@@ -29,7 +29,7 @@ const fieldCls = "w-full px-3.5 rounded-[12px] border text-[14px] outline-none f
 const fieldStyle: React.CSSProperties = { background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 const Tone = {
   grey: ["var(--sos-surface-2)", "var(--sos-text-2)"],
-  violet: ["#EEEBFD", "#4B33C9"],
+  violet: ["var(--sos-violet-soft)", "var(--sos-primary)"],
   amber: ["#FFF3E0", "#9A4A00"],
   green: ["#E7F7EE", "#17663F"],
   red: ["#FDECEC", "#B42318"],
@@ -376,7 +376,7 @@ export const AttentionRequired: React.FC<{
           </Row>
         ))}
         {unreadMessages > 0 && (
-          <Row icon={<Mail className="w-4 h-4" />} color="#5B3FE4" title={`${unreadMessages} new message${unreadMessages > 1 ? "s" : ""} from the studio`} sub="Read and reply">
+          <Row icon={<Mail className="w-4 h-4" />} color="var(--sos-brand)" title={`${unreadMessages} new message${unreadMessages > 1 ? "s" : ""} from the studio`} sub="Read and reply">
             <button type="button" onClick={onOpenMessages} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5">Open <ArrowRight className="w-3.5 h-3.5" /></button>
           </Row>
         )}
@@ -1057,7 +1057,7 @@ export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliv
                   <div key={c.id} className="p-3 rounded-[14px] space-y-1.5" style={{ background: "var(--sos-surface-2)", opacity: c.resolved_at ? 0.6 : 1 }}>
                     <div className="flex items-start gap-2">
                       {c.timecode != null && (
-                        <button type="button" onClick={() => playerA.current?.seek(Number(c.timecode))} className="sos-num shrink-0 h-6 px-2 rounded-full text-[11px] font-bold" style={{ background: "var(--sos-primary)", color: "#fff" }}>{fmtTime(Number(c.timecode))}</button>
+                        <button type="button" onClick={() => playerA.current?.seek(Number(c.timecode))} className="sos-num shrink-0 h-6 px-2 rounded-full text-[11px] font-bold" style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>{fmtTime(Number(c.timecode))}</button>
                       )}
                       <p className="text-[13px] flex-1 min-w-0 whitespace-pre-wrap" style={{ color: "var(--sos-text-1)" }}><b>{c.from_studio ? "Studio" : c.author_name || "You"}:</b> <StampedText text={c.body} onSeek={(t) => playerA.current?.seek(t)} /></p>
                       {canComment && (
@@ -1095,7 +1095,7 @@ export const StampedText: React.FC<{ text: string; onSeek?: (s: number) => void 
         if (i % 2 === 0 || !onSeek) return <React.Fragment key={i}>{p}</React.Fragment>;
         const secs = p.split(":").map(Number).reduce((a, n) => a * 60 + n, 0);
         return (
-          <button key={i} type="button" onClick={() => onSeek(secs)} className="sos-num inline-flex items-center h-5 px-1.5 mx-0.5 rounded-full text-[11px] font-bold align-baseline" style={{ background: "var(--sos-primary)", color: "#fff" }}>
+          <button key={i} type="button" onClick={() => onSeek(secs)} className="sos-num inline-flex items-center h-5 px-1.5 mx-0.5 rounded-full text-[11px] font-bold align-baseline" style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>
             {p}
           </button>
         );
@@ -1270,8 +1270,8 @@ export const ActivityPanel: React.FC<{
     for (const a of approvals) out.push({ at: a.created_at, icon: a.decision === "approved" || a.decision === "accepted" ? <CheckCircle2 className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5" />, color: a.decision === "approved" || a.decision === "accepted" ? "#16A34A" : "#DC2626", text: `${a.contact_name || "You"} ${(DECISION[a.decision]?.label || a.decision).toLowerCase()} ${a.entity_name || ""}`, sub: a.comment || undefined });
     for (const m of messages.filter((x) => x.project_id === project.id)) {
       if (m.kind === "meeting_note") out.push({ at: m.created_at, icon: <FileText className="w-3.5 h-3.5" />, color: "#0EA5E9", text: `Meeting notes: ${m.subject || ""}`, sub: m.body.slice(0, 220) });
-      else if (m.kind === "announcement") out.push({ at: m.created_at, icon: <Sparkles className="w-3.5 h-3.5" />, color: "#5B3FE4", text: `Announcement: ${m.subject || ""}`, sub: m.body.slice(0, 220) });
-      else out.push({ at: m.created_at, icon: <MessageSquare className="w-3.5 h-3.5" />, color: m.from_studio ? "#5B3FE4" : "#0EA5E9", text: m.from_studio ? "Studio sent a message" : `${m.author_name || "You"} sent a message`, sub: m.body.slice(0, 160) });
+      else if (m.kind === "announcement") out.push({ at: m.created_at, icon: <Sparkles className="w-3.5 h-3.5" />, color: "var(--sos-brand)", text: `Announcement: ${m.subject || ""}`, sub: m.body.slice(0, 220) });
+      else out.push({ at: m.created_at, icon: <MessageSquare className="w-3.5 h-3.5" />, color: m.from_studio ? "var(--sos-brand)" : "#0EA5E9", text: m.from_studio ? "Studio sent a message" : `${m.author_name || "You"} sent a message`, sub: m.body.slice(0, 160) });
     }
     for (const u of uploads) out.push({ at: u.created_at, icon: <Upload className="w-3.5 h-3.5" />, color: "#0891B2", text: `${u.contact_name || "You"} uploaded ${u.name}` });
     return out.sort((x, y) => y.at.localeCompare(x.at));
@@ -1470,7 +1470,7 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
                   className="w-full text-left flex items-start gap-3 p-3.5 rounded-[16px] transition-colors hover:bg-[var(--sos-surface-2)]"
                   style={on ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)" } : t.unread ? { background: "var(--sos-violet-soft)" } : undefined}
                 >
-                  <span className="mt-0.5 w-10 h-10 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: t.last.from_studio ? "linear-gradient(135deg, #8B6CFF, #5B3FE4)" : "#0EA5E9" }}>{t.last.from_studio ? "TCS" : "You"}</span>
+                  <span className="mt-0.5 w-10 h-10 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: t.last.from_studio ? "var(--sos-grad)" : "#0EA5E9" }}>{t.last.from_studio ? "TCS" : "You"}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className={`text-[15px] truncate ${t.unread ? "font-bold" : "font-semibold"}`} style={{ color: on ? "inherit" : "var(--sos-text-1)" }}>{subjectOf(t.root)}</span>
@@ -1502,7 +1502,7 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
                 thread!.all.map((m) => (
                   <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-[18px] p-4 md:p-5 space-y-2" style={{ background: m.from_studio ? "var(--sos-surface-2)" : "var(--sos-violet-soft)" }}>
                     <div className="flex items-center gap-3">
-                      <span className="w-9 h-9 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: m.from_studio ? "linear-gradient(135deg, #8B6CFF, #5B3FE4)" : "#0EA5E9" }}>{m.from_studio ? "TCS" : "You"}</span>
+                      <span className="w-9 h-9 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: m.from_studio ? "var(--sos-grad)" : "#0EA5E9" }}>{m.from_studio ? "TCS" : "You"}</span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{m.from_studio ? "The Chanting Studio" : m.author_name || "You"}</p>
                         <p className="text-[12px] inline-flex items-center gap-1" style={{ color: "var(--sos-text-3)" }}>
@@ -1574,7 +1574,7 @@ export const EmailKindsCard: React.FC = () => {
           const on = sel?.includes(k.id) ?? true;
           return (
             <button key={k.id} type="button" disabled={role !== "admin" || !sel} onClick={() => toggle(k.id)} className="text-left flex items-center gap-2.5 p-3 rounded-[14px] border transition-colors disabled:opacity-70" style={on ? { borderColor: "var(--sos-primary)", background: "var(--sos-violet-soft)" } : { borderColor: "var(--sos-border)" }} aria-pressed={on}>
-              <span className="w-5 h-5 rounded-[6px] flex items-center justify-center shrink-0" style={on ? { background: "var(--sos-primary)", color: "#fff" } : { border: "1.5px solid var(--sos-border)" }}>{on && <Check className="w-3.5 h-3.5" />}</span>
+              <span className="w-5 h-5 rounded-[6px] flex items-center justify-center shrink-0" style={on ? { background: "var(--sos-primary-fill)", color: "#fff" } : { border: "1.5px solid var(--sos-border)" }}>{on && <Check className="w-3.5 h-3.5" />}</span>
               <span className="text-[13px]" style={{ color: "var(--sos-text-1)" }}>{k.label}</span>
             </button>
           );
@@ -1625,7 +1625,7 @@ export const ProjectGantt: React.FC<{ projects: Array<{ id: string; title: strin
   const pct = (t: number) => ((t - min) / (max - min)) * 100;
   const months: Array<{ at: number; label: string }> = [];
   for (let d = new Date(min); d.getTime() <= max; d.setDate(d.getDate() + 1)) if (d.getDate() === 1 || d.getTime() === min) months.push({ at: d.getTime(), label: d.toLocaleDateString([], { month: "short", day: d.getDate() === 1 ? undefined : "numeric" }) });
-  const color = (st: string) => (st === "approved" || st === "skipped" ? "#16A34A" : st === "waiting_on_client" ? "#F59E0B" : st === "revising" ? "#DC2626" : st === "in_work" ? "#5B3FE4" : "#C9CCD6");
+  const color = (st: string) => (st === "approved" || st === "skipped" ? "#16A34A" : st === "waiting_on_client" ? "#F59E0B" : st === "revising" ? "#DC2626" : st === "in_work" ? "var(--sos-brand)" : "#C9CCD6");
   return (
     <Card title="Production timeline" sub="Stage dates set by the studio. Green done · purple in progress · amber your review · grey upcoming. The diamond is the planned delivery.">
       <div className="overflow-x-auto -mx-1 px-1">

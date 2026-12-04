@@ -502,7 +502,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
                 type="button"
                 onClick={handleSendTestPush}
                 className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white"
-                style={{ background: "var(--sos-blue)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 <Send className="w-3.5 h-3.5" /> Send Test
               </button>

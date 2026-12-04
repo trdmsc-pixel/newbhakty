@@ -401,7 +401,7 @@ export const MailScreen: React.FC = () => {
                     className="w-full text-left px-3 py-3 rounded-[16px] flex gap-3 items-start"
                     style={{ background: active ? "var(--sos-violet-soft)" : "transparent" }}
                   >
-                    <span className="mt-2 w-2 h-2 rounded-full shrink-0" style={{ background: t.unread ? "var(--sos-primary)" : "transparent" }} aria-label={t.unread ? "Unread" : undefined} />
+                    <span className="mt-2 w-2 h-2 rounded-full shrink-0" style={{ background: t.unread ? "var(--sos-primary-fill)" : "transparent" }} aria-label={t.unread ? "Unread" : undefined} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
                         <span className={`text-[13px] truncate ${t.unread ? "font-bold" : "font-medium"}`} style={{ color: "var(--sos-text-1)" }}>

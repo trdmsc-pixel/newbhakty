@@ -88,7 +88,7 @@ function markChanged(beats: ScriptBeat[], prev?: ScriptBeat[]) {
 /* ---------- small bits ---------- */
 const TREAT: Record<Treatment, { label: string; bg: string; fg: string }> = {
   generate: { label: "Generate", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)" },
-  recreate: { label: "Recreate", bg: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", fg: "#5B3FE4" },
+  recreate: { label: "Recreate", bg: "var(--sos-soft-grad)", fg: "var(--sos-brand)" },
   stock: { label: "Stock / archival", bg: "#FFF3E0", fg: "#B45309" },
   skip: { label: "On camera · Joshua", bg: "var(--sos-surface-2)", fg: "var(--sos-text-3)" },
 };
@@ -266,7 +266,7 @@ export const ScriptPanel: React.FC<{
                     <span className="sos-tabular" style={{ color: "var(--sos-text-3)" }}>~{Math.floor(totalSec / 60)}:{String(totalSec % 60).padStart(2, "0")} of visuals</span>
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
-                    <motion.div className="h-full rounded-full" initial={false} animate={{ width: `${cov.need ? (cov.done / cov.need) * 100 : 0}%` }} transition={{ duration: 0.5, ease: EASE }} style={{ background: cov.done === cov.need && cov.need ? "var(--sos-ok-text, #12B76A)" : "linear-gradient(90deg,#7C5CFF,#4F7BFF)" }} />
+                    <motion.div className="h-full rounded-full" initial={false} animate={{ width: `${cov.need ? (cov.done / cov.need) * 100 : 0}%` }} transition={{ duration: 0.5, ease: EASE }} style={{ background: cov.done === cov.need && cov.need ? "var(--sos-ok-text, #12B76A)" : "var(--sos-grad-x)" }} />
                   </div>
                   {stale.size > 0 && <p className="mt-1.5 text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-warn-text)" }}><AlertTriangle className="w-3.5 h-3.5" /> {stale.size} prompt{stale.size === 1 ? "" : "s"} written for an older version</p>}
                 </div>
@@ -415,7 +415,7 @@ export const ScriptPanel: React.FC<{
 export const ScriptHandle: React.FC<{ onOpen: () => void; has: boolean; missing: number; label: string }> = ({ onOpen, has, missing, label }) => (
   <motion.button type="button" onClick={onOpen} initial={{ x: 40 }} animate={{ x: 0 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
     className="fixed z-[55] right-0 bottom-24 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 flex lg:flex-col items-center gap-1.5 pl-3 pr-2.5 py-2.5 lg:px-2 lg:py-3 rounded-l-2xl text-[12px] font-bold"
-    style={{ background: "var(--sos-primary-fill)", color: "#fff", boxShadow: "0 10px 30px -10px rgba(91,63,228,.6)" }} title="Script (S)" aria-label="Open script">
+    style={{ background: "var(--sos-primary-fill)", color: "#fff", boxShadow: "0 10px 30px -10px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }} title="Script (S)" aria-label="Open script">
     <ScrollText className="w-4 h-4" />
     <span className="lg:[writing-mode:vertical-rl] lg:rotate-180">{has ? `Script · ${label}` : "Add script"}</span>
     {has && missing > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] sos-tabular" style={{ background: "#fff", color: "var(--sos-primary)" }}>{missing}</span>}

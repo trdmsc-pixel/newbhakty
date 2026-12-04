@@ -45,6 +45,7 @@ import { SketchOverlay, VoiceNoteButton } from "./PortalReviewTools";
 import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../review/ProjectThumb";
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
+import "../studio-os/themes.css";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
 
@@ -359,7 +360,7 @@ const PortalLogin: React.FC = () => {
               type="submit"
               disabled={state === "busy"}
               className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60"
-              style={{ background: "var(--sos-primary)" }}
+              style={{ background: "var(--sos-primary-fill)" }}
             >
               {state === "busy" && <Loader2 className="w-4 h-4 animate-spin" />} Sign in
             </button>
@@ -400,7 +401,7 @@ const PortalLogin: React.FC = () => {
               type="submit"
               disabled={state === "busy"}
               className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60"
-              style={{ background: "var(--sos-primary)" }}
+              style={{ background: "var(--sos-primary-fill)" }}
             >
               {state === "busy" && <Loader2 className="w-4 h-4 animate-spin" />} Email me a sign-in link
             </button>
@@ -471,7 +472,7 @@ const SetPassword: React.FC<{ loginId?: string; name?: string; onDone: () => voi
           <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className={fieldCls} style={fieldStyle} />
         </label>
         {error && <ErrorNote text={error} />}
-        <button type="submit" disabled={busy} className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: "var(--sos-primary)" }}>
+        <button type="submit" disabled={busy} className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: "var(--sos-primary-fill)" }}>
           {busy && <Loader2 className="w-4 h-4 animate-spin" />} Save password
         </button>
       </form>
@@ -486,7 +487,7 @@ function portalBadge(project: PortalProject, gates: PortalGate[]): { label: stri
   if (project.closed_at) return { label: "✓ Completed & closed", bg: "#1F7A52", fg: "#FFFFFF" };
   if (project.status === "delivered" || project.status === "paid") return { label: "✓ Delivered", bg: "#1F7A52", fg: "#FFFFFF" };
   if (gates.some((g) => g.status === "waiting_on_client")) return { label: "Awaiting your approval", bg: "#FFFFFF", fg: "#9A4A00" };
-  if (gates.some((g) => g.status === "revising")) return { label: "Revising your notes", bg: "#5B3FE4", fg: "#FFFFFF" };
+  if (gates.some((g) => g.status === "revising")) return { label: "Revising your notes", bg: "var(--sos-brand)", fg: "#FFFFFF" };
   if (project.status === "on_hold") return { label: "On hold", bg: "#9A4A00", fg: "#FFFFFF" };
   if (project.status === "quoted" || project.status === "lead") return { label: "Proposal", bg: "#2563EB", fg: "#FFFFFF" };
   if (project.status === "parked") return { label: "Paused", bg: "#9A4A00", fg: "#FFFFFF" };
@@ -516,7 +517,7 @@ const RevisionTracker: React.FC<{ gates: PortalGate[]; revisions: PortalRevision
     approved ? { label: "Approved", bg: "#E7F7EE", fg: "#17663F", icon: "✓" } : r.status === "done" ? { label: "Addressed", bg: "#E7F7EE", fg: "#17663F", icon: "✓" } : ["in_progress", "in_review", "revising"].includes(r.status) ? { label: "In progress", bg: "#E8F0FF", fg: "#1D4FD8", icon: "●" } : { label: "Received", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)", icon: "○" };
   return (
     <div className="sos-card sos-aurora sos-aurora-glow overflow-hidden p-5 md:p-6 space-y-4">
-      <span className="sos-orb" style={{ width: 200, height: 200, top: -90, right: -60, background: "radial-gradient(circle, rgba(124,92,255,0.3), transparent 70%)" }} />
+      <span className="sos-orb" style={{ width: 200, height: 200, top: -90, right: -60, background: "radial-gradient(circle, color-mix(in srgb, var(--sos-primary-fill) 30%, transparent), transparent 70%)" }} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Your requested changes</h2>
@@ -596,7 +597,7 @@ const DeliveryPanel: React.FC<{ project: PortalProject; gates: PortalGate[]; don
   else if (plannedMoved(project)) note = "Review times shape the schedule. If upcoming reviews take longer than planned, this date may move a little later — we'll always confirm any change with you first.";
   else if (date) note = "On schedule. The date updates automatically as each stage is approved.";
   else note = "The studio will confirm the delivery date shortly.";
-  const tone = done ? { bg: "#E7F7EE", fg: "#17663F", orb: "rgba(34,197,94,0.45)", cls: "sos-aurora-green" } : waiting && waitDays >= 2 ? { bg: "#FFF8EE", fg: "#9A4A00", orb: "rgba(245,158,11,0.45)", cls: "sos-aurora-amber" } : { bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", orb: "rgba(124,92,255,0.5)", cls: "" };
+  const tone = done ? { bg: "#E7F7EE", fg: "#17663F", orb: "rgba(34,197,94,0.45)", cls: "sos-aurora-green" } : waiting && waitDays >= 2 ? { bg: "#FFF8EE", fg: "#9A4A00", orb: "rgba(245,158,11,0.45)", cls: "sos-aurora-amber" } : { bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", orb: "color-mix(in srgb, var(--sos-primary-fill) 50%, transparent)", cls: "" };
   return (
     <div className={`sos-aurora ${tone.cls} relative overflow-hidden p-5 md:p-6 flex flex-col justify-center gap-2 border-t md:border-t-0 md:border-l md:rounded-r-[inherit]`} style={{ background: tone.bg, borderColor: "var(--sos-border)" }}>
       <span className="sos-orb" style={{ width: 200, height: 200, top: -80, right: -70, background: `radial-gradient(circle, ${tone.orb}, transparent 70%)` }} />
@@ -718,13 +719,13 @@ const ProjectCard: React.FC<{ project: PortalProject; gates: PortalGate[]; deliv
   const progress = projectProgress(project, gates);
   const doneStages = gates.filter((g) => g.status === "approved" || g.status === "skipped").length;
   return (
-    <button type="button" onClick={onOpen} className="sos-card overflow-hidden text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-20px_rgba(91,63,228,0.45)] flex flex-col">
+    <button type="button" onClick={onOpen} className="sos-card overflow-hidden text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-20px_color-mix(in srgb, var(--sos-primary-fill) 45%, transparent)] flex flex-col">
       <ProjectThumb
         candidates={thumbCandidates(project.cover_image_url, deliverables)}
         resolveUrl={resolveReviewUrl}
         emoji={project.emoji}
         className="h-32"
-        style={{ background: "radial-gradient(120% 120% at 20% 0%, rgba(139,118,255,0.28), transparent 60%), radial-gradient(100% 100% at 100% 100%, rgba(59,130,246,0.18), transparent 60%), var(--sos-violet-soft)" }}
+        style={{ background: "radial-gradient(120% 120% at 20% 0%, color-mix(in srgb, var(--sos-primary-fill) 28%, transparent), transparent 60%), radial-gradient(100% 100% at 100% 100%, rgba(59,130,246,0.18), transparent 60%), var(--sos-violet-soft)" }}
       >
         <span className="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-semibold shadow-sm" style={{ background: badge.bg, color: badge.fg }}>
           {badge.label}
@@ -779,9 +780,9 @@ const StageRow: React.FC<{ g: PortalGate; i: number; last: boolean }> = ({ g, i,
         <span
           className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-[12px] font-bold"
           style={{
-            background: done ? "linear-gradient(135deg, #34D399, #16A34A)" : current ? "linear-gradient(135deg, #8B6CFF, #5B3FE4)" : "var(--sos-surface-2)",
+            background: done ? "linear-gradient(135deg, #34D399, #16A34A)" : current ? "var(--sos-grad)" : "var(--sos-surface-2)",
             color: done || current ? "#FFFFFF" : "var(--sos-text-3)",
-            boxShadow: current ? "0 0 0 5px rgba(91,63,228,0.14), 0 6px 16px -6px rgba(91,63,228,0.7)" : undefined,
+            boxShadow: current ? "0 0 0 5px color-mix(in srgb, var(--sos-primary-fill) 14%, transparent), 0 6px 16px -6px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" : undefined,
           }}
         >
           {done ? <Check className="w-4 h-4" /> : i + 1}
@@ -964,7 +965,7 @@ const ApprovalCard: React.FC<{
       {previewUrl && (
         <div className="space-y-2">
           {note && (
-            <div className="relative px-4 py-3 rounded-[14px] space-y-1" style={{ background: "linear-gradient(135deg, rgba(124,92,255,0.10), rgba(59,130,246,0.06))", border: "1px solid rgba(124,92,255,0.18)" }}>
+            <div className="relative px-4 py-3 rounded-[14px] space-y-1" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--sos-primary-fill) 10%, transparent), rgba(59,130,246,0.06))", border: "1px solid color-mix(in srgb, var(--sos-primary-fill) 18%, transparent)" }}>
               <p className="text-[12px] font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--sos-primary)" }}>
                 <MessageSquare className="w-3.5 h-3.5" /> Note from the studio · {fmtDate(note.created_at)}
               </p>
@@ -1142,13 +1143,13 @@ const ApprovalCard: React.FC<{
             {notes.map((n) => (
               <div key={n.id} className="flex items-center gap-2">
                 {n.pin ? (
-                  <span className="w-20 h-10 rounded-[12px] text-[13px] font-semibold flex items-center justify-center shrink-0 text-white" style={{ background: n.id === activeNote ? "#B42318" : "var(--sos-primary)" }}>
+                  <span className="w-20 h-10 rounded-[12px] text-[13px] font-semibold flex items-center justify-center shrink-0 text-white" style={{ background: n.id === activeNote ? "#B42318" : "var(--sos-primary-fill)" }}>
                     Pin {n.pin.n}
                   </span>
                 ) : (
                   <div className="flex items-center shrink-0 gap-1">
                     {n.t ? (
-                      <span className="inline-flex items-center gap-1 h-10 px-3 rounded-[12px] text-[13px] font-bold sos-tabular text-white" style={{ background: "linear-gradient(135deg, #8B6CFF, #5B3FE4)" }} title="Captured from the video">
+                      <span className="inline-flex items-center gap-1 h-10 px-3 rounded-[12px] text-[13px] font-bold sos-tabular text-white" style={{ background: "var(--sos-grad)" }} title="Captured from the video">
                         <Crosshair className="w-3.5 h-3.5" /> {n.t}
                       </span>
                     ) : (
@@ -1389,7 +1390,7 @@ const ProjectView: React.FC<{
             </div>
             <div className="flex flex-wrap gap-2">
               <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: done ? "var(--sos-green)" : "var(--sos-primary)" }} />
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: done ? "var(--sos-green)" : "var(--sos-primary-fill)" }} />
                 {project.closed_at ? "Completed & closed" : done ? "Delivered" : project.current_stage || "Getting started"}
               </span>
               {awaiting.length > 0 && (
@@ -1573,7 +1574,7 @@ const InvoicesCard: React.FC<{
                       : i.status === "overdue"
                       ? { bg: "#FFF3E0", text: "#9A4A00", label: "Due" }
                       : i.status === "partly_paid"
-                      ? { bg: "#EEEBFD", text: "#4C2FD4", label: `Part-paid${Number(i.paid_amount) > 0 && Number(i.amount) > 0 ? ` · ${Math.min(99, Math.max(1, Math.round((Number(i.paid_amount) / Math.max(1, Number(i.amount) - Number(i.tds_amount || 0))) * 100)))}%` : ""}` }
+                      ? { bg: "var(--sos-violet-soft)", text: "var(--sos-primary)", label: `Part-paid${Number(i.paid_amount) > 0 && Number(i.amount) > 0 ? ` · ${Math.min(99, Math.max(1, Math.round((Number(i.paid_amount) / Math.max(1, Number(i.amount) - Number(i.tds_amount || 0))) * 100)))}%` : ""}` }
                       : { bg: "#E8F0FF", text: "#1D4FD8", label: "Sent" };
                   return (
                     <div key={i.id} className="flex flex-wrap items-center gap-2.5 px-3.5 py-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
@@ -1679,7 +1680,7 @@ const PortalSidebar: React.FC<{
       </div>
       <div className="p-5 space-y-3 border-t" style={{ borderColor: "var(--sos-border)" }}>
         <div className="flex items-center gap-3 p-3 rounded-[18px]" style={{ background: "var(--sos-surface-2)" }}>
-          <span className="w-11 h-11 rounded-full flex items-center justify-center text-white text-[14px] font-bold shrink-0" style={{ background: "linear-gradient(135deg, #8B6CFF, #5B3FE4)" }}>{initials}</span>
+          <span className="w-11 h-11 rounded-full flex items-center justify-center text-white text-[14px] font-bold shrink-0" style={{ background: "var(--sos-grad)" }}>{initials}</span>
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{name || "Client"}</p>
             <p className="text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{who}</p>
@@ -1937,7 +1938,7 @@ const ClientUploads: React.FC<{ project: PortalProject }> = ({ project }) => {
         <div className="space-y-1">
           <p className="text-[12px] truncate" style={{ color: "var(--sos-text-2)" }}>Uploading {progress.name} · {Math.round(progress.p * 100)}% — you can keep working; a dropped connection resumes automatically.</p>
           <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
-            <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${Math.max(3, progress.p * 100)}%`, background: "linear-gradient(90deg, #8B6CFF, #5B3FE4)" }} />
+            <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${Math.max(3, progress.p * 100)}%`, background: "var(--sos-grad-x)" }} />
           </div>
         </div>
       )}
@@ -1959,7 +1960,7 @@ const ClientUploads: React.FC<{ project: PortalProject }> = ({ project }) => {
 const UpcomingTimeline: React.FC<{ projects: PortalProject[]; gates: PortalGate[]; onOpen: (id: string) => void }> = ({ projects, gates, onOpen }) => {
   const items = [
     ...gates.filter((g) => g.status === "waiting_on_client").map((g) => ({ date: g.sent_for_approval_at || "", label: `Your review: ${g.name}`, pid: g.project_id, tone: "#D97706" })),
-    ...gates.filter((g) => g.due_date && !["approved", "skipped"].includes(g.status)).map((g) => ({ date: g.due_date!, label: `${g.name} due`, pid: g.project_id, tone: "#5B3FE4" })),
+    ...gates.filter((g) => g.due_date && !["approved", "skipped"].includes(g.status)).map((g) => ({ date: g.due_date!, label: `${g.name} due`, pid: g.project_id, tone: "var(--sos-brand)" })),
     ...projects.filter((p) => p.promised_date && !p.closed_at && !["delivered", "paid"].includes(p.status)).map((p) => ({ date: p.promised_date!, label: `Delivery: ${p.title}`, pid: p.id, tone: "#16A34A" })),
   ].sort((a, b) => (a.date || "0").localeCompare(b.date || "0"));
   if (!items.length) return null;

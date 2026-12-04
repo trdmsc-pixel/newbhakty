@@ -45,7 +45,7 @@ export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: 
               <button key={String(it.id)} data-ep={String(it.id)} role="tab" aria-selected={on} type="button" onClick={() => onChange(it.id)}
                 className="relative shrink-0 h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 style={{ color: on ? "#fff" : has ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
-                {on && <ActivePill layoutId="ws-episode" style={{ background: "linear-gradient(135deg,#8B6CFF,#5B3FE4)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+                {on && <ActivePill layoutId="ws-episode" style={{ background: "var(--sos-grad)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
                 <span className="relative z-[1]">{it.label}</span>
                 {has && <span className="relative z-[1] sos-tabular text-[10.5px] min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center" style={on ? { background: "rgba(255,255,255,.22)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{it.n}</span>}
                 {typeof it.id === "number" && it.id > 0 && (hub[it.id] || 0) > 0 && <span className="relative z-[1] w-1.5 h-1.5 rounded-full" style={{ background: on ? "#fff" : "#14B8A6" }} title={`${hub[it.id]} in the Creative Hub`} />}
@@ -265,9 +265,9 @@ export const ApproveToHub: React.FC<{
               {results.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto no-scrollbar">
                   {results.map((x, i) => (
-                    <button key={x.url + i} type="button" onClick={() => setPick(i)} className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden" style={{ boxShadow: i === pick ? "0 0 0 2.5px #5B3FE4" : "0 0 0 1px var(--sos-border)" }} aria-label={`Result ${i + 1}`}>
+                    <button key={x.url + i} type="button" onClick={() => setPick(i)} className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden" style={{ boxShadow: i === pick ? "0 0 0 2.5px var(--sos-primary)" : "0 0 0 1px var(--sos-border)" }} aria-label={`Result ${i + 1}`}>
                       {isVid(x.url, x.kind) ? <video src={x.url} className="w-full h-full object-cover" muted /> : <img src={x.thumb || x.url} alt="" className="w-full h-full object-cover" loading="lazy" />}
-                      {i === pick && <span className="absolute inset-0 grid place-items-center" style={{ background: "rgba(91,63,228,.25)" }}><Check className="w-4 h-4 text-white" /></span>}
+                      {i === pick && <span className="absolute inset-0 grid place-items-center" style={{ background: "color-mix(in srgb, var(--sos-primary-fill) 25%, transparent)" }}><Check className="w-4 h-4 text-white" /></span>}
                     </button>
                   ))}
                 </div>

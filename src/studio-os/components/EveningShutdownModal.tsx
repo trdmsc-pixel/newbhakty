@@ -211,7 +211,7 @@ export const EveningShutdownModal: React.FC = () => {
                     <span
                       className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
                       style={{
-                        background: picked ? "var(--sos-primary)" : "var(--sos-surface)",
+                        background: picked ? "var(--sos-primary-fill)" : "var(--sos-surface)",
                         color: picked ? "#FFFFFF" : "var(--sos-text-3)",
                       }}
                     >
@@ -263,7 +263,7 @@ export const EveningShutdownModal: React.FC = () => {
                       onChange={() =>
                         setRenderChecks((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                       }
-                      className="w-4 h-4 accent-[#5B3FE4]"
+                      className="w-4 h-4 accent-[var(--sos-primary)]"
                     />
                     <span className={checked ? "line-through opacity-60" : ""}>{item.label}</span>
                   </label>

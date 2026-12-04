@@ -231,7 +231,7 @@ export const FixWithClaude: React.FC<{
       </div>
       <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} placeholder="What's wrong, and what you want instead — rough notes are fine, Claude polishes them." className="mt-2.5 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none border resize-y" style={field} />
       <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-        <button type="button" onClick={() => send("open")} className="h-10 rounded-full text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5" style={{ background: `linear-gradient(135deg, ${CLAUDE_REV.ring}, #0E7490)` }}>
+        <button type="button" onClick={() => send("open")} className="h-10 rounded-full text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg, #0B776E, #0E6A85)" }}>
           {sent === "open" ? <Check className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />} {sent === "open" ? "Sent — opened Claude" : "Send to Claude"}
         </button>
         <button type="button" onClick={() => send("copy")} className="h-10 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} title="Save the request and copy it — paste into any Claude chat with the Studio OS connector on">

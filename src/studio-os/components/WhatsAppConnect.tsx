@@ -15,7 +15,7 @@ export interface WaStatus {
   counts?: { chats: number; messages: number; linked: number };
 }
 export const WA_GREEN = "#25D366";
-export const WA_DARK = "#128C7E";
+export const WA_DARK = "#0E7A6D";
 const ago = (iso?: string | null) => { try { return iso ? formatDistanceToNowStrict(new Date(iso), { addSuffix: true }) : "never"; } catch { return "—"; } };
 
 export function useWaStatus() {

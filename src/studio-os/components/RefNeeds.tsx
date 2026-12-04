@@ -14,7 +14,7 @@ import { PreviewImg } from "../../components/PreviewImg";
 export interface RefNeed { key?: string; name: string; kind?: string; type?: "image" | "video" | "audio"; note?: string }
 
 const KIND: Record<string, { icon: React.ElementType; label: string; tint: string }> = {
-  character: { icon: User, label: "Character", tint: "#5B3FE4" },
+  character: { icon: User, label: "Character", tint: "var(--sos-brand)" },
   location: { icon: MapPin, label: "Location", tint: "#0E7490" },
   environment: { icon: MapPin, label: "Environment", tint: "#0E7490" },
   prop: { icon: Box, label: "Prop", tint: "#B45309" },

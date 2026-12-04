@@ -226,7 +226,7 @@ export const TimelineScreen: React.FC = () => {
                     className="absolute top-1/2 -translate-y-1/2 text-[11px] sos-tabular font-medium"
                     style={{
                       left: `${t.offsetPx + 4}px`,
-                      color: t.isToday ? "var(--sos-blue)" : "var(--sos-text-3)",
+                      color: t.isToday ? "var(--sos-primary)" : "var(--sos-text-3)",
                     }}
                   >
                     {t.label}
@@ -236,7 +236,7 @@ export const TimelineScreen: React.FC = () => {
                 {/* Blue "Today" Pill */}
                 <div
                   className="absolute top-1.5 -translate-x-1/2 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm z-20"
-                  style={{ left: `${todayOffsetPx}px`, background: "var(--sos-blue)" }}
+                  style={{ left: `${todayOffsetPx}px`, background: "var(--sos-primary-fill)" }}
                 >
                   Today
                 </div>
@@ -248,7 +248,7 @@ export const TimelineScreen: React.FC = () => {
               {/* Blue vertical Today line across all rows */}
               <div
                 className="pointer-events-none absolute top-0 bottom-0 w-[2px] z-10"
-                style={{ left: `${270 + todayOffsetPx}px`, background: "var(--sos-blue)", opacity: 0.7 }}
+                style={{ left: `${270 + todayOffsetPx}px`, background: "var(--sos-primary-fill)", opacity: 0.7 }}
               />
 
               {visibleProjects.map((project) => {

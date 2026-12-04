@@ -42,7 +42,7 @@ export const GateStatusSelect: React.FC<{ status: GateStatus; needsApproval?: bo
       <ThemedSelect
         value={status}
         onChange={(e) => onChange(e.target.value as GateStatus)}
-        className="appearance-none h-7 pl-3 pr-7 rounded-full text-[12px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_rgba(91,63,228,0.12)]"
+        className="appearance-none h-7 pl-3 pr-7 rounded-full text-[12px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]"
         style={{ background: t.bg, color: t.fg }}
         aria-label="Milestone status"
         title="Change status — the client portal shows it"
@@ -515,7 +515,7 @@ export const ProjectDetailScreen: React.FC = () => {
       </button>
       {/* Project Header */}
       <div className="sos-card sos-hero p-5 md:p-7">
-        <span className="sos-orb" style={{ width: 260, height: 260, top: -140, right: -60, background: "radial-gradient(circle, rgba(124,92,255,0.22), transparent 70%)" }} />
+        <span className="sos-orb" style={{ width: 260, height: 260, top: -140, right: -60, background: "radial-gradient(circle, color-mix(in srgb, var(--sos-primary-fill) 22%, transparent), transparent 70%)" }} />
         <div className="relative z-[1] flex flex-col xl:flex-row xl:items-end justify-between gap-5">
           <div className="min-w-0 space-y-3">
             {/* Eyebrow: code · client · type */}
@@ -968,7 +968,7 @@ export const ProjectDetailScreen: React.FC = () => {
                 <div key={a.id} className="flex items-start gap-2.5 text-[13px]">
                   <div
                     className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-semibold shrink-0"
-                    style={{ background: a.actor === "client" ? "#1D4FD8" : "#5B3FE4" }}
+                    style={{ background: a.actor === "client" ? "#1D4FD8" : "var(--sos-primary-fill)" }}
                   >
                     {a.actor_name.slice(0, 2).toUpperCase()}
                   </div>

@@ -292,7 +292,7 @@ export const NewProjectModal: React.FC = () => {
                 type="checkbox"
                 checked={isConfidential}
                 onChange={(e) => setIsConfidential(e.target.checked)}
-                className="w-4 h-4 accent-[#5B3FE4]"
+                className="w-4 h-4 accent-[var(--sos-primary)]"
               />
               Confidential project (hide fee in briefs)
             </label>

@@ -123,7 +123,7 @@ const Pills = <T extends string>({ id, value, options, onChange }: { id: string;
   <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
     {options.map((o) => (
       <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-9 px-4 rounded-full text-[13px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
-        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
         <span className="relative z-[1]">{o.label}</span>
       </button>
     ))}
@@ -135,7 +135,7 @@ const STATUS: Record<string, { label: string; bg: string; text: string }> = {
   issued: { label: "Issued", bg: "#E8F0FF", text: "#1D4FD8" },
   shared: { label: "Shared", bg: "#E8F0FF", text: "#1D4FD8" },
   overdue: { label: "Overdue", bg: "#FFF1E6", text: "#9A3412" },
-  partly_paid: { label: "Part-paid", bg: "#EEEBFD", text: "#4C2FD4" },
+  partly_paid: { label: "Part-paid", bg: "var(--sos-violet-soft)", text: "var(--sos-primary)" },
   paid: { label: "Paid", bg: "#E7F7EE", text: "#17663F" },
   cancelled: { label: "Cancelled", bg: "#FDECEC", text: "#B42318" },
 };
@@ -1229,7 +1229,7 @@ const InvoiceEditor: React.FC<{
                 {money(got, d.currency)} <span className="text-[13px] font-medium" style={{ color: "var(--sos-text-3)" }}>of {money(dueAll, d.currency)}</span>
               </p>
               <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: "var(--sos-surface-2)" }}>
-                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: pct >= 100 ? "linear-gradient(90deg,#22C55E,#16A34A)" : "linear-gradient(90deg,#8B76FF,#5B3FE4)" }} />
+                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: pct >= 100 ? "linear-gradient(90deg,#22C55E,#16A34A)" : "var(--sos-grad-x)" }} />
               </div>
               {pct < 100 && <p className="text-[12px] mt-1.5 sos-tabular" style={{ color: "var(--sos-text-3)" }}>{money(Math.max(0, dueAll - got), d.currency)} outstanding</p>}
             </div>
@@ -1700,7 +1700,7 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
                 transition={JELLY}
                 onClick={() => setS({ ...s, invoiceTheme: t.id })}
                 className="text-left rounded-[16px] p-3 border-2 transition-colors"
-                style={{ borderColor: on ? "var(--sos-primary)" : "var(--sos-border)", background: "var(--sos-surface-2)", boxShadow: on ? "0 10px 26px -14px rgba(91,63,228,.7)" : "none" }}
+                style={{ borderColor: on ? "var(--sos-primary)" : "var(--sos-border)", background: "var(--sos-surface-2)", boxShadow: on ? "0 10px 26px -14px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" : "none" }}
               >
                 <ThemeThumb id={t.id} />
                 <span className="block text-[13px] font-semibold mt-2" style={{ color: "var(--sos-text-1)" }}>{t.name} {on && <Check className="inline w-3.5 h-3.5" style={{ color: "var(--sos-primary)" }} />}</span>

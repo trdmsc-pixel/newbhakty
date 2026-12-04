@@ -21,7 +21,7 @@ interface Ev {
 }
 
 const STYLE: Record<Ev["kind"], { icon: React.ReactNode; color: string; side: "studio" | "client" | "system" }> = {
-  note: { icon: <Send className="w-3.5 h-3.5" />, color: "#5B3FE4", side: "studio" },
+  note: { icon: <Send className="w-3.5 h-3.5" />, color: "var(--sos-brand)", side: "studio" },
   client_msg: { icon: <MessageSquare className="w-3.5 h-3.5" />, color: "#0EA5E9", side: "client" },
   version: { icon: <FileVideo className="w-3.5 h-3.5" />, color: "#7C3AED", side: "studio" },
   sent: { icon: <Sparkles className="w-3.5 h-3.5" />, color: "#D97706", side: "studio" },
@@ -29,7 +29,7 @@ const STYLE: Record<Ev["kind"], { icon: React.ReactNode; color: string; side: "s
   client_changes: { icon: <MessageSquare className="w-3.5 h-3.5" />, color: "#DC2626", side: "client" },
   approved: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "#16A34A", side: "client" },
   addressed: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "#16A34A", side: "studio" },
-  ai: { icon: <Bot className="w-3.5 h-3.5" />, color: "#5B3FE4", side: "studio" },
+  ai: { icon: <Bot className="w-3.5 h-3.5" />, color: "var(--sos-brand)", side: "studio" },
 };
 
 const EMAIL_LABEL: Record<string, string> = { sent: "emailed", pending: "email queued", failed: "email failed", skipped: "no email", none: "portal only" };
@@ -139,7 +139,7 @@ export const StageTimelineList: React.FC<{ events: Ev[] | null; compact?: boolea
         return (
           <li key={i} className={`flex gap-3 ${st.side === "client" ? "flex-row-reverse text-right" : ""}`} style={{ ["--i" as any]: Math.min(i, 14) }}>
             <span className="w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0 mt-0.5" style={{ background: st.color, boxShadow: `0 4px 12px -4px ${st.color}` }}>{st.icon}</span>
-            <div className="min-w-0 flex-1 p-3 rounded-[14px]" style={{ background: st.side === "client" ? "rgba(14,165,233,0.07)" : st.side === "system" ? "var(--sos-surface-2)" : "rgba(91,63,228,0.06)" }}>
+            <div className="min-w-0 flex-1 p-3 rounded-[14px]" style={{ background: st.side === "client" ? "rgba(14,165,233,0.07)" : st.side === "system" ? "var(--sos-surface-2)" : "color-mix(in srgb, var(--sos-primary-fill) 6%, transparent)" }}>
               <p className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{e.title}</p>
               {e.body && <p className="text-[13px] whitespace-pre-wrap mt-0.5" style={{ color: "var(--sos-text-2)" }}>{e.body}</p>}
               <p className="text-[11px] mt-1" style={{ color: "var(--sos-text-3)" }}>

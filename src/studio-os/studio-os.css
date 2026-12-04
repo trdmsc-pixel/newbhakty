@@ -167,13 +167,9 @@
 .studio-os-root {
   --sos-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --sos-glow-light: rgba(255, 255, 255, 0.28);
-  --sos-card-spot: rgba(91, 63, 228, 0.06);
-  --sos-card-edge: rgba(91, 63, 228, 0.22);
 }
 .studio-os-root.studio-os-dark {
   --sos-glow-light: rgba(255, 255, 255, 0.16);
-  --sos-card-spot: rgba(124, 102, 240, 0.08);
-  --sos-card-edge: rgba(164, 148, 247, 0.55);
 }
 
 /* Cursor-following sheen on pill buttons (position set by usePointerGlow). */
@@ -200,7 +196,7 @@
   .studio-os-root .sos-pill-btn:hover:not(:disabled)::after { opacity: 1; }
   .studio-os-root .sos-pill-btn:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 6px 18px -8px rgba(91, 63, 228, 0.45);
+    box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--sos-primary-fill) 45%, transparent);
     filter: saturate(1.08) brightness(1.04);
   }
   .studio-os-root .sos-pill-btn.border:hover:not(:disabled) {
@@ -251,8 +247,8 @@
 
 /* Kanban drop target pulse */
 @keyframes sos-drop-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(91, 63, 228, 0.0); }
-  50% { box-shadow: 0 0 0 6px rgba(91, 63, 228, 0.12); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sos-primary-fill) 0%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--sos-primary-fill) 12%, transparent); }
 }
 .studio-os-root .sos-drop-active { animation: sos-drop-pulse 1.2s var(--sos-ease) infinite; }
 
@@ -316,13 +312,13 @@
 .studio-os-root .sos-row { position: relative; transition: background-color 220ms var(--sos-ease), transform 220ms var(--sos-ease); }
 .studio-os-root .sos-row::before {
   content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 3px; border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, #8B6CFF, #5B3FE4); box-shadow: 0 0 12px rgba(91, 63, 228, 0.55);
+  background: var(--sos-grad); box-shadow: 0 0 12px var(--sos-glow);
   transform: scaleY(0); transition: transform 260ms var(--sos-ease);
 }
 @media (hover: hover) and (pointer: fine) {
-  .studio-os-root .sos-row:hover { background: linear-gradient(90deg, rgba(91, 63, 228, 0.07), rgba(91, 63, 228, 0) 70%); transform: translateX(3px); }
+  .studio-os-root .sos-row:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--sos-primary-fill) 7%, transparent), color-mix(in srgb, var(--sos-primary-fill) 0%, transparent) 70%); transform: translateX(3px); }
   .studio-os-root .sos-row:hover::before { transform: scaleY(1); }
-  .studio-os-root .sos-row:hover .sos-row-thumb { transform: scale(1.06); box-shadow: 0 6px 18px rgba(91, 63, 228, 0.22); }
+  .studio-os-root .sos-row:hover .sos-row-thumb { transform: scale(1.06); box-shadow: 0 6px 18px color-mix(in srgb, var(--sos-primary-fill) 22%, transparent); }
   .studio-os-root .sos-row:hover .sos-row-chevron { transform: translateX(3px); color: var(--sos-primary) !important; }
 }
 .studio-os-root .sos-row-thumb, .studio-os-root .sos-row-chevron { transition: transform 260ms var(--sos-ease), box-shadow 260ms var(--sos-ease), color 200ms; }
@@ -333,8 +329,8 @@
 .studio-os-root .sos-bar { position: relative; overflow: hidden; border-radius: 999px; background: var(--sos-surface-2); }
 .studio-os-root .sos-bar > span {
   position: absolute; inset: 0 auto 0 0; border-radius: inherit; transform-origin: left;
-  background: linear-gradient(90deg, #7C5CFF, #5B3FE4 60%, #3B82F6);
-  box-shadow: 0 0 10px rgba(91, 63, 228, 0.45);
+  background: var(--sos-grad-x);
+  box-shadow: 0 0 10px var(--sos-glow);
   animation: sos-fill 900ms var(--sos-ease) both; animation-delay: calc(var(--i, 0) * 38ms + 120ms);
   overflow: hidden;
 }
@@ -351,11 +347,11 @@
 .studio-os-root .sos-aurora { position: relative; isolation: isolate; }
 .studio-os-root .sos-aurora::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 2;
-  background: conic-gradient(from var(--sos-angle), rgba(124, 92, 255, 0.0), rgba(124, 92, 255, 0.85), rgba(59, 130, 246, 0.7), rgba(236, 72, 153, 0.55), rgba(124, 92, 255, 0.0) 70%);
+  background: conic-gradient(from var(--sos-angle), transparent, color-mix(in srgb, var(--sos-accent-1) 88%, transparent), color-mix(in srgb, var(--sos-accent-2) 72%, transparent), color-mix(in srgb, var(--sos-accent-3) 58%, transparent), transparent 70%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
   animation: sos-aurora 6s linear infinite;
 }
-.studio-os-root .sos-aurora-glow { box-shadow: 0 10px 40px -12px rgba(91, 63, 228, 0.35), 0 2px 6px rgba(15, 17, 21, 0.04); }
+.studio-os-root .sos-aurora-glow { box-shadow: 0 10px 40px -12px color-mix(in srgb, var(--sos-glow) 70%, transparent), 0 2px 6px rgba(15, 17, 21, 0.04); }
 .studio-os-root .sos-aurora-amber::after { background: conic-gradient(from var(--sos-angle), rgba(245, 158, 11, 0), rgba(245, 158, 11, 0.9), rgba(239, 68, 68, 0.6), rgba(245, 158, 11, 0) 70%); }
 .studio-os-root .sos-aurora-green::after { background: conic-gradient(from var(--sos-angle), rgba(34, 197, 94, 0), rgba(34, 197, 94, 0.85), rgba(16, 185, 129, 0.6), rgba(34, 197, 94, 0) 70%); }
 
@@ -366,7 +362,7 @@
 /* Big date: rise + gradient text. */
 @keyframes sos-pop { 0% { opacity: 0; transform: translateY(10px) scale(0.96); } 60% { opacity: 1; transform: translateY(-2px) scale(1.01); } 100% { transform: none; } }
 .studio-os-root .sos-pop { animation: sos-pop 640ms var(--sos-ease) both; }
-.studio-os-root .sos-gradient-text { background: linear-gradient(120deg, var(--sos-text-1) 20%, #5B3FE4 55%, #3B82F6 90%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.studio-os-root .sos-gradient-text { background: linear-gradient(120deg, var(--sos-text-1) 20%, var(--sos-brand) 55%, var(--sos-accent-2) 90%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
 
 /* Live status dot. */
 @keyframes sos-ping { 0% { transform: scale(1); opacity: 0.7; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
@@ -376,7 +372,7 @@
 /* Chat bubbles + receipts. */
 @keyframes sos-bubble-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
 .studio-os-root .sos-bubble { animation: sos-bubble-in 320ms var(--sos-ease) both; transform-origin: bottom; }
-.studio-os-root .sos-bubble-me { background: linear-gradient(135deg, #7C5CFF, #5B3FE4 55%, #4F46E5) !important; box-shadow: 0 6px 18px -6px rgba(91, 63, 228, 0.55); }
+.studio-os-root .sos-bubble-me { background: var(--sos-grad) !important; color: var(--sos-on-primary) !important; box-shadow: 0 6px 18px -6px var(--sos-glow); }
 @keyframes sos-tick { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
 .studio-os-root .sos-tick path { stroke-dasharray: 20; animation: sos-tick 420ms var(--sos-ease) both; }
 .studio-os-root .sos-tick path + path { animation-delay: 140ms; }
@@ -424,7 +420,7 @@
 .studio-os-root .sos-jelly {
   position: relative; overflow: hidden; isolation: isolate; border-radius: 999px; color: #fff; font-weight: 600;
   transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 300ms var(--sos-ease), filter 200ms;
-  box-shadow: 0 8px 22px -10px var(--glow, rgba(91, 63, 228, 0.7)), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+  box-shadow: 0 8px 22px -10px var(--glow, color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.12);
 }
 .studio-os-root .sos-jelly::after {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
@@ -432,10 +428,10 @@
   transform: translateX(-120%); transition: transform 700ms var(--sos-ease);
 }
 .studio-os-root .sos-jelly::before {
-  content: ""; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--jelly-bg, linear-gradient(135deg, #8B6CFF, #5B3FE4 55%, #4338CA));
+  content: ""; position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: var(--jelly-bg, var(--sos-grad));
 }
 @media (hover: hover) and (pointer: fine) {
-  .studio-os-root .sos-jelly:hover:not(:disabled) { transform: translateY(-2px) scale(1.035); box-shadow: 0 14px 34px -10px var(--glow, rgba(91, 63, 228, 0.85)), 0 0 0 4px var(--ring, rgba(91, 63, 228, 0.12)), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+  .studio-os-root .sos-jelly:hover:not(:disabled) { transform: translateY(-2px) scale(1.035); box-shadow: 0 14px 34px -10px var(--glow, color-mix(in srgb, var(--sos-primary-fill) 85%, transparent)), 0 0 0 4px var(--ring, color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
   .studio-os-root .sos-jelly:hover:not(:disabled)::after { transform: translateX(120%); }
 }
 .studio-os-root .sos-jelly:active:not(:disabled) { animation: sos-jelly 520ms ease-out; }
@@ -445,7 +441,7 @@
 .studio-os-root .sos-jelly-ghost { --jelly-bg: var(--sos-surface); color: var(--sos-text-1); --glow: rgba(15, 17, 21, 0.18); box-shadow: 0 0 0 1px var(--sos-border), 0 6px 16px -10px rgba(15, 17, 21, 0.25); }
 
 /* Project hero header */
-.studio-os-root .sos-hero { position: relative; overflow: hidden; background: radial-gradient(120% 140% at 0% 0%, rgba(124, 92, 255, 0.10), transparent 55%), radial-gradient(90% 120% at 100% 0%, rgba(59, 130, 246, 0.08), transparent 60%), var(--sos-surface); }
+.studio-os-root .sos-hero { position: relative; overflow: hidden; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sos-accent-1) 12%, transparent), transparent 55%), radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--sos-accent-2) 9%, transparent), transparent 60%), var(--sos-surface); }
 .studio-os-root .sos-tabbar { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--sos-surface-2); overflow-x: auto; scrollbar-width: none; }
 .studio-os-root .sos-tabbar::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .studio-os-root .sos-jelly, .studio-os-root .sos-jelly:active { animation: none !important; transition: none !important; } }
@@ -499,21 +495,21 @@
 .studio-os-dark .bg-\[\#E7F7EE\] { background: rgba(52, 211, 153, 0.14) !important; }
 .studio-os-dark .text-\[\#17663F\] { color: #6EE7B7 !important; }
 .studio-os-dark .sos-card { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px -18px rgba(0, 0, 0, 0.8); }
-.studio-os-dark .sos-hero { background: radial-gradient(120% 140% at 0% 0%, rgba(139, 118, 255, 0.16), transparent 55%), radial-gradient(90% 120% at 100% 0%, rgba(91, 140, 255, 0.10), transparent 60%), var(--sos-surface); }
+.studio-os-dark .sos-hero { background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sos-accent-1) 16%, transparent), transparent 55%), radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--sos-accent-2) 11%, transparent), transparent 60%), var(--sos-surface); }
 .studio-os-dark .sos-jelly-ghost { --jelly-bg: var(--sos-surface-2); color: var(--sos-text-1); }
 .studio-os-dark input[type="checkbox"] { color-scheme: dark; }
 .studio-os-dark select, .studio-os-dark input, .studio-os-dark textarea { color-scheme: dark; }
 
 /* 4. Brief: smooth open/close + aurora sweep behind the content when it opens. */
 @keyframes sos-brief-sweep { from { opacity: 0; transform: translateX(-30%); } 40% { opacity: 0.9; } to { opacity: 0; transform: translateX(60%); } }
-.studio-os-root .sos-brief-sweep { position: absolute; inset: 0; pointer-events: none; z-index: 0; background: linear-gradient(100deg, transparent 20%, rgba(124, 92, 255, 0.18) 45%, rgba(236, 72, 153, 0.12) 55%, transparent 80%); animation: sos-brief-sweep 1.1s var(--sos-ease) both; }
+.studio-os-root .sos-brief-sweep { position: absolute; inset: 0; pointer-events: none; z-index: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--sos-accent-1) 20%, transparent) 45%, color-mix(in srgb, var(--sos-accent-3) 14%, transparent) 55%, transparent 80%); animation: sos-brief-sweep 1.1s var(--sos-ease) both; }
 
 /* Full-width shell */
 .studio-os-root .sos-panel-full { border: 0; border-radius: 0; box-shadow: none; }
 .studio-os-root .sos-topbar { background: color-mix(in srgb, var(--sos-surface) 82%, transparent); -webkit-backdrop-filter: saturate(160%) blur(14px); backdrop-filter: saturate(160%) blur(14px); }
 
 /* Deep-link landing: briefly glow the exact item a notification points to. */
-@keyframes sos-focus-flash { 0% { box-shadow: 0 0 0 0 rgba(91,63,228,0); } 20% { box-shadow: 0 0 0 4px rgba(91,63,228,0.45), 0 12px 30px -10px rgba(91,63,228,0.5); } 100% { box-shadow: 0 0 0 0 rgba(91,63,228,0); } }
+@keyframes sos-focus-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sos-primary-fill) 0%, transparent); } 20% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--sos-primary-fill) 45%, transparent), 0 12px 30px -10px color-mix(in srgb, var(--sos-primary-fill) 50%, transparent); } 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sos-primary-fill) 0%, transparent); } }
 .studio-os-root .sos-focus-flash { animation: sos-focus-flash 2.4s ease-out; border-radius: 16px; }
 
 /* Bell popover */
@@ -538,59 +534,11 @@
 @media (hover: hover) and (pointer: fine) {
   .studio-os-root .sos-shimmer:hover:not(:disabled)::before { animation: sos-sheen 1.05s var(--sos-ease); }
 }
-.studio-os-root .sos-glow-primary { box-shadow: 0 8px 22px -10px rgba(91, 63, 228, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
-.studio-os-root.studio-os-dark .sos-glow-primary { box-shadow: 0 8px 26px -8px rgba(124, 102, 240, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+.studio-os-root .sos-glow-primary { box-shadow: 0 8px 22px -10px var(--sos-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+.studio-os-root.studio-os-dark .sos-glow-primary { box-shadow: 0 8px 26px -8px var(--sos-glow), inset 0 1px 0 rgba(255, 255, 255, 0.16); }
 .studio-os-root.studio-os-dark .sos-shimmer::before { background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.18) 50%, transparent 70%); }
 @media (prefers-reduced-motion: reduce) {
   .studio-os-root .sos-shimmer:hover::before { animation: none; }
-}
-
-/* ==========================================================================
-   Aura mode — drifting colour fields behind glass panels (same as admin).
-   Toggle: .studio-os-aura on .studio-os-root, plus <AuraBackdrop/>.
-   ========================================================================== */
-.sos-aura-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-.sos-aura-bg span { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(110px); opacity: .55; animation: sos-aura-drift 40s ease-in-out infinite alternate; will-change: transform; }
-.sos-aura-bg span:nth-child(1) { background: #7C8CFF; left: -18vmax; top: -20vmax; }
-.sos-aura-bg span:nth-child(2) { background: #E07BC8; right: -20vmax; top: 18vh; animation-duration: 52s; }
-.sos-aura-bg span:nth-child(3) { background: #F5B76A; left: 25vw; bottom: -30vmax; animation-duration: 60s; opacity: .4; }
-.studio-os-dark .sos-aura-bg span { opacity: .28; }
-.studio-os-dark .sos-aura-bg span:nth-child(3) { opacity: .2; }
-@keyframes sos-aura-drift { to { transform: translate3d(10vw, 14vh, 0) scale(1.12); } }
-@media (prefers-reduced-motion: reduce) { .sos-aura-bg span { animation: none; } }
-
-.studio-os-root.studio-os-aura {
-  --sos-canvas: #EEF0F4;
-  --sos-surface: rgba(255, 255, 255, 0.42);
-  --sos-surface-2: rgba(255, 255, 255, 0.32);
-  --sos-border: rgba(255, 255, 255, 0.55);
-  background: #EEF0F4;
-}
-.studio-os-root.studio-os-dark.studio-os-aura {
-  --sos-canvas: #0C0D11;
-  --sos-surface: rgba(28, 28, 34, 0.55);
-  --sos-surface-2: rgba(40, 40, 48, 0.45);
-  --sos-border: rgba(255, 255, 255, 0.10);
-  background: #0C0D11;
-}
-/* The root isolates, so the aura (z -1) paints above its background but under all content. */
-.studio-os-root.studio-os-aura { isolation: isolate; }
-.studio-os-aura .sos-panel-full { background: transparent; }
-.studio-os-aura .sos-card,
-.studio-os-aura .sos-panel:not(.sos-panel-full),
-.studio-os-aura aside,
-.studio-os-aura header,
-.studio-os-aura nav,
-.studio-os-aura [role="dialog"],
-.studio-os-aura .sos-topbar {
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
-}
-/* Phones/tablets skip the blur for speed — keep panels readable instead. */
-@media (hover: none), (max-width: 767px) {
-  .studio-os-root.studio-os-aura { --sos-surface: rgba(255, 255, 255, 0.72); --sos-surface-2: rgba(255, 255, 255, 0.55); }
-  .studio-os-root.studio-os-dark.studio-os-aura { --sos-surface: rgba(24, 24, 30, 0.82); --sos-surface-2: rgba(40, 40, 48, 0.7); }
-  .sos-aura-bg span { animation: none; filter: blur(80px); }
 }
 
 .studio-os-root :is(button,a,input,select,textarea):focus-visible {outline: 2px solid var(--sos-primary);outline-offset: 2px;}
@@ -726,12 +674,12 @@
 .studio-os-root { min-height: 100dvh; overscroll-behavior-y: contain; }
 
 /* Workspace duration slider thumb */
-.studio-os-root .sos-duration::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 999px; background: #fff; border: 2px solid var(--sos-primary); box-shadow: 0 4px 12px -2px rgba(91,63,228,.55); transition: transform 180ms cubic-bezier(0.34,1.56,0.64,1); }
-.studio-os-root .sos-duration::-moz-range-thumb { width: 20px; height: 20px; border-radius: 999px; background: #fff; border: 2px solid var(--sos-primary); box-shadow: 0 4px 12px -2px rgba(91,63,228,.55); }
+.studio-os-root .sos-duration::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 999px; background: #fff; border: 2px solid var(--sos-primary); box-shadow: 0 4px 12px -2px color-mix(in srgb, var(--sos-primary-fill) 55%, transparent); transition: transform 180ms cubic-bezier(0.34,1.56,0.64,1); }
+.studio-os-root .sos-duration::-moz-range-thumb { width: 20px; height: 20px; border-radius: 999px; background: #fff; border: 2px solid var(--sos-primary); box-shadow: 0 4px 12px -2px color-mix(in srgb, var(--sos-primary-fill) 55%, transparent); }
 .studio-os-root .sos-duration:active::-webkit-slider-thumb { transform: scale(1.2); }
 .studio-os-root .sos-duration::-webkit-slider-runnable-track { background: transparent; }
 .studio-os-root .sos-duration:focus-visible { outline: none; }
-.studio-os-root .sos-duration:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgba(91,63,228,.18); }
+.studio-os-root .sos-duration:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px color-mix(in srgb, var(--sos-primary-fill) 18%, transparent); }
 .studio-os-root .sos-scroll-thin { scrollbar-width: thin; scrollbar-color: var(--sos-border) transparent; }
 .studio-os-root .sos-scroll-thin::-webkit-scrollbar { width: 6px; }
 .studio-os-root .sos-scroll-thin::-webkit-scrollbar-thumb { background: var(--sos-border); border-radius: 6px; }

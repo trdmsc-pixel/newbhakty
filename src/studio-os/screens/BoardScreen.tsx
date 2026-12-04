@@ -27,7 +27,7 @@ const BOARD_COLUMNS: Array<{ id: TaskStatus; label: string; badgeBg: string; bad
   { id: "todo", label: "To Do", badgeBg: "#E8F0FF", badgeText: "#1D4FD8" },
   { id: "in_progress", label: "In Progress", badgeBg: "#E7F7EE", badgeText: "#17663F" },
   { id: "waiting_on_client", label: "Waiting on Client", badgeBg: "#FFF3E0", badgeText: "#9A4A00" },
-  { id: "in_review", label: "In Review", badgeBg: "#EEEBFD", badgeText: "#5B3FE4" },
+  { id: "in_review", label: "In Review", badgeBg: "var(--sos-violet-soft)", badgeText: "var(--sos-brand)" },
   { id: "done", label: "Done", badgeBg: "#E7F7EE", badgeText: "#17663F" },
 ];
 
@@ -57,7 +57,7 @@ const DraggableTaskCard: React.FC<{
     const diff = differenceInCalendarDays(parseISO(task.due_date), today);
     dueText = format(parseISO(task.due_date), "d MMM");
     if (diff <= 1) dueColor = "#B42318";
-    else if (diff <= 3) dueColor = "#F59E0B";
+    else if (diff <= 3) dueColor = "var(--sos-warn-text)";
   }
 
   const doneCount = task.checklist.filter((c) => c.done).length;
@@ -267,7 +267,7 @@ export const BoardScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
           type="button"
           onClick={() => setQuickAddOpen(true)}
           className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white shrink-0"
-          style={{ background: "var(--sos-green)" }}
+          style={{ background: "var(--sos-primary-fill)" }}
         >
           <Plus className="w-4 h-4" /> Add Task
         </button>

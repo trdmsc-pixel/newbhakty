@@ -44,7 +44,7 @@ const Chip: React.FC<{ tone: [string, string]; children: React.ReactNode }> = ({
 );
 const TONES = {
   grey: ["#F1F2F5", "#5B5F6B"],
-  violet: ["#EEEBFD", "#4B33C9"],
+  violet: ["var(--sos-violet-soft)", "var(--sos-primary)"],
   blue: ["#E6F0FF", "#1E4FB8"],
   amber: ["#FFF3E0", "#9A4A00"],
   green: ["#E7F7EE", "#17663F"],
@@ -773,7 +773,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                               <div className="flex flex-wrap gap-1">
                                 {Array.from({ length: epTotal }, (_, i) => i + 1).map((n) => {
                                   const on = (a.episodes || []).includes(n);
-                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-7 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-colors" style={on ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
+                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-7 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-colors" style={on ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
                                 })}
                               </div>
                             </div>

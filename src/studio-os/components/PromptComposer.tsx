@@ -57,11 +57,11 @@ export function modelsFor(server: McpServerLite | undefined, rows: McpModelRow[]
 
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
 const TYPE_META: Record<RefType, { label: string; icon: React.ReactNode; bg: string; fg: string }> = {
-  image: { label: "Image", icon: <ImageIcon className="w-3.5 h-3.5" />, bg: "rgba(91,63,228,.14)", fg: "#5B3FE4" },
+  image: { label: "Image", icon: <ImageIcon className="w-3.5 h-3.5" />, bg: "color-mix(in srgb, var(--sos-primary-fill) 14%, transparent)", fg: "var(--sos-brand)" },
   video: { label: "Video", icon: <Film className="w-3.5 h-3.5" />, bg: "rgba(37,99,235,.14)", fg: "#1D4FD8" },
   audio: { label: "Audio", icon: <Music2 className="w-3.5 h-3.5" />, bg: "rgba(217,119,6,.16)", fg: "#9A4A00" },
 };
-const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]";
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]";
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost"; icon?: React.ReactNode; size?: "sm" | "md" }> = ({ tone = "soft", icon, size = "md", children, className, ...rest }) => {
@@ -85,7 +85,7 @@ export const Pills = <T extends string>({ id, value, options, onChange }: { id: 
   <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
     {options.map((o) => (
       <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-8 px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
-        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
         <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
       </button>
     ))}
@@ -138,7 +138,7 @@ export const CopyTextButton: React.FC<{ text: string; className?: string; label?
         setDone(true);
       }}
       className={`z-10 h-8 w-8 rounded-full grid place-items-center border transition-colors disabled:opacity-40 ${className}`}
-      style={{ background: done ? "var(--sos-primary)" : "var(--sos-surface)", borderColor: done ? "var(--sos-primary)" : "var(--sos-border)", color: done ? "#fff" : "var(--sos-text-2)" }}
+      style={{ background: done ? "var(--sos-primary-fill)" : "var(--sos-surface)", borderColor: done ? "var(--sos-primary)" : "var(--sos-border)", color: done ? "#fff" : "var(--sos-text-2)" }}
       aria-label={done ? "Copied" : label} title={done ? "Copied" : label}>
       <AnimatePresence initial={false} mode="wait">
         <motion.span key={done ? "y" : "n"} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.15 }}>
@@ -209,7 +209,7 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
 
   return (
     <div className="relative">
-      <div className="relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+      <div className="relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
         <div aria-hidden className={`absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`} style={{ color: "var(--sos-text-1)" }}>
           {value ? splitMentions(value).map((p, i) => (p.key ? <span key={i} style={mentionStyle(keys.has(p.key), p.key.replace(/\d+$/, ""))}>{p.t}</span> : <React.Fragment key={i}>{p.t}</React.Fragment>)) : <span style={{ color: "var(--sos-text-3)" }}>{placeholder}</span>}
           {"​"}
@@ -411,13 +411,13 @@ export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => 
       </div>
       <div className="relative h-7 flex items-center">
         <div className="absolute inset-x-0 h-2 rounded-full" style={{ background: "var(--sos-border)" }} />
-        <motion.div className="absolute left-0 h-2 rounded-full" animate={{ width: `${pct}%` }} transition={{ duration: 0.18, ease: EASE }} style={{ background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)", boxShadow: "0 4px 12px -4px rgba(91,63,228,.6)" }} />
+        <motion.div className="absolute left-0 h-2 rounded-full" animate={{ width: `${pct}%` }} transition={{ duration: 0.18, ease: EASE }} style={{ background: "var(--sos-grad-x)", boxShadow: "0 4px 12px -4px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }} />
         <input type="range" min={1} max={max} step={1} value={value} onChange={(e) => onChange(clamp(Number(e.target.value)))} aria-label="Duration in seconds" className="sos-duration relative w-full h-7 appearance-none bg-transparent cursor-pointer" />
       </div>
       <div className="relative h-4 mt-0.5">
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
           <button key={n} type="button" disabled={n < lo || n > hi || (opts ? !opts.includes(n) : false)} onClick={() => onChange(n)} className="absolute -translate-x-1/2 flex flex-col items-center disabled:opacity-30" style={{ left: `${((n - 1) / (max - 1)) * 100}%` }} aria-label={`${n} seconds`}>
-            <span className="w-px rounded-full" style={{ height: n % 5 === 0 || n === 1 ? 7 : 4, background: n <= value ? "var(--sos-primary)" : "var(--sos-text-3)", opacity: n <= value ? 0.8 : 0.35 }} />
+            <span className="w-px rounded-full" style={{ height: n % 5 === 0 || n === 1 ? 7 : 4, background: n <= value ? "var(--sos-primary-fill)" : "var(--sos-text-3)", opacity: n <= value ? 0.8 : 0.35 }} />
             {(n === 1 || n % 5 === 0 || opts?.includes(n)) && <span className="text-[9.5px] font-semibold sos-tabular mt-px" style={{ color: n === value ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{n}</span>}
           </button>
         ))}
@@ -558,7 +558,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
 
   return (
     <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
-      <span className="sos-orb" style={{ width: 200, height: 200, right: -70, top: -90, background: "rgba(124,92,255,.25)" }} />
+      <span className="sos-orb" style={{ width: 200, height: 200, right: -70, top: -90, background: "color-mix(in srgb, var(--sos-primary-fill) 25%, transparent)" }} />
       <div className="flex items-center justify-between mb-3">
         <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{heading} <span className="text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{codeLabel}</span></h3>
         <button type="button" onClick={onCancel} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>

@@ -32,7 +32,7 @@ const ACTION_META: Record<InboxItemAction, { label: string; bg: string; text: st
   update_payment: { label: "Mark paid", bg: "#E7F7EE", text: "#17663F" },
   approve_gate: { label: "Approve stage", bg: "#E7F7EE", text: "#17663F" },
   update_deadline: { label: "Move deadline", bg: "#FFF1E6", text: "#C2410C" },
-  new_lead: { label: "New lead", bg: "#EEEBFD", text: "#5B3FE4" },
+  new_lead: { label: "New lead", bg: "var(--sos-violet-soft)", text: "var(--sos-brand)" },
   update_task_status: { label: "Task status", bg: "#E8F0FF", text: "#1D4FD8" },
   ignore: { label: "No action", bg: "#F1F2F4", text: "#5F6672" },
 };

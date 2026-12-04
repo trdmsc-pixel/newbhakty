@@ -166,7 +166,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                     type="checkbox"
                     checked={filtered.length > 0 && selectedIds.length === filtered.length}
                     onChange={toggleSelectAll}
-                    className="w-4 h-4 accent-[#5B3FE4] rounded"
+                    className="w-4 h-4 accent-[var(--sos-primary)] rounded"
                   />
                 </th>
                 <th className="py-3.5 px-3">Key</th>
@@ -196,7 +196,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleSelect(task.id)}
-                        className="w-4 h-4 accent-[#5B3FE4] rounded"
+                        className="w-4 h-4 accent-[var(--sos-primary)] rounded"
                       />
                     </td>
                     <td className="py-3.5 px-3 text-[12px] font-semibold sos-tabular whitespace-nowrap" style={{ color: "var(--sos-text-3)" }}>

@@ -38,7 +38,7 @@ const FileGlyph: React.FC<{ f: DFile; className?: string }> = ({ f, className = 
 };
 
 const card: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)" };
-const inputCls = "w-full h-8 rounded-full pl-8 pr-3 text-[12.5px] outline-none border focus:shadow-[0_0_0_3px_rgba(91,63,228,.15)]";
+const inputCls = "w-full h-8 rounded-full pl-8 pr-3 text-[12.5px] outline-none border focus:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 15%, transparent)]";
 
 // Portals must sit inside the Studio OS root so theme variables (cards, text colours) apply.
 const portalRoot = () => (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
