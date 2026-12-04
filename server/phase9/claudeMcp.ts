@@ -187,16 +187,17 @@ const TOOLS = [
   {
     name: "list_prompts",
     description: "List Workspace prompts with references and results. Each prompt includes `higgsfield`: { params, import } — params is the exact generate_video/generate_image input for the Higgsfield MCP (medias ordered so @image1 = first image_references, etc.). To generate: (1) for each item in import, call Higgsfield media_import_url with its url and type, then replace \"<import:KEY>\" in params.medias with the returned media_id and save it with update_prompt references (so it is never imported twice); (2) call generate_video (or generate_image) with params unchanged otherwise; (3) save the output link with save_prompt_result. For PixVerse, read its own tool schema and pass the same references in the same order.",
-    inputSchema: { type: "object", properties: { prompt_code: str("One prompt code, e.g. ABC-P3"), project_code: str("Project code"), status: str("Prompt status", { enum: ["draft", "ready", "generating", "generated", "approved"] }) } },
+    inputSchema: { type: "object", properties: { prompt_code: str("One prompt code, e.g. ABC-P3"), project_code: str("Project code"), episode: { type: "integer", minimum: 1, maximum: 500, description: "Series only: prompts for this episode" }, status: str("Prompt status", { enum: ["draft", "ready", "generating", "generated", "approved"] }) } },
   },
   {
     name: "add_prompts",
-    description: "Push prompts into a project's Workspace in Studio OS (max 50 per call). Prompt text has no length limit. Mention references inside the prompt as @image1, @video1, @audio1 and pass them in references.",
+    description: "Push prompts into a project's Workspace in Studio OS (max 50 per call). Prompt text has no length limit. Mention references inside the prompt as @image1, @video1, @audio1 and pass them in references. For a series (project has episode_count), ALWAYS set episode — the Workspace shows one tab per episode. Tag each prompt with what it makes (Character, Location, Costume, Prop, Vehicle, Background…) so approved results land in the right Creative Hub section.",
     inputSchema: {
       type: "object",
       required: ["project_code", "prompts"],
       properties: {
         project_code: str("Project code from get_studio_overview"),
+        episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: the episode these prompts are for (applies to every prompt unless one sets its own)" },
         prompts: {
           type: "array",
           items: {
@@ -207,6 +208,7 @@ const TOOLS = [
               kind: str("image or video", { enum: ["image", "video"] }), tool: str("Generator", { enum: ["higgsfield", "pixverse", "any"] }),
               model: str("Model, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 5s"), resolution: str("e.g. 1080p"),
               tags: { type: "array", items: { type: "string" } },
+              episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: episode for this prompt" },
               references: REF_SCHEMA,
             },
           },
@@ -224,6 +226,8 @@ const TOOLS = [
         prompt_code: str("Prompt code"), title: str("Title"), prompt: str("Prompt text"), negative: str("Negative prompt"),
         status: str("Status", { enum: ["draft", "ready", "generating", "generated", "approved"] }), references: REF_SCHEMA,
         model: str("Studio OS model id, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 8s"), resolution: str("e.g. 1080p"),
+        episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: move the prompt to this episode" },
+        tags: { type: "array", items: { type: "string" }, description: "Replaces the tags" },
       },
     },
   },
@@ -304,7 +308,7 @@ const TOOLS = [
 
 async function overview(sb: SupabaseClient, ctx: StudioCtx) {
   const [{ data: projects }, { data: gates }, { data: tasks }, { data: clients }] = await Promise.all([
-    sb.from("studio_projects").select("id, code, title, client_id, type, status, health, priority, hard_deadline, promised_date, forecast_date, closed_at").is("archived_at", null),
+    sb.from("studio_projects").select("id, code, title, client_id, type, status, health, priority, hard_deadline, promised_date, forecast_date, closed_at, episode_count").is("archived_at", null),
     sb.from("studio_gates").select("project_id, code, name, status, order_index, due_date").is("archived_at", null).order("order_index"),
     sb.from("studio_tasks").select("project_id, status").is("archived_at", null).neq("status", "done"),
     sb.from("studio_clients").select("id, notes").is("archived_at", null),
@@ -324,6 +328,7 @@ async function overview(sb: SupabaseClient, ctx: StudioCtx) {
       hard_deadline: p.hard_deadline,
       promised_date: p.promised_date,
       forecast_date: p.forecast_date,
+      ...(p.episode_count > 1 ? { episode_count: p.episode_count, note: "Series — set episode on every prompt you add" } : {}),
       stages: (gates || []).filter((g: any) => g.project_id === p.id).map((g: any) => `${g.name} [${g.status}]${g.due_date ? ` due ${g.due_date}` : ""}`),
       open_tasks: (tasks || []).filter((t: any) => t.project_id === p.id).length,
     })),
@@ -515,7 +520,8 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
     }
 
     case "list_prompts": {
-      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, references, results, project_id").is("archived_at", null).order("position").limit(300);
+      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, references, results, project_id, episode, tags").is("archived_at", null).order("position").limit(300);
+      if (Number.isInteger(a.episode)) q = q.eq("episode", a.episode);
       if (a.prompt_code) q = q.eq("code", String(a.prompt_code).toUpperCase());
       if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
       if (a.status) q = q.eq("status", a.status);
@@ -537,7 +543,11 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       let pos = (existing || []).reduce((m: number, r: any) => Math.max(m, r.position || 0), 0);
       const clean = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
       const full = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined); // prompts have no length limit
+      const { data: pe } = await sb.from("studio_projects").select("episode_count").eq("id", p.id).maybeSingle();
+      const epMax = Math.max(1, Number((pe as any)?.episode_count) || 500);
+      const epOf = (x: any) => { const e = Number.isInteger(x?.episode) ? x.episode : Number.isInteger(a.episode) ? a.episode : null; return e && e >= 1 && e <= epMax ? e : null; };
       const rows = list.filter((x: any) => full(x?.prompt) && clean(x?.title, 160)).map((x: any) => ({
+        episode: epOf(x),
         code: `${p.code.toUpperCase()}-P${++n}`, project_id: p.id, title: clean(x.title, 160)!, prompt: full(x.prompt)!,
         references: cleanRefs(x.references),
         kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
@@ -555,6 +565,8 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const patch: Record<string, unknown> = {};
       for (const k of ["title", "prompt", "negative", "status"]) if (typeof a[k] === "string" && a[k].trim()) patch[k] = a[k].trim();
       if (Array.isArray(a.references)) patch.references = cleanRefs(a.references);
+      if (Number.isInteger(a.episode) && a.episode >= 1 && a.episode <= 500) patch.episode = a.episode;
+      if (Array.isArray(a.tags)) patch.tags = a.tags.filter((t: any) => typeof t === "string").slice(0, 12);
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
       if (Object.keys(set).length) {
         const { data: cur } = await sb.from("studio_prompts").select("settings").eq("code", String(a.prompt_code || "").toUpperCase()).maybeSingle();

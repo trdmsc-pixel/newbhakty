@@ -11,7 +11,7 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
-  AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload,
+  AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
   Infinity as InfinityIcon, Moon,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
@@ -23,6 +23,7 @@ import { StudiosPanel } from "../components/StudiosPanel";
 import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
+import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 
@@ -60,6 +61,7 @@ interface PromptRow {
   generation?: Generation | null;
   source: "studio" | "claude"; created_at: string; updated_at: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
+  episode?: number | null;
 }
 
 const TOOLS: Record<Exclude<Tool, "any">, { label: string; href: string }> = {
@@ -187,12 +189,33 @@ export const WorkspaceScreen: React.FC = () => {
 
   const current = allProjects.find((p) => p.id === projectId) || list[0] || null;
   useEffect(() => { if (current) try { localStorage.setItem("sos-workspace-project", current.id); } catch { /* */ } }, [current]);
-  const pPrompts = prompts.filter((p) => current && p.project_id === current.id && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
-  useEffect(() => { setPage(0); }, [current?.id, kind, cat, tagF]);
+  // Series: prompts belong to episodes. The episode tab scopes everything in the centre column.
+  const projectAll = prompts.filter((p) => current && p.project_id === current.id);
+  const epCount = Math.max(current?.episode_count || 0, ...projectAll.map((p) => p.episode || 0));
+  const series = epCount > 1;
+  const [ep, setEpRaw] = useState<EpisodeSel>("all");
+  useEffect(() => {
+    if (!current) return;
+    let saved: EpisodeSel = "all";
+    try { const v = localStorage.getItem(`sos-ws-ep-${current.id}`); if (v && v !== "all") saved = Number(v); } catch { /* */ }
+    if (saved === "all" && series) { // open on the episode with the most recent work
+      const latest = [...projectAll].sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""))[0];
+      if (latest?.episode) saved = latest.episode;
+    }
+    setEpRaw(series ? saved : "all");
+  }, [current?.id, series]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setEp = (v: EpisodeSel) => { setEpRaw(v); if (current) try { localStorage.setItem(`sos-ws-ep-${current.id}`, String(v)); } catch { /* */ } };
+  const inEp = (p: PromptRow) => !series || ep === "all" || (ep === 0 ? !p.episode : p.episode === ep);
+  const epCounts = useMemo(() => { const m: Record<number, number> = {}; projectAll.forEach((p) => { const k = p.episode || 0; m[k] = (m[k] || 0) + 1; }); return m; }, [projectAll]);
+  const hub = useHubAssets(current?.id || null);
+  const hubByEp = useMemo(() => { const m: Record<number, number> = {}; hub.assets.forEach((a) => (a.episodes || []).forEach((e) => { m[e] = (m[e] || 0) + 1; })); return m; }, [hub.assets]);
+  const [approveFor, setApproveFor] = useState<{ id: string; index?: number } | null>(null);
+  const pPrompts = projectAll.filter((p) => inEp(p) && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
+  useEffect(() => { setPage(0); }, [current?.id, kind, cat, tagF, ep]);
   useEffect(() => { setCat("all"); setTagF(""); }, [current?.id]);
   useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
-  const allForProject = prompts.filter((p) => current && p.project_id === current.id);
+  const allForProject = projectAll.filter(inEp);
   // The prompt the right panel works on: the open page in page view, else the last one picked.
   const focusedId = (view === "pages" ? pPrompts[page]?.id : null) || (focusId && allForProject.some((x) => x.id === focusId) ? focusId : null) || pPrompts[0]?.id || allForProject[0]?.id || null;
   const focusPrompt = (id: string) => {
@@ -263,10 +286,11 @@ export const WorkspaceScreen: React.FC = () => {
   };
   const create = async (v: ComposerValue) => {
     if (!current) return;
-    const nums = allForProject.map((p) => Number(p.code.split("-P").pop()) || 0);
+    const nums = projectAll.map((p) => Number(p.code.split("-P").pop()) || 0);
     const code = `${current.code}-P${(nums.length ? Math.max(...nums) : 0) + 1}`;
     const { data, error } = await supabase.from("studio_prompts").insert({
-      ...fromComposer(v), code, project_id: current.id, title: v.title.trim() || code, status: "ready", source: "studio", position: allForProject.length,
+      ...fromComposer(v), code, project_id: current.id, title: v.title.trim() || code, status: "ready", source: "studio", position: projectAll.length,
+      episode: series && typeof ep === "number" && ep > 0 ? ep : null,
     }).select("*").single();
     if (error) { pushToast?.("Couldn't add — " + error.message, "warn"); return; }
     setPrompts((ps) => [...ps, data as PromptRow]);
@@ -443,6 +467,15 @@ export const WorkspaceScreen: React.FC = () => {
           ) : (
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-4">
+                {series && <EpisodeBar count={epCount} value={ep} onChange={setEp} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
+                {(() => {
+                  const ap = approveFor && projectAll.find((x) => x.id === approveFor.id);
+                  return ap ? (
+                    <ApproveToHub open={!!ap} onClose={() => setApproveFor(null)} p={ap} projectCode={current.code} episodeCount={series ? epCount : 0}
+                      assets={hub.assets} gates={hub.gates} portalReady={!!current.portal_visible} initialIndex={approveFor?.index}
+                      onDone={(msg, a) => { hub.reload(); if (ap.status !== "approved") patch(ap.id, { status: "approved" }); pushToast?.(msg, "success", a ? { label: "Open in Hub", onClick: () => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` }) } : undefined); }} />
+                  ) : null;
+                })()}
                 {/* Tabs */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Pending tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} />
@@ -506,7 +539,8 @@ export const WorkspaceScreen: React.FC = () => {
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} onFix={() => { focusPrompt(p.id); setTimeout(() => document.getElementById("ws-fix")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult} />}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} onFix={() => { focusPrompt(p.id); setTimeout(() => document.getElementById("ws-fix")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
+                          episodes={series ? epCount : 0} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={() => setApproveFor({ id: p.id })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       />
                     )}
                   </div>
@@ -662,7 +696,8 @@ const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
   onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void; onFix?: () => void;
   library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
-}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult }) => {
+  episodes?: number; hubAssets?: HubAsset[]; onApprove?: () => void; onOpenHub?: (a: HubAsset) => void;
+}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub }) => {
   const [editing, setEditing] = useState(false);
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -775,6 +810,16 @@ const PromptCard: React.FC<{
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {p.source === "claude" && <Chip bg="linear-gradient(135deg,#F3EEFF,#E6EEFF)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
             <RevisionBadge p={p} />
+            {episodes > 1 && (
+              <label className="relative inline-flex items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold cursor-pointer" style={{ background: p.episode ? "color-mix(in srgb, #5B3FE4 12%, transparent)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
+                {p.episode ? `Ep ${p.episode}` : "No episode"}
+                <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none" />
+                <select value={p.episode || ""} onChange={(e) => onPatch({ episode: e.target.value ? Number(e.target.value) : null })} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Episode">
+                  <option value="">No episode</option>
+                  {Array.from({ length: episodes }, (_, i) => <option key={i + 1} value={i + 1}>Episode {i + 1}</option>)}
+                </select>
+              </label>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
             <StatusPicker value={p.status} onChange={(s) => onPatch({ status: s })} />
@@ -817,6 +862,20 @@ const PromptCard: React.FC<{
           aspect={p.settings?.aspect}
           onUpdate={onUpdateResult} onRemove={onRemoveResult}
         />
+      )}
+
+      {results.length > 0 && onApprove && (
+        <div className="mt-3 rounded-2xl px-3 py-2.5 flex flex-wrap items-center gap-2" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
+          <BookImage className="w-4 h-4 shrink-0" style={{ color: "#0F9F8F" }} />
+          {hubAssets.length ? (
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">{hubAssets.map((a) => <HubChip key={a.id} a={a} onOpen={() => onOpenHub?.(a)} />)}</div>
+          ) : (
+            <p className="text-[12px] flex-1 min-w-[160px]" style={{ color: "var(--sos-text-2)" }}>Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</p>
+          )}
+          <button type="button" onClick={onApprove} className="h-8 px-3.5 rounded-full text-[12px] font-semibold text-white inline-flex items-center gap-1.5 shrink-0" style={{ background: "linear-gradient(135deg,#14B8A6,#0E7490)" }}>
+            <Check className="w-3.5 h-3.5" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
+          </button>
+        </div>
       )}
 
       {!editing && (

@@ -86,6 +86,8 @@ export interface PAsset {
   approved_version_id: string | null;
   downloadable: boolean;
   updated_at: string;
+  episodes?: number[] | null;
+  milestone?: string | null;
 }
 interface PVersion {
   id: string;
@@ -506,6 +508,51 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
       {a.status === "in_review" && !canApprove && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Your team's approver can approve this.</p>}
       {a.status === "locked" && <p className="text-[12px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-3)" }}><Lock className="w-3.5 h-3.5" /> Locked as the official reference — the studio keeps every shot consistent with it.</p>}
       {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+      <AssetComments assetId={a.id} versionId={v?.id || null} />
+    </div>
+  );
+};
+
+/** Conversation with the studio on one asset — comments without approving or rejecting. */
+const AssetComments: React.FC<{ assetId: string; versionId: string | null }> = ({ assetId, versionId }) => {
+  const { canComment } = usePortalRole();
+  const [rows, setRows] = useState<{ id: string; body: string; from_client: boolean; author_name: string | null; created_at: string }[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const { data } = await supabase.from("portal_asset_comments").select("id,body,from_client,author_name,created_at").eq("asset_id", assetId).order("created_at");
+    setRows((data || []) as any);
+  }, [assetId]);
+  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
+  const post = async () => {
+    if (!supabase || !text.trim()) return;
+    setBusy(true); setErr("");
+    const { error } = await supabase.rpc("portal_comment_asset", { p_asset: assetId, p_body: text.trim(), p_version: versionId });
+    setBusy(false);
+    if (error) return setErr(errText(error.message));
+    setText(""); load();
+  };
+  if (!rows.length && !canComment) return null;
+  return (
+    <div className="pt-3 border-t space-y-2" style={{ borderColor: "var(--sos-border)" }}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-3)" }}><MessageSquare className="w-3.5 h-3.5" /> Comments{rows.length ? ` · ${rows.length}` : ""}</p>
+      {rows.map((c) => (
+        <div key={c.id} className={`flex ${c.from_client ? "justify-end" : "justify-start"}`}>
+          <div className="max-w-[85%] rounded-2xl px-3 py-2 text-[13px]" style={c.from_client ? { background: "var(--sos-violet-soft)", color: "var(--sos-text-1)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
+            <p className="text-[10.5px] font-semibold mb-0.5" style={{ color: "var(--sos-text-3)" }}>{c.from_client ? c.author_name || "You" : "Studio"} · {new Date(c.created_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+            <p className="whitespace-pre-wrap break-words">{c.body}</p>
+          </div>
+        </div>
+      ))}
+      {canComment && (
+        <div className="flex gap-2">
+          <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && post()} placeholder="Add a comment for the studio…" className={`${fieldCls} flex-1`} style={fieldStyle} />
+          <button type="button" disabled={busy || !text.trim()} onClick={post} className="sos-jelly h-10 px-4 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send</button>
+        </div>
+      )}
+      {err && <p className="text-[12px]" style={{ color: "#B42318" }}>{err}</p>}
     </div>
   );
 };
@@ -516,13 +563,15 @@ export const AssetLibrary: React.FC<{ projectId: string; mode: "creative" | "bib
   const assets = all.filter((a) => kinds.some((k) => k.id === a.kind));
   const [versions, setVersions] = useState<PVersion[]>([]);
   const [kind, setKind] = useState<string>("all");
+  const [ep, setEp] = useState<number | "all">("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const eps = Array.from(new Set(assets.flatMap((a) => a.episodes || []))).sort((x: number, y: number) => x - y);
   useEffect(() => {
     if (!supabase || !assets.length) return;
     supabase.from("portal_asset_versions").select("*").in("asset_id", assets.map((a) => a.id)).order("version", { ascending: false }).then(({ data }) => setVersions((data || []) as PVersion[]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all]);
-  const shown = assets.filter((a) => kind === "all" || a.kind === kind);
+  const shown = assets.filter((a) => (kind === "all" || a.kind === kind) && (ep === "all" || (a.episodes || []).includes(ep)));
   const present = kinds.filter((k) => assets.some((a) => a.kind === k.id));
   const pending = assets.filter((a) => a.status === "in_review").length;
   const done = () => {
@@ -536,6 +585,21 @@ export const AssetLibrary: React.FC<{ projectId: string; mode: "creative" | "bib
         sub={mode === "creative" ? "Briefs, scripts, storyboards and moodboards the studio has shared — review and approve each one." : "The official look of your film: characters, locations, costumes and props. Approved references keep every shot consistent."}
         right={pending ? <Chip t="amber">{pending} awaiting you</Chip> : undefined}
       >
+        {eps.length > 0 && (
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mx-1 px-1 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }} role="tablist" aria-label="Episodes">
+            {(["all", ...eps] as (number | "all")[]).map((e) => {
+              const n = e === "all" ? assets.length : assets.filter((a) => (a.episodes || []).includes(e)).length;
+              const waiting = (e === "all" ? assets : assets.filter((a) => (a.episodes || []).includes(e as number))).some((a) => a.status === "in_review");
+              return (
+                <button key={String(e)} type="button" role="tab" aria-selected={ep === e} onClick={() => setEp(e)} className="shrink-0 h-9 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5"
+                  style={ep === e ? { background: "var(--sos-surface)", color: "var(--sos-text-1)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" } : { color: "var(--sos-text-2)" }}>
+                  {e === "all" ? "All episodes" : `Episode ${e}`} <span className="opacity-60 tabular-nums">{n}</span>
+                  {waiting && <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#F59E0B" }} aria-label="awaiting you" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {present.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
             {[{ id: "all", label: "All" }, ...present].map((k) => (
@@ -567,6 +631,8 @@ export const AssetLibrary: React.FC<{ projectId: string; mode: "creative" | "bib
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <Chip t={st.t}>{st.label}</Chip>
                           {vs.length > 1 && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{vs.length} versions</span>}
+                          {(a.episodes || []).length > 0 && <span className="text-[11px] font-semibold" style={{ color: "var(--sos-primary)" }}>{(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
+                          {a.milestone && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· {a.milestone}</span>}
                         </div>
                       </div>
                       {open ? <ChevronDown className="w-4 h-4 mt-1" style={{ color: "var(--sos-text-3)" }} /> : <ChevronRight className="w-4 h-4 mt-1" style={{ color: "var(--sos-text-3)" }} />}

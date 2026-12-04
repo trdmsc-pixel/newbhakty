@@ -307,11 +307,14 @@ export function registerPromptGenerateRoutes(app: Express) {
       if (buf.length > MAX) return res.status(413).json({ error: "That file is over 48 MB — upload a smaller copy." });
       const video = /^video\//i.test(type);
       const ext = (type.split("/")[1] || (video ? "mp4" : "png")).replace("jpeg", "jpg").replace("quicktime", "mov").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "bin";
-      const bucket = video ? "videos" : "images";
-      const path = `studio-results/${String(req.body?.project_id || "misc").replace(/[^\w-]/g, "").slice(0, 40) || "misc"}/${randomUUID()}.${ext}`;
+      const pid = String(req.body?.project_id || "misc").replace(/[^\w-]/g, "").slice(0, 40) || "misc";
+      // target "review": the private client-review bucket (Creative Hub / portal), images only.
+      const review = req.body?.target === "review" && !video && /^image\/(jpeg|png|webp|gif|avif)$/i.test(type) && buf.length <= 25 * 1024 * 1024;
+      const bucket = review ? "studio-review" : video ? "videos" : "images";
+      const path = review ? `${pid}/${randomUUID()}.${ext}` : `studio-results/${pid}/${randomUUID()}.${ext}`;
       const { error } = await sb.storage.from(bucket).upload(path, buf, { contentType: type, upsert: false });
       if (error) return res.status(502).json({ error: `Couldn't store it: ${error.message}` });
-      const url = sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+      const url = review ? `storage://studio-review/${path}` : sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
       res.json({ url, kind: video ? "video" : "image", source: mediaUrl.toString(), from_page: mediaUrl.toString() !== start.toString() });
     } catch (e: any) {
       res.status(502).json({ error: e?.name === "TimeoutError" ? "That link took too long to answer." : e.message || "Couldn't read that link." });

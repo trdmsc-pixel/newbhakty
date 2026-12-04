@@ -495,6 +495,10 @@ interface Asset {
   portal_visible: boolean;
   sort: number;
   updated_at: string;
+  episodes?: number[];
+  gate_id?: string | null;
+  source_prompt_id?: string | null;
+  share_quiet?: boolean;
 }
 interface AssetVersion {
   id: string;
@@ -511,7 +515,7 @@ const Thumb: React.FC<{ url: string | null; className?: string }> = ({ url, clas
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let off = false;
-    if (url && isImage(url)) resolveStudioReviewUrl(url).then((u) => !off && setSrc(u || null));
+    if (url && isImage(url)) (url.startsWith("storage://") ? resolveStudioReviewUrl(url) : Promise.resolve(url)).then((u) => !off && setSrc(u || null));
     else setSrc(null);
     return () => {
       off = true;
@@ -538,6 +542,22 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadFor = useRef<string | null>(null);
   useFocusFlash(focus, !loading);
+  // Series: assets are tagged with the episodes they appear in; milestones link them to a stage.
+  const epTotal = project.episode_count || 0;
+  const [epF, setEpF] = useState<number | "all">("all");
+  const [gates, setGates] = useState<{ id: string; name: string; episode: number | null }[]>([]);
+  const [srcCodes, setSrcCodes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from("studio_gates").select("id,name,episode").eq("project_id", project.id).is("archived_at", null).order("episode", { nullsFirst: true }).order("order_index").then(({ data }) => setGates((data || []) as any));
+  }, [project.id]);
+  useEffect(() => {
+    const ids = Array.from(new Set(assets.map((a) => a.source_prompt_id).filter(Boolean))) as string[];
+    if (!supabase || !ids.length) return;
+    supabase.from("studio_prompts").select("id,code").in("id", ids).then(({ data }) => setSrcCodes(Object.fromEntries((data || []).map((r: any) => [r.id, r.code]))));
+  }, [assets]);
+  const epUsed = Array.from(new Set(assets.flatMap((a) => a.episodes || []))).sort((x: number, y: number) => x - y);
+  const inEp = (a: Asset) => epF === "all" || (a.episodes || []).includes(epF);
 
   useEffect(() => {
     if (!focus?.startsWith("asset:") || !assets.length) return;
@@ -600,14 +620,16 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
       if (fileRef.current) fileRef.current.value = "";
     }
   };
-  const sendForReview = async (a: Asset) => {
+  const sendForReview = async (a: Asset, quiet = false) => {
     if (!a.current_version_id && !await askConfirm(`Send "${a.name}" for review without a version attached?`)) return;
-    if (!await askConfirm(`Publish "${a.name}" to the client portal and ask for approval?\n\nThe client gets a notification and an email.`)) return;
-    await patch(a.id, { status: "in_review", portal_visible: true });
-    pushToast(`${a.name} sent for client review`, "success");
+    if (!await askConfirm(quiet
+      ? `Share "${a.name}" with the client for approval, quietly?\n\nIt appears in their portal and its notifications — no email.`
+      : `Publish "${a.name}" to the client portal and ask for approval?\n\nThe client gets a notification and an email.`)) return;
+    await patch(a.id, { share_quiet: quiet, status: "in_review", portal_visible: true });
+    pushToast(quiet ? `${a.name} shared quietly for review` : `${a.name} sent for client review`, "success");
   };
 
-  const filtered = assets.filter((a) => a.kind === kind);
+  const filtered = assets.filter((a) => a.kind === kind && inEp(a));
   const registerRows = assets.filter((a) => a.status !== "draft");
 
   return (
@@ -660,9 +682,25 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
         )
       ) : (
         <>
+          {epTotal > 1 && (
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mx-1 px-1 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
+              {(["all", ...Array.from({ length: epTotal }, (_, i) => i + 1)] as (number | "all")[]).map((e) => {
+                const n = e === "all" ? assets.length : assets.filter((a) => (a.episodes || []).includes(e)).length;
+                const on = epF === e;
+                if (e !== "all" && !n && !on) return null;
+                return (
+                  <button key={String(e)} type="button" onClick={() => setEpF(e)} className="shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1"
+                    style={on ? { background: "var(--sos-surface)", color: "var(--sos-text-1)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" } : { color: "var(--sos-text-2)" }}>
+                    {e === "all" ? "All episodes" : `Ep ${e}`} <span className="opacity-60 tabular-nums">{n}</span>
+                  </button>
+                );
+              })}
+              {!epUsed.length && <span className="text-[11.5px] px-2 shrink-0" style={{ color: "var(--sos-text-3)" }}>Tag items with episodes — or approve them from the Workspace</span>}
+            </div>
+          )}
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
             {kinds.map((k) => {
-              const n = assets.filter((a) => a.kind === k.id).length;
+              const n = assets.filter((a) => a.kind === k.id && inEp(a)).length;
               return (
                 <button key={k.id} type="button" onClick={() => setKind(k.id)} className="shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold border" style={kind === k.id ? { borderColor: "var(--sos-primary)", color: "var(--sos-primary)", background: "var(--sos-violet-soft)" } : { borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
                   {k.label}{n ? ` · ${n}` : ""}
@@ -695,6 +733,9 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                           <Chip tone={TONES[st.tone]}>{st.label}</Chip>
                           {vs.length > 0 && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{vs.length} version{vs.length > 1 ? "s" : ""}</span>}
                           {!a.portal_visible && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· hidden</span>}
+                          {(a.episodes || []).length > 0 && <span className="text-[11px] font-semibold" style={{ color: "var(--sos-primary)" }}>· {(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
+                          {a.gate_id && gates.find((g) => g.id === a.gate_id) && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· {gates.find((g) => g.id === a.gate_id)!.name}</span>}
+                          {a.source_prompt_id && srcCodes[a.source_prompt_id] && <span className="text-[11px]" style={{ color: "#0F9F8F" }}>· from {srcCodes[a.source_prompt_id]}</span>}
                         </span>
                       </span>
                       {open ? <ChevronDown className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />}
@@ -702,6 +743,26 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                     {open && (
                       <div className="px-3 pb-3 space-y-3">
                         <textarea rows={2} className={area} style={fieldStyle} placeholder="Description (client sees this once published)" defaultValue={a.description || ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
+                        <div className="grid sm:grid-cols-[1fr_auto] gap-2 items-start">
+                          {epTotal > 1 ? (
+                            <div>
+                              <p className="text-[11px] font-semibold mb-1" style={{ color: "var(--sos-text-3)" }}>Episodes</p>
+                              <div className="flex flex-wrap gap-1">
+                                {Array.from({ length: epTotal }, (_, i) => i + 1).map((n) => {
+                                  const on = (a.episodes || []).includes(n);
+                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-8 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums" style={on ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
+                                })}
+                              </div>
+                            </div>
+                          ) : <span />}
+                          <label className="space-y-0.5 min-w-[200px]">
+                            <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Milestone</span>
+                            <select className={`${input} w-full h-9`} style={fieldStyle} value={a.gate_id || ""} onChange={(e) => patch(a.id, { gate_id: e.target.value || null })}>
+                              <option value="">No milestone</option>
+                              {gates.map((g) => <option key={g.id} value={g.id}>{g.episode ? `Ep ${g.episode} · ` : ""}{g.name}</option>)}
+                            </select>
+                          </label>
+                        </div>
                         {fieldsFor.length > 0 && (
                           <div className="grid grid-cols-2 gap-2">
                             {fieldsFor.map((f) => (
@@ -737,7 +798,10 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                         </div>
                         <div className="flex flex-wrap items-center gap-2 pt-1 border-t" style={{ borderColor: "var(--sos-border)" }}>
                           {a.status !== "in_review" && a.status !== "locked" && (
-                            <button type="button" onClick={() => sendForReview(a)} className="sos-jelly sos-jelly-amber inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><Send className="w-3.5 h-3.5" /> Send for client review</button>
+                            <>
+                              <button type="button" onClick={() => sendForReview(a)} className="sos-jelly sos-jelly-amber inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><Send className="w-3.5 h-3.5" /> Send for client review</button>
+                              <button type="button" onClick={() => sendForReview(a, true)} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2" title="Appears in the client's portal and notifications, without an email">Share quietly</button>
+                            </>
                           )}
                           {a.status === "approved" && (
                             <button type="button" onClick={() => patch(a.id, { status: "locked" })} className="sos-jelly sos-jelly-ink inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><Lock className="w-3.5 h-3.5" /> Lock reference</button>
@@ -757,6 +821,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                             <Trash2 className="w-3.5 h-3.5" /> Remove
                           </button>
                         </div>
+                        <AssetThread projectId={project.id} assetId={a.id} />
                         <ApprovalHistory projectId={project.id} entityId={a.id} compact />
                       </div>
                     )}
@@ -767,6 +832,48 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
           )}
         </>
       )}
+    </div>
+  );
+};
+
+// ───────────────────────────────────────────────────────────── asset conversation (studio ↔ client)
+const AssetThread: React.FC<{ projectId: string; assetId: string }> = ({ projectId, assetId }) => {
+  const [rows, setRows] = useState<{ id: string; body: string; from_client: boolean; author_name: string | null; created_at: string }[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const { data } = await supabase.from("studio_asset_comments").select("id,body,from_client,author_name,created_at").eq("asset_id", assetId).order("created_at");
+    setRows((data || []) as any);
+  }, [assetId]);
+  useEffect(() => {
+    load();
+    if (!supabase) return;
+    const ch = supabase.channel(`asset-thread-${assetId}`).on("postgres_changes", { event: "INSERT", schema: "public", table: "studio_asset_comments", filter: `asset_id=eq.${assetId}` }, load).subscribe();
+    return () => { supabase!.removeChannel(ch); };
+  }, [assetId, load]);
+  const post = async () => {
+    if (!supabase || !text.trim()) return;
+    setBusy(true);
+    const { error } = await supabase.from("studio_asset_comments").insert({ asset_id: assetId, project_id: projectId, body: text.trim(), from_client: false, author_name: "Studio" });
+    setBusy(false);
+    if (!error) { setText(""); load(); }
+  };
+  return (
+    <div className="space-y-1.5 pt-1">
+      <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Conversation{rows.length ? ` · ${rows.length}` : ""}</p>
+      {rows.map((c) => (
+        <div key={c.id} className={`flex ${c.from_client ? "justify-start" : "justify-end"}`}>
+          <div className="max-w-[85%] rounded-2xl px-3 py-2 text-[12.5px]" style={c.from_client ? { background: "var(--sos-warn-bg)", color: "var(--sos-text-1)" } : { background: "var(--sos-violet-soft)", color: "var(--sos-text-1)" }}>
+            <p className="text-[10.5px] font-semibold mb-0.5" style={{ color: "var(--sos-text-3)" }}>{c.from_client ? c.author_name || "Client" : "You"} · {format(parseISO(c.created_at), "d MMM, HH:mm")}</p>
+            <p className="whitespace-pre-wrap break-words">{c.body}</p>
+          </div>
+        </div>
+      ))}
+      <div className="flex gap-2">
+        <input className={`${input} flex-1 h-9`} style={fieldStyle} placeholder="Reply to the client (they're notified in the portal)…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && post()} />
+        <button type="button" disabled={busy || !text.trim()} onClick={post} className="sos-jelly inline-flex items-center gap-1.5 h-9 px-3 text-[12px] disabled:opacity-50">{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Send</button>
+      </div>
     </div>
   );
 };
