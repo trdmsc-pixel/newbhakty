@@ -127,49 +127,48 @@ export const DriveScreenView: React.FC = () => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="max-w-[1500px] mx-auto">
-      <header className="flex flex-wrap items-end justify-between gap-3 mb-5">
-        <div>
+    <div className="w-full">
+      <header className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div className="min-w-0">
           <h1 className="sos-display text-[28px] md:text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Google Drive</h1>
           <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>All your Drive accounts in one place — upload, share, set permissions and send files to client deliverables.</p>
         </div>
-        {d.accounts && d.accounts.length > 0 && (
-          <button type="button" onClick={() => d.connect()} className="h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}><Plus className="w-3.5 h-3.5" /> Add account</button>
-        )}
       </header>
       {d.accounts === null ? (
         <div className="h-[60vh] rounded-3xl animate-pulse" style={{ background: "var(--sos-surface-2)" }} />
       ) : d.accounts.length === 0 ? (
         <div className="sos-card p-4"><ConnectEmpty d={d} /></div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
-          <aside className="sos-card p-2.5 h-max lg:sticky lg:top-4">
-            <p className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Accounts</p>
-            <ul className="space-y-1">
+        <>
+          {/* Accounts: one horizontal bar across the top, with Add account at its end */}
+          <div className="sos-card p-2 mb-3 flex items-center gap-2 min-w-0">
+            <span className="hidden sm:block shrink-0 pl-2 pr-1 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Accounts</span>
+            <ul className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto sos-scroll-thin">
               {d.accounts.map((a) => (
-                <li key={a.id} className="group">
-                  <button type="button" onClick={() => d.setAcct(a.id)} className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left"
-                    style={a.id === d.acct ? { background: "var(--sos-violet-soft)" } : undefined}>
+                <li key={a.id} className="group shrink-0">
+                  <button type="button" onClick={() => d.setAcct(a.id)} title={a.email}
+                    className="flex items-center gap-2 h-11 pl-1.5 pr-2 rounded-xl text-left max-w-[300px]"
+                    style={a.id === d.acct ? { background: "var(--sos-violet-soft)" } : { background: "var(--sos-surface-2)" }}>
                     <Avatar a={a} size={30} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] font-semibold" style={{ color: a.id === d.acct ? "var(--sos-primary)" : "var(--sos-text-1)" }}>{a.name || a.email.split("@")[0]}</span>
-                      <span className="block truncate text-[11px]" style={{ color: a.needs_reconnect ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>{a.needs_reconnect ? "Signed out — reconnect" : a.email}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12.5px] font-semibold leading-tight" style={{ color: a.id === d.acct ? "var(--sos-primary)" : "var(--sos-text-1)" }}>{a.name || a.email.split("@")[0]}</span>
+                      <span className="block truncate text-[11px] leading-tight" style={{ color: a.needs_reconnect ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>{a.needs_reconnect ? "Signed out — reconnect" : a.email}</span>
                     </span>
                     <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); d.disconnect(a); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); d.disconnect(a); } }}
-                      className="p-1 rounded-md opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ color: "var(--sos-text-3)" }} title={`Disconnect ${a.email}`} aria-label={`Disconnect ${a.email}`}><LogOut className="w-3.5 h-3.5" /></span>
+                      className="p-1 rounded-md opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0" style={{ color: "var(--sos-text-3)" }} title={`Disconnect ${a.email}`} aria-label={`Disconnect ${a.email}`}><LogOut className="w-3.5 h-3.5" /></span>
                   </button>
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={() => d.connect()} className="w-full mt-1.5 flex items-center gap-2 p-2 rounded-xl text-[12.5px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
-              <span className="w-[30px] h-[30px] rounded-full grid place-items-center border border-dashed" style={{ borderColor: "var(--sos-border)" }}><Plus className="w-3.5 h-3.5" /></span> Add Google account
+            <button type="button" onClick={() => d.connect()} className="shrink-0 h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
+              <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Add account</span>
             </button>
-          </aside>
-          <section className="sos-card p-3 md:p-4 h-[calc(100vh-190px)] min-h-[520px] flex flex-col">
+          </div>
+          <section className="sos-card p-3 md:p-4 h-[calc(100dvh-230px)] min-h-[520px] flex flex-col">
             {d.current?.needs_reconnect ? <Reconnect d={d} a={d.current} />
               : d.current && <div className="flex-1 min-h-0"><DriveBrowser key={d.current.id} account={d.current} onAuthLost={d.load} /></div>}
           </section>
-        </div>
+        </>
       )}
     </div>
   );
