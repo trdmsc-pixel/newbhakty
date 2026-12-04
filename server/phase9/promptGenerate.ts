@@ -126,6 +126,8 @@ function findJobIds(result: any): string[] {
   const ids = new Set<string>();
   for (const p of payloads(result)) walk(p, (k, v) => {
     if (/job_?id$|^id$/i.test(k) && typeof v === "string" && UUID.test(v)) ids.add(v);
+    // KreatorFlow: { jobId: "<id>" } — any opaque id under an explicit job-id key
+    if (/^job_?id$/i.test(k) && typeof v === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(v)) ids.add(v);
     if (/job_?ids$/i.test(k) && Array.isArray(v)) v.forEach((x) => typeof x === "string" && UUID.test(x) && ids.add(x));
     // PixVerse-style: video_ids / image_ids / task_id as exact decimal strings
     if (/^(video|image|task)_?ids?$/i.test(k)) (Array.isArray(v) ? v : [v]).forEach((x) => (typeof x === "string" || typeof x === "number") && /^\d{3,}$/.test(String(x)) && ids.add(String(x)));
@@ -167,9 +169,15 @@ function parseJobs(result: any, ids: string[]): Job[] {
   const jobs = new Map<string, Job>();
   for (const p of payloads(result)) walk(p, (_k, v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return;
-    const id = [v.job_id, v.id, v.creationIdentifier, v.identifier].find((x) => typeof x === "string" && ids.includes(x));
+    const id = [v.job_id, v.jobId, v.id, v.creationIdentifier, v.identifier].find((x) => typeof x === "string" && ids.includes(x));
     if (!id) return;
     const urls = new Set<string>();
+    // KreatorFlow get_job: downloadUrl is the full-size original that works without signing in (resultUrl needs a browser session)
+    if (typeof v.downloadUrl === "string" && /^https:/.test(v.downloadUrl)) {
+      const prev = jobs.get(id);
+      jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [v.downloadUrl], error: v.error ? String(v.error) : prev?.error, pct: pctIn(v) ?? prev?.pct });
+      return;
+    }
     // Magnific: { results: { url, thumbnailUrl, previewUrl } } — keep the full file only.
     const main = v.results && !Array.isArray(v.results) && typeof v.results.url === "string" ? [v.results.url] : null;
     for (const m of JSON.stringify(main || v).matchAll(MEDIA_URL)) urls.add(m[0]);
@@ -429,6 +437,83 @@ export function registerPromptGenerateRoutes(app: Express) {
     }
   });
 
+  /*
+   * KreatorFlow through Kiryu, its own AI director (ask_kiryu): takes up to 6 images/clips as attachments, so a prompt with
+   * more references than generate_video's single first_frame can still use all of them.
+   *   action "plan": max_credits 0 → Kiryu plans the card(s) and prices them; nothing runs, no credits.
+   *   action "run":  run_pending on that chat with max_credits = the price the user confirmed; nothing runs past it.
+   * Attachments are public links KreatorFlow copies into the account — only sent once the user asks for a plan.
+   */
+  app.post("/api/studio-os/prompts/kiryu", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const { data: p } = await sb.from("studio_prompts").select("*").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
+    if (!p) return res.status(404).json({ error: "Prompt not found." });
+    const server = await findServer(sb, p);
+    if (!server || !/kreatorflow\.ai/i.test(server.url)) return res.status(400).json({ error: "Kiryu is KreatorFlow's — pick KreatorFlow for this prompt." });
+    const s = p.settings || {};
+    const refs: PromptRef[] = Array.isArray(p.references) ? p.references : [];
+    const media = refs.filter((r) => (r.type === "image" || r.type === "video") && (r.mirror_url || r.url));
+    const audio = refs.filter((r) => r.type === "audio");
+    if (media.length > 6) return res.status(400).json({ error: `Kiryu takes up to 6 images or clips — this prompt has ${media.length}. Nothing was sent.` });
+    if (audio.length) return res.status(400).json({ error: "Kiryu's attachments are images and clips only — remove the audio references or use the direct route. Nothing was sent." });
+    try {
+      if (req.body?.action === "run") {
+        const conversationId = String(req.body?.conversation_id || "");
+        const cap = Math.max(0, Math.floor(Number(req.body?.max_credits) || 0));
+        if (!conversationId || !cap) return res.status(400).json({ error: "Confirm Kiryu's plan and its price first." });
+        if (p.generation && /^(queued|processing|submitting)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000) return res.status(409).json({ error: "Already generating." });
+        const stamp = () => new Date().toISOString();
+        const { balance: balance_before, tool: balance_tool } = await balanceOf(server.id).catch(() => ({ balance: null, tool: null }));
+        await sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: s.model || null, quality: s.resolution || null, status: "submitting", started_at: stamp(), updated_at: stamp(), job_ids: [], previews: [], phase: "kiryu", conversation_id: conversationId } }).eq("id", p.id);
+        const out = await mcpCall(server.id, "ask_kiryu", { conversationId, run_pending: true, max_credits: cap });
+        const err = findError(out);
+        // only explicit jobId/job_id values — card and message ids are UUIDs too and get_job would not know them
+        const jobIdsIn = (o: any) => { const ids = new Set<string>(); for (const pl of payloads(o)) walk(pl, (k, v) => { if (/^job_?id$/i.test(k) && typeof v === "string" && v) ids.add(v); }); return [...ids]; };
+        let job_ids = err ? [] : jobIdsIn(out);
+        // cards can start a moment after the reply — read the chat once for their job ids
+        if (!err && !job_ids.length) job_ids = jobIdsIn(await mcpCall(server.id, "get_kiryu_chat", { conversationId, limit: 3 }).catch(() => null));
+        const reply = textOf(out).slice(0, 1500);
+        if (err || !job_ids.length) {
+          const msg = err || `Kiryu didn't start a job: ${reply.slice(0, 300) || "no reply"}`;
+          await sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, status: "failed", error: msg, phase: "kiryu", conversation_id: conversationId, started_at: stamp(), updated_at: stamp() } }).eq("id", p.id);
+          return res.status(502).json({ error: msg, reply });
+        }
+        await sb.from("studio_prompts").update({ status: "generating", generation: { server_id: server.id, server: server.name, model_id: s.model || null, quality: s.resolution || null, status: "queued", tool: "ask_kiryu", phase: "kiryu", conversation_id: conversationId, job_ids, previews: [], params: { model: s.model || null, duration: s.duration, resolution: s.resolution, aspect: s.aspect, attachments: media.length, max_credits: cap }, balance_before, balance_tool, started_at: stamp(), updated_at: stamp() } }).eq("id", p.id);
+        return res.json({ ok: true, job_ids, reply });
+      }
+
+      // plan
+      const { data: row } = await sb.from("studio_mcp_models").select("label").eq("server_id", server.id).eq("model_id", String(s.model || "")).maybeSingle();
+      const model = String(row?.label || s.model || "Seedance 2.5").replace(/\s*\(default\)/i, "");
+      const secs = parseInt(String(s.duration || ""), 10) || 5;
+      let n = 0;
+      const named = new Map(media.map((r) => [r.key, `${r.type === "video" ? "Clip" : "Image"} ${++n}`]));
+      const text = String(p.prompt || "").replace(/@([a-z]+\d+)/gi, (m0, k) => named.get(k) || m0);
+      const lines = [
+        `Make exactly one ${p.kind === "image" ? "image" : "video"} with these settings — do not change any of them; if one isn't possible, tell me instead of changing it:`,
+        `- Model: ${model}${s.model && s.model !== "default" ? ` (model key "${s.model}")` : ""}`,
+        ...(p.kind === "image" ? [] : [`- Length: ${secs} seconds`, `- Sound: ${s.audio === false ? "off" : "on"}`]),
+        ...(s.resolution ? [`- Resolution: ${s.resolution}`] : []),
+        ...(s.aspect ? [`- Aspect ratio: ${s.aspect}`] : []),
+        ...(media.length ? [`- Use all ${media.length} attached ${media.length > 1 ? "files" : "file"} as references, in this order: ${media.map((r) => `${named.get(r.key)}${r.label ? ` (${r.label})` : ""}`).join(", ")}.`] : []),
+        "", "Prompt:", text,
+        ...(p.negative ? ["", `Avoid: ${p.negative}`] : []),
+      ];
+      const out = await mcpCall(server.id, "ask_kiryu", { message: lines.join("\n"), attachments: media.map((r) => r.mirror_url || r.url), max_credits: 0 });
+      const err = findError(out);
+      if (err) return res.status(502).json({ error: err });
+      const conversationId = findKey(out, /^conversation_?id$/i);
+      // the plan's price: card-level credits / price / cost fields, summed
+      let credits = 0, priced = 0;
+      for (const pl of payloads(out)) walk(pl, (k, v) => { if (/^(credits|price|cost|estimated_?credits|credits_?cost|price_?credits|creditCost|creditsCost|estimatedCredits)$/i.test(k) && typeof v === "number" && v > 0 && v < 100000) { credits += v; priced++; } });
+      res.json({ conversation_id: conversationId, credits: priced ? credits : null, reply: textOf(out).slice(0, 2500), attachments: media.length, message: lines.join("\n") });
+    } catch (e: any) {
+      res.status(e.status || 502).json({ error: e.message || "Kiryu failed." });
+    }
+  });
+
   // Turn any result link into a lasting image/video file in Studio OS storage. Direct media links are copied;
   // share pages (Google Flow "shared/image/…", Drive-style viewers, etc.) are opened and their preview media
   // (og:image / og:video / twitter:image) is copied instead.
@@ -515,7 +600,7 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
-    const { data: p } = await sb.from("studio_prompts").select("id,kind,status,results,generation").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
+    const { data: p } = await sb.from("studio_prompts").select("id,kind,status,results,generation,project_id").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
     let g = p?.generation;
     // Recover a submit that was marked failed only because the job id came back in prose (Magnific):
     // the ids are in the error text, so pick them up and track the real job — no new generation, no credits.
@@ -601,6 +686,11 @@ export function registerPromptGenerateRoutes(app: Express) {
       const percent = status === "completed" ? 100 : live ? Math.max(g.percent || 0, Math.round(known.reduce((a, b) => a + b, 0) / jobs.length)) : g.percent ?? null;
       const next = { ...g, status, previews, jobs, percent, percent_live: live || !!g.percent_live, error: allDone && !anyOk ? jobs.map((j) => j.error).filter(Boolean).join("; ") || "Generation failed." : null, updated_at: new Date().toISOString() };
       const update: Record<string, unknown> = { generation: next };
+      if (status === "completed" && /kreator/i.test(g.server || "")) {
+        const kept = await Promise.all(previews.map((u) => mirrorRef(sb, u, p.project_id, p.kind === "image" ? "image" : "video").catch(() => u)));
+        previews.splice(0, previews.length, ...kept);
+        next.previews = previews;
+      }
       if (status === "completed") {
         const have = new Set((p.results || []).map((r: any) => r.url));
         const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));

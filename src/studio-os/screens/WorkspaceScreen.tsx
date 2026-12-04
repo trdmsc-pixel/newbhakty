@@ -960,11 +960,12 @@ const PromptCard: React.FC<{
     tick();
     return () => { stop = true; clearTimeout(t); };
   }, [live, poll]);
-  const start = async () => {
+  const start = async (kiryu?: { conversation_id: string; max_credits: number }) => {
     stale.current = gen?.started_at || p.generation?.started_at || null;
     setGenRaw({ server_id: gen?.server_id || "", server: gen?.server || "", params: gen?.params, status: "submitting", started_at: new Date().toISOString(), previews: [], percent: 0, percent_live: false });
     try {
-      await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
+      if (kiryu) await studioApi("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "run", ...kiryu } });
+      else await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
       setGenRaw((g) => (g && g.status === "submitting" ? { ...g, status: "queued" } : g));
     } catch (e: any) {
       setGenRaw((g) => ({ ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
@@ -1115,7 +1116,7 @@ const PromptCard: React.FC<{
 
       {!editing && (
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <GenerateButton p={p} gen={gen} onStart={start} copied={copied} copy={copy} onPatch={onPatch} />
+          <GenerateButton p={p} gen={gen} onStart={() => start()} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":c", claudeGenerate(p))}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
@@ -1164,7 +1165,7 @@ const PromptCard: React.FC<{
 };
 
 /* ---------- direct MCP generation ---------- */
-const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: () => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, onStart, copied, copy, onPatch }) => {
+const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: () => void; onKiryu: (k: { conversation_id: string; max_credits: number }) => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, onStart, onKiryu, copied, copy, onPatch }) => {
   const { servers, rows } = useMcpCatalog();
   const server = servers.find((s) => s.id === p.settings?.mcp) || servers.find((s) => p.tool !== "any" && toolFor(s.name) === p.tool) || servers[0];
   const models = modelsFor(server, rows, p.kind);
@@ -1191,6 +1192,35 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
     if (!await askConfirm({ title: `Generate ${p.code} on ${server.name}?`, confirmLabel: "Generate", icon: "sparkles", tone: "primary", message: `${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : ` (estimate${cost.basis ? ": " + cost.basis : ""})`}.` : `\nEstimate unavailable${exact?.note ? " — " + exact.note.replace(/^Estimate unavailable\s*[—-]\s*/, "") : ""}. The real cost is measured after it finishes.`}${exact?.warnings?.length ? `\n\n⚠ ${exact.warnings.join("\n⚠ ")}\nStudio OS will refuse this run — nothing is sent or charged.` : ""}\n\nReferences are sent to ${server.name} first.` })) return;
     onStart();
   };
+  // KreatorFlow's Kiryu (its AI director) takes up to 6 images/clips as attachments — the way to use more references than
+  // generate_video's single first_frame. Plan is free (nothing runs); the run is capped at the price Kiryu planned.
+  const isKf = /kreatorflow\.ai/i.test(server?.url || "") || /kreator/i.test(server?.name || "");
+  const media = (p.references || []).filter((x: any) => x.type === "image" || x.type === "video");
+  const [planning, setPlanning] = useState(false);
+  const kiryu = async () => {
+    if (!server || planning) return;
+    if (!await askConfirm({ title: `Plan ${p.code} with Kiryu?`, confirmLabel: "Plan (free)", icon: "sparkles", tone: "primary", message: `Kiryu, KreatorFlow's AI director, gets the prompt, your settings and all ${media.length} image/clip reference${media.length === 1 ? "" : "s"} (copied into your KreatorFlow account). It plans and prices the shot — nothing runs and no credits are spent. You confirm the price next.` })) return;
+    setPlanning(true);
+    try {
+      const r = await studioApi<{ conversation_id: string | null; credits: number | null; reply: string }>("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "plan" } });
+      if (!r.conversation_id) throw new Error(`Kiryu didn't return a chat to run: ${r.reply.slice(0, 300) || "no reply"}`);
+      let cap = r.credits;
+      if (cap == null) {
+        const typed = window.prompt(`Kiryu's plan:\n\n${r.reply.slice(0, 900)}\n\nKiryu didn't state a price Studio OS could read. Enter the most credits it may spend (nothing runs past it):`, cost ? String(Math.ceil(cost.total * 1.2)) : "");
+        cap = typed ? Math.floor(Number(typed)) : null;
+        if (!cap || !(cap > 0)) return;
+      } else if (!await askConfirm({ title: `Run Kiryu's plan for ${p.code}?`, confirmLabel: `Run · up to ${cap}`, icon: "sparkles", tone: "primary", message: `${r.reply.slice(0, 1200)}\n\nUp to ${cap} credits from your KreatorFlow account (connector price, studio +10%). Kiryu never spends past this cap.` })) return;
+      onKiryu({ conversation_id: r.conversation_id, max_credits: cap });
+    } catch (e: any) {
+      await askConfirm({ title: "Kiryu couldn't plan this", confirmLabel: "OK", message: e.message || "Kiryu failed." });
+    } finally { setPlanning(false); }
+  };
+  const kiryuBtn = isKf && !busy && media.length > 0 && p.kind === "video" ? (
+    <Btn size="sm" tone="ghost" disabled={planning} onClick={kiryu} icon={planning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bot className="w-3.5 h-3.5" />}
+      title="Send all image/clip references through Kiryu (up to 6). Planning is free; you confirm the price before anything runs.">
+      {planning ? "Kiryu is planning…" : `Kiryu · ${media.length} ref${media.length === 1 ? "" : "s"}`}
+    </Btn>
+  ) : null;
   // Higgsfield only honours Unlimited for requests from Claude chat / Cowork (and ChatGPT), not for apps calling its MCP
   // directly, so an Unlimited run is handed to Claude; it saves the result back here through the Studio OS connector.
   if (free === "unlimited" && /higgsfield/i.test(server?.name || "") && !busy) {
@@ -1207,12 +1237,15 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
     );
   }
   return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+    {kiryuBtn}
     <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
       {busy ? <span className="sos-tabular">Generating {Math.round(busyPct)}%</span> : `Generate${server ? ` on ${server.name}` : ""}`}
       {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
       {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
+    </span>
   );
 };
 
