@@ -329,6 +329,12 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
   };
 
   const toggleFinal = async (d: Deliverable) => {
+    // A delivered project keeps at least one final file — the client was told it's done.
+    const closed = project.closed_at || ["delivered", "paid"].includes(project.status);
+    if (d.is_final && closed && items.filter((x) => x.is_final).length <= 1) {
+      pushToast(`${project.code} is delivered, so it needs at least one final file. Mark another file final first, or reopen the project.`, "warn");
+      return;
+    }
     await supabase?.from("studio_deliverables").update({ is_final: !d.is_final, ...(d.is_final ? {} : { shared_with_client: true }) }).eq("id", d.id);
     pushToast(d.is_final ? "No longer marked final" : "Marked as final delivery — visible in the client portal", "success");
     reload();

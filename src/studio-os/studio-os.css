@@ -699,3 +699,21 @@
   .client-workspace .portal-mobile-nav-grid button svg { display: none; }
   .studio-os-root .sos-tabbar { scroll-padding-inline: 8px; }
 }
+
+/* 120 FPS mobile compositor tuning: isolate list/card paints & avoid per-frame gradient mask repaints on touch */
+@media (pointer: coarse), (max-width: 767px) {
+  .studio-os-root .sos-card,
+  .studio-os-root .sos-row {
+    contain: layout style;
+  }
+  .studio-os-root .sos-aurora::after {
+    animation: none;
+  }
+  .studio-os-root .sos-orb {
+    filter: blur(18px);
+    will-change: transform;
+  }
+}
+
+/* Native app: fill the screen and stop pull-to-refresh bounce. */
+.studio-os-root { min-height: 100dvh; overscroll-behavior-y: contain; }

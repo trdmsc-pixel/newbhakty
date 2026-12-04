@@ -10,6 +10,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { SheetModal } from "../motion";
 import type { ClientContact, StudioClient } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { CLIENT_TIMEZONES, cityOf, shortTimezoneLabel, utcOffsetLabel, timezoneFromPhone } from "../timezones";
 
 export interface PortalLogin {
   login_id: string;
@@ -185,7 +186,14 @@ export const ClientFormModal: React.FC<{
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Field label="Client name *"><input required value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Arculus" className={inputCls} style={inputStyle} /></Field>
             <Field label="Organisation"><input value={f.organisation} onChange={(e) => set("organisation", e.target.value)} placeholder="Legal / company name" className={inputCls} style={inputStyle} /></Field>
-            <Field label="Time zone"><input value={f.timezone} onChange={(e) => set("timezone", e.target.value)} className={inputCls} style={inputStyle} /></Field>
+            <Field label="Client's time zone">
+              <ThemedSelect value={f.timezone} onChange={(e) => set("timezone", e.target.value)} className={inputCls} style={inputStyle}>
+                {!CLIENT_TIMEZONES.some((z) => z.tz === f.timezone) && f.timezone && <option value={f.timezone}>{shortTimezoneLabel(f.timezone)}</option>}
+                {CLIENT_TIMEZONES.map((z) => (
+                  <option key={z.tz} value={z.tz}>{cityOf(z.tz)}, {z.country} · {utcOffsetLabel(z.tz)}</option>
+                ))}
+              </ThemedSelect>
+            </Field>
             <Field label="Currency">
               <ThemedSelect value={f.currency} onChange={(e) => set("currency", e.target.value)} className={inputCls} style={inputStyle}>
                 <option>INR</option>
@@ -216,7 +224,13 @@ export const ClientFormModal: React.FC<{
                 <Field label="Name"><input value={ct.name} onChange={(e) => setCt({ ...ct, name: e.target.value })} placeholder="Contact person" className={inputCls} style={inputStyle} /></Field>
                 <Field label="Role"><input value={ct.role} onChange={(e) => setCt({ ...ct, role: e.target.value })} placeholder="Producer, Marketing lead…" className={inputCls} style={inputStyle} /></Field>
                 <Field label="Email" hint="Optional — enables email updates and email sign-in."><input type="email" value={ct.email} onChange={(e) => setCt({ ...ct, email: e.target.value })} className={inputCls} style={inputStyle} /></Field>
-                <Field label="Phone / WhatsApp"><input value={ct.phone} onChange={(e) => setCt({ ...ct, phone: e.target.value, whatsapp: e.target.value })} className={inputCls} style={inputStyle} /></Field>
+                <Field label="Phone / WhatsApp"><input value={ct.phone} onChange={(e) => {
+                  const phone = e.target.value;
+                  setCt({ ...ct, phone, whatsapp: phone });
+                  // A new client's zone follows the first contact's country code until you pick one yourself.
+                  const tz = timezoneFromPhone(phone);
+                  if (tz && f.timezone === "Asia/Kolkata") set("timezone", tz);
+                }} className={inputCls} style={inputStyle} /></Field>
               </div>
             </Section>
             {ct.name.trim() ? <PortalAccessFields value={portal} onChange={setPortal} email={ct.email} /> : <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Add a contact to create their portal login.</p>}

@@ -3,6 +3,8 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { AlertCircle, CheckCircle2, Plus, Sparkles, Wallet } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
+import { effectiveStatus, outstandingOf, PayChip, toINR, fmtMoneyRaw } from "../components/Money";
+import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
 
 export const WeeklyReviewScreen: React.FC = () => {
   const {
@@ -18,6 +20,7 @@ export const WeeklyReviewScreen: React.FC = () => {
     pushToast,
   } = useStudioOS();
 
+  useMoneyHidden(); // re-render when the eye is toggled
   const today = useMemo(() => new Date(), []);
 
   const forecastRows = useMemo(() => {
@@ -57,8 +60,10 @@ export const WeeklyReviewScreen: React.FC = () => {
   }, [projects, today]);
 
   const outstandingInvoices = useMemo(() => {
-    return payments.filter((pay) => pay.status !== "paid");
+    // Same rule as Invoices and Money: drafts, paid and cancelled aren't outstanding; "sent" past its due date shows as Overdue.
+    return payments.filter((pay) => outstandingOf(pay) > 0);
   }, [payments]);
+  const outstandingTotalInr = outstandingInvoices.reduce((s, p) => s + toINR(outstandingOf(p), p.currency, settings), 0);
 
   const handleScheduleFollowUp = (projectId: string, code: string, title: string) => {
     addTask({
@@ -278,11 +283,21 @@ export const WeeklyReviewScreen: React.FC = () => {
                 {outstandingInvoices.length}
               </span>
             </div>
+            {outstandingInvoices.length > 0 && (
+              <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--sos-text-3)" }}>
+                <span>Total outstanding, in ₹</span>
+                <span className="inline-flex items-center gap-1 text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
+                  <span className="sos-tabular">{privateMoney(fmtMoneyRaw(outstandingTotalInr, "INR"))}</span>
+                  <MoneyEye size={14} />
+                </span>
+              </div>
+            )}
 
             <div className="space-y-2">
               {outstandingInvoices.map((inv) => {
                 const proj = projects.find((p) => p.id === inv.project_id);
-                const overdue = inv.status === "overdue";
+                const st = effectiveStatus(inv);
+                const due = outstandingOf(inv);
                 return (
                   <button
                     key={inv.id}
@@ -295,26 +310,15 @@ export const WeeklyReviewScreen: React.FC = () => {
                         {inv.invoice_no || "Draft Invoice"} · {proj?.emoji} {proj?.code}
                       </p>
                       <p className="text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>
-                        {inv.notes || (inv.due_at ? `Due ${inv.due_at}` : "Draft")}
+                        {proj?.title || (inv.due_at ? `Due ${inv.due_at}` : "Draft")}
+                        {inv.due_at ? ` · due ${format(parseISO(inv.due_at), "d MMM")}` : ""}
                       </p>
                     </div>
-                    <div className="text-right shrink-0 sos-tabular">
-                      <p className="text-[14px] font-bold" style={{ color: "var(--sos-text-1)" }}>
-                        {proj?.is_confidential
-                          ? "Confidential"
-                          : inv.currency === "USD"
-                          ? `$${inv.amount.toLocaleString()}`
-                          : inv.currency === "EUR"
-                          ? `€${inv.amount.toLocaleString()}`
-                          : `₹${inv.amount.toLocaleString("en-IN")}`}
-                      </p>
-                      <span
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase"
-                        style={{ color: overdue ? "var(--sos-red)" : "var(--sos-text-3)" }}
-                      >
-                        {overdue && <AlertCircle className="w-3 h-3" />}
-                        {inv.status}
+                    <div className="text-right shrink-0 sos-tabular flex flex-col items-end gap-1">
+                      <span className="text-[14px] font-bold" style={{ color: "var(--sos-text-1)" }}>
+                        {proj?.is_confidential ? "Confidential" : privateMoney(fmtMoneyRaw(toINR(due, inv.currency, settings), "INR"))}
                       </span>
+                      <PayChip status={st} />
                     </div>
                   </button>
                 );

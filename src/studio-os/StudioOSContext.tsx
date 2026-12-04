@@ -61,6 +61,8 @@ import {
   type StudioViewer,
 } from "./supabaseSync";
 
+import { supabase as sbClient } from "../lib/supabase";
+
 const STORAGE_KEY = "tcs_studio_os_phase2_v1";
 const CLOSED_DATE_KEY = "tcs_studio_os_closed_date";
 
@@ -162,7 +164,8 @@ interface StudioOSContextValue {
   toggleChecklistItem: (taskId: string, itemId: string) => void;
   moveTaskToNextWeek: (taskId: string) => void;
   addProject: (input: ProjectCreateInput) => StudioProject;
-  updateProject: (projectId: string, patch: Partial<StudioProject>) => void;
+  /** Resolves false when the change was refused (e.g. marking delivered before any final files are shared). */
+  updateProject: (projectId: string, patch: Partial<StudioProject>) => Promise<boolean>;
   deleteProject: (projectId: string) => Promise<string | null>;
   updateGate: (gateId: string, patch: Partial<StudioGate>) => void;
   updateSettings: (patch: Partial<StudioSettings>) => void;
@@ -180,6 +183,40 @@ interface StudioOSContextValue {
   dismissToast: (id: string) => void;
   /** Undo the most recent undoable action (also bound to ⌘/Ctrl+Z). */
   undoLast: () => void;
+}
+
+// ── URL ⇄ screen ─────────────────────────────────────────────
+const ROUTE_SLUGS: Record<Exclude<StudioRoute, "project_detail">, string> = {
+  today: "",
+  overview: "overview",
+  inbox: "inbox",
+  mail: "mail",
+  projects: "projects",
+  pipeline: "pipeline",
+  board: "tasks/board",
+  timeline: "timeline",
+  table: "tasks",
+  weekly_review: "weekly-review",
+  clients: "clients",
+  inquiries: "inquiries",
+  invoices: "invoices",
+  money: "money",
+  settings: "settings",
+};
+
+export function pathForRoute(route: StudioRoute, projectId?: string | null): string {
+  if (route === "project_detail") return projectId ? `/studio-os/project/${projectId}` : "/studio-os/projects";
+  const slug = ROUTE_SLUGS[route];
+  return slug ? `/studio-os/${slug}` : "/studio-os";
+}
+
+export function routeFromPath(pathname: string): { route: StudioRoute; pid: string | null } {
+  const rest = (pathname || "").replace(/^\/studio-os\/?/, "").replace(/\/+$/, "");
+  if (!rest) return { route: "today", pid: null };
+  const m = rest.match(/^project\/([0-9a-f-]{36})$/i);
+  if (m) return { route: "project_detail", pid: m[1] };
+  const hit = (Object.keys(ROUTE_SLUGS) as Array<keyof typeof ROUTE_SLUGS>).find((r) => ROUTE_SLUGS[r] === rest);
+  return { route: hit || "today", pid: null };
 }
 
 const StudioOSContext = createContext<StudioOSContextValue | null>(null);
@@ -240,9 +277,11 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const stateRef = useRef<PersistedState>(state);
   stateRef.current = state;
 
-  const [route, setRoute] = useState<StudioRoute>("today");
+  // The open screen lives in the URL (/studio-os/tasks, /studio-os/project/<id>) so refresh, Back and bookmarks keep your place.
+  const initialUrl = useMemo(() => routeFromPath(typeof window !== "undefined" ? window.location.pathname : ""), []);
+  const [route, setRoute] = useState<StudioRoute>(initialUrl.route);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
-    () => state.projects[0]?.id || INITIAL_PROJECTS[0]?.id || null
+    () => initialUrl.pid || state.projects[0]?.id || INITIAL_PROJECTS[0]?.id || null
   );
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -465,13 +504,18 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       const st = e.state as { sosRoute?: StudioRoute; pid?: string | null } | null;
-      if (!st?.sosRoute) return;
+      const fromUrl = routeFromPath(window.location.pathname);
+      const next = st?.sosRoute || fromUrl.route;
+      const pid = st?.pid || fromUrl.pid;
       fromPop.current = true;
-      if (st.pid) setSelectedProjectId(st.pid);
-      setRoute(st.sosRoute);
+      if (pid) setSelectedProjectId(pid);
+      setRoute(next);
     };
     window.addEventListener("popstate", onPop);
-    if (!window.history.state?.sosRoute) window.history.replaceState({ ...(window.history.state || {}), sosRoute: route, pid: selectedProjectId }, "");
+    if (!window.history.state?.sosRoute) {
+      const pid = route === "project_detail" ? selectedProjectId : null;
+      window.history.replaceState({ ...(window.history.state || {}), sosRoute: route, pid }, "", pathForRoute(route, pid) + window.location.search);
+    }
     return () => window.removeEventListener("popstate", onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -482,7 +526,10 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     const cur = window.history.state as { sosRoute?: StudioRoute; pid?: string | null } | null;
     if (cur?.sosRoute === route && (route !== "project_detail" || cur?.pid === selectedProjectId)) return;
-    window.history.pushState({ sosRoute: route, pid: route === "project_detail" ? selectedProjectId : null }, "");
+    const pid = route === "project_detail" ? selectedProjectId : null;
+    window.history.pushState({ sosRoute: route, pid }, "", pathForRoute(route, pid));
+    // A new screen starts at the top instead of inheriting the last screen's scroll position.
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }, [route, selectedProjectId]);
 
   const [projectFocus, setProjectFocus] = useState<(ProjectFocus & { n: number }) | null>(null);
@@ -824,7 +871,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [commitState, handleSyncError, pushToast]
   );
 
-  const updateProject = useCallback(
+  const applyProjectUpdate = useCallback(
     (projectId: string, patch: Partial<StudioProject>) => {
       const cur = stateRef.current;
       if (!cur.projects.some((p) => p.id === projectId)) return;
@@ -845,6 +892,31 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     },
     [commitState, handleSyncError]
+  );
+
+  // A project can only be closed as Delivered (or Paid) once final files have been shared,
+  // so the client never sees "Delivered" with nothing to download.
+  const updateProject = useCallback(
+    async (projectId: string, patch: Partial<StudioProject>): Promise<boolean> => {
+      const proj = stateRef.current.projects.find((p) => p.id === projectId);
+      if (!proj) return false;
+      const closing = !!patch.status && ["delivered", "paid"].includes(patch.status) && !["delivered", "paid"].includes(proj.status);
+      if (closing && syncStatusRef.current === "synced" && sbClient) {
+        const { count, error } = await sbClient
+          .from("studio_deliverables")
+          .select("id", { count: "exact", head: true })
+          .eq("project_id", projectId)
+          .eq("is_final", true)
+          .is("archived_at", null);
+        if (!error && !count) {
+          pushToast(`${proj.code}: share the final files first (project → Files → Mark final), then mark it delivered`, "warn");
+          return false;
+        }
+      }
+      applyProjectUpdate(projectId, patch);
+      return true;
+    },
+    [applyProjectUpdate, pushToast]
   );
 
   const deleteProject = useCallback(
