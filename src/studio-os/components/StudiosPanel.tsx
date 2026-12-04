@@ -115,7 +115,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   useEffect(() => { if (isOwner) check(); }, [isOwner, check]);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("studio_mcp_servers").select("*").order("position").order("created_at");
+    const { data } = await supabase.from("studio_mcp_servers").select("*").eq("purpose", "generate").order("position").order("created_at");
     if (data) setList(data as Studio[]);
   }, []);
   useEffect(() => { load(); }, [load]);

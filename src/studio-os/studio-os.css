@@ -735,3 +735,29 @@
 .studio-os-root .sos-scroll-thin { scrollbar-width: thin; scrollbar-color: var(--sos-border) transparent; }
 .studio-os-root .sos-scroll-thin::-webkit-scrollbar { width: 6px; }
 .studio-os-root .sos-scroll-thin::-webkit-scrollbar-thumb { background: var(--sos-border); border-radius: 6px; }
+
+/* ── WhatsApp screen ─────────────────────────────────────── */
+.studio-os-root {
+  --sos-wa-wall: #EFEAE2;
+  --sos-wa-in: #FFFFFF;
+  --sos-wa-out: #D9FDD3;
+  --sos-wa-sys: #FFFFFF;
+  --sos-wa-quote: rgba(11, 20, 26, 0.05);
+  --sos-wa-dot: rgba(11, 20, 26, 0.045);
+  --sos-wa-link: #027EB5;
+}
+.studio-os-root.studio-os-dark {
+  --sos-wa-wall: #0B141A;
+  --sos-wa-in: #202C33;
+  --sos-wa-out: #005C4B;
+  --sos-wa-sys: #182229;
+  --sos-wa-quote: rgba(255, 255, 255, 0.07);
+  --sos-wa-dot: rgba(255, 255, 255, 0.035);
+  --sos-wa-link: #8EDCFF;
+}
+.sos-wa-wall {
+  background-color: var(--sos-wa-wall);
+  background-image: radial-gradient(var(--sos-wa-dot) 1.2px, transparent 1.4px), radial-gradient(var(--sos-wa-dot) 1.2px, transparent 1.4px);
+  background-size: 22px 22px;
+  background-position: 0 0, 11px 11px;
+}

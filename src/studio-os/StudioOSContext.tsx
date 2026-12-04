@@ -194,6 +194,7 @@ const ROUTE_SLUGS: Record<Exclude<StudioRoute, "project_detail">, string> = {
   inbox: "inbox",
   mail: "mail",
   drive: "drive",
+  whatsapp: "whatsapp",
   projects: "projects",
   pipeline: "pipeline",
   board: "tasks/board",

@@ -121,7 +121,7 @@ const DONE = /^(completed|succeeded|success|done|finished)$/;
 const FAIL = /^(failed|error|nsfw|ip_detected|cancel+ed|rejected)$/;
 
 async function findServer(sb: any, p: any) {
-  const { data: servers } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true).order("position");
+  const { data: servers } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true).eq("purpose", "generate").order("position");
   const list = servers || [];
   return list.find((s: any) => s.id === p.settings?.mcp) || list.find((s: any) => p.tool !== "any" && s.name.toLowerCase().includes(p.tool)) || list[0] || null;
 }

@@ -18,6 +18,7 @@ import { AssignMembersModal, MemberStack } from "../components/Team";
 import { ProjectMoneyTab } from "../components/Money";
 import { supabase } from "../../lib/supabase";
 import { ProjectDeliverablesTab, SendForApprovalModal } from "../components/ProjectDeliverables";
+import { ProjectWhatsApp } from "../components/ProjectWhatsApp";
 import { ApprovalHistory, AssetsAdmin, ChangeRequestsAdmin, ProjectMessagesPanel, ReviewCommentsAdmin, ShotsAdmin, useFocusFlash } from "../components/ProductionAdmin";
 import { computeGenerationEstimate } from "../forecastEngine";
 import { GateStatus, GenerationBlockStatus, type StudioGate, type StudioTask, type StudioProject } from "../types";
@@ -929,6 +930,7 @@ export const ProjectDetailScreen: React.FC = () => {
           {tab === "changes" && <ChangeRequestsAdmin project={project} focus={focusKey} />}
           {tab === "production" && <ShotsAdmin project={project} gates={projectGates} focus={focusKey} />}
           {tab === "assets" && <AssetsAdmin project={project} focus={focusKey} />}
+          {tab === "overview" && isOwner && <ProjectWhatsApp projectId={project.id} clientId={project.client_id} />}
           {tab === "overview" && <ApprovalHistory projectId={project.id} />}
           {tab === "list" && <TableScreen projectFilterId={project.id} />}
           {tab === "board" && <BoardScreen projectFilterId={project.id} />}

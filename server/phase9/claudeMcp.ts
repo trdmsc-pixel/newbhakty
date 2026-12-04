@@ -639,7 +639,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
     }
 
     case "list_studios": {
-      const { data, error } = await sb.from("studio_mcp_servers").select("name, url, transport, auth, capabilities, enabled").order("position");
+      const { data, error } = await sb.from("studio_mcp_servers").select("name, url, transport, auth, capabilities, enabled").eq("purpose", "generate").order("position");
       if (error) throw new Error(error.message);
       return data || [];
     }
@@ -745,7 +745,7 @@ export function registerClaudeMcpRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
-    const { data } = await sb.from("studio_mcp_servers").select("id, url").eq("enabled", true).limit(20);
+    const { data } = await sb.from("studio_mcp_servers").select("id, url").eq("enabled", true).eq("purpose", "generate").limit(20);
     const rows = (data || []).filter((r: any) => /^https:\/\//.test(r.url));
     const results = await Promise.all(rows.map(async (r: any) => ({ id: r.id, ...(await probeMcp(r.url)), checked_at: new Date().toISOString() })));
     res.json({ results });

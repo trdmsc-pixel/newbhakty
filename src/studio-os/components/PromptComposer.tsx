@@ -30,7 +30,7 @@ export function useMcpCatalog() {
   const [rows, setRows] = useState<McpModelRow[]>([]);
   const load = useCallback(async () => {
     const [{ data: s }, { data: m }] = await Promise.all([
-      supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).order("position"),
+      supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).eq("purpose", "generate").order("position"),
       supabase.from("studio_mcp_models").select("*").eq("enabled", true).order("position"),
     ]);
     // An MCP whose synced catalog holds only agent models (Descript) can't generate images/videos — keep it out of the picker.
