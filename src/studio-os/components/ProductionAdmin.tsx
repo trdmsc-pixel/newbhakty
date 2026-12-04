@@ -22,6 +22,8 @@ import type { StudioGate, StudioProject } from "../types";
 import { resolveStudioReviewUrl, uploadReviewImage, useProjectDeliverables } from "./ProjectDeliverables";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { PreviewImg } from "../../components/PreviewImg";
+import { fullUrl } from "../../lib/imagePreview";
 
 // ───────────────────────────────────────────────────────────── shared bits
 const card = "sos-card p-5 md:p-6 space-y-4";
@@ -511,24 +513,7 @@ interface AssetVersion {
 }
 
 const isImage = (u?: string | null) => Boolean(u && (/^storage:\/\/studio-review\//.test(u) || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u)));
-const Thumb: React.FC<{ url: string | null; className?: string }> = ({ url, className }) => {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let off = false;
-    if (url && isImage(url)) (url.startsWith("storage://") ? resolveStudioReviewUrl(url) : Promise.resolve(url)).then((u) => !off && setSrc(u || null));
-    else setSrc(null);
-    return () => {
-      off = true;
-    };
-  }, [url]);
-  return src ? (
-    <img src={src} alt="" className={`object-cover ${className || ""}`} loading="lazy" />
-  ) : (
-    <span className={`flex items-center justify-center ${className || ""}`} style={{ background: "var(--sos-surface-2)" }}>
-      {url ? <FileText className="w-5 h-5" style={{ color: "var(--sos-text-3)" }} /> : <ImageIcon className="w-5 h-5" style={{ color: "var(--sos-text-3)" }} />}
-    </span>
-  );
-};
+const Thumb: React.FC<{ url: string | null; className?: string; width?: number }> = ({ url, className, width = 120 }) => <PreviewImg url={url} width={width} className={className} />;
 
 export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> = ({ project, focus }) => {
   const { pushToast } = useStudioOS();
@@ -722,117 +707,107 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                 const vs = versions.filter((v) => v.asset_id === a.id);
                 const cur = vs.find((v) => v.id === a.current_version_id) || vs[0];
                 const open = openId === a.id;
-                const fieldsFor = (BIBLE_KINDS.find((k) => k.id === a.kind)?.fields || []) as readonly string[];
                 return (
-                  <div key={a.id} data-focus={`asset:${a.id}`} className="rounded-[18px] border overflow-hidden" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
+                  <div key={a.id} data-focus={`asset:${a.id}`} className={`rounded-[18px] border overflow-hidden transition-shadow ${open ? "xl:col-span-2 shadow-[0_8px_30px_rgba(20,20,40,0.08)]" : ""}`} style={{ borderColor: open ? "var(--sos-primary)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
                     <button type="button" onClick={() => setOpenId(open ? null : a.id)} className="w-full text-left flex items-center gap-3 p-3">
-                      <Thumb url={cur?.url || null} className="w-14 h-14 rounded-[12px] shrink-0" />
+                      {!open && <Thumb url={cur?.url || null} className="w-14 h-14 rounded-[12px] shrink-0" />}
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{a.name}</span>
-                        <span className="flex flex-wrap items-center gap-1.5 mt-1">
-                          <Chip tone={TONES[st.tone]}>{st.label}</Chip>
-                          {vs.length > 0 && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{vs.length} version{vs.length > 1 ? "s" : ""}</span>}
-                          {!a.portal_visible && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· hidden</span>}
-                          {(a.episodes || []).length > 0 && <span className="text-[11px] font-semibold" style={{ color: "var(--sos-primary)" }}>· {(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
-                          {a.gate_id && gates.find((g) => g.id === a.gate_id) && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· {gates.find((g) => g.id === a.gate_id)!.name}</span>}
-                          {a.source_prompt_id && srcCodes[a.source_prompt_id] && <span className="text-[11px]" style={{ color: "#0F9F8F" }}>· from {srcCodes[a.source_prompt_id]}</span>}
+                        <span className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[15px] font-bold truncate" style={{ color: "var(--sos-text-1)" }}>{a.name}</span>
+                          <span className="inline-flex items-center h-6 px-2.5 rounded-full text-[12px] font-semibold whitespace-nowrap" style={{ background: TONES[st.tone][0], color: TONES[st.tone][1] }}>{st.label}</span>
+                        </span>
+                        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
+                          {vs.length > 0 && <span>{vs.length} version{vs.length > 1 ? "s" : ""}</span>}
+                          {!a.portal_visible && a.status !== "draft" && <span>· hidden from client</span>}
+                          {(a.episodes || []).length > 0 && <span className="font-semibold" style={{ color: "var(--sos-primary)" }}>· {(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
+                          {a.gate_id && gates.find((g) => g.id === a.gate_id) && <span>· {gates.find((g) => g.id === a.gate_id)!.name}</span>}
+                          {a.source_prompt_id && srcCodes[a.source_prompt_id] && <span style={{ color: "#0F9F8F" }}>· from {srcCodes[a.source_prompt_id]}</span>}
                         </span>
                       </span>
                       {open ? <ChevronDown className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />}
                     </button>
                     {open && (
-                      <div className="px-3 pb-3 space-y-3">
-                        <input key={`n-${a.id}-${a.name}`} className={`${input} w-full h-9 font-semibold`} style={fieldStyle} placeholder="Name (shown in bold to the client)" defaultValue={a.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== a.name && patch(a.id, { name: e.target.value.trim().slice(0, 120) })} />
-                        <textarea rows={2} className={area} style={fieldStyle} placeholder="What it is — the client sees this under the name" defaultValue={a.description || ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
-                        <div className="grid sm:grid-cols-[1fr_auto] gap-2 items-start">
-                          {epTotal > 1 ? (
+                      <div className="px-3 pb-3 grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+                        {/* one preview — compressed, larger; click for the original */}
+                        <div className="space-y-2">
+                          <button type="button" onClick={async () => { const u = cur?.url && (await fullUrl(cur.url)); if (u) window.open(u, "_blank", "noopener"); }} className="block w-full rounded-[14px] overflow-hidden" title="Open the original">
+                            <Thumb url={cur?.url || null} width={560} className="w-full aspect-[4/3] rounded-[14px]" />
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {vs.map((v) => (
+                              <button key={v.id} type="button" onClick={() => a.current_version_id !== v.id && patch(a.id, { current_version_id: v.id })} title={a.current_version_id === v.id ? "Current version" : "Make current"} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={a.current_version_id === v.id || (!a.current_version_id && v === cur) ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                                {v.label || `v${v.version}`} <span className="opacity-60 font-normal">{format(parseISO(v.created_at), "d MMM")}</span>
+                                {a.approved_version_id === v.id && <CheckCircle2 className="w-3 h-3" style={{ color: "#17A35B" }} />}
+                              </button>
+                            ))}
+                            <button type="button" disabled={busy === a.id} onClick={() => { uploadFor.current = a.id; fileRef.current?.click(); }} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
+                              {busy === a.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} Upload
+                            </button>
+                            <button type="button" onClick={async () => { const u = await askPrompt("Link to this version (Drive, Frame.io, PDF, YouTube…)"); if (u && /^https?:\/\//.test(u.trim())) addVersion(a, u.trim()); }} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
+                              <Paperclip className="w-3 h-3" /> Link
+                            </button>
+                          </div>
+                        </div>
+                        <div className="space-y-3 min-w-0">
+                          <input key={`n-${a.id}-${a.name}`} className={`${input} w-full h-10 font-bold text-[15px]`} style={fieldStyle} placeholder="Name (shown in bold to the client)" defaultValue={a.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== a.name && patch(a.id, { name: e.target.value.trim().slice(0, 120) })} />
+                          <textarea key={`d-${a.id}-${a.description || ""}`} rows={2} className={area} style={fieldStyle} placeholder="What it is — the client sees this under the name" defaultValue={a.description && !/^From Workspace\b/.test(a.description) ? a.description : ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="space-y-0.5 min-w-0" title="Characters & assets show in the portal's Characters section; briefs, storyboards and concepts in its Creative Hub">
+                              <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Section</span>
+                              <select className={`${input} w-full h-9`} style={fieldStyle} value={a.kind} onChange={(e) => { patch(a.id, { kind: e.target.value }); setKind(e.target.value); }}>
+                                <optgroup label="Characters & assets">{BIBLE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
+                                <optgroup label="Creative Hub">{CREATIVE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
+                              </select>
+                            </label>
+                            <label className="space-y-0.5 min-w-0">
+                              <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Milestone</span>
+                              <select className={`${input} w-full h-9`} style={fieldStyle} value={a.gate_id || ""} onChange={(e) => patch(a.id, { gate_id: e.target.value || null })}>
+                                <option value="">No milestone</option>
+                                {gates.map((g) => <option key={g.id} value={g.id}>{g.episode ? `Ep ${g.episode} · ` : ""}{g.name}</option>)}
+                              </select>
+                            </label>
+                          </div>
+                          {epTotal > 1 && (
                             <div>
                               <p className="text-[11px] font-semibold mb-1" style={{ color: "var(--sos-text-3)" }}>Episodes</p>
                               <div className="flex flex-wrap gap-1">
                                 {Array.from({ length: epTotal }, (_, i) => i + 1).map((n) => {
                                   const on = (a.episodes || []).includes(n);
-                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-8 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums" style={on ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
+                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-7 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-colors" style={on ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
                                 })}
                               </div>
                             </div>
-                          ) : <span />}
-                          <div className="flex gap-2 flex-wrap">
-                          <label className="space-y-0.5 min-w-[170px]" title="Characters & assets show in the portal's Characters section; briefs, storyboards and concepts in its Creative Hub">
-                            <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Section</span>
-                            <select className={`${input} w-full h-9`} style={fieldStyle} value={a.kind} onChange={(e) => { patch(a.id, { kind: e.target.value }); setKind(e.target.value); }}>
-                              <optgroup label="Characters & assets">{BIBLE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
-                              <optgroup label="Creative Hub">{CREATIVE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
-                            </select>
-                          </label>
-                          <label className="space-y-0.5 min-w-[200px]">
-                            <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Milestone</span>
-                            <select className={`${input} w-full h-9`} style={fieldStyle} value={a.gate_id || ""} onChange={(e) => patch(a.id, { gate_id: e.target.value || null })}>
-                              <option value="">No milestone</option>
-                              {gates.map((g) => <option key={g.id} value={g.id}>{g.episode ? `Ep ${g.episode} · ` : ""}{g.name}</option>)}
-                            </select>
-                          </label>
-                          </div>
-                        </div>
-                        {fieldsFor.length > 0 && (
-                          <div className="grid grid-cols-2 gap-2">
-                            {fieldsFor.map((f) => (
-                              <label key={f} className="space-y-0.5">
-                                <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{f}</span>
-                                <input className={`${input} w-full h-9`} style={fieldStyle} defaultValue={a.details?.[f] || ""} onBlur={(e) => (e.target.value || "") !== (a.details?.[f] || "") && patch(a.id, { details: { ...(a.details || {}), [f]: e.target.value } })} />
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                        <div className="space-y-1.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Versions</p>
-                          {vs.map((v) => (
-                            <div key={v.id} className="flex items-center gap-2 text-[13px]">
-                              <Thumb url={v.url} className="w-9 h-9 rounded-[8px] shrink-0" />
-                              <button type="button" onClick={async () => v.url && window.open((await resolveStudioReviewUrl(v.url)) || v.url, "_blank", "noopener")} className="min-w-0 flex-1 text-left truncate" style={{ color: "var(--sos-text-1)" }}>
-                                {v.label || `v${v.version}`} <span style={{ color: "var(--sos-text-3)" }}>· {format(parseISO(v.created_at), "d MMM")}</span>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>
+                            {a.status !== "in_review" && a.status !== "locked" && (
+                              <>
+                                <button type="button" onClick={() => sendForReview(a)} className="sos-jelly sos-jelly-amber inline-flex items-center gap-1.5 h-8 px-3 text-[12px]"><Send className="w-3.5 h-3.5" /> Send for client review</button>
+                                <button type="button" onClick={() => sendForReview(a, true)} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]" title="Appears in the client's portal and notifications, without an email">Share quietly</button>
+                              </>
+                            )}
+                            {a.status === "approved" && (
+                              <button type="button" onClick={() => patch(a.id, { status: "locked" })} className="sos-jelly sos-jelly-ink inline-flex items-center gap-1.5 h-8 px-3 text-[12px]"><Lock className="w-3.5 h-3.5" /> Lock reference</button>
+                            )}
+                            {a.status === "locked" && (
+                              <button type="button" onClick={async () => await askConfirm(`Unlock "${a.name}"? It goes back to Approved.`) && patch(a.id, { status: "approved" })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]"><RotateCcw className="w-3.5 h-3.5" /> Unlock</button>
+                            )}
+                            {a.status !== "draft" && (
+                              <button type="button" onClick={() => patch(a.id, { portal_visible: !a.portal_visible })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]">
+                                {a.portal_visible ? <><EyeOff className="w-3.5 h-3.5" /> Hide</> : <><Eye className="w-3.5 h-3.5" /> Show</>}
                               </button>
-                              {a.approved_version_id === v.id && <Chip tone={TONES.green}><CheckCircle2 className="w-3 h-3" /> approved</Chip>}
-                              {a.current_version_id !== v.id && (
-                                <button type="button" onClick={() => patch(a.id, { current_version_id: v.id })} className="text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>Make current</button>
-                              )}
-                            </div>
-                          ))}
-                          <div className="flex flex-wrap gap-2">
-                            <button type="button" disabled={busy === a.id} onClick={() => { uploadFor.current = a.id; fileRef.current?.click(); }} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]">
-                              {busy === a.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} Upload image
-                            </button>
-                            <button type="button" onClick={async () => { const u = await askPrompt("Link to this version (Drive, Frame.io, PDF, YouTube…)"); if (u && /^https?:\/\//.test(u.trim())) addVersion(a, u.trim()); }} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px]">
-                              <Paperclip className="w-3.5 h-3.5" /> Add link
+                            )}
+                            <label className="inline-flex items-center gap-1.5 text-[12px]" style={{ color: "var(--sos-text-2)" }}>
+                              <input type="checkbox" checked={a.downloadable} onChange={(e) => patch(a.id, { downloadable: e.target.checked })} /> Client can download
+                            </label>
+                            <button type="button" onClick={async () => await askConfirm(`Remove "${a.name}"?`) && patch(a.id, { archived_at: new Date().toISOString() } as any)} className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "#B42318" }}>
+                              <Trash2 className="w-3.5 h-3.5" /> Remove
                             </button>
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t" style={{ borderColor: "var(--sos-border)" }}>
-                          {a.status !== "in_review" && a.status !== "locked" && (
-                            <>
-                              <button type="button" onClick={() => sendForReview(a)} className="sos-jelly sos-jelly-amber inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><Send className="w-3.5 h-3.5" /> Send for client review</button>
-                              <button type="button" onClick={() => sendForReview(a, true)} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2" title="Appears in the client's portal and notifications, without an email">Share quietly</button>
-                            </>
-                          )}
-                          {a.status === "approved" && (
-                            <button type="button" onClick={() => patch(a.id, { status: "locked" })} className="sos-jelly sos-jelly-ink inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><Lock className="w-3.5 h-3.5" /> Lock reference</button>
-                          )}
-                          {a.status === "locked" && (
-                            <button type="button" onClick={async () => await askConfirm(`Unlock "${a.name}"? It goes back to Approved.`) && patch(a.id, { status: "approved" })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2"><RotateCcw className="w-3.5 h-3.5" /> Unlock</button>
-                          )}
-                          {a.status !== "draft" && (
-                            <button type="button" onClick={() => patch(a.id, { portal_visible: !a.portal_visible })} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-8 px-3 text-[12px] mt-2">
-                              {a.portal_visible ? <><EyeOff className="w-3.5 h-3.5" /> Hide</> : <><Eye className="w-3.5 h-3.5" /> Show</>}
-                            </button>
-                          )}
-                          <label className="inline-flex items-center gap-1.5 text-[12px] mt-2" style={{ color: "var(--sos-text-2)" }}>
-                            <input type="checkbox" checked={a.downloadable} onChange={(e) => patch(a.id, { downloadable: e.target.checked })} /> Client can download
-                          </label>
-                          <button type="button" onClick={async () => await askConfirm(`Remove "${a.name}"?`) && patch(a.id, { archived_at: new Date().toISOString() } as any)} className="ml-auto mt-2 inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "#B42318" }}>
-                            <Trash2 className="w-3.5 h-3.5" /> Remove
-                          </button>
-                        </div>
+                        <div className="md:col-span-2 space-y-3">
                         <AssetThread projectId={project.id} assetId={a.id} />
                         <ApprovalHistory projectId={project.id} entityId={a.id} compact />
+                        </div>
                       </div>
                     )}
                   </div>

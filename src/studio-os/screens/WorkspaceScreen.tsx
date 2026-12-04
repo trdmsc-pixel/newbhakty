@@ -130,11 +130,15 @@ const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none bor
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 /* ---------- screen ---------- */
+/** Survives leaving and re-opening the tab, so Workspace paints instantly on return. */
+let promptCache: PromptRow[] | null = null;
+
 export const WorkspaceScreen: React.FC = () => {
   const { projects, clients, tasks, openProject, toggleTaskDone, pushToast, isOwner } = useStudioOS() as any;
   const { copied, copy } = useCopy();
-  const [prompts, setPrompts] = useState<PromptRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [prompts, setPromptsRaw] = useState<PromptRow[]>(() => promptCache || []);
+  const [loading, setLoading] = useState(() => !promptCache);
+  const setPrompts = useCallback((rows: PromptRow[]) => { promptCache = rows; setPromptsRaw(rows); }, []);
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
@@ -152,17 +156,21 @@ export const WorkspaceScreen: React.FC = () => {
   const [askKind, setAskKind] = useState<Kind>("video");
 
   const load = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
+    if (!quiet && !promptCache) setLoading(true);
     const { data, error } = await supabase.from("studio_prompts").select("*").is("archived_at", null).order("position").order("created_at");
     if (!error && data) setPrompts(data as PromptRow[]);
     setLoading(false);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  // cached rows show instantly on return; refresh quietly behind them
+  useEffect(() => { load(Boolean(promptCache)); }, [load]);
   // Claude pushes prompts from outside — keep the panel live.
   useEffect(() => {
-    const ch = supabase.channel("studio-prompts-live").on("postgres_changes", { event: "*", schema: "public", table: "studio_prompts" }, () => load(true)).subscribe();
+    let queued: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => { if (queued) return; queued = setTimeout(() => { queued = null; load(true); }, 400); };
+    // a fresh channel per mount — reusing one name while the old one is still closing stalls the subscribe
+    const ch = supabase.channel(`studio-prompts-live-${Math.random().toString(36).slice(2, 8)}`).on("postgres_changes", { event: "*", schema: "public", table: "studio_prompts" }, bump).subscribe();
     const t = setInterval(() => document.visibilityState === "visible" && load(true), 30000);
-    return () => { supabase.removeChannel(ch); clearInterval(t); };
+    return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
   }, [load]);
 
   const allProjects: StudioProject[] = projects || [];

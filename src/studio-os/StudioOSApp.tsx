@@ -61,6 +61,11 @@ const DriveScreen = lazy(() => import("./components/GoogleDrive").then((m) => ({
 const MailScreen = lazy(() => import("./screens/MailScreen").then((m) => ({ default: m.MailScreen })));
 const StudioCopilot = lazy(() => import("./components/StudioCopilot").then((m) => ({ default: m.StudioCopilot })));
 const MoneyScreen = lazy(() => import("./screens/MoneyScreen").then((m) => ({ default: m.MoneyScreen })));
+// Warm the heavier screens once the app is idle so the first switch to them is instant.
+if (typeof window !== "undefined") {
+  const idle = (window as any).requestIdleCallback || ((f: () => void) => setTimeout(f, 1800));
+  idle(() => { import("./screens/WorkspaceScreen"); import("./screens/ProjectDetailScreen").catch(() => {}); });
+}
 import { InboxProvider, useInbox } from "./InboxContext";
 import { NewProjectModal } from "./components/NewProjectModal";
 import { EveningShutdownModal, StudioClosedOverlay } from "./components/EveningShutdownModal";

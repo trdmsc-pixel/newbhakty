@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  AlertCircle, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, Clapperboard, Columns2, Download, FileText, GitPullRequestArrow, Image as ImageIcon,
+  AlertCircle, ArrowRight, Check, ChevronLeft, Maximize2, CheckCircle2, ChevronDown, ChevronRight, Clapperboard, Columns2, Download, FileText, GitPullRequestArrow, Image as ImageIcon,
   Inbox, ListChecks, Loader2, Lock, Mail, MessageSquare, Paperclip, PenLine, Plus, Printer, Reply, RotateCcw, Send, Sparkles, Upload, X,
 } from "lucide-react";
 import { supabase } from "./portalSupabase";
@@ -15,6 +15,8 @@ import { ReviewMedia, type ReviewMediaHandle, fmtTime, parseTime } from "../revi
 import { Receipt } from "../review/Receipt";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../components/ConfirmDialog";
+import { PreviewImg } from "../components/PreviewImg";
+import { downloadUrl, fullUrl, prefetchImage } from "../lib/imagePreview";
 
 // ───────────────────────────────────────────────────────────── shared
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -417,28 +419,24 @@ const ASSET_STATUS: Record<string, { label: string; t: keyof typeof Tone }> = {
 };
 
 const isImg = (u?: string | null) => Boolean(u && (u.startsWith("storage://studio-review/") || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u)));
-const Img: React.FC<{ url: string | null; className?: string; alt?: string }> = ({ url, className, alt = "" }) => {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let off = false;
-    if (url && isImg(url)) resolvePortalUrl(url).then((u) => !off && setSrc(u || null));
-    else setSrc(null);
-    return () => {
-      off = true;
-    };
-  }, [url]);
-  return src ? (
-    <img src={src} alt={alt} loading="lazy" className={`object-cover ${className || ""}`} />
-  ) : (
-    <span className={`flex items-center justify-center ${className || ""}`} style={{ background: "linear-gradient(135deg, var(--sos-violet-soft), var(--sos-surface-2))" }}>
-      {url ? <FileText className="w-6 h-6" style={{ color: "var(--sos-primary)" }} /> : <ImageIcon className="w-6 h-6" style={{ color: "var(--sos-text-3)" }} />}
-    </span>
-  );
+const Img: React.FC<{ url: string | null; className?: string; alt?: string; width?: number; fit?: "cover" | "contain" }> = ({ url, className, alt = "", width = 720, fit }) => (
+  <PreviewImg url={url} width={width} className={className} alt={alt} fit={fit} client={supabase} iconSize="w-6 h-6" />
+);
+
+/** Save a file without leaving the portal (signed download URL keeps the asset's name). */
+const saveFile = async (url: string, name: string) => {
+  const u = await downloadUrl(url, name, supabase);
+  if (!u) return;
+  const el = document.createElement("a");
+  el.href = u; el.rel = "noopener"; el.download = "";
+  document.body.appendChild(el); el.click(); el.remove();
 };
 
-const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => void }> = ({ a, versions, onDone }) => {
+const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => void; vId?: string | null; setVId?: (id: string) => void; inViewer?: boolean }> = ({ a, versions, onDone, vId: vIdP, setVId: setVIdP, inViewer }) => {
   const { canApprove } = usePortalRole();
-  const [vId, setVId] = useState(a.current_version_id || versions[0]?.id || null);
+  const [vIdS, setVIdS] = useState(a.current_version_id || versions[0]?.id || null);
+  const vId = vIdP !== undefined ? vIdP : vIdS;
+  const setVId = setVIdP || setVIdS;
   const [mode, setMode] = useState<null | "changes">(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -456,17 +454,17 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
     setNote("");
     onDone();
   };
-  const open = async (url: string) => window.open((await resolvePortalUrl(url)) || url, "_blank", "noopener");
+  const open = async (url: string) => window.open((await fullUrl(url, supabase)) || url, "_blank", "noopener");
   return (
     <div className="space-y-3">
-      {v?.url && (isImg(v.url) ? (
+      {!inViewer && v?.url && (isImg(v.url) ? (
         <button type="button" onClick={() => open(v.url!)} className="block w-full rounded-[16px] overflow-hidden" aria-label="Open full size">
           <Img url={v.url} className="w-full max-h-[480px]" alt={a.name} />
         </button>
       ) : (
         <button type="button" onClick={() => open(v.url!)} className="sos-jelly sos-jelly-ghost h-10 px-4 text-[13px] inline-flex items-center gap-2"><FileText className="w-4 h-4" /> Open {v.label || "document"}</button>
       ))}
-      {versions.length > 1 && (
+      {!inViewer && versions.length > 1 && (
         <div className="flex flex-wrap gap-1.5">
           {versions.map((x) => (
             <button key={x.id} type="button" onClick={() => setVId(x.id)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1" style={x.id === v?.id ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
@@ -475,7 +473,7 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
           ))}
         </div>
       )}
-      {a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[14px] whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
+      {!inViewer && a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[14px] whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
       {Object.entries(a.details || {}).filter(([, val]) => val).length > 0 && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
           {Object.entries(a.details).filter(([, val]) => val).map(([k, val]) => (
@@ -486,8 +484,8 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
           ))}
         </dl>
       )}
-      {a.downloadable && v?.url && (
-        <button type="button" onClick={() => open(v.url!)} className="inline-flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: "var(--sos-primary)" }}><Download className="w-4 h-4" /> Download</button>
+      {a.downloadable && v?.url && !inViewer && (
+        <button type="button" onClick={() => saveFile(v.url!, a.name)} className="inline-flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: "var(--sos-primary)" }}><Download className="w-4 h-4" /> Download</button>
       )}
       {a.status === "in_review" && canApprove && (
         mode === "changes" ? (
@@ -509,6 +507,122 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
       {a.status === "locked" && <p className="text-[12px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-3)" }}><Lock className="w-3.5 h-3.5" /> Locked as the official reference — the studio keeps every shot consistent with it.</p>}
       {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
       <AssetComments assetId={a.id} versionId={v?.id || null} />
+    </div>
+  );
+};
+
+/** Full-screen viewer: big image, versions, download, approve / request changes and notes — without leaving the portal. */
+const AssetViewer: React.FC<{ list: PAsset[]; versions: PVersion[]; id: string | null; onClose: () => void; onMove: (id: string) => void; onDone: () => void }> = ({ list, versions, id, onClose, onMove, onDone }) => {
+  const a = list.find((x) => x.id === id) || null;
+  const vs = a ? versions.filter((v) => v.asset_id === a.id) : [];
+  const [vId, setVId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(false);
+  useEffect(() => { setVId(a ? a.current_version_id || vs[0]?.id || null : null); setZoom(false); }, [a?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const v = vs.find((x) => x.id === vId) || vs[0];
+  const idx = a ? list.findIndex((x) => x.id === a.id) : -1;
+  const go = (d: number) => { if (idx < 0 || list.length < 2) return; onMove(list[(idx + d + list.length) % list.length].id); };
+  useEffect(() => {
+    if (!a) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest("input,textarea")) return;
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") go(1);
+      if (e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    // warm the neighbours so arrowing is instant
+    [list[idx + 1], list[idx - 1]].forEach((n) => { const nv = n && versions.find((x) => x.id === n.current_version_id); prefetchImage(nv?.url, 1600, supabase); });
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = a ? ASSET_STATUS[a.status] || ASSET_STATUS.approved : null;
+  return (
+    <AnimatePresence>
+      {a && (
+        <motion.div key="viewer" className="fixed inset-0 z-[80] flex items-stretch md:items-center justify-center md:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+          <motion.div className="absolute inset-0" style={{ background: "rgba(10,10,18,0.72)", backdropFilter: "blur(10px)" }} onClick={onClose} />
+          <motion.div
+            role="dialog" aria-modal="true" aria-label={a.name}
+            initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.32, ease: EASE }}
+            className="relative w-full max-w-[1280px] md:max-h-[92vh] md:rounded-[24px] overflow-hidden flex flex-col md:flex-row"
+            style={{ background: "var(--sos-surface)", boxShadow: "0 30px 80px -20px rgba(0,0,0,.5)" }}
+          >
+            {/* image */}
+            <div className="relative md:flex-1 min-h-[46vh] md:min-h-0 flex flex-col" style={{ background: "#0d0d12" }}>
+              <div className="relative flex-1 min-h-[40vh]">
+                <AnimatePresence mode="wait">
+                  <motion.div key={`${a.id}-${v?.id}-${zoom}`} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+                    {v?.url && isImg(v.url) ? (
+                      zoom ? <OriginalImg url={v.url} alt={a.name} /> : <Img url={v.url} width={1600} fit="contain" className="w-full h-full" alt={a.name} />
+                    ) : (
+                      <div className="w-full h-full grid place-items-center">
+                        {v?.url ? <button type="button" onClick={async () => window.open((await fullUrl(v.url!, supabase)) || v.url!, "_blank", "noopener")} className="sos-jelly h-11 px-5 text-[14px] inline-flex items-center gap-2"><FileText className="w-4 h-4" /> Open {v.label || "document"}</button>
+                          : <p className="text-[13px] text-white/60">No file yet</p>}
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+                {list.length > 1 && (
+                  <>
+                    <button type="button" onClick={() => go(-1)} aria-label="Previous" className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full grid place-items-center text-white transition hover:scale-105" style={{ background: "rgba(255,255,255,.14)", backdropFilter: "blur(8px)" }}><ChevronLeft className="w-5 h-5" /></button>
+                    <button type="button" onClick={() => go(1)} aria-label="Next" className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full grid place-items-center text-white transition hover:scale-105" style={{ background: "rgba(255,255,255,.14)", backdropFilter: "blur(8px)" }}><ChevronRight className="w-5 h-5" /></button>
+                  </>
+                )}
+                <button type="button" onClick={onClose} aria-label="Close" className="md:hidden absolute right-3 top-3 w-10 h-10 rounded-full grid place-items-center text-white" style={{ background: "rgba(0,0,0,.45)" }}><X className="w-5 h-5" /></button>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-2.5 overflow-x-auto no-scrollbar" style={{ background: "rgba(255,255,255,.04)" }}>
+                {vs.length > 1 && vs.map((x) => (
+                  <button key={x.id} type="button" onClick={() => setVId(x.id)} className="shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1 transition" style={x.id === v?.id ? { background: "#fff", color: "#111" } : { background: "rgba(255,255,255,.12)", color: "rgba(255,255,255,.85)" }}>
+                    {x.label || `v${x.version}`} {x.id === a.approved_version_id && <CheckCircle2 className="w-3 h-3" style={{ color: "#22C55E" }} />}
+                  </button>
+                ))}
+                <span className="flex-1" />
+                {v?.url && isImg(v.url) && (
+                  <button type="button" onClick={() => setZoom((z) => !z)} className="shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 text-white" style={{ background: "rgba(255,255,255,.12)" }}>
+                    <Maximize2 className="w-3.5 h-3.5" /> {zoom ? "Fit to screen" : "Full quality"}
+                  </button>
+                )}
+                {a.downloadable && v?.url && (
+                  <button type="button" onClick={() => saveFile(v.url!, a.name)} className="shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "#fff", color: "#111" }}>
+                    <Download className="w-3.5 h-3.5" /> Download
+                  </button>
+                )}
+              </div>
+            </div>
+            {/* details + decision */}
+            <div className="md:w-[380px] shrink-0 flex flex-col md:max-h-[92vh]">
+              <div className="flex items-start gap-3 p-5 pb-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>{KIND_LABEL[a.kind] || "Asset"}{list.length > 1 ? ` · ${idx + 1} of ${list.length}` : ""}</p>
+                  <h3 className="text-[20px] font-bold leading-tight mt-0.5" style={{ color: "var(--sos-text-1)" }}>{a.name}</h3>
+                  {a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[13.5px] mt-1.5 whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {st && <Chip t={st.t}>{st.label}</Chip>}
+                    {(a.episodes || []).length > 0 && <span className="text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
+                  </div>
+                </div>
+                <button type="button" onClick={onClose} aria-label="Close" className="hidden md:grid w-9 h-9 rounded-full place-items-center shrink-0 transition hover:scale-105" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}><X className="w-4 h-4" /></button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-5 pt-4">
+                <AssetReview key={a.id} a={a} versions={vs} onDone={onDone} vId={v?.id || null} setVId={setVId} inViewer />
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+
+/** The untouched original, for checking detail. */
+const OriginalImg: React.FC<{ url: string; alt: string }> = ({ url, alt }) => {
+  const [src, setSrc] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { let off = false; fullUrl(url, supabase).then((u) => !off && setSrc(u)); return () => { off = true; }; }, [url]);
+  return (
+    <div className="absolute inset-0 overflow-auto">
+      {!loaded && <div className="absolute inset-0 grid place-items-center"><Loader2 className="w-6 h-6 animate-spin text-white/70" /></div>}
+      {src && <img src={src} alt={alt} onLoad={() => setLoaded(true)} className="max-w-none mx-auto transition-opacity duration-300" style={{ opacity: loaded ? 1 : 0 }} />}
     </div>
   );
 };
@@ -619,34 +733,33 @@ export const AssetLibrary: React.FC<{ projectId: string; mode: "creative" | "bib
               const vs = versions.filter((v) => v.asset_id === a.id);
               const cur = vs.find((v) => v.id === a.current_version_id) || vs[0];
               const st = ASSET_STATUS[a.status] || ASSET_STATUS.approved;
-              const open = openId === a.id;
               return (
-                <motion.div key={a.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} className={`rounded-[20px] border overflow-hidden ${open ? "sm:col-span-2 2xl:col-span-3" : ""}`} style={{ borderColor: a.status === "in_review" ? "#F59E0B" : "var(--sos-border)", background: "var(--sos-surface)" }}>
-                  <button type="button" onClick={() => setOpenId(open ? null : a.id)} className="w-full text-left">
-                    {!open && <Img url={cur?.url || null} className="w-full aspect-[4/3]" alt={a.name} />}
-                    <div className="p-3.5 flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>{KIND_LABEL[a.kind]}</p>
-                        <p className="text-[16px] font-bold leading-snug" style={{ color: "var(--sos-text-1)" }}>{a.name}</p>
-                        {!open && a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[13px] mt-0.5 line-clamp-2" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <Chip t={st.t}>{st.label}</Chip>
-                          {vs.length > 1 && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{vs.length} versions</span>}
-                          {(a.episodes || []).length > 0 && <span className="text-[11px] font-semibold" style={{ color: "var(--sos-primary)" }}>{(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
-                          {a.milestone && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· {a.milestone}</span>}
-                        </div>
-                      </div>
-                      {open ? <ChevronDown className="w-4 h-4 mt-1" style={{ color: "var(--sos-text-3)" }} /> : <ChevronRight className="w-4 h-4 mt-1" style={{ color: "var(--sos-text-3)" }} />}
+                <motion.button type="button" key={a.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} whileHover={{ y: -3 }} whileTap={{ scale: 0.985 }}
+                  onClick={() => setOpenId(a.id)} onMouseEnter={() => prefetchImage(cur?.url, 1600, supabase)}
+                  className="group text-left rounded-[20px] border overflow-hidden transition-shadow hover:shadow-[0_14px_34px_-14px_rgba(20,20,40,.35)]" style={{ borderColor: a.status === "in_review" ? "#F59E0B" : "var(--sos-border)", background: "var(--sos-surface)" }}>
+                  <div className="relative">
+                    <Img url={cur?.url || null} width={480} className="w-full aspect-[4/3]" alt={a.name} />
+                    <span className="absolute right-2.5 top-2.5 w-8 h-8 rounded-full grid place-items-center text-white opacity-0 group-hover:opacity-100 transition" style={{ background: "rgba(0,0,0,.45)", backdropFilter: "blur(6px)" }}><Maximize2 className="w-4 h-4" /></span>
+                  </div>
+                  <div className="p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>{KIND_LABEL[a.kind]}</p>
+                    <p className="text-[16px] font-bold leading-snug" style={{ color: "var(--sos-text-1)" }}>{a.name}</p>
+                    {a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[13px] mt-0.5 line-clamp-2" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <Chip t={st.t}>{st.label}</Chip>
+                      {vs.length > 1 && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{vs.length} versions</span>}
+                      {(a.episodes || []).length > 0 && <span className="text-[11px] font-semibold" style={{ color: "var(--sos-primary)" }}>{(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
+                      {a.milestone && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>· {a.milestone}</span>}
                     </div>
-                  </button>
-                  {open && <div className="px-3.5 pb-4"><AssetReview a={a} versions={vs} onDone={done} /></div>}
-                </motion.div>
+                  </div>
+                </motion.button>
               );
             })}
           </div>
         )}
       </Card>
       {mode === "creative" && assets.length > 0 && <DecisionRegister assets={all} />}
+      <AssetViewer list={shown} versions={versions} id={openId} onClose={() => setOpenId(null)} onMove={setOpenId} onDone={done} />
     </div>
   );
 };

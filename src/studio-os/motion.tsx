@@ -12,19 +12,16 @@ export const FAST = { duration: 0.2, ease: EASE };
 /** Directional fade + 10px swipe for route/tab views. */
 export const ScreenTransition: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => {
   const reduce = useReducedMotion();
+  // Enter-only: no exit phase to wait on, so rapid tab switching never queues up or stalls.
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={id}
-        initial={{ opacity: 0, x: reduce ? 0 : 8 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: reduce ? 0 : -8 }}
-        transition={{ duration: reduce ? 0.01 : 0.13, ease: EASE }}
-        style={{ willChange: "transform, opacity" }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={id}
+      initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduce ? 0.01 : 0.18, ease: EASE }}
+    >
+      {children}
+    </motion.div>
   );
 };
 

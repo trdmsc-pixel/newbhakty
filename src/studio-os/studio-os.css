@@ -761,3 +761,8 @@
   background-size: 22px 22px;
   background-position: 0 0, 11px 11px;
 }
+
+/* image loading shimmer */
+@keyframes sos-shimmer-move { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.sos-shimmer { background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--sos-text-1) 7%, transparent) 50%, transparent 70%) 0 0 / 200% 100%; animation: sos-shimmer-move 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sos-shimmer { animation: none; } }
