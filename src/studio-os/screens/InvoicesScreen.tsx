@@ -611,7 +611,7 @@ export const InvoicesScreen: React.FC = () => {
             GST invoices in the studio's format. Next number: <b>{previewNumber(settings, nextNumber)}</b>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Pills id="inv-tabs" value={tab} onChange={setTab} options={[{ id: "invoices", label: "Invoices" }, { id: "services", label: "Services" }, { id: "settings", label: "Settings" }]} />
           {tab === "settings" && (
             <Btn
@@ -709,12 +709,12 @@ export const InvoicesScreen: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Pills id="inv-filter" value={filter} onChange={setFilter} options={[{ id: "all", label: "All" }, { id: "draft", label: "Drafts" }, { id: "unpaid", label: "Unpaid" }, { id: "paid", label: "Paid" }, { id: "cancelled", label: "Cancelled" }]} />
-            <div className="flex items-center gap-2">
-            <Btn icon={<Sparkles className="w-4 h-4" />} onClick={() => setAutoOpen(true)}>Auto-link projects</Btn>
-            <label className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, client, item" className="h-10 pl-9 pr-3 rounded-full border text-[14px] w-[260px]" style={inputStyle} />
-            </label>
+            <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 lg:w-auto">
+              <Btn className="shrink-0" icon={<Sparkles className="w-4 h-4" />} onClick={() => setAutoOpen(true)}>Auto-link projects</Btn>
+              <label className="relative min-w-0 max-w-full flex-[1_1_15rem] lg:w-[260px] lg:flex-none">
+                <Search aria-hidden="true" className="pointer-events-none w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
+                <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices by number, client or item" placeholder="Number, client, item" className="h-10 w-full min-w-0 pl-9 pr-3 rounded-full border text-[14px]" style={inputStyle} />
+              </label>
             </div>
           </div>
           <AnimatePresence>
