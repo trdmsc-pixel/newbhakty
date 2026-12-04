@@ -173,9 +173,10 @@ function parseJobs(result: any, ids: string[]): Job[] {
     if (!id) return;
     const urls = new Set<string>();
     // KreatorFlow get_job: downloadUrl is the full-size original that works without signing in (resultUrl needs a browser session)
-    if (typeof v.downloadUrl === "string" && /^https:/.test(v.downloadUrl)) {
+    const dl = [v.downloadUrl, v.outputUrl].find((x) => typeof x === "string" && /^https:/.test(x));
+    if (dl) {
       const prev = jobs.get(id);
-      jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [v.downloadUrl], error: v.error ? String(v.error) : prev?.error, pct: pctIn(v) ?? prev?.pct });
+      jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [dl], error: v.error ? String(v.error) : prev?.error, pct: pctIn(v) ?? prev?.pct });
       return;
     }
     // Magnific: { results: { url, thumbnailUrl, previewUrl } } — keep the full file only.
@@ -528,6 +529,17 @@ export function registerPromptGenerateRoutes(app: Express) {
       for (const pl of payloads(out)) walk(pl, (k, v) => { if (/^(credits|price|cost|estimated_?credits|credits_?cost|price_?credits|creditCost|creditsCost|estimatedCredits)$/i.test(k) && typeof v === "number" && v > 0 && v < 100000) { credits += v; priced++; } });
       res.json({ conversation_id: conversationId, credits: priced ? credits : null, reply: textOf(out).slice(0, 2500), attachments: media.length, message: lines.join("\n") });
     } catch (e: any) {
+      if (req.body?.action === "run") {
+        const conversationId = String(req.body?.conversation_id || "");
+        const ids: string[] = [];
+        const chat = conversationId ? await mcpCall(server.id, "get_kiryu_chat", { conversationId, limit: 3 }).catch(() => null) : null;
+        if (chat) for (const pl of payloads(chat)) walk(pl, (k, v) => { if (/^job_?id$/i.test(k) && typeof v === "string" && v) ids.push(v); });
+        const stamp = new Date().toISOString();
+        await sb.from("studio_prompts").update(ids.length
+          ? { status: "generating", generation: { server_id: server.id, server: server.name, model_id: s.model || null, quality: s.resolution || null, status: "queued", tool: "ask_kiryu", phase: "kiryu", conversation_id: conversationId, job_ids: [...new Set(ids)], previews: [], started_at: stamp, updated_at: stamp } }
+          : { generation: { server_id: server.id, server: server.name, status: "failed", error: e.message || "Kiryu failed.", phase: "kiryu", conversation_id: conversationId, started_at: stamp, updated_at: stamp } }).eq("id", p.id);
+        if (ids.length) return res.json({ ok: true, job_ids: ids, recovered: true });
+      }
       res.status(e.status || 502).json({ error: e.message || "Kiryu failed." });
     }
   });

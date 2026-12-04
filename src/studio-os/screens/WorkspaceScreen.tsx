@@ -1215,7 +1215,8 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
       await askConfirm({ title: "Kiryu couldn't plan this", confirmLabel: "OK", message: e.message || "Kiryu failed." });
     } finally { setPlanning(false); }
   };
-  const kiryuBtn = isKf && !busy && media.length > 0 && p.kind === "video" ? (
+  // Kiryu route retired: its first real run ignored the references. Kept off until KreatorFlow takes references reliably.
+  const kiryuBtn = false && isKf && !busy && media.length > 0 && p.kind === "video" ? (
     <Btn size="sm" tone="ghost" disabled={planning} onClick={kiryu} icon={planning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bot className="w-3.5 h-3.5" />}
       title="Send all image/clip references through Kiryu (4 per message, sent in order). Planning is free; you confirm the price before anything runs.">
       {planning ? "Kiryu is planning…" : `Kiryu · ${media.length} ref${media.length === 1 ? "" : "s"}`}
