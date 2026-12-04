@@ -182,9 +182,9 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
 const ISSUES = ["Wrong look / colour", "Wrong motion / camera", "Morphing or artifacts", "Doesn't match reference", "Wrong composition", "Text / watermark", "Too busy", "Faces / hands off"];
 
 export const FixWithClaude: React.FC<{
-  projectCode: string; prompts: RevisablePrompt[]; focusId: string | null; setFocusId: (id: string) => void;
+  sectionId?: string; projectCode: string; prompts: RevisablePrompt[]; focusId: string | null; setFocusId: (id: string) => void;
   onRequest: (id: string, req: RevisionRequest | null) => Promise<void>;
-}> = ({ projectCode, prompts, focusId, setFocusId, onRequest }) => {
+}> = ({ sectionId = "ws-fix", projectCode, prompts, focusId, setFocusId, onRequest }) => {
   const p = prompts.find((x) => x.id === focusId) || prompts[0];
   const [notes, setNotes] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
@@ -209,7 +209,7 @@ export const FixWithClaude: React.FC<{
   const field: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
   return (
-    <section id="ws-fix" className="sos-card p-4">
+    <section id={sectionId} className="sos-card p-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Wand2 className="w-[18px] h-[18px]" /></span>
         <div className="min-w-0">

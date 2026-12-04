@@ -84,7 +84,7 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { ton
 export const Pills = <T extends string>({ id, value, options, onChange }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void }) => (
   <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)", scrollbarWidth: "none" }}>
     {options.map((o) => (
-      <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative shrink-0 whitespace-nowrap h-8 px-3 sm:px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
+      <button key={o.id} type="button" onClick={() => onChange(o.id)} aria-pressed={value === o.id} className="relative shrink-0 whitespace-nowrap h-8 px-3 sm:px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
         {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
         <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
       </button>
@@ -354,7 +354,7 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
-export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled }) => {
+export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false }) => {
   const [adding, setAdding] = useState<RefType | null>(null);
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -374,7 +374,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className={compact ? "sos-ws-ref-preview space-y-1.5" : "space-y-2.5"}>
       <div className="flex flex-wrap items-center gap-2">
         {(["image", "video", "audio"] as RefType[]).map((t) => {
           const lim = model.limits[t];
@@ -421,17 +421,17 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
           <AnimatePresence initial={false}>
             {refs.map((r) => (
               <motion.div key={r.key} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
-                className="group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+                className={`group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start] ${compact ? "sos-ws-ref-card" : ""}`} style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
                 <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
-                  <div className="relative w-full h-[76px] rounded-xl overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
+                  <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
                       r.url && r.type === "video" ? <video src={r.url} muted playsInline preload="metadata" className="w-full h-full object-cover" /> :
                         <span className="w-full h-full grid place-items-center" style={{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
-                    <span className="absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center" style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
+                    <span className={`absolute h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center ${compact ? "sos-ws-ref-tag bottom-1 left-1" : "left-1.5 top-1.5"}`} style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
                   </div>
                   <p className="mt-1 px-0.5 text-[11.5px] font-medium truncate" style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>
-                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="sos-touch-show absolute right-8 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
+                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? "sos-ws-ref-open right-2 top-2" : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
                 {r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false && (
                   <div className="mt-1 flex gap-0.5 p-0.5 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
                     {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {

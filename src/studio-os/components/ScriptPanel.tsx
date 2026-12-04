@@ -10,6 +10,7 @@ import { supabase } from "../../lib/supabase";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { autoMatch, coverLabel, isShotPrompt, coverage, linesFromItems, parseScript, type ParsedScript, type ScriptBeat, type Treatment } from "../scripts/parseScript";
 import { EASE } from "../motion";
+import { useWorkspaceDrawer } from "./useWorkspaceDrawer";
 
 export interface ScriptRow {
   id: string; project_id: string; episode: number | null; version: number; title: string | null; file_name: string | null; file_path: string | null;
@@ -178,6 +179,13 @@ export const ScriptPanel: React.FC<{
   const [hideSkip, setHideSkip] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const drawer = useWorkspaceDrawer(open);
+  const readingPositions = useRef(new Map<string, number>());
+  const readingKey = `${projectId}:${episode ?? "all"}:${tab}`;
+  const attachList = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node;
+    if (node) node.scrollTop = readingPositions.current.get(readingKey) ?? 0;
+  }, [readingKey]);
 
   const byBeat = useMemo(() => {
     const m = new Map<string, ScriptPromptLink[]>();
@@ -232,13 +240,15 @@ export const ScriptPanel: React.FC<{
   return (
     <AnimatePresence>
       {open && (
+        <div className="fixed inset-0 z-[60]" key="script">
+        <div className="sos-ws-drawer-backdrop absolute inset-0" aria-hidden="true" onClick={onClose} />
         <motion.aside
-          key="script"
+          id="sos-ws-script-panel"
           initial={reduce ? { opacity: 0 } : { x: "100%" }} animate={reduce ? { opacity: 1 } : { x: 0 }} exit={reduce ? { opacity: 0 } : { x: "100%" }}
           transition={{ type: "spring", stiffness: 380, damping: 38 }}
-          className="fixed top-0 right-0 bottom-0 z-[60] w-full sm:w-[460px] xl:w-[500px] flex flex-col"
+          className="sos-ws-drawer sos-ws-script-drawer absolute top-0 right-0 bottom-0 flex flex-col"
           style={{ background: "var(--sos-canvas, var(--sos-surface))", borderLeft: "1px solid var(--sos-border)", boxShadow: "-24px 0 60px -30px rgba(16,24,40,.45)" }}
-          aria-label="Script"
+          aria-label="Script" role="dialog" aria-modal="true" tabIndex={-1} {...drawer}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
         >
@@ -256,7 +266,7 @@ export const ScriptPanel: React.FC<{
                   {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} New version
                 </button>
               )}
-              <button type="button" onClick={onClose} className="w-8 h-8 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close script (S)" title="Close (S)"><X className="w-4 h-4" /></button>
+              <button type="button" onClick={onClose} data-workspace-drawer-close className="w-8 h-8 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close script (S)" title="Close (S)"><X className="w-4 h-4" /></button>
             </div>
             {script && (
               <>
@@ -283,7 +293,7 @@ export const ScriptPanel: React.FC<{
           </div>
 
           {/* body */}
-          <div className="flex-1 overflow-y-auto sos-scroll-thin overscroll-contain" ref={listRef}>
+          <div className="flex-1 overflow-y-auto sos-scroll-thin overscroll-contain" ref={attachList} onScroll={(e) => readingPositions.current.set(readingKey, e.currentTarget.scrollTop)}>
             {series && !episode ? (
               <div className="p-8 text-center">
                 <span className="w-14 h-14 rounded-2xl mx-auto grid place-items-center mb-3" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Film className="w-6 h-6" /></span>
@@ -406,6 +416,7 @@ export const ScriptPanel: React.FC<{
           </div>
           {drag && script && <div className="absolute inset-0 grid place-items-center pointer-events-none" style={{ background: "color-mix(in srgb, var(--sos-primary) 14%, transparent)" }}><p className="px-4 py-2 rounded-full text-[13px] font-semibold" style={{ background: "var(--sos-surface)", color: "var(--sos-primary)" }}>Drop to upload a new version</p></div>}
         </motion.aside>
+        </div>
       )}
     </AnimatePresence>
   );
