@@ -12,6 +12,7 @@
 import type { Express, Request, Response } from "express";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
+import { creditTotal } from "./mcpModels.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -48,9 +49,16 @@ function findJobIds(result: any): string[] {
   for (const p of payloads(result)) walk(p, (k, v) => {
     if (/job_?id$|^id$/i.test(k) && typeof v === "string" && UUID.test(v)) ids.add(v);
     if (/job_?ids$/i.test(k) && Array.isArray(v)) v.forEach((x) => typeof x === "string" && UUID.test(x) && ids.add(x));
+    // PixVerse-style: video_ids / image_ids / task_id as exact decimal strings
+    if (/^(video|image|task)_?ids?$/i.test(k)) (Array.isArray(v) ? v : [v]).forEach((x) => (typeof x === "string" || typeof x === "number") && /^\d{3,}$/.test(String(x)) && ids.add(String(x)));
   });
   if (!ids.size) for (const m of textOf(result).matchAll(/job[_ ]?id["':\s]+([0-9a-f-]{36})/gi)) ids.add(m[1]);
   return [...ids].slice(0, 4);
+}
+function findKey(result: any, re: RegExp): string | null {
+  let out: string | null = null;
+  for (const p of payloads(result)) walk(p, (k, v) => { if (out == null && re.test(k) && (typeof v === "string" || typeof v === "number") && String(v)) out = String(v); });
+  return out;
 }
 function findError(result: any): string | null {
   if (result?.isError) return textOf(result).slice(0, 400) || "The MCP refused the request.";
@@ -151,7 +159,56 @@ export function registerPromptGenerateRoutes(app: Express) {
         return res.json({ ok: true, job_ids });
       }
 
-      // Other MCPs (PixVerse, …): find their generate tool and pass the common fields.
+      // PixVerse: import link references (import_url → import_status), then create_video / create_image.
+      if (/pixverse/i.test(server.name + server.url)) {
+        const balance_before = creditTotal(await mcpCall(server.id, "account", {}).catch(() => null));
+        const pending = refs.filter((r) => !r.mcp_ids?.[server.id] && r.url);
+        for (const r of pending) {
+          const op = await mcpCall(server.id, "import_url", { url: r.url, media_type: r.type, client_request_id: `${p.code}-${r.key}-${Date.now()}` });
+          const opId = findKey(op, /^operation_id$/);
+          if (!opId) throw new Error(`PixVerse couldn't import @${r.key}: ${textOf(op).slice(0, 200)}`);
+          let asset: string | null = null;
+          for (let i = 0; i < 20 && !asset; i++) {
+            const st = await mcpCall(server.id, "import_status", { operation_id: opId });
+            asset = findKey(st, /^asset_id$/);
+            if (!asset && /fail|error|reject/i.test(String(findKey(st, /^status$/) || ""))) throw new Error(`PixVerse rejected @${r.key}: ${textOf(st).slice(0, 200)}`);
+            if (!asset) await new Promise((ok) => setTimeout(ok, 2000));
+          }
+          if (!asset) throw new Error(`PixVerse is still importing @${r.key} — try Generate again in a minute.`);
+          r.mcp_ids = { ...(r.mcp_ids || {}), [server.id]: asset };
+        }
+        if (pending.length) await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id);
+        const ref = (r: PromptRef) => ({ type: "upload", id: r.mcp_ids![server.id] });
+        const usable = refs.filter((r) => r.mcp_ids?.[server.id]).sort((a, b) => (Number(a.key.replace(/\D/g, "")) || 0) - (Number(b.key.replace(/\D/g, "")) || 0));
+        const s = p.settings || {};
+        const args: Record<string, unknown> = { prompt: p.negative ? `${p.prompt}\n\nAvoid: ${p.negative}` : p.prompt, client_request_id: `${p.code}-${Date.now()}` };
+        if (s.model) args.model = s.model;
+        if (s.aspect) args.aspect_ratio = s.aspect;
+        if (s.resolution) args.quality = s.resolution;
+        let tool = "create_image";
+        if (p.kind === "video") {
+          tool = "create_video";
+          const d = parseInt(String(s.duration || ""), 10);
+          if (d) args.duration = d;
+          const imgs = usable.filter((r) => r.type === "image"), vids = usable.filter((r) => r.type === "video"), auds = usable.filter((r) => r.type === "audio");
+          const onlyFirstFrame = imgs.length === 1 && !vids.length && !auds.length && imgs[0].role === "start_image";
+          if (usable.length) {
+            args.mode = onlyFirstFrame ? "video" : "reference";
+            if (imgs.length) args.images = imgs.map(ref);
+            if (vids.length) args.videos = vids.map(ref);
+            if (auds.length) args.audios = auds.map(ref);
+          }
+        } else if (usable.length) args.images = usable.filter((r) => r.type === "image").map(ref);
+        const out = await mcpCall(server.id, tool, args);
+        const err = findError(out);
+        if (err) return fail(err);
+        const job_ids = findJobIds(out);
+        if (!job_ids.length) return fail(`Submitted to PixVerse, but no task id came back: ${textOf(out).slice(0, 240)}`);
+        await setGen({ status: "queued", tool, job_ids, previews: [], params: { ...args, client_request_id: undefined }, balance_before }, { status: "generating" });
+        return res.json({ ok: true, job_ids });
+      }
+
+      // Other MCPs: find their generate tool and pass the common fields.
       const list: any = await mcpCall(server.id, "tools/list", {});
       const want = p.kind === "image" ? /image/ : /video/;
       const t = (list?.tools || []).find((x: any) => want.test(x.name) && /generat|create|text_to/.test(x.name));
@@ -179,10 +236,22 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!/^(queued|processing|submitting)$/.test(g.status)) return res.json({ generation: g });
     try {
       const isHf = /higgsfield/i.test(g.server || "");
-      const out = isHf
-        ? await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: 0 })
-        : await mcpCall(g.server_id, ((await mcpCall(g.server_id, "tools/list", {}))?.tools || []).map((t: any) => t.name).find((n: string) => /status|get_?task|get_?job|get_?generation|query/.test(n)) || "get_status", { job_id: g.job_ids[0], task_id: g.job_ids[0], id: g.job_ids[0] });
-      const jobs = parseJobs(out, g.job_ids);
+      const isPv = /pixverse/i.test(g.server || "");
+      let jobs: Job[];
+      if (isPv) {
+        const type = g.tool === "create_image" ? "image" : "video";
+        jobs = await Promise.all(g.job_ids.map(async (id: string) => {
+          const out = await mcpCall(g.server_id, "generation_status", { type, id, wait_seconds: 0 });
+          const raw = String(findKey(out, /^(status|state|task_status)$/) || "").toLowerCase();
+          const status = /complet|success|succeed|done|finish/.test(raw) ? "completed" : /fail|error|reject|moderat|nsfw|cancel/.test(raw) ? "failed" : /queue|pending|wait/.test(raw) ? "queued" : "processing";
+          return { job_id: id, status, urls: [...new Set([...JSON.stringify(payloads(out)).matchAll(MEDIA_URL)].map((m) => m[0]))], error: status === "failed" ? (findKey(out, /^(error|message|reason|fail_reason)$/) || raw) : undefined };
+        }));
+      } else {
+        const out = isHf
+          ? await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: 0 })
+          : await mcpCall(g.server_id, ((await mcpCall(g.server_id, "tools/list", {}))?.tools || []).map((t: any) => t.name).find((n: string) => /^(task_status|generation_status|get_?task|get_?job|get_?generation)/.test(n)) || "get_status", { job_id: g.job_ids[0], task_id: g.job_ids[0], id: g.job_ids[0] });
+        jobs = parseJobs(out, g.job_ids);
+      }
       const previews = [...new Set([...(g.previews || []), ...jobs.flatMap((j) => j.urls)])].slice(0, 12);
       const allDone = jobs.length > 0 && jobs.every((j) => DONE.test(j.status) || FAIL.test(j.status));
       const anyOk = jobs.some((j) => DONE.test(j.status));
@@ -194,6 +263,24 @@ export function registerPromptGenerateRoutes(app: Express) {
         const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
         update.results = [...(p.results || []), ...add].slice(-24);
         update.status = "generated";
+        // Measure what it actually cost (balance before − after) and remember the per-second rate for estimates.
+        if (g.balance_before != null) {
+          const after = creditTotal(await mcpCall(g.server_id, "account", {}).catch(() => null));
+          const used = after != null ? Math.round((g.balance_before - after) * 100) / 100 : null;
+          if (used != null && used > 0) {
+            (next as any).credits_used = used;
+            const secs = Number(g.params?.duration) || 0;
+            const model = g.params?.model;
+            if (model) {
+              const { data: row } = await sb.from("studio_mcp_models").select("credits_per_second,notes").eq("server_id", g.server_id).eq("model_id", model).maybeSingle();
+              if (row) {
+                const key = String(g.params?.quality || "default");
+                const rate = g.tool === "create_image" ? used : secs ? Math.round((used / secs) * 100) / 100 : null;
+                if (rate) await sb.from("studio_mcp_models").update({ credits_per_second: { ...(row.credits_per_second || {}), [key]: rate }, notes: `${g.tool === "create_image" ? "Credits per image" : "Credits/s"} measured from a real generation.` }).eq("server_id", g.server_id).eq("model_id", model);
+              }
+            }
+          }
+        }
       } else if (status === "failed") update.status = "ready";
       await sb.from("studio_prompts").update(update).eq("id", p.id);
       res.json({ generation: next });

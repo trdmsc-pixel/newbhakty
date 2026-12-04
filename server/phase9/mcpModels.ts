@@ -81,6 +81,39 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
   return [...out.values()];
 }
 
+/** Capabilities-style catalogs: { models: { "<id>": { display_name, parameters: { duration:{enum}, quality:{enum}, aspect_ratio:{enum}, images:{max_count}, … } } } } */
+export function modelsFromCapabilities(result: any, kind: "video" | "image", via: string, reference = false): Found[] {
+  const out: Found[] = [];
+  for (const p of payloads(result)) {
+    const map = p?.models;
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    for (const [id, m] of Object.entries<any>(map)) {
+      if (!ID_RE.test(id) || !m || typeof m !== "object") continue;
+      const prm = m.parameters || {};
+      const en = (k: string) => (Array.isArray(prm[k]?.enum) ? prm[k].enum : null);
+      const durs: number[] = (en("duration") || []).map(num).filter((n: any): n is number => !!n && n > 0);
+      const f: Found = { model_id: id, label: m.display_name || m.metadata?.display_name, kind, via };
+      if (durs.length) { f.duration_min = Math.min(...durs); f.duration_max = Math.max(...durs); }
+      const q = en("quality") || en("resolution");
+      if (q?.length) f.resolutions = q.map(String);
+      const ar = en("aspect_ratio");
+      if (ar?.length) f.aspect_ratios = ar.map(String);
+      if (reference) {
+        f.limits = {
+          image: prm.images?.supported === false ? 0 : Number(prm.images?.max_count) || 0,
+          video: prm.videos?.supported === false ? 0 : Number(prm.videos?.max_count) || 0,
+          audio: prm.audios?.supported === false ? 0 : Number(prm.audios?.max_count) || 0,
+        };
+      } else if (prm.images?.max_count != null) {
+        f.limits = { image: Number(prm.images.max_count) || 0, video: 0, audio: 0 };
+        f.frames = kind === "video" && Number(prm.images.max_count) >= 1;
+      }
+      out.push(f);
+    }
+  }
+  return out;
+}
+
 export async function syncModels(serverId: string) {
   const sb = getServiceSupabase()!;
   const { data: srv } = await sb.from("studio_mcp_servers").select("id,name,url").eq("id", serverId).maybeSingle();
@@ -95,8 +128,25 @@ export async function syncModels(serverId: string) {
   };
   const report: Record<string, any> = { tools: tools.length, catalog_tools: [] as string[], generate_tools: [] as string[], errors: [] as string[] };
 
-  // 1) catalog tools
-  const catalogs = tools.filter((t) => /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import/i.test(t.name)).slice(0, 4);
+  // 0) capabilities tools (PixVerse style): models map per mode, with reference limits
+  const caps = tools.find((t) => /^capabilit/i.test(t.name) || /_capabilities$/i.test(t.name));
+  if (caps) {
+    const modes: string[] = String(caps.inputSchema?.properties?.mode?.description || "video, image, reference").split(/[\s,]+|\bor\b/).filter((m: string) => ["video", "image", "reference"].includes(m));
+    for (const mode of [...new Set(modes.length ? modes : ["video", "image", "reference"])]) {
+      try {
+        const out = await mcpCall(serverId, caps.name, { mode });
+        const ms = modelsFromCapabilities(out, mode === "image" ? "image" : "video", via, mode === "reference");
+        // reference mode only adds limits to video models; it never creates rows on its own
+        if (mode === "reference") ms.forEach((m) => { const prev = found.get(m.model_id); if (prev) prev.limits = m.limits; });
+        else ms.forEach(add);
+        report.catalog_tools.push(`${caps.name}{"mode":"${mode}"} → ${ms.length}`);
+      } catch (e: any) {
+        report.errors.push(`${caps.name}(${mode}): ${e.message}`);
+      }
+    }
+  }
+  // 1) other catalog tools — only when capabilities gave nothing; never app/template/audio/asset catalogs
+  const catalogs = found.size ? [] : tools.filter((t) => /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import|mini_app|template|audio|voice|music|studio|banner|asset/i.test(t.name)).slice(0, 4);
   for (const t of catalogs) {
     for (const args of catalogCalls(t).slice(0, 2)) {
       try {
@@ -146,6 +196,8 @@ export async function syncModels(serverId: string) {
     if (f.aspect_ratios?.length) fields.aspect_ratios = f.aspect_ratios;
     if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
     if (f.notes) fields.notes = f.notes;
+    if (f.limits) fields.limits = f.limits;
+    if (f.frames != null) fields.frames = f.frames;
     if (have.has(f.model_id)) {
       // Seeded / Claude rows keep their hand-checked numbers; only fill what the MCP adds on top.
       const src = have.get(f.model_id);
@@ -157,7 +209,12 @@ export async function syncModels(serverId: string) {
       added++;
     }
   }
-  Object.assign(report, { found: found.size, added, updated, priced, at: now });
+  let removed = 0;
+  if (found.size) {
+    const stale = (existing || []).filter((r: any) => r.source === "mcp" && !found.has(r.model_id)).map((r: any) => r.model_id);
+    if (stale.length) { await sb.from("studio_mcp_models").delete().eq("server_id", serverId).eq("source", "mcp").in("model_id", stale); removed = stale.length; }
+  }
+  Object.assign(report, { found: found.size, added, updated, priced, removed, at: now });
   await sb.from("studio_mcp_connections").update({
     tools: tools.map((t) => ({ name: t.name, description: String(t.description || "").slice(0, 600), input: t.inputSchema })).slice(0, 120),
     sync_report: report,
@@ -167,6 +224,17 @@ export async function syncModels(serverId: string) {
 }
 
 /* ---------- quotes ---------- */
+/** Total credit balance from an account/balance tool result. */
+export function creditTotal(result: any): number | null {
+  let total: number | null = null, sum = 0, parts = 0;
+  for (const p of payloads(result)) walk(p, (k, v, parent) => {
+    if (total != null) return;
+    if (/^(total|total_credits|balance|credits_total)$/i.test(k) && num(v) != null) total = num(v)!;
+    else if (/^credits?$/i.test(k) && num(v) != null) total = num(v)!;
+    else if (/^credit_(daily|monthly|package|gift)/i.test(k) && num(v) != null && parent) { sum += num(v)!; parts++; }
+  });
+  return total ?? (parts ? sum : null);
+}
 export function creditsIn(result: any): number | null {
   let best: number | null = null;
   for (const p of payloads(result)) walk(p, (k, v) => {
@@ -195,7 +263,11 @@ export async function quote(serverId: string, body: { kind: string; prompt?: str
   const list: any = await mcpCall(serverId, "tools/list", {});
   const want = body.kind === "image" ? /image/ : /video/;
   const t = (list?.tools || []).find((x: any) => /estimat|quote|cost|price/i.test(x.name) && (want.test(x.name) || !/image|video/.test(x.name)));
-  if (!t) return { credits: null, unit: "credits", exact: false, note: `${srv.name} has no price-quote tool.` };
+  if (!t) {
+    const acct = (list?.tools || []).find((x: any) => /^(account|balance|credits|me)$/i.test(x.name) || /get_?(account|balance|credits)/i.test(x.name));
+    const balance = acct ? creditTotal(await mcpCall(serverId, acct.name, {}).catch(() => null)) : null;
+    return { credits: null, unit: "credits", exact: false, balance, note: `${srv.name} doesn't publish prices through its MCP.` };
+  }
   const out = await mcpCall(serverId, t.name, mapArgs(t, { prompt, settings: body.settings }, body.references || []));
   return { credits: out?.isError ? null : creditsIn(out), unit: "credits", exact: true };
 }
