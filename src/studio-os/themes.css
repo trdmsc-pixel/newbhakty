@@ -363,18 +363,49 @@
 
 /* ---------- Theme picker ---------- */
 .sos-theme-menu {
-  position: fixed; z-index: 120; width: 288px; padding: 10px; border-radius: 20px;
+  position: fixed; z-index: 120; width: 328px; padding: 12px; border-radius: 22px;
   background: var(--sos-surface); border: 1px solid var(--sos-border); color: var(--sos-text-1);
   box-shadow: 0 30px 70px -24px rgba(0, 0, 0, 0.45), 0 4px 14px -6px rgba(0, 0, 0, 0.2);
   transform-origin: bottom left;
 }
 .studio-os-aura .sos-theme-menu { background: color-mix(in srgb, var(--sos-canvas) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
-.sos-theme-card { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 14px; text-align: left; transition: background-color 160ms ease, transform 160ms ease; }
+/* Picker: Liquid Glass as a wide feature tile, the four colour palettes in a 2 × 2 grid. */
+.sos-theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sos-theme-card {
+  position: relative; display: flex; flex-direction: column; gap: 7px; width: 100%; padding: 6px 6px 8px; border-radius: 16px; text-align: left;
+  background: transparent; transition: background-color 160ms ease, transform 160ms ease, box-shadow 220ms ease;
+}
+.sos-theme-card.is-feature { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; padding: 6px; }
 .sos-theme-card:hover { background: var(--sos-surface-2); }
 .sos-theme-card:active { transform: scale(0.98); }
 .sos-theme-card[aria-checked="true"] { background: var(--sos-surface-2); box-shadow: inset 0 0 0 1.5px var(--sos-primary); }
-.sos-theme-swatch { position: relative; width: 46px; height: 46px; border-radius: 12px; overflow: hidden; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.sos-theme-swatch i { position: absolute; border-radius: 999px; }
+.sos-theme-prev {
+  position: relative; display: block; width: 100%; height: 62px; border-radius: 12px; overflow: hidden; flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.18);
+}
+.sos-theme-card.is-feature .sos-theme-prev { width: 132px; height: 70px; }
+.sos-theme-prev-card {
+  position: absolute; left: 10px; right: 10px; top: 10px; bottom: 10px; border-radius: 9px; border: 1px solid; padding: 7px 8px;
+  display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 12px -8px rgba(0, 0, 0, 0.35);
+}
+.sos-theme-prev-card i { display: block; height: 4px; width: 70%; border-radius: 4px; }
+.sos-theme-prev-btns { display: flex; gap: 4px; margin-top: auto; }
+.sos-theme-prev-btns b { display: block; height: 9px; width: 30px; border-radius: 9px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.sos-theme-prev-btns b + b { width: 20px; }
+.sos-theme-meta { display: block; min-width: 0; padding: 0 2px; }
+.sos-theme-name { display: block; font-size: 13px; font-weight: 700; line-height: 1.2; color: var(--sos-text-1); }
+.sos-theme-note { display: block; font-size: 11px; line-height: 1.35; color: var(--sos-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sos-theme-check {
+  position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--sos-primary-fill); color: var(--sos-on-primary); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.sos-theme-card.is-feature .sos-theme-check { top: 50%; margin-top: -10px; right: 12px; }
+.sos-theme-card.is-feature .sos-theme-meta { padding-right: 28px; }
+.sos-theme-card.is-feature .sos-theme-note { white-space: normal; }
+.sos-theme-card[data-theme-id="liquid"] .sos-theme-prev::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35) 45%, transparent 60%);
+}
 
 /* Jelly buttons paint the accent in ::before — label follows the theme's on-accent colour. */
 .studio-os-root .sos-jelly:not(.sos-jelly-green):not(.sos-jelly-ink):not(.sos-jelly-amber):not(.sos-jelly-ghost) { color: var(--sos-on-primary); }
@@ -384,7 +415,7 @@
 /* Phones: the theme menu becomes a bottom sheet, thumb-reachable, inside the safe area. */
 @media (max-width: 560px) {
   .sos-theme-menu { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important; width: auto; border-radius: 24px; transform-origin: bottom center !important; }
-  .sos-theme-card { padding: 10px; }
+  .sos-theme-prev { height: 56px; }
 }
 
 /* ---------- Live generation meter (follows the active theme) ---------- */

@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { AuraBackdrop, THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useStoredFlag, useStoredString, type ThemeId } from "./aura";
+import { AuraBackdrop, FX_PREFS, THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
 const TimelineScreen = lazy(() => import("./screens/TimelineScreen").then((m) => ({ default: m.TimelineScreen })));
@@ -81,7 +81,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 import "./themes.css";
 import "./liquid-glass.css";
-import "./theme-button-glow.css";
+import "./theme-fx.css";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
@@ -134,6 +134,8 @@ const StudioOSShell: React.FC<{
   } = useStudioOS();
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", THEME_IDS);
+  const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
+  const { level: fxLevel, reason: fxReason } = useFxQuality(fx);
   const me = members.find((m) => m.id === viewer.memberId);
   const meName = me?.name || viewer.name || "Shyam Sharma";
   const meInitials = me?.initials || meName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -364,8 +366,8 @@ const StudioOSShell: React.FC<{
   const pinnedProjects = projects.filter((p) => p.pinned);
 
   return (
-    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme }}>
-    <div data-sos-theme={theme} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason }}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <AuraBackdrop on={aura} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">

@@ -230,11 +230,13 @@ export function usePointerGlow(rootSelector = ".studio-os-root") {
       const node = e.target instanceof Element ? e.target : null;
       const root = node?.closest(rootSelector);
       if (!root) return;
+      // Effects quality: the cursor light only runs at "full".
+      if (root.getAttribute("data-sos-fx") && root.getAttribute("data-sos-fx") !== "full") return;
       if (root.getAttribute("data-sos-theme") !== "liquid" && !primaryPointer.matches) return;
       // Retain existing card/pill tracking; Liquid Glass adds only chrome/controls.
       const liquid = root.getAttribute("data-sos-theme") === "liquid" && !contrast.matches;
       const target = node?.closest<HTMLElement>(liquid
-        ? "button, [role='button'], .sos-card, .sos-panel:not(.sos-panel-full), .sos-topbar, .sos-ws-sticky-tools"
+        ? "button, [role='button'], .sos-card"
         : ".sos-pill-btn, .sos-card");
       if (!target || !root.contains(target)) return;
       cancelAnimationFrame(frame);

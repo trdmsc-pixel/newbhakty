@@ -1,0 +1,165 @@
+/* ==========================================================================
+   Studio OS — accent glow for every palette + effects quality levels.
+
+   Accent buttons (solid accent fills, gradient fills, jelly buttons, the active
+   nav item) fade a soft glow in on hover / keyboard focus / press and fade it
+   out more slowly when the pointer leaves. Each palette tints it:
+     Volt Noir  neon lime → mint        Nebula   violet → rose
+     Saffron    marigold → temple rose  Yamuna   moonlit cyan → indigo
+     Liquid Glass  a rainbow aura (rose · lagoon · violet · peach)
+
+   Cost: only the hovered button's box-shadow changes (one small repaint); there
+   are no idle animations, pseudo-element overlays or filters here.
+
+   Effects quality (data-sos-fx on .studio-os-root, set by useFxQuality):
+     full  everything (blur on chrome, cursor highlight, drifting aura)
+     lite  no backdrop blur, no cursor tracking, no drifting aura (glow fades stay)
+     off   flat: no glow, no rim light, no aura motion
+   ========================================================================== */
+
+.studio-os-root {
+  --fx-c1: #7b61ff; --fx-c2: #e58bd0; --fx-c3: #6b52e5;
+  --fx-in: 420ms; --fx-out: 680ms; --fx-ease: cubic-bezier(.2, .8, .2, 1);
+}
+.studio-os-root.studio-os-dark { --fx-c1: #9c88ff; --fx-c2: #f09ad8; --fx-c3: #7b61ff; }
+.studio-os-root[data-sos-theme="volt"] { --fx-c1: #8fdc12; --fx-c2: #16c47f; --fx-c3: #b6f22a; }
+.studio-os-root[data-sos-theme="volt"].studio-os-dark { --fx-c1: #ccff2e; --fx-c2: #2be38f; --fx-c3: #d8ff5a; }
+.studio-os-root[data-sos-theme="saffron"] { --fx-c1: #ff8a1f; --fx-c2: #f45c7e; --fx-c3: #ffb347; }
+.studio-os-root[data-sos-theme="saffron"].studio-os-dark { --fx-c1: #ff9a3a; --fx-c2: #ff6f91; --fx-c3: #ffc24b; }
+.studio-os-root[data-sos-theme="yamuna"] { --fx-c1: #0ea5d0; --fx-c2: #3b5bdb; --fx-c3: #22d3ee; }
+.studio-os-root[data-sos-theme="yamuna"].studio-os-dark { --fx-c1: #22d3ee; --fx-c2: #5b7bff; --fx-c3: #38bdf8; }
+
+/* Glow geometry (same list on and off so the browser can fade between them). */
+.studio-os-root {
+  --fx-glow-off: 0 0 0 1px transparent, 0 0 12px 0 transparent, 0 0 30px 2px transparent, 0 10px 44px -6px transparent;
+  --fx-glow-on: 0 0 0 1px var(--fx-c1), 0 0 12px 0 var(--fx-c1), 0 0 30px 2px var(--fx-c2), 0 10px 44px -6px var(--fx-c3);
+  --fx-quiet-on: 0 0 0 1px var(--fx-c1), 0 0 12px 0 transparent, 0 0 22px 0 var(--fx-c2), 0 10px 44px -6px transparent;
+}
+@supports (color: color-mix(in srgb, red, transparent)) {
+  .studio-os-root {
+    --fx-glow-on: 0 0 0 1px color-mix(in srgb, var(--fx-c1) 70%, transparent), 0 0 12px 0 color-mix(in srgb, var(--fx-c1) 55%, transparent),
+      0 0 30px 2px color-mix(in srgb, var(--fx-c2) 32%, transparent), 0 10px 44px -6px color-mix(in srgb, var(--fx-c3) 38%, transparent);
+    --fx-quiet-on: 0 0 0 1px color-mix(in srgb, var(--fx-c1) 45%, transparent), 0 0 12px 0 transparent,
+      0 0 22px 0 color-mix(in srgb, var(--fx-c2) 20%, transparent), 0 10px 44px -6px transparent;
+  }
+  /* Neon reads brighter on black. */
+  .studio-os-root[data-sos-theme="volt"].studio-os-dark {
+    --fx-glow-on: 0 0 0 1px color-mix(in srgb, var(--fx-c1) 85%, transparent), 0 0 14px 1px color-mix(in srgb, var(--fx-c1) 65%, transparent),
+      0 0 34px 4px color-mix(in srgb, var(--fx-c2) 38%, transparent), 0 10px 48px -4px color-mix(in srgb, var(--fx-c3) 42%, transparent);
+  }
+}
+/* Liquid Glass: a rainbow aura that blooms out from under the glass. */
+.studio-os-root[data-sos-theme="liquid"] {
+  --fx-glow-off: 0 0 0 1px transparent, -10px 4px 22px -4px transparent, 10px 6px 22px -4px transparent, 0 -8px 22px -6px transparent, 0 14px 30px -8px transparent;
+  --fx-glow-on: 0 0 0 1px rgba(255, 255, 255, 0.75), -10px 4px 22px -4px rgba(255, 118, 190, 0.6), 10px 6px 22px -4px rgba(64, 214, 226, 0.62),
+    0 -8px 22px -6px rgba(150, 118, 255, 0.66), 0 14px 30px -8px rgba(255, 184, 116, 0.5);
+  --fx-quiet-on: 0 0 0 1px rgba(255, 255, 255, 0.9), -8px 3px 18px -6px rgba(255, 118, 190, 0.38), 8px 5px 18px -6px rgba(64, 214, 226, 0.4),
+    0 -6px 18px -8px rgba(150, 118, 255, 0.42), 0 12px 26px -10px rgba(255, 184, 116, 0.3);
+}
+.studio-os-root[data-sos-theme="liquid"].studio-os-dark {
+  --fx-glow-on: 0 0 0 1px rgba(255, 255, 255, 0.35), -10px 4px 24px -4px rgba(255, 96, 180, 0.62), 10px 6px 24px -4px rgba(56, 220, 230, 0.6),
+    0 -8px 24px -6px rgba(160, 128, 255, 0.72), 0 14px 32px -8px rgba(255, 170, 100, 0.42);
+  --fx-quiet-on: 0 0 0 1px rgba(255, 255, 255, 0.3), -8px 3px 20px -6px rgba(255, 96, 180, 0.4), 8px 5px 20px -6px rgba(56, 220, 230, 0.4),
+    0 -6px 20px -8px rgba(160, 128, 255, 0.46), 0 12px 28px -10px rgba(255, 170, 100, 0.26);
+}
+
+/* ---------- Which controls glow ---------- */
+/* Rest shadows each control already had, so the glow adds to them instead of replacing them. */
+.studio-os-root :where(.sos-jelly) {
+  --fx-rest: 0 8px 22px -10px var(--glow, color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+}
+.studio-os-root :where(.sos-jelly-ghost) { --fx-rest: 0 0 0 1px var(--sos-border), 0 6px 16px -10px rgba(15, 17, 21, 0.25); }
+
+/* Accent controls */
+.studio-os-root[data-sos-theme] :is(
+  :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
+  :is(button, a, [role="button"])[style*="background: var(--sos-grad"],
+  .sos-jelly:not(.sos-jelly-ghost),
+  .sos-panel-full > aside button[aria-current="page"]
+):not(:disabled) {
+  box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-off);
+  transition: transform 160ms var(--fx-ease), box-shadow var(--fx-out) var(--fx-ease), filter 220ms ease, background-color 160ms ease, color 160ms ease, opacity 160ms ease, border-color 200ms ease;
+}
+.studio-os-root[data-sos-theme] .sos-jelly:not(.sos-jelly-ghost):not(:disabled) {
+  transition: transform 380ms cubic-bezier(.34, 1.56, .64, 1), box-shadow var(--fx-out) var(--fx-ease), filter 200ms ease;
+}
+/* Quiet controls get a softer tint. */
+.studio-os-root[data-sos-theme] :is(.sos-jelly-ghost, .sos-pill-btn.border):not(:disabled) {
+  box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-off);
+  transition: transform 160ms var(--fx-ease), box-shadow var(--fx-out) var(--fx-ease), filter 220ms ease, background-color 160ms ease, border-color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .studio-os-root[data-sos-theme] :is(
+    :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
+    :is(button, a, [role="button"])[style*="background: var(--sos-grad"],
+    .sos-jelly:not(.sos-jelly-ghost),
+    .sos-panel-full > aside button[aria-current="page"]
+  ):not(:disabled):hover {
+    box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-on);
+    transition-duration: 160ms, var(--fx-in), 220ms, 160ms, 160ms, 160ms, 200ms;
+  }
+  .studio-os-root[data-sos-theme] .sos-jelly:not(.sos-jelly-ghost):not(:disabled):hover { transition-duration: 380ms, var(--fx-in), 200ms; }
+  .studio-os-root[data-sos-theme] :is(.sos-jelly-ghost, .sos-pill-btn.border):not(:disabled):hover {
+    box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-quiet-on);
+    transition-duration: 160ms, var(--fx-in), 220ms, 160ms, 200ms;
+  }
+}
+/* Keyboard focus shows the same glow (the focus ring itself stays independent). */
+.studio-os-root[data-sos-theme] :is(
+  :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
+  :is(button, a, [role="button"])[style*="background: var(--sos-grad"],
+  .sos-jelly:not(.sos-jelly-ghost)
+):not(:disabled):focus-visible { box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-on); }
+/* Touch: a quick bloom while pressed. */
+.studio-os-root[data-sos-theme] :is(
+  :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
+  :is(button, a, [role="button"])[style*="background: var(--sos-grad"],
+  .sos-jelly:not(.sos-jelly-ghost)
+):not(:disabled):active { box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-on); transition-duration: 120ms; }
+
+/* Solid accent icon tiles in the neon palettes carry a faint standing glow (static, no animation). */
+.studio-os-root:is([data-sos-theme="volt"], [data-sos-theme="nebula"], [data-sos-theme="saffron"], [data-sos-theme="yamuna"]).studio-os-dark
+  :is(div, span)[style*="background: var(--sos-primary-fill"]:has(> svg),
+.studio-os-root:is([data-sos-theme="volt"], [data-sos-theme="nebula"], [data-sos-theme="saffron"], [data-sos-theme="yamuna"]).studio-os-dark
+  :is(div, span)[style*="background: var(--sos-grad"]:has(> svg) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-c1) 35%, transparent), 0 0 18px -2px color-mix(in srgb, var(--fx-c1) 45%, transparent);
+}
+
+/* Liquid Glass: the cursor highlight inside accent buttons sits behind the label. */
+.studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
+.studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(button, a, [role="button"])[style*="background: var(--sos-grad"] {
+  background: radial-gradient(70px circle at var(--mx, 30%) var(--my, 0%), rgba(255, 255, 255, 0.2), transparent 72%), var(--lg-gloss), var(--sos-grad) !important;
+}
+
+/* ---------- Effects quality ---------- */
+/* lite: no blur anywhere, no drifting aura, no cursor sheen (glow fades stay). */
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]) *,
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]) *::before,
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]) *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]) .sos-aura-bg span { animation: none !important; will-change: auto; }
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]) .sos-card::after,
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]) .sos-pill-btn::after { display: none; }
+/* Without blur, floating layers must be opaque enough to read. */
+.studio-os-root:is([data-sos-fx="lite"], [data-sos-fx="off"]).studio-os-aura :is(header, .sos-topbar, .sos-pop-panel, .sos-search-pop, .sos-theme-menu) {
+  background: var(--lg-pane-solid, var(--sos-canvas)) !important;
+}
+/* off: flat. */
+.studio-os-root[data-sos-fx="off"] { --fx-glow-on: var(--fx-glow-off); --fx-quiet-on: var(--fx-glow-off); }
+.studio-os-root[data-sos-fx="off"] .sos-card::before { display: none; }
+.studio-os-root[data-sos-fx="off"] .sos-aura-bg { display: none !important; }
+.studio-os-root[data-sos-fx="off"] :is(.sos-jelly, .sos-pill-btn) { transition-duration: 0ms !important; }
+.studio-os-root[data-sos-fx="off"] .sos-jelly:hover:not(:disabled) { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-os-root[data-sos-theme] :is(button, a, [role="button"], .sos-jelly) { transition-duration: 0ms !important; }
+}
+@media (forced-colors: active) {
+  .studio-os-root[data-sos-theme] :is(button, a, [role="button"], .sos-jelly) { box-shadow: none !important; }
+}
+
+/* The cursor sheen on pill buttons always paints under the label (never washes the text out). */
+.studio-os-root .sos-pill-btn::after { z-index: -1; }

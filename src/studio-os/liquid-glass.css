@@ -1,280 +1,324 @@
-/* Optional Studio OS palette. Keep glass in the navigation layer, not on data. */
+/* ==========================================================================
+   Liquid Glass — Studio OS palette
+   Frosted, bevelled glass panes over a soft pastel "studio wall", glossy pill
+   buttons, an iridescent rim, a specular highlight that follows the cursor and a
+   rainbow aura that fades in around accent buttons.
+
+   GPU budget (why it stays light on phones, tablets and older laptops):
+   - The wall is ONE fixed layer, painted once and composited; nothing animates it.
+   - Panes fake frosted glass with gradients + inset bevels. The wall behind them is
+     already soft, so a real blur would look the same and cost a full re-raster on
+     every scroll. Real backdrop blur is used only on the sticky top bar, the mobile
+     dock and floating menus/dialogs — and only when data-sos-fx="full".
+   - The cursor highlight only touches the element under the pointer (one rAF per
+     frame, two custom properties); no idle loops anywhere.
+   - data-sos-fx="lite" | "off" (Settings → Theme → Effects, or automatic) removes
+     blur, the cursor highlight and the drifting aura; see theme-fx.css.
+   ========================================================================== */
+
 .studio-os-root[data-sos-theme="liquid"] {
-  --sos-canvas: #EDF2FA;
-  --sos-canvas-gradient: var(--sos-canvas);
-  --sos-surface: #FFFFFF;
-  --sos-surface-2: #E8EFF8;
-  --sos-border: #C6D2E2;
-  --sos-text-1: #16243A;
-  --sos-text-2: #364861;
-  --sos-text-3: #435671;
-  --sos-primary: #244D92;
-  --sos-primary-fill: #28599F;
-  --sos-on-primary: #FFFFFF;
-  --sos-brand: #285392;
-  --sos-ink: #D6E5FA;
-  --sos-ink-text: #183661;
-  --sos-violet-soft: #E1EAFC;
-  --sos-grad: linear-gradient(135deg, #2C5BA0, #42498D);
-  --sos-grad-x: linear-gradient(90deg, #2C5BA0, #42498D);
-  --sos-soft-grad: linear-gradient(135deg, #E0EBFB, #EDE9FB);
-  --sos-accent-1: #86B7F5;
-  --sos-accent-2: #95C7D9;
-  --sos-accent-3: #A99DDE;
-  --sos-select: #D9E8FC;
-  --sos-glow: rgba(68, 112, 175, 0.23);
-  --sos-card-spot: rgba(68, 112, 175, 0.05);
-  --sos-card-edge: rgba(89, 131, 185, 0.18);
-  --sos-shadow: 0 2px 8px rgba(30, 56, 100, 0.06);
-  --sos-shadow-hover: 0 8px 20px rgba(30, 56, 100, 0.10);
-  --sos-glass-edge: rgba(255, 255, 255, 0.85);
-  --liquid-base: #F4F8FD;
-  --liquid-tint: rgba(244, 248, 253, 0.87);
-  --liquid-sheen: rgba(255, 255, 255, 0.5);
-  --liquid-shadow: rgba(26, 54, 95, 0.12);
-  --liquid-aura: radial-gradient(ellipse at 10% 3%, #D5E6FA, transparent 52%),
-    radial-gradient(ellipse at 94% 12%, #E5DFF9, transparent 45%), #EDF2FA;
-  --rail-surface: #F5F8FE;
-  --rail-surface-2: #E6EEF9;
-  --rail-border: #C6D2E2;
-  --rail-text-1: #16243A;
-  --rail-text-2: #364861;
-  --rail-text-3: #435671;
-  --rail-primary: #244D92;
-  --rail-ink: #D6E5FA;
-  --rail-ink-text: #183661;
+  color-scheme: light;
+  /* ink */
+  --sos-text-1: #1b1530;
+  --sos-text-2: #463f5c;
+  --sos-text-3: #585170;
+  /* accent: glossy violet; secondary: lagoon teal */
+  --sos-primary: #5536d1;
+  --sos-primary-fill: #6a4cf0;
+  --sos-on-primary: #ffffff;
+  --sos-brand: #5a3bd8;
+  --sos-ink: rgba(255, 255, 255, 0.86);
+  --sos-ink-text: #2a1d63;
+  --sos-violet-soft: rgba(124, 96, 255, 0.14);
+  --sos-grad: linear-gradient(140deg, #9d84ff 0%, #7254f5 48%, #5b3be2 100%);
+  --sos-grad-x: linear-gradient(90deg, #8a6dff, #5d43e6);
+  --sos-soft-grad: linear-gradient(135deg, rgba(255, 228, 214, 0.75), rgba(226, 219, 255, 0.75) 55%, rgba(200, 240, 238, 0.75));
+  --sos-accent-1: #a78bff;
+  --sos-accent-2: #5fd4d0;
+  --sos-accent-3: #ff9fcd;
+  --sos-aura-1: #ffd9c7;
+  --sos-aura-2: #cfc4ff;
+  --sos-aura-3: #b5ece9;
+  --sos-aura-opacity: 0.55;
+  --sos-select: rgba(124, 96, 255, 0.24);
+  --sos-glow: rgba(110, 82, 240, 0.32);
+  --sos-glow-light: rgba(255, 255, 255, 0.75);
+  --sos-card-spot: rgba(255, 255, 255, 0.5);
+  --sos-card-edge: rgba(255, 255, 255, 0.9);
+  --sos-shadow: 0 1px 2px rgba(58, 38, 96, 0.06), 0 22px 44px -28px rgba(70, 46, 112, 0.42);
+  --sos-shadow-hover: 0 1px 2px rgba(58, 38, 96, 0.08), 0 28px 52px -26px rgba(70, 46, 112, 0.5);
+  --sos-glass-edge: rgba(255, 255, 255, 0.95);
+
+  /* glass surfaces (translucent: the wall shows through) */
+  --sos-canvas: #ebe4ee;
+  --sos-canvas-gradient: transparent;
+  --sos-surface: rgba(255, 255, 255, 0.6);
+  --sos-surface-2: rgba(255, 255, 255, 0.46);
+  --sos-border: rgba(255, 255, 255, 0.78);
+
+  /* material */
+  --lg-pane: linear-gradient(152deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0.44) 100%);
+  --lg-pane-solid: rgba(250, 247, 252, 0.94);
+  --lg-chrome: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.5));
+  --lg-bevel: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(132, 108, 196, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  --lg-drop: 0 1px 2px rgba(58, 38, 96, 0.07), 0 12px 20px -14px rgba(70, 46, 112, 0.3), 0 34px 60px -32px rgba(70, 46, 112, 0.52);
+  --lg-drop-hover: 0 2px 4px rgba(58, 38, 96, 0.08), 0 16px 26px -14px rgba(70, 46, 112, 0.34), 0 44px 70px -30px rgba(70, 46, 112, 0.6);
+  --lg-rim: linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, 0) 60%,
+      rgba(186, 160, 255, 0.7) 78%, rgba(116, 226, 230, 0.7) 90%, rgba(255, 172, 214, 0.65) 100%);
+  --lg-spec: rgba(255, 255, 255, 0.95);
+  --lg-spec-soft: rgba(255, 255, 255, 0.42);
+  --lg-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.08) 46%, rgba(255, 255, 255, 0) 52%);
+  --lg-btn-bevel: inset 0 1px 1px rgba(255, 255, 255, 0.7), inset 0 -3px 6px rgba(48, 18, 150, 0.32);
+  --lg-btn-drop: 0 10px 22px -10px rgba(106, 76, 240, 0.7);
+  --lg-teal: linear-gradient(140deg, #7fe6dc 0%, #3fbfbe 50%, #1f9aa4 100%);
+  --lg-teal-ink: #062a2e;
+  --lg-teal-drop: 0 10px 22px -10px rgba(40, 170, 175, 0.75);
+  --lg-chip: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.62));
+  --lg-chip-drop: 0 6px 14px -9px rgba(58, 38, 96, 0.45);
+  --lg-field: rgba(255, 255, 255, 0.72);
+  --lg-field-shadow: inset 0 1px 2px rgba(58, 38, 96, 0.1), 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lg-wall:
+    linear-gradient(222deg, rgba(64, 72, 104, 0.2) 0%, rgba(64, 72, 104, 0) 34%),
+    radial-gradient(62vmax 52vmax at 0% 0%, #ffdcc8 0%, rgba(255, 220, 200, 0) 62%),
+    radial-gradient(56vmax 56vmax at 100% 22%, #d2c6ff 0%, rgba(210, 198, 255, 0) 62%),
+    radial-gradient(62vmax 50vmax at 88% 100%, #addfe9 0%, rgba(173, 223, 233, 0) 62%),
+    radial-gradient(52vmax 42vmax at 6% 100%, #f4cce6 0%, rgba(244, 204, 230, 0) 62%),
+    linear-gradient(162deg, #f4eeea 0%, #e8e1ec 52%, #dcdbe8 100%);
+
+  /* rail */
+  --rail-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.4));
+  --rail-surface: rgba(255, 255, 255, 0.62);
+  --rail-surface-2: rgba(255, 255, 255, 0.46);
+  --rail-border: rgba(255, 255, 255, 0.78);
+  --rail-text-1: #1b1530;
+  --rail-text-2: #463f5c;
+  --rail-text-3: #585170;
+  --rail-primary: #5536d1;
+  --rail-ink: rgba(255, 255, 255, 0.9);
+  --rail-ink-text: #2a1d63;
 }
 
 .studio-os-root[data-sos-theme="liquid"].studio-os-dark {
-  --sos-canvas: #101724;
-  --sos-surface: #172131;
-  --sos-surface-2: #222F44;
-  --sos-border: #43546D;
-  --sos-text-1: #F1F6FF;
-  --sos-text-2: #CBD9EE;
-  --sos-text-3: #A5B9D5;
-  --sos-primary: #AFCFFF;
-  --sos-primary-fill: #ACCFFF;
-  --sos-on-primary: #122239;
-  --sos-brand: #AFCFFF;
-  --sos-ink: #BDDAFF;
-  --sos-ink-text: #122239;
-  --sos-violet-soft: #283A58;
-  --sos-grad: linear-gradient(135deg, #B2D4FF, #C5C1F3);
-  --sos-grad-x: linear-gradient(90deg, #B2D4FF, #C5C1F3);
-  --sos-soft-grad: linear-gradient(135deg, #223450, #2E2E4F);
-  --sos-select: #374D70;
-  --sos-glow: rgba(138, 186, 255, 0.19);
-  --sos-card-spot: rgba(138, 186, 255, 0.05);
-  --sos-card-edge: rgba(138, 186, 255, 0.22);
-  --sos-shadow: 0 3px 9px rgba(5, 9, 17, 0.16);
-  --sos-shadow-hover: 0 8px 20px rgba(5, 9, 17, 0.26);
-  --sos-glass-edge: rgba(217, 231, 255, 0.16);
-  --liquid-base: #172233;
-  --liquid-tint: rgba(23, 34, 51, 0.90);
-  --liquid-sheen: rgba(190, 218, 255, 0.10);
-  --liquid-shadow: rgba(3, 7, 15, 0.34);
-  --liquid-aura: radial-gradient(ellipse at 10% 3%, #1B3354, transparent 52%),
-    radial-gradient(ellipse at 94% 12%, #2D2749, transparent 45%), #101724;
-  --rail-surface: #1A2638;
-  --rail-surface-2: #26354C;
-  --rail-border: #43546D;
-  --rail-text-1: #F1F6FF;
-  --rail-text-2: #CBD9EE;
-  --rail-text-3: #A5B9D5;
-  --rail-primary: #AFCFFF;
-  --rail-ink: #BDDAFF;
-  --rail-ink-text: #122239;
+  color-scheme: dark;
+  --sos-text-1: #f4f1ff;
+  --sos-text-2: #cfc8e8;
+  --sos-text-3: #aaa2c8;
+  --sos-primary: #c8b8ff;
+  --sos-primary-fill: #6d4ff2;
+  --sos-on-primary: #ffffff;
+  --sos-brand: #b9a4ff;
+  --sos-ink: rgba(255, 255, 255, 0.14);
+  --sos-ink-text: #ffffff;
+  --sos-violet-soft: rgba(160, 136, 255, 0.18);
+  --sos-grad: linear-gradient(140deg, #a58dff 0%, #7556f6 48%, #5534dc 100%);
+  --sos-grad-x: linear-gradient(90deg, #a58dff, #6446ea);
+  --sos-soft-grad: linear-gradient(135deg, rgba(120, 72, 170, 0.32), rgba(70, 60, 150, 0.32) 55%, rgba(30, 110, 120, 0.32));
+  --sos-accent-1: #a78bff;
+  --sos-accent-2: #4fd8d2;
+  --sos-accent-3: #f07cc0;
+  --sos-aura-1: #5b2fa0;
+  --sos-aura-2: #1f6b78;
+  --sos-aura-3: #7a2a6a;
+  --sos-aura-opacity: 0.32;
+  --sos-select: rgba(160, 136, 255, 0.34);
+  --sos-glow: rgba(140, 112, 255, 0.4);
+  --sos-glow-light: rgba(255, 255, 255, 0.2);
+  --sos-card-spot: rgba(255, 255, 255, 0.08);
+  --sos-card-edge: rgba(255, 255, 255, 0.4);
+  --sos-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 26px 50px -28px rgba(0, 0, 0, 0.85);
+  --sos-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.3), 0 30px 58px -26px rgba(0, 0, 0, 0.9);
+  --sos-glass-edge: rgba(255, 255, 255, 0.22);
+
+  --sos-canvas: #0e0c18;
+  --sos-surface: rgba(255, 255, 255, 0.07);
+  --sos-surface-2: rgba(255, 255, 255, 0.06);
+  --sos-border: rgba(255, 255, 255, 0.13);
+
+  --lg-pane: linear-gradient(152deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.07) 100%);
+  --lg-pane-solid: rgba(26, 23, 42, 0.96);
+  --lg-chrome: linear-gradient(180deg, rgba(30, 26, 50, 0.78), rgba(20, 18, 36, 0.66));
+  --lg-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.04), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --lg-drop: 0 1px 2px rgba(0, 0, 0, 0.3), 0 26px 50px -28px rgba(0, 0, 0, 0.88);
+  --lg-drop-hover: 0 2px 4px rgba(0, 0, 0, 0.32), 0 32px 60px -26px rgba(0, 0, 0, 0.92);
+  --lg-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 58%,
+      rgba(167, 139, 255, 0.55) 78%, rgba(79, 216, 210, 0.5) 90%, rgba(240, 124, 192, 0.5) 100%);
+  --lg-spec: rgba(255, 255, 255, 0.5);
+  --lg-spec-soft: rgba(200, 184, 255, 0.12);
+  --lg-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(255, 255, 255, 0) 52%);
+  --lg-btn-bevel: inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 -3px 6px rgba(26, 8, 90, 0.45);
+  --lg-btn-drop: 0 10px 24px -10px rgba(120, 90, 255, 0.75);
+  --lg-teal: linear-gradient(140deg, #8af0e6 0%, #4fd0cc 50%, #2aa9b3 100%);
+  --lg-teal-ink: #04262b;
+  --lg-teal-drop: 0 10px 24px -10px rgba(60, 210, 205, 0.6);
+  --lg-chip: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  --lg-chip-drop: 0 8px 18px -10px rgba(0, 0, 0, 0.7);
+  --lg-field: rgba(255, 255, 255, 0.06);
+  --lg-field-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.06);
+  --lg-wall:
+    linear-gradient(222deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 38%),
+    radial-gradient(60vmax 50vmax at 0% 0%, rgba(98, 52, 170, 0.55) 0%, rgba(98, 52, 170, 0) 62%),
+    radial-gradient(52vmax 52vmax at 100% 24%, rgba(122, 40, 110, 0.4) 0%, rgba(122, 40, 110, 0) 62%),
+    radial-gradient(60vmax 50vmax at 90% 100%, rgba(22, 104, 118, 0.5) 0%, rgba(22, 104, 118, 0) 62%),
+    radial-gradient(50vmax 40vmax at 4% 100%, rgba(60, 44, 130, 0.45) 0%, rgba(60, 44, 130, 0) 62%),
+    linear-gradient(162deg, #16132a 0%, #100e1e 52%, #0b0a15 100%);
+
+  --rail-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+  --rail-surface: rgba(255, 255, 255, 0.08);
+  --rail-surface-2: rgba(255, 255, 255, 0.06);
+  --rail-border: rgba(255, 255, 255, 0.12);
+  --rail-text-1: #f4f1ff;
+  --rail-text-2: #cfc8e8;
+  --rail-text-3: #aaa2c8;
+  --rail-primary: #c8b8ff;
+  --rail-ink: rgba(255, 255, 255, 0.14);
+  --rail-ink-text: #ffffff;
 }
 
-/* The existing Aura toggle becomes a static, low-key gradient for this palette. */
-.studio-os-root[data-sos-theme="liquid"].studio-os-aura { background: var(--liquid-aura); }
-.studio-os-root[data-sos-theme="liquid"] .sos-aura-bg { display: none; }
-.studio-os-root[data-sos-theme="liquid"].studio-os-aura :is(header:not(.sos-topbar), [role="dialog"]:not(.sos-mobile-drawer):not(.sos-theme-menu), .sos-pop-panel, .sos-search-pop) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+/* ---------- The wall: one fixed, composited layer ---------- */
+.studio-os-root[data-sos-theme="liquid"] { background: var(--sos-canvas) !important; isolation: isolate; }
+.studio-os-root[data-sos-theme="liquid"]::before {
+  content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  background: var(--lg-wall); transform: translateZ(0); contain: strict;
 }
-.studio-os-root[data-sos-theme="liquid"].studio-os-aura .sos-search-pop { background: var(--sos-surface) !important; }
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-panel-full, .sos-panel-full > div) { background: transparent !important; }
+/* Aura in this palette = the same soft fields drifting gently over the wall. */
+.studio-os-root[data-sos-theme="liquid"] .sos-aura-bg { display: block; }
+.studio-os-root[data-sos-theme="liquid"].studio-os-dark .sos-aura-bg::after { display: none; }
 
-/* Make navigation feel like one material. Use a high-opacity tint, a short
-   highlight, and only a few compositor surfaces rather than nested blur. */
-.studio-os-root[data-sos-theme="liquid"] :is(.sos-panel-full > aside, .sos-topbar, .sos-mobile-dock, .sos-mobile-drawer, .sos-theme-menu),
-.studio-os-root[data-sos-theme="liquid"].studio-os-aura :is(.sos-topbar, .sos-theme-menu) {
-  background: var(--liquid-base) !important;
-  border-color: var(--sos-border) !important;
-  box-shadow: inset 0 1px 0 var(--sos-glass-edge), 0 5px 22px var(--liquid-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.studio-os-root[data-sos-theme="liquid"] .sos-panel-full > aside > div:first-child > div:first-child img {
-  filter: brightness(0) !important;
-}
-.studio-os-root[data-sos-theme="liquid"].studio-os-dark .sos-panel-full > aside > div:first-child > div:first-child img {
-  filter: brightness(0) invert(1) !important;
-}
-.studio-os-root[data-sos-theme="liquid"] .sos-mobile-dock {
-  border-radius: 22px 22px 0 0;
-  box-shadow: inset 0 1px 0 var(--sos-glass-edge), 0 -5px 18px var(--liquid-shadow);
-}
-/* The fifth option must remain reachable before the theme is selected. */
-.studio-os-root[data-sos-theme] .sos-theme-menu {
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-}
-
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .studio-os-root[data-sos-theme="liquid"] :is(.sos-panel-full > aside, .sos-topbar, .sos-mobile-dock, .sos-mobile-drawer, .sos-theme-menu),
-  .studio-os-root[data-sos-theme="liquid"].studio-os-aura :is(.sos-topbar, .sos-theme-menu) {
-    background: linear-gradient(180deg, var(--liquid-sheen), transparent 44%), var(--liquid-tint) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(135%);
-    backdrop-filter: blur(12px) saturate(135%);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .studio-os-root[data-sos-theme="liquid"] :is(.sos-panel-full > aside, .sos-topbar, .sos-mobile-dock, .sos-mobile-drawer, .sos-theme-menu, .sos-ws-sticky-tools),
-  .studio-os-root[data-sos-theme="liquid"].studio-os-aura :is(.sos-topbar, .sos-theme-menu) {
-    background: var(--liquid-base) !important;
-    border-color: var(--sos-text-3) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-os-root[data-sos-theme="liquid"].sos-theme-fade, .studio-os-root[data-sos-theme="liquid"].sos-theme-fade * {
-    transition: none !important;
-  }
-}
-
-/* Glossy glass: a bright bevel, a colour fringe and a deep soft contact shadow.
-   One still background; motion follows the pointer only, never an idle loop. */
-.studio-os-root[data-sos-theme="liquid"] {
-  --sos-canvas: #f1ebf4;
-  --sos-surface: #fffafd;
-  --sos-surface-2: #f1eaf7;
-  --sos-border: #cec1d9;
-  --sos-primary: #503186;
-  --sos-brand: #503186;
-  --sos-primary-fill: #623dc0;
-  --sos-violet-soft: #ece1fb;
-  --sos-grad: linear-gradient(146deg, #6842bb, #5c38af 48%, #49318d);
-  --sos-grad-x: linear-gradient(90deg, #633cb6, #4a469c);
-  --sos-soft-grad: linear-gradient(142deg, #f5e3fb, #e7eaff 55%, #e5f5f6);
-  --sos-accent-1: #bb89ff;
-  --sos-accent-2: #64cfd0;
-  --sos-accent-3: #fca8cb;
-  --sos-glow-light: rgba(255, 255, 255, .54);
-  --glass-bevel: inset 0 1px 2px #fff, inset 0 -2px 3px rgba(149, 116, 219, .28), inset 1px 0 2px rgba(255,255,255,.74);
-  --glass-depth: 0 17px 30px -22px rgba(45, 26, 80, .66), 0 4px 10px -6px rgba(74, 36, 120, .38);
-  --glass-pane: rgba(255, 252, 255, .86);
-  --glass-content: #fffafd;
-  --glass-chrome: rgba(250, 244, 253, .82);
-  --glass-reflection: rgba(255, 255, 255, .81);
-  --glass-spectrum: rgba(130, 103, 230, .21);
-  --glass-aura: radial-gradient(ellipse at 8% 5%, #ffebe0 0%, transparent 53%),
-    radial-gradient(ellipse at 87% 29%, #d7d0fe 0%, transparent 56%),
-    radial-gradient(ellipse at 74% 92%, #a3e5e7 0%, transparent 54%),
-    #e9dce9;
-  --glass-secondary-bg: linear-gradient(146deg,#0c6d72 0%,#12656d 52%,#174753 100%);
-  --glass-secondary-ink: #fff;
-}
-.studio-os-root[data-sos-theme="liquid"].studio-os-dark {
-  --sos-canvas: #151524;
-  --sos-surface: #191c2b;
-  --sos-surface-2: #26263b;
-  --sos-border: #564c70;
-  --sos-primary: #e0c5ff;
-  --sos-brand: #e0c5ff;
-  --sos-primary-fill: #c6a3ff;
-  --sos-on-primary: #21132f;
-  --sos-violet-soft: #36284d;
-  --sos-grad: linear-gradient(146deg, #d4b7ff, #bd98fb 48%, #a9b4fa);
-  --sos-grad-x: linear-gradient(90deg, #d4b7ff, #a9b4fa);
-  --sos-soft-grad: linear-gradient(142deg, #3a2b50, #292a43 55%, #263a48);
-  --sos-accent-1: #bd98ff;
-  --sos-accent-2: #62e4df;
-  --sos-accent-3: #e576b9;
-  --sos-glow-light: rgba(243, 229, 255, .43);
-  --glass-bevel: inset 0 1px 2px rgba(241,224,255,.38), inset 0 -1.5px 2px rgba(117,228,234,.20), inset 1px 0 1px rgba(211,197,248,.18);
-  --glass-depth: 0 18px 33px -19px rgba(1, 2, 14, .86), 0 4px 12px -7px rgba(139, 95, 218, .55);
-  --glass-pane: rgba(32, 28, 49, .90);
-  --glass-content: #191c2b;
-  --glass-chrome: rgba(29, 25, 43, .87);
-  --glass-reflection: rgba(217, 191, 255, .21);
-  --glass-spectrum: rgba(110, 229, 223, .17);
-  --glass-aura: radial-gradient(ellipse at 10% 8%, #322348 0%, transparent 52%),
-    radial-gradient(ellipse at 90% 30%, #37275a 0%, transparent 62%),
-    radial-gradient(ellipse at 79% 98%, #164553 0%, transparent 54%),
-    #141523;
-  --glass-secondary-bg: linear-gradient(146deg,#adefe9 0%,#79d7d8 55%,#6bc4d7 100%);
-  --glass-secondary-ink: #102933;
-}
-.studio-os-root[data-sos-theme="liquid"].studio-os-aura { background: var(--glass-aura); }
+/* ---------- Panes: cards, panels, drawers ---------- */
 .studio-os-root[data-sos-theme="liquid"] :is(.sos-card, .sos-panel:not(.sos-panel-full), .sos-ws-drawer) {
-  background: radial-gradient(235px circle at var(--mx, 15%) var(--my, 0%), var(--glass-spectrum), transparent 78%),
-    linear-gradient(154deg, var(--glass-reflection), transparent 37%), var(--glass-pane) !important;
-  box-shadow: var(--glass-bevel), var(--glass-depth);
+  background: var(--lg-pane) !important;
+  border-color: var(--sos-border) !important;
+  box-shadow: var(--lg-bevel), var(--lg-drop);
+  isolation: isolate;
 }
-.studio-os-root[data-sos-theme="liquid"] .sos-card:has(.sos-ws-prompt-card),
-.studio-os-root[data-sos-theme="liquid"] :is(textarea,[role="textbox"]) {
-  background: var(--glass-content) !important;
-}
-.studio-os-root[data-sos-theme="liquid"] :is(.sos-ws-drawer-action, .sos-theme-card, .sos-ws-page-chip, .sos-panel-full > aside button[aria-current="page"]) {
-  box-shadow: var(--glass-bevel);
-}
+.studio-os-root[data-sos-theme="liquid"] .sos-tile { background: var(--sos-surface-2); box-shadow: var(--lg-bevel); }
+/* Iridescent rim + a bright arc that slides along it under the cursor. */
 .studio-os-root[data-sos-theme="liquid"] .sos-card::before {
-  background: radial-gradient(210px circle at var(--mx, 15%) var(--my, 0%), var(--glass-reflection), transparent 74%),
-    radial-gradient(315px circle at var(--mx, 15%) var(--my, 0%), var(--glass-spectrum), transparent 75%);
-  padding: 2px;
+  opacity: 1; padding: 1.5px;
+  background: radial-gradient(180px circle at var(--mx, 18%) var(--my, 0%), var(--lg-spec), transparent 70%), var(--lg-rim);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.studio-os-root[data-sos-theme="liquid"] :is(button[aria-label="New prompt"], .sos-topbar button.sos-jelly:not(.sos-jelly-ghost)) {
-  background: var(--sos-grad) !important;
-  color: var(--sos-on-primary) !important;
-  box-shadow: var(--glass-bevel), var(--glass-depth);
+/* Specular sheen inside the pane (behind the content, above the glass). */
+.studio-os-root[data-sos-theme="liquid"] .sos-card::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), var(--lg-spec-soft), transparent 70%);
+  opacity: 0; transition: opacity 360ms cubic-bezier(.2, .8, .2, 1);
 }
-.studio-os-root[data-sos-theme="liquid"] .sos-ws-drawer-action:last-child {
-  background: var(--glass-secondary-bg);
-  color: var(--glass-secondary-ink);
-  box-shadow: var(--glass-bevel), var(--glass-depth);
+@media (hover: hover) and (pointer: fine) {
+  .studio-os-root[data-sos-theme="liquid"] .sos-card:hover { box-shadow: var(--lg-bevel), var(--lg-drop-hover); }
+  .studio-os-root[data-sos-theme="liquid"] .sos-card:hover::after { opacity: 1; }
 }
+/* Cursor sheen on pill buttons paints under the label, never over it. */
+.studio-os-root[data-sos-theme="liquid"] .sos-pill-btn::after { z-index: -1; }
+.studio-os-root[data-sos-theme="liquid"] .sos-pill-btn:is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"])::after { display: none; }
+.studio-os-root[data-sos-theme="liquid"] .sos-pill-btn:hover:not(:disabled) { filter: none; }
+/* Writing surfaces stay calm and legible. */
+.studio-os-root[data-sos-theme="liquid"] .sos-card:has(.sos-ws-prompt-card) { background: var(--lg-pane-solid) !important; }
+.studio-os-root[data-sos-theme="liquid"] :is(textarea, [role="textbox"], [contenteditable="true"]) { background: transparent; }
+
+/* ---------- Chrome: rail, top bar, dock, menus ---------- */
+.studio-os-root[data-sos-theme="liquid"] .sos-panel-full > aside {
+  background: var(--rail-bg) !important;
+  border-color: var(--rail-border) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.35), 12px 0 40px -30px rgba(58, 38, 96, 0.5);
+}
+.studio-os-root[data-sos-theme="liquid"].studio-os-dark .sos-panel-full > aside { box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06), 12px 0 40px -30px rgba(0, 0, 0, 0.8); }
+.studio-os-root[data-sos-theme="liquid"] .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) !important; }
+.studio-os-root[data-sos-theme="liquid"].studio-os-dark .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) invert(1) !important; }
+/* Active nav item: a raised white glass chip. */
+.studio-os-root[data-sos-theme="liquid"] .sos-panel-full > aside button[aria-current="page"] > :first-child {
+  background: var(--lg-chip) !important;
+  box-shadow: var(--lg-bevel), var(--lg-chip-drop);
+}
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-topbar, .sos-mobile-dock, .sos-ws-sticky-tools) {
+  background: var(--lg-chrome) !important;
+  border-color: var(--sos-border) !important;
+  box-shadow: var(--lg-bevel), 0 10px 30px -22px rgba(58, 38, 96, 0.45);
+}
+.studio-os-root[data-sos-theme="liquid"] .sos-mobile-dock { border-radius: 22px 22px 0 0; }
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-mobile-drawer, .sos-theme-menu, .sos-pop-panel, .sos-search-pop, [role="dialog"]:not(.sos-mobile-drawer):not(.sos-theme-menu) > div, [role="menu"], [role="listbox"]) {
+  background: var(--lg-pane-solid) !important;
+  border-color: var(--sos-border) !important;
+}
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-theme-menu, .sos-pop-panel, .sos-search-pop) {
+  box-shadow: var(--lg-bevel), 0 30px 70px -26px rgba(40, 24, 80, 0.5) !important;
+}
+/* Real blur only where content scrolls underneath, only on capable devices. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .studio-os-root[data-sos-theme="liquid"] :is(.sos-panel-full > aside, .sos-topbar, .sos-mobile-dock, .sos-mobile-drawer, .sos-theme-menu),
-  .studio-os-root[data-sos-theme="liquid"].studio-os-aura :is(.sos-topbar, .sos-theme-menu) {
-    background: radial-gradient(260px circle at var(--mx, 18%) var(--my, 0%), var(--glass-reflection), transparent 72%),
-      linear-gradient(156deg, var(--glass-spectrum), transparent 54%), var(--glass-chrome) !important;
-    box-shadow: var(--glass-bevel), var(--glass-depth);
+  .studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(.sos-topbar, .sos-mobile-dock) {
+    -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%);
+  }
+  .studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(.sos-theme-menu, .sos-pop-panel, .sos-search-pop, .sos-mobile-drawer) {
+    background: color-mix(in srgb, var(--lg-pane-solid) 82%, transparent) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  }
+  .studio-os-root[data-sos-theme="liquid"]:not([data-sos-fx="full"]) :is(header, .sos-topbar, [role="dialog"], .sos-pop-panel, .sos-search-pop, .sos-theme-menu, .sos-mobile-drawer, .sos-mobile-dock) {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .studio-os-root[data-sos-theme="liquid"] :is(.sos-card, .sos-panel:not(.sos-panel-full), .sos-ws-drawer, .sos-panel-full > aside, .sos-topbar, .sos-mobile-dock, .sos-mobile-drawer, .sos-theme-menu),
-  .studio-os-root[data-sos-theme="liquid"].studio-os-aura :is(.sos-topbar, .sos-theme-menu) {
-    background: var(--glass-content) !important;
-  }
-  .studio-os-root[data-sos-theme="liquid"] .sos-card::before { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .studio-os-root[data-sos-theme="liquid"] .sos-card::before { transition: none; }
+/* Without blur, bars that float over scrolling content must be (nearly) opaque to stay readable. */
+.studio-os-root[data-sos-theme="liquid"]:not([data-sos-fx="full"]) :is(.sos-topbar, .sos-mobile-dock) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 60%), var(--lg-pane-solid) !important;
 }
 
-/* Moving highlight lives behind the label, so it cannot wash out the text. */
-.studio-os-root[data-sos-theme="liquid"] :is(button[aria-label="New prompt"], .sos-topbar button.sos-jelly:not(.sos-jelly-ghost)) {
-  --sos-action-glow-base: var(--glass-bevel), var(--glass-depth);
-  background: radial-gradient(90px circle at var(--mx, 26%) var(--my, 10%), rgba(255,255,255,.13), transparent 75%),
-    var(--sos-grad) !important;
+/* ---------- Buttons ---------- */
+/* Primary: glossy violet pill with a coloured contact glow. */
+.studio-os-root[data-sos-theme="liquid"] :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
+.studio-os-root[data-sos-theme="liquid"] :is(button, a, [role="button"])[style*="background: var(--sos-grad"] {
+  background: var(--lg-gloss), var(--sos-grad) !important;
+  color: var(--sos-on-primary) !important;
+  --fx-rest: var(--lg-btn-bevel), var(--lg-btn-drop);
 }
-.studio-os-root[data-sos-theme="liquid"] .sos-ws-drawer-action:last-child {
-  --sos-action-glow-base: var(--glass-bevel), var(--glass-depth);
-  background: radial-gradient(75px circle at var(--mx, 22%) var(--my, 12%), rgba(255,255,255,.10), transparent 75%),
-    var(--glass-secondary-bg);
+.studio-os-root[data-sos-theme="liquid"] .sos-jelly:not(.sos-jelly-ghost):not(.sos-jelly-green):not(.sos-jelly-ink):not(.sos-jelly-amber) {
+  --jelly-bg: var(--lg-gloss), var(--sos-grad);
+  --fx-rest: var(--lg-btn-bevel), var(--lg-btn-drop);
 }
-@media (forced-colors: active), (prefers-contrast: more) {
-  .studio-os-root[data-sos-theme="liquid"] :is(button[aria-label="New prompt"], .sos-topbar button.sos-jelly:not(.sos-jelly-ghost), .sos-ws-drawer-action:last-child) {
-    background: var(--sos-primary-fill) !important;
-    color: var(--sos-on-primary) !important;
-  }
+/* Secondary accent: lagoon teal glass. */
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-jelly-green, .sos-ws-drawer-action:last-child) {
+  --jelly-bg: var(--lg-gloss), var(--lg-teal);
+  background: var(--lg-gloss), var(--lg-teal);
+  color: var(--lg-teal-ink) !important;
+  --fx-rest: var(--lg-btn-bevel), var(--lg-teal-drop);
+}
+.studio-os-root[data-sos-theme="liquid"] .sos-jelly-green :is(svg, span) { color: inherit; }
+/* Quiet buttons: frosted white chips. */
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-jelly-ghost, .sos-pill-btn.border, .sos-theme-pill, .sos-ws-page-chip) {
+  --jelly-bg: var(--lg-chip);
+  background: var(--lg-chip) !important;
+  border-color: var(--sos-border) !important;
+  color: var(--sos-text-1);
+  --fx-rest: var(--lg-bevel), var(--lg-chip-drop);
+}
+.studio-os-root[data-sos-theme="liquid"] :is(button.border, a.border, [role="tab"][aria-selected="true"], .sos-theme-card[aria-checked="true"]):not([style*="background: var(--sos-primary-fill"]):not([style*="background: var(--sos-grad"]) {
+  --fx-rest: var(--lg-bevel), var(--lg-chip-drop);
+  box-shadow: var(--fx-rest);
+}
+/* Icon tiles with an accent fill become glossy glass jewels. */
+.studio-os-root[data-sos-theme="liquid"] :is(div, span)[style*="background: var(--sos-primary-fill"]:has(> svg),
+.studio-os-root[data-sos-theme="liquid"] :is(div, span)[style*="background: var(--sos-grad"]:has(> svg) {
+  background: var(--lg-gloss), var(--sos-grad) !important;
+  box-shadow: var(--lg-btn-bevel), 0 8px 16px -8px rgba(106, 76, 240, 0.6);
+}
+/* Fields: inset frosted pills. */
+.studio-os-root[data-sos-theme="liquid"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, .sos-search) {
+  box-shadow: var(--lg-field-shadow);
+}
+.studio-os-root[data-sos-theme="liquid"] .sos-search { background: var(--lg-field) !important; }
+.studio-os-root[data-sos-theme="liquid"] .sos-search.is-open {
+  box-shadow: var(--lg-field-shadow), 0 0 0 1.5px rgba(124, 96, 255, 0.55), 0 0 0 6px rgba(124, 96, 255, 0.12), -10px 8px 26px -14px rgba(255, 140, 200, 0.6), 10px 10px 26px -14px rgba(80, 220, 225, 0.6);
+}
+
+/* ---------- Accessibility fallbacks ---------- */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .studio-os-root[data-sos-theme="liquid"] { --sos-surface: var(--lg-pane-solid); --sos-surface-2: var(--lg-pane-solid); --sos-border: var(--sos-text-3); }
+  .studio-os-root[data-sos-theme="liquid"] :is(.sos-card, .sos-panel:not(.sos-panel-full), .sos-ws-drawer, .sos-panel-full > aside, .sos-topbar, .sos-mobile-dock) { background: var(--lg-pane-solid) !important; }
+  .studio-os-root[data-sos-theme="liquid"] .sos-card::before,
+  .studio-os-root[data-sos-theme="liquid"] .sos-card::after { display: none; }
+  .studio-os-root[data-sos-theme="liquid"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@media (forced-colors: active) {
+  .studio-os-root[data-sos-theme="liquid"] :is(button, a)[style*="background: var(--sos-primary-fill"],
+  .studio-os-root[data-sos-theme="liquid"] :is(button, a)[style*="background: var(--sos-grad"] { background: ButtonFace !important; color: ButtonText !important; }
 }

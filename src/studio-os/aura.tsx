@@ -39,18 +39,81 @@ export function useStoredString<T extends string>(key: string, fallback: T, allo
   return [v, setV];
 }
 
-/** The palettes. Names: Volt Noir (electric lime on black, after neon "volt" signage), Nebula (the original
- *  violet-indigo-rose star cloud), Saffron Dusk (marigold & temple-rose evening aarti light), Yamuna
- *  (the river at midnight — Krishna's blue, moonlit cyan, indigo). */
+/** The palettes. Names: Liquid Glass (frosted, bevelled glass over a pastel studio wall), Volt Noir (electric lime
+ *  on black, after neon "volt" signage), Nebula (the original violet-indigo-rose star cloud), Saffron Dusk (marigold &
+ *  temple-rose evening aarti light), Yamuna (the river at midnight — Krishna's blue, moonlit cyan, indigo).
+ *  `prev` paints the picker's mini preview for light (l) and dark (d). */
+type Prev = { bg: string; card: string; fill: string; acc: string; line: string };
 export const THEMES = [
-  { id: "volt", name: "Volt Noir", note: "Neon lime on black", dots: ["#0A0B09", "#CCFF2E", "#2BE38F"] },
-  { id: "nebula", name: "Nebula", note: "Violet · indigo · rose", dots: ["#1A1530", "#6B52E5", "#E58BD0"] },
-  { id: "saffron", name: "Saffron Dusk", note: "Marigold · saffron · temple rose", dots: ["#1C0E07", "#FF8A1F", "#F45C7E"] },
-  { id: "yamuna", name: "Yamuna", note: "Midnight river · moonlit cyan", dots: ["#08131F", "#0E8FBF", "#3B5BDB"] },
-  { id: "liquid", name: "Liquid Glass", note: "Frosted controls · ice blue", dots: ["#111827", "#89B9F3", "#B9B5E6"] },
-] as const;
+  { id: "liquid", name: "Liquid Glass", note: "Frosted glass · rainbow aura", dots: ["#16132a", "#7254f5", "#5fd4d0"],
+    prev: {
+      l: { bg: "radial-gradient(70% 70% at 0% 0%,#ffe4d6,transparent 70%),radial-gradient(70% 70% at 100% 30%,#d9cfff,transparent 70%),radial-gradient(70% 70% at 90% 100%,#bdeeea,transparent 70%),#ebe4ee", card: "linear-gradient(150deg,rgba(255,255,255,.85),rgba(255,255,255,.45))", fill: "linear-gradient(180deg,rgba(255,255,255,.4),transparent 50%),linear-gradient(140deg,#9d84ff,#5b3be2)", acc: "linear-gradient(180deg,rgba(255,255,255,.4),transparent 50%),linear-gradient(140deg,#7fe6dc,#1f9aa4)", line: "rgba(80,60,130,.18)" },
+      d: { bg: "radial-gradient(70% 70% at 0% 0%,rgba(98,52,170,.7),transparent 70%),radial-gradient(70% 70% at 90% 100%,rgba(22,104,118,.7),transparent 70%),#100e1e", card: "linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.05))", fill: "linear-gradient(180deg,rgba(255,255,255,.35),transparent 50%),linear-gradient(140deg,#a58dff,#5534dc)", acc: "linear-gradient(180deg,rgba(255,255,255,.35),transparent 50%),linear-gradient(140deg,#8af0e6,#2aa9b3)", line: "rgba(255,255,255,.16)" },
+    } },
+  { id: "volt", name: "Volt Noir", note: "Neon lime on black", dots: ["#0A0B09", "#CCFF2E", "#2BE38F"],
+    prev: { l: { bg: "#F3F4EE", card: "#FFFFFF", fill: "#CCFF2E", acc: "#16C47F", line: "#DCE1D2" }, d: { bg: "#060706", card: "#121510", fill: "#C6FA2A", acc: "#2BE38F", line: "#262c21" } } },
+  { id: "nebula", name: "Nebula", note: "Violet · indigo · rose", dots: ["#1A1530", "#6B52E5", "#E58BD0"],
+    prev: { l: { bg: "linear-gradient(135deg,#DCE7FB,#F3F6FC 50%,#E6EEFB)", card: "#FFFFFF", fill: "#6B52E5", acc: "#E58BD0", line: "#E3E6F2" }, d: { bg: "#0C0D11", card: "#18171f", fill: "#7B61FF", acc: "#E58BD0", line: "#2a2836" } } },
+  { id: "saffron", name: "Saffron Dusk", note: "Marigold · temple rose", dots: ["#1C0E07", "#FF8A1F", "#F45C7E"],
+    prev: { l: { bg: "#F8F3EC", card: "#FFFFFF", fill: "#FF8A1F", acc: "#F45C7E", line: "#EDE2D4" }, d: { bg: "#0F0A07", card: "#1b140e", fill: "#FF8A1F", acc: "#F45C7E", line: "#33261b" } } },
+  { id: "yamuna", name: "Yamuna", note: "Midnight river · cyan", dots: ["#08131F", "#0E8FBF", "#3B5BDB"],
+    prev: { l: { bg: "#EEF3F7", card: "#FFFFFF", fill: "#0E7EA8", acc: "#3B5BDB", line: "#DDE6EE" }, d: { bg: "#050B12", card: "#0e1924", fill: "#0B78A3", acc: "#22D3EE", line: "#1b2a38" } } },
+] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
 export type ThemeId = (typeof THEMES)[number]["id"];
 export const THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
+
+
+/* ---------- Effects quality (GPU budget) ----------
+ * "auto" picks Full on capable devices and Light on phones, low-memory / few-core machines, data-saver,
+ * reduced-motion / reduced-transparency, low battery, or when a short frame-time probe finds the page
+ * running below ~42 fps. The result lands on .studio-os-root as data-sos-fx (see theme-fx.css). */
+export const FX_PREFS = ["auto", "full", "lite", "off"] as const;
+export type FxPref = (typeof FX_PREFS)[number];
+export type FxLevel = "full" | "lite" | "off";
+const FX_PROBE_KEY = "tcs_studio_os_fx_probe";
+
+function guessFx(): { level: FxLevel; reason: string } {
+  if (typeof window === "undefined") return { level: "lite", reason: "" };
+  const mm = (q: string) => { try { return window.matchMedia(q).matches; } catch { return false; } };
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  if (mm("(prefers-reduced-transparency: reduce)")) return { level: "lite", reason: "reduced transparency is on" };
+  if (mm("(prefers-reduced-motion: reduce)")) return { level: "lite", reason: "reduced motion is on" };
+  if (nav.connection?.saveData) return { level: "lite", reason: "data saver is on" };
+  if (nav.deviceMemory && nav.deviceMemory <= 4) return { level: "lite", reason: "low device memory" };
+  if (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4) return { level: "lite", reason: "a lighter processor" };
+  if (mm("(pointer: coarse)") && !mm("(any-pointer: fine)") && Math.min(window.screen.width, window.screen.height) < 600) return { level: "lite", reason: "a phone" };
+  try { const p = sessionStorage.getItem(FX_PROBE_KEY); if (p === "slow") return { level: "lite", reason: "slow frame rate" }; } catch { /* */ }
+  return { level: "full", reason: "a capable device" };
+}
+
+export function useFxQuality(pref: FxPref): { level: FxLevel; detected: FxLevel; reason: string } {
+  const [auto, setAuto] = useState(guessFx);
+  useEffect(() => {
+    if (pref !== "auto" || auto.level !== "full") return;
+    let live = true;
+    const nav = navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean; level: number }> };
+    nav.getBattery?.().then((b) => { if (live && !b.charging && b.level <= 0.2) setAuto({ level: "lite", reason: "low battery" }); }).catch(() => {});
+    // One short probe after the first paint settles: 48 frames, median frame time.
+    let raf = 0;
+    const t = window.setTimeout(() => {
+      if (document.hidden) return;
+      const times: number[] = []; let last = 0;
+      const step = (ts: number) => {
+        if (last) times.push(ts - last);
+        last = ts;
+        if (times.length < 48 && live) { raf = requestAnimationFrame(step); return; }
+        times.sort((a, b) => a - b);
+        const median = times[Math.floor(times.length / 2)] || 16;
+        const slow = median > 24;
+        try { sessionStorage.setItem(FX_PROBE_KEY, slow ? "slow" : "ok"); } catch { /* */ }
+        if (slow && live) setAuto({ level: "lite", reason: "slow frame rate" });
+      };
+      raf = requestAnimationFrame(step);
+    }, 1800);
+    return () => { live = false; clearTimeout(t); cancelAnimationFrame(raf); };
+  }, [pref, auto.level]);
+  return { level: pref === "auto" ? auto.level : pref, detected: auto.level, reason: auto.reason };
+}
 
 export interface ThemeState {
   dark: boolean;
@@ -59,6 +122,10 @@ export interface ThemeState {
   toggleAura: () => void;
   theme?: ThemeId;
   setTheme?: (t: ThemeId) => void;
+  fx?: FxPref;
+  setFx?: (v: FxPref) => void;
+  fxLevel?: FxLevel;
+  fxReason?: string;
 }
 export const ThemeCtx = createContext<ThemeState>({ dark: false, aura: false, toggleDark: () => {}, toggleAura: () => {} });
 
@@ -86,13 +153,13 @@ export const AuraBackdrop: React.FC<{ on: boolean }> = ({ on }) =>
 
 /** Theme menu: palettes + light/dark + aura. Rendered into the theme root so it keeps the tokens. */
 export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; onClose: () => void }> = ({ anchor, open, onClose }) => {
-  const { dark, aura, toggleDark, toggleAura, theme, setTheme } = useTheme();
+  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; origin: string }>({ left: 0, bottom: 0, origin: "bottom left" });
   useLayoutEffect(() => {
     if (!open || !anchor) return;
     const r = anchor.getBoundingClientRect();
-    const W = 288, vw = window.innerWidth, vh = window.innerHeight;
+    const W = 328, vw = window.innerWidth, vh = window.innerHeight;
     const left = Math.max(8, Math.min(r.right + 10 + W > vw ? r.left : r.right + 10, vw - W - 8));
     if (r.top > vh / 2) setPos({ left, bottom: Math.max(8, vh - r.bottom), origin: "bottom left" });
     else setPos({ left, top: r.bottom + 8, origin: "top left" });
@@ -127,22 +194,26 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
             <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{dark ? "Dark" : "Light"}{aura ? " · Aura" : ""}</span>
           </div>
           {setTheme && (
-            <div role="radiogroup" aria-label="Colour theme" className="grid gap-1">
-              {THEMES.map((t) => (
-                <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className="sos-theme-card"
-                  onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root)}>
-                  <span className="sos-theme-swatch" style={{ background: dark ? t.dots[0] : "#F4F5F2" }}>
-                    <i style={{ width: 34, height: 34, left: -8, top: -8, background: `radial-gradient(closest-side, ${t.dots[1]}, transparent)` }} />
-                    <i style={{ width: 34, height: 34, right: -10, bottom: -10, background: `radial-gradient(closest-side, ${t.dots[2]}, transparent)` }} />
-                    <i style={{ width: 16, height: 16, left: 15, top: 15, background: t.dots[1], boxShadow: `0 0 12px ${t.dots[1]}` }} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13.5px] font-bold leading-tight" style={{ color: "var(--sos-text-1)" }}>{t.name}</span>
-                    <span className="block text-[11.5px] leading-snug truncate" style={{ color: "var(--sos-text-2)" }}>{t.note}</span>
-                  </span>
-                  {theme === t.id && <span className="w-5 h-5 rounded-full grid place-items-center shrink-0" style={{ background: "var(--sos-primary-fill)" }}><Check className="w-3 h-3" strokeWidth={3} /></span>}
-                </button>
-              ))}
+            <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
+              {THEMES.map((t) => {
+                const pv = dark ? t.prev.d : t.prev.l;
+                return (
+                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${t.id === "liquid" ? " is-feature" : ""}`} data-theme-id={t.id}
+                    onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root)}>
+                    <span className="sos-theme-prev" aria-hidden style={{ background: pv.bg }}>
+                      <span className="sos-theme-prev-card" style={{ background: pv.card, borderColor: pv.line }}>
+                        <i style={{ background: pv.line }} /><i style={{ background: pv.line, width: "46%" }} />
+                        <span className="sos-theme-prev-btns"><b style={{ background: pv.fill }} /><b style={{ background: pv.acc }} /></span>
+                      </span>
+                    </span>
+                    <span className="sos-theme-meta">
+                      <span className="sos-theme-name">{t.name}</span>
+                      <span className="sos-theme-note">{t.note}</span>
+                    </span>
+                    {theme === t.id && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
+                  </button>
+                );
+              })}
             </div>
           )}
           <div className="mt-2 p-1 rounded-[14px] flex gap-1" style={{ background: "var(--sos-surface-2)" }}>
@@ -161,6 +232,25 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
                 animate={{ left: aura ? 20 : 4 }} transition={{ type: "spring", stiffness: 700, damping: 36 }} />
             </span>
           </button>
+          {setFx && (
+            <div className="mt-2 rounded-[14px] p-2" style={{ background: "var(--sos-surface-2)" }}>
+              <div className="flex items-center justify-between px-0.5 pb-1.5">
+                <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Effects</span>
+                <span className="text-[11px]" style={{ color: "var(--sos-text-2)" }}>
+                  {fx === "auto" ? `Auto · ${fxLevel === "full" ? "Full" : "Light"}${fxReason ? ` (${fxReason})` : ""}` : fx === "full" ? "Glass blur & cursor light" : fx === "lite" ? "Light on the GPU" : "Flat, no glow"}
+                </span>
+              </div>
+              <div role="radiogroup" aria-label="Effects quality" className="flex gap-1 p-0.5 rounded-[11px]" style={{ background: "var(--sos-surface)" }}>
+                {FX_PREFS.map((v) => (
+                  <button key={v} type="button" role="radio" aria-checked={fx === v} onClick={() => setFx(v)}
+                    className="flex-1 h-8 rounded-[9px] text-[12px] font-semibold transition-colors" data-no-button-glow
+                    style={fx === v ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" } : { color: "var(--sos-text-2)" }}>
+                    {v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>,
