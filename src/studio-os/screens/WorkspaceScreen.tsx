@@ -29,7 +29,7 @@ import type { StudioProject, StudioTask } from "../types";
 
 /* ---------- data ---------- */
 type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
-interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number }
+interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number; project_url?: string | null; share_url?: string | null; progress?: string | null }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
@@ -1001,6 +1001,7 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?
             Generated{gen.server ? <span className="font-medium opacity-80"> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
           </p>
           {gen.adjusted && <span className="shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} title={gen.adjusted}><AlertTriangle className="w-3 h-3" />Settings adjusted</span>}
+          {(gen.share_url || gen.project_url) && <a href={(gen.share_url || gen.project_url)!} target="_blank" rel="noreferrer noopener" className="shrink-0 text-[11.5px] font-semibold underline" style={{ color: "var(--sos-ok-text)" }}>Open in {gen.server}</a>}
           {gen.credits_used != null && <span className="ml-auto shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
           <span className={`${gen.credits_used != null ? "" : "ml-auto "}shrink-0 text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
           <button type="button" onClick={onDismiss} className="p-1 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>
@@ -1016,8 +1017,9 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?
             {failed ? <AlertTriangle className="w-3.5 h-3.5" /> : gen.status === "completed" ? <Check className="w-3.5 h-3.5" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           </span>
           <p className="text-[13px] font-semibold" style={{ color: failed ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>
-            {failed ? "Generation failed" : gen.status === "completed" ? "Generated" : GEN_STEPS[idx]?.label || "Working"}{gen.server ? <span className="font-medium" style={{ color: "var(--sos-text-3)" }}> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
+            {failed ? "Generation failed" : gen.status === "completed" ? "Generated" : gen.progress || GEN_STEPS[idx]?.label || "Working"}{gen.server ? <span className="font-medium" style={{ color: "var(--sos-text-3)" }}> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
           </p>
+          {gen.project_url && <a href={gen.project_url} target="_blank" rel="noreferrer noopener" className="text-[11.5px] font-semibold underline shrink-0" style={{ color: "var(--sos-primary)" }}>Open in {gen.server}</a>}
           {gen.credits_used != null && <span className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
           <span className={`${gen.credits_used != null ? "" : "ml-auto "}text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
           {!live && <button type="button" onClick={onDismiss} className="p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>}

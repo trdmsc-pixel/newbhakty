@@ -33,11 +33,8 @@ export function useMcpCatalog() {
       supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).eq("purpose", "generate").order("position"),
       supabase.from("studio_mcp_models").select("*").eq("enabled", true).order("position"),
     ]);
-    // An MCP whose synced catalog holds only agent models (Descript) can't generate images/videos — keep it out of the picker.
-    const ms = (m || []) as McpModelRow[];
-    const agentOnly = (id: string) => { const own = ms.filter((r) => r.server_id === id); return own.length > 0 && own.every((r) => r.kind === "agent"); };
-    if (s) setServers((s as McpServerLite[]).filter((x) => !agentOnly(x.id)));
-    setRows(ms.filter((r) => r.kind !== "agent"));
+    if (s) setServers(s as McpServerLite[]);
+    if (m) setRows(m as McpModelRow[]);
   }, []);
   useEffect(() => { load(); }, [load]);
   return { servers, rows, reload: load };
@@ -48,6 +45,9 @@ export function modelsFor(server: McpServerLite | undefined, rows: McpModelRow[]
   if (server) {
     const own = rows.filter((r) => r.server_id === server.id && r.kind === kind).map((r) => specFromRow(r, server.name));
     if (own.length) return own;
+    // Agent MCPs (Descript): the AI model that drives its editor makes either kind.
+    const agent = rows.filter((r) => r.server_id === server.id && r.kind === "agent").map((r) => ({ ...specFromRow(r, server.name), kind, note: `Agent Underlord runs on ${r.label}${r.notes && /cost: (\w+)/.test(r.notes) ? ` · ${/cost: (\w+)/.exec(r.notes)![1]} cost` : ""}` }));
+    if (agent.length) return agent as Spec[];
     const via = toolFor(server.name);
     const fallback = MODELS.filter((m) => m.kind === kind && (via === "any" ? m.via === "Any" : m.via.toLowerCase() === via));
     return (fallback.length ? fallback : MODELS.filter((m) => m.id === "any")) as Spec[];

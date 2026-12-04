@@ -242,6 +242,31 @@ export function registerPromptGenerateRoutes(app: Express) {
         return res.json({ ok: true, job_ids });
       }
 
+      // Descript: Agent Underlord makes the image/video inside a Descript project (model = the Underlord model picked).
+      // Videos are then published so the file comes back here; images stay in the Descript project (link kept).
+      if (/descript/i.test(server.name + server.url)) {
+        const s = p.settings || {};
+        const refLines = refs.filter((r) => r.url).map((r) => `@${r.key} (${r.type}): ${r.url}`);
+        const instruction = [
+          `Generate one new AI ${p.kind === "image" ? "image" : "video clip"} from the prompt below and place it on the main composition's timeline as the only clip.`,
+          s.aspect ? `Aspect ratio: ${s.aspect}.` : "",
+          p.kind === "video" && s.duration ? `Duration: ${parseInt(String(s.duration), 10) || s.duration} seconds.` : "",
+          "Do not add captions, music, voice-over, titles or any text overlays.",
+          refLines.length ? `Use these references (import them first):\n${refLines.join("\n")}` : "",
+          p.negative ? `Avoid: ${p.negative}` : "",
+          `PROMPT:\n${p.prompt}`,
+        ].filter(Boolean).join("\n\n");
+        const args: Record<string, unknown> = { project_name: `Studio OS · ${p.code || "prompt"} · ${String(p.title || "").slice(0, 60)}`.trim(), prompt: instruction };
+        if (s.model && s.model !== "auto" && s.model !== "any") args.model = s.model;
+        const out = await mcpCall(server.id, "prompt_project_agent", args);
+        const err = findError(out);
+        if (err) return fail(err);
+        const jobId = findKey(out, /^job_id$/) || findJobIds(out)[0];
+        if (!jobId) return fail(`Submitted to Descript, but no job id came back: ${textOf(out).slice(0, 240)}`);
+        await setGen({ status: "queued", tool: "prompt_project_agent", phase: "agent", job_ids: [jobId], previews: [], params: { model: s.model || "auto" }, project_id: findKey(out, /^project_id$/), project_url: findKey(out, /^project_url$/), balance_before: null, balance_tool: null }, { status: "generating" });
+        return res.json({ ok: true, job_ids: [jobId] });
+      }
+
       // Other MCPs: find their generate tool and pass the common fields.
       const list: any = await mcpCall(server.id, "tools/list", {});
       const want = p.kind === "image" ? /image/ : /video/;
@@ -362,6 +387,43 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!p || !g?.job_ids?.length) return res.json({ generation: g || null });
     if (!/^(queued|processing|submitting)$/.test(g.status)) return res.json({ generation: g });
     try {
+      if (/descript/i.test(g.server || "")) {
+        const out = await mcpCall(g.server_id, "wait_for_job", { job_id: g.job_ids[0], wait_seconds: 0 });
+        const state = String(findKey(out, /^job_state$/) || "").toLowerCase();
+        const rstatus = String(findKey(out, /^status$/) || "").toLowerCase();
+        const label = findKey(out, /^label$/);
+        const projectUrl = findKey(out, /^project_url$/) || g.project_url || null;
+        const stamp = new Date().toISOString();
+        let next: any = { ...g, project_url: projectUrl, progress: label || g.progress || null, updated_at: stamp };
+        const update: Record<string, unknown> = {};
+        if (state === "cancelled" || (state === "stopped" && /error|fail/.test(rstatus))) {
+          next = { ...next, status: "failed", error: findKey(out, /^(error|message|reason)$/) || (state === "cancelled" ? "The Descript job was cancelled." : "Agent Underlord couldn't finish this.") };
+          update.status = "ready";
+        } else if (state === "stopped") {
+          if (g.phase === "publish") {
+            const url = findKey(out, /^download_url$/);
+            const share = findKey(out, /^share_url$/);
+            next = { ...next, status: "completed", share_url: share };
+            if (url) {
+              update.results = [...(p.results || []), { url, kind: "video", note: `Descript · ${g.params?.model || "auto"}`, at: stamp }].slice(-24);
+              next.previews = [url];
+            }
+            update.status = "generated";
+          } else if (p.kind === "video" && g.project_id) {
+            // Underlord finished — publish so the video file comes back to Studio OS.
+            const pub = await mcpCall(g.server_id, "publish_project", { project_id: g.project_id, media_type: "Video", access_level: "unlisted" });
+            const pubJob = findKey(pub, /^job_id$/) || findJobIds(pub)[0];
+            next = pubJob ? { ...next, status: "processing", phase: "publish", job_ids: [pubJob], progress: "Exporting the video" } : { ...next, status: "completed" };
+            if (!pubJob) update.status = "generated";
+          } else {
+            next = { ...next, status: "completed" };
+            update.status = "generated";
+          }
+        } else next = { ...next, status: state === "running" ? "processing" : "queued" };
+        update.generation = next;
+        await sb.from("studio_prompts").update(update).eq("id", p.id);
+        return res.json({ generation: next });
+      }
       const isHf = /higgsfield/i.test(g.server || "");
       const isPv = /pixverse/i.test(g.server || "");
       let jobs: Job[];
