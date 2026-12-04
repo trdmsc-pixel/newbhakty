@@ -11,7 +11,7 @@ import { ArrowLeftRight, Bot, Check, ChevronLeft, ChevronRight, Clock3, Copy, Ex
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 
-export interface RevisionRequest { status: "open" | "done" | "cancelled"; feedback: string; issues?: string[]; at: string; done_at?: string; revision?: number }
+export interface RevisionRequest { status: "open" | "done" | "cancelled" | "seen"; feedback: string; issues?: string[]; at: string; done_at?: string; revision?: number }
 export interface RevisablePrompt {
   id: string; code: string; title: string; kind: string; prompt: string; negative: string | null; project_id: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
@@ -26,11 +26,21 @@ const ago = (d?: string | null) => {
   const m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : new Date(d).toLocaleDateString([], { day: "numeric", month: "short" });
 };
+/** Claude already pushed a revision after this request was made (covers fixes made with any connector tool). */
+const answered = (x: RevisablePrompt) =>
+  x.revised_by === "claude" && !!x.revised_at && !!x.revision_request?.at && new Date(x.revised_at).getTime() > new Date(x.revision_request.at).getTime();
+export const isWaiting = (x: RevisablePrompt) => x.revision_request?.status === "open" && !answered(x);
+const isFixed = (x: RevisablePrompt) => {
+  const r = x.revision_request;
+  if (!r || !(r.status === "done" || (r.status === "open" && answered(x)))) return false;
+  const at = r.done_at || x.revised_at;
+  return !!at && Date.now() - new Date(at).getTime() < 3 * 86400e3;
+};
 const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 
 /* ---------- badge ---------- */
 export const RevisionBadge: React.FC<{ p: RevisablePrompt }> = ({ p }) => {
-  const open = p.revision_request?.status === "open";
+  const open = isWaiting(p);
   return (
     <>
       {!!p.revision && p.revision > 0 && (
@@ -180,7 +190,8 @@ export const FixWithClaude: React.FC<{
   const [issues, setIssues] = useState<string[]>([]);
   const [sent, setSent] = useState<"copy" | "open" | null>(null);
   useEffect(() => { setNotes(""); setIssues([]); setSent(null); }, [p?.id]);
-  const waiting = prompts.filter((x) => x.revision_request?.status === "open");
+  const waiting = prompts.filter(isWaiting);
+  const fixed = prompts.filter(isFixed);
   if (!p) return null;
   const message = (q: RevisablePrompt, fb: string, is: string[]) =>
     `Fix Studio OS prompt ${q.code} ("${q.title}", project ${projectCode}) — it's giving unwanted results.\n` +
@@ -240,6 +251,25 @@ export const FixWithClaude: React.FC<{
           ))}
         </div>
       )}
+      <AnimatePresence initial={false}>
+        {fixed.length > 0 && (
+          <motion.div key="fixed" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25, ease: EASE }} className="overflow-hidden">
+            <div className={`${waiting.length ? "mt-2.5" : "mt-3 pt-3 border-t"} space-y-1.5`} style={{ borderColor: "var(--sos-border)" }}>
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: CLAUDE_REV.fg }}>Fixed by Claude</p>
+              <AnimatePresence initial={false}>
+                {fixed.map((w) => (
+                  <motion.div key={w.id} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.2, ease: EASE }} className="flex items-center gap-2 text-[12px]">
+                    <span className="w-4 h-4 rounded-full grid place-items-center shrink-0 text-white" style={{ background: CLAUDE_REV.ring }}><Check className="w-3 h-3" /></span>
+                    <button type="button" onClick={() => setFocusId(w.id)} className="min-w-0 flex-1 text-left truncate line-through decoration-1" style={{ color: "var(--sos-text-2)", textDecorationColor: "var(--sos-text-3)" }} title={w.revision_note || w.revision_request?.feedback}><b className="sos-tabular no-underline" style={{ color: "var(--sos-text-1)" }}>{w.code}</b> · {w.revision_request?.feedback}</button>
+                    <span className="shrink-0 text-[11px] font-semibold" style={{ color: CLAUDE_REV.fg }}>{w.revision ? `${ordinal(w.revision)} rev` : "Fixed"} · {ago(w.revision_request?.done_at || w.revised_at)}</span>
+                    <button type="button" onClick={() => onRequest(w.id, { ...(w.revision_request as RevisionRequest), status: "seen" })} className="p-0.5 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label={`Dismiss ${w.code}`}><X className="w-3.5 h-3.5" /></button>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 };
