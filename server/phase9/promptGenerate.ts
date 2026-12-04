@@ -16,6 +16,48 @@ import { mcpCall } from "./mcpAuth.js";
 import { balanceOf, creditTotal } from "./mcpModels.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
+/**
+ * Copy a reference into our own public storage and return that link. Generator CDNs (Higgsfield, PixVerse,
+ * Magnific…) often sign or expire their links, or refuse fetches from other services' importers —
+ * PixVerse then fails with SOURCE_FETCH_FAILED. A plain Supabase public URL always answers 200.
+ */
+const OWN_STORAGE = /\.supabase\.co\/storage\/v1\/object\/public\//;
+/** A PixVerse app link (app.pixverse.ai/image/upload/123…, /video/…/123…) already names a PixVerse asset — use it directly. */
+export const pixverseAssetFrom = (url?: string | null) => String(url || "").match(/^https?:\/\/(?:app\.)?pixverse\.ai\/(?:[a-z-]+\/)*?(?:image|video|asset|create)\/(?:[a-z-]+\/)?(\d{8,})/i)?.[1] || null;
+async function mirrorRef(sb: any, url: string, projectId: string, type: string, depth = 0): Promise<string> {
+  if (OWN_STORAGE.test(url)) return url;
+  let r: globalThis.Response;
+  try {
+    r = await fetch(url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36", accept: "image/*,video/*,audio/*;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(30000) });
+  } catch (e: any) { throw new Error(`couldn't download it (${e?.name === "TimeoutError" ? "timed out" : e?.message || "network error"})`); }
+  if (!r.ok) throw new Error(`its link answered ${r.status} — the link has probably expired; re-add it from Media or upload the file`);
+  let ct = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 95 * 1024 * 1024) throw new Error("it's over 95 MB");
+  if (!/^(image|video|audio)\//.test(ct)) {
+    // some CDNs send octet-stream: trust the extension / the reference type
+    const ext = (new URL(r.url || url).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1] || "").toLowerCase();
+    const byExt: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4" };
+    ct = byExt[ext] || (type === "video" ? "video/mp4" : type === "audio" ? "audio/mpeg" : "image/png");
+    if (buf.slice(0, 15).toString("utf8").trimStart().startsWith("<")) {
+      // a share page: follow its public preview image/video (og:image / og:video), like Add result does
+      const html = buf.toString("utf8").slice(0, 600_000);
+      const meta = (prop: string) => html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=["']([^"']+)["']`, "i"))?.[1]
+        || html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${prop}["']`, "i"))?.[1];
+      const found = (type === "video" ? meta("og:video:secure_url") || meta("og:video") : null) || meta("og:image:secure_url") || meta("og:image") || meta("twitter:image");
+      if (!found || depth > 0) throw new Error("its link opens a web page (it may need a sign-in), not the file — upload the file or pick it from Media");
+      return mirrorRef(sb, new URL(found.replace(/&amp;/g, "&"), r.url || url).toString(), projectId, type, depth + 1);
+    }
+  }
+  const kind = ct.split("/")[0];
+  const bucket = kind === "image" ? "images" : "videos";
+  const ext = (ct.split("/")[1] || "bin").replace("jpeg", "jpg").replace("quicktime", "mov").replace("mpeg", "mp3").replace(/[^a-z0-9]/g, "").slice(0, 5);
+  const path = `studio-refs/${String(projectId || "misc").replace(/[^\w-]/g, "").slice(0, 40)}/${randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from(bucket).upload(path, buf, { contentType: ct, upsert: false });
+  if (error) throw new Error(`couldn't store a copy (${error.message})`);
+  return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl as string;
+}
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const MEDIA_URL = /https:\/\/[^\s"'<>)]+?\.(?:mp4|mov|webm|m3u8|png|jpe?g|webp|gif)(?:\?[^\s"'<>)]*)?/gi;
 
@@ -154,7 +196,9 @@ export function registerPromptGenerateRoutes(app: Express) {
         const missing = refs.filter((r) => !r.media_id && r.url);
         if (missing.length) {
           const imported = await Promise.all(missing.map(async (r) => {
-            const out = await mcpCall(server.id, "media_import_url", { url: r.url, type: r.type });
+            let src = r.url!;
+            try { src = await mirrorRef(sb, src, p.project_id, r.type); } catch { /* Higgsfield can often read its own links */ }
+            const out = await mcpCall(server.id, "media_import_url", { url: src, type: r.type });
             const id = findMediaId(out);
             if (!id) throw new Error(`Couldn't import @${r.key} into Higgsfield${out?.isError ? ` — ${textOf(out).slice(0, 200)}` : ""}`);
             return [r.key, id] as const;
@@ -178,9 +222,17 @@ export function registerPromptGenerateRoutes(app: Express) {
 
       // PixVerse: import link references (import_url → import_status), then create_video / create_image.
       if (/pixverse/i.test(server.name + server.url)) {
+        for (const r of refs) {
+          const own = !r.mcp_ids?.[server.id] && pixverseAssetFrom(r.url);
+          if (own) r.mcp_ids = { ...(r.mcp_ids || {}), [server.id]: own };
+        }
         const pending = refs.filter((r) => !r.mcp_ids?.[server.id] && r.url);
         for (const r of pending) {
-          const op = await mcpCall(server.id, "import_url", { url: r.url, media_type: r.type, client_request_id: `${p.code}-${r.key}-${Date.now()}` });
+          let src: string;
+          try { src = await mirrorRef(sb, r.url!, p.project_id, r.type); }
+          catch (e: any) { throw new Error(`@${r.key} couldn't be prepared for PixVerse: ${e.message}.`); }
+          if (src !== r.url) { r.mirror_url = src; }
+          const op = await mcpCall(server.id, "import_url", { url: src, media_type: r.type, client_request_id: `${p.code}-${r.key}-${Date.now()}` });
           const opId = findKey(op, /^operation_id$/);
           if (!opId) throw new Error(`PixVerse couldn't import @${r.key}: ${textOf(op).slice(0, 200)}`);
           let asset: string | null = null;
@@ -192,8 +244,9 @@ export function registerPromptGenerateRoutes(app: Express) {
           }
           if (!asset) throw new Error(`PixVerse is still importing @${r.key} — try Generate again in a minute.`);
           r.mcp_ids = { ...(r.mcp_ids || {}), [server.id]: asset };
+          await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id); // keep progress if a later ref fails
         }
-        if (pending.length) await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id);
+        await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id);
         const ref = (r: PromptRef) => ({ type: "upload", id: r.mcp_ids![server.id] });
         const usable = refs.filter((r) => r.mcp_ids?.[server.id]).sort((a, b) => (Number(a.key.replace(/\D/g, "")) || 0) - (Number(b.key.replace(/\D/g, "")) || 0));
         const s = p.settings || {};

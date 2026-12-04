@@ -80,6 +80,7 @@ export interface PromptRef {
   role?: RefRole; // image: image_references (default) | start_image | end_image
   url?: string; // public https link (preview; Claude imports it with media_import_url)
   media_id?: string; // Higgsfield media id — what generate_video actually receives
+  mirror_url?: string; // our own stable copy, made when another MCP had to fetch it
   mcp_ids?: Record<string, string>; // other MCPs' own asset ids, keyed by studio_mcp_servers.id (e.g. PixVerse asset_id)
   source?: string;
   label?: string;
