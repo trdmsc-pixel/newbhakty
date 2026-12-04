@@ -15,17 +15,30 @@
  *   POST /api/studio-os/drive/rename              { account_id, file_id, name }
  *   POST /api/studio-os/drive/trash               { account_id, file_id }
  *
- * Uses the same Google OAuth client as Gmail (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET); redirect URI
+ * Uses GOOGLE_DRIVE_CLIENT_ID / GOOGLE_DRIVE_CLIENT_SECRET (falls back to the Gmail client); redirect URI
  * /api/studio-os/drive/callback must be added to that client in Google Cloud, and the Drive API enabled.
  */
 import type { Express, Request, Response } from "express";
 import { extractBearerToken, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
-import { baseUrlFromRequest, googleConfigured, refreshAccessToken, signState, verifyState } from "../phase3/gmail.js";
+import { baseUrlFromRequest, signState, verifyState } from "../phase3/gmail.js";
 
 export const DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive"];
 const API = "https://www.googleapis.com/drive/v3";
 const FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,webContentLink,shared,starred,parents,owners(displayName,emailAddress),capabilities(canShare,canEdit,canTrash,canRename)";
 const env = (k: string) => (process.env[k] || "").trim();
+// Drive can use its own OAuth client (GOOGLE_DRIVE_CLIENT_ID/SECRET); falls back to the Gmail one.
+const clientId = () => env("GOOGLE_DRIVE_CLIENT_ID") || env("GOOGLE_CLIENT_ID");
+const clientSecret = () => env("GOOGLE_DRIVE_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET");
+const driveConfigured = () => Boolean(clientId() && clientSecret());
+async function refreshDriveToken(refresh: string): Promise<string> {
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ refresh_token: refresh, client_id: clientId(), client_secret: clientSecret(), grant_type: "refresh_token" }),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`Google refresh failed: ${j.error || r.status} ${j.error_description || ""}`.trim());
+  return j.access_token;
+}
 const redirectUri = (req: Request) => env("GOOGLE_DRIVE_REDIRECT_URI") || `${baseUrlFromRequest(req)}/api/studio-os/drive/callback`;
 
 async function owner(req: Request, res: Response) {
@@ -43,7 +56,7 @@ async function accessToken(accountId: string): Promise<string> {
   const { data: refresh } = await sb.rpc("studio_drive_get_token", { p_account_id: accountId });
   if (!refresh) throw Object.assign(new Error("This Drive account isn't connected — connect it again."), { status: 409 });
   try {
-    const token = await refreshAccessToken(String(refresh));
+    const token = await refreshDriveToken(String(refresh));
     tokens.set(accountId, { at: Date.now(), token });
     return token;
   } catch (e: any) {
@@ -77,9 +90,9 @@ export function registerStudioDriveRoutes(app: Express) {
   };
 
   app.get("/api/studio-os/drive/auth-url", wrap(async (req, res) => {
-    if (!googleConfigured()) return res.status(400).json({ error: "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel first." });
+    if (!driveConfigured()) return res.status(400).json({ error: "Set GOOGLE_DRIVE_CLIENT_ID and GOOGLE_DRIVE_CLIENT_SECRET in Vercel first." });
     const params = new URLSearchParams({
-      client_id: env("GOOGLE_CLIENT_ID"), redirect_uri: redirectUri(req), response_type: "code",
+      client_id: clientId(), redirect_uri: redirectUri(req), response_type: "code",
       scope: DRIVE_SCOPES.join(" "), access_type: "offline", prompt: "consent select_account", include_granted_scopes: "false",
       state: signState({ kind: "drive" }),
     });
@@ -94,7 +107,7 @@ export function registerStudioDriveRoutes(app: Express) {
     if (!state || state.kind !== "drive") return back("expired");
     const r = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ code: String(req.query.code || ""), client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: redirectUri(req), grant_type: "authorization_code" }),
+      body: new URLSearchParams({ code: String(req.query.code || ""), client_id: clientId(), client_secret: clientSecret(), redirect_uri: redirectUri(req), grant_type: "authorization_code" }),
     });
     const t: any = await r.json().catch(() => ({}));
     if (!r.ok) return back("token_exchange", `${t?.error || r.status} ${t?.error_description || ""}`);
@@ -112,7 +125,7 @@ export function registerStudioDriveRoutes(app: Express) {
 
   app.get("/api/studio-os/drive/accounts", wrap(async (_req, res) => {
     const { data } = await sb()!.from("studio_drive_accounts").select("id,email,name,photo_url,label,needs_reconnect,last_error,connected_at").eq("is_active", true).order("position").order("connected_at");
-    res.json({ accounts: data || [], configured: googleConfigured() });
+    res.json({ accounts: data || [], configured: driveConfigured() });
   }));
 
   app.post("/api/studio-os/drive/disconnect", wrap(async (req, res) => {
