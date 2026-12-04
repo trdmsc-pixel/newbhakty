@@ -92,11 +92,13 @@ export const HUB_STATUS: Record<string, { label: string; bg: string; fg: string 
   locked: { label: "Locked", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)" },
 };
 
-export const HubChip: React.FC<{ a: HubAsset; onOpen?: () => void }> = ({ a, onOpen }) => {
+export const HubChip: React.FC<{ a: HubAsset; onOpen?: () => void; wrap?: boolean }> = ({ a, onOpen, wrap = false }) => {
   const st = HUB_STATUS[a.status] || HUB_STATUS.draft;
+  const layout = wrap ? "max-w-full min-w-0 min-h-9 py-1 text-left" : "h-6 whitespace-nowrap";
   return (
-    <button type="button" onClick={onOpen} className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: st.bg, color: st.fg }} title={`${a.name} in the Creative Hub — open it`}>
-      {a.status === "approved" ? <ShieldCheck className="w-3 h-3" /> : <BookImage className="w-3 h-3" />} {a.name} · {st.label}
+    <button type="button" onClick={onOpen} className={`inline-flex items-center gap-1 px-2.5 rounded-full text-[11.5px] font-semibold ${layout}`} style={{ background: st.bg, color: st.fg }} title={`${a.name} in the Creative Hub — open it`}>
+      {a.status === "approved" ? <ShieldCheck className="w-3 h-3 shrink-0" /> : <BookImage className="w-3 h-3 shrink-0" />}
+      {wrap ? <span className="min-w-0 [overflow-wrap:anywhere]">{a.name} <span className="whitespace-nowrap">· {st.label}</span></span> : <>{a.name} · {st.label}</>}
     </button>
   );
 };

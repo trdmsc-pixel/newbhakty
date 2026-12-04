@@ -212,7 +212,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
   };
 
   return (
-    <div className="max-w-3xl space-y-6 pb-16">
+    <div className="@container/settings w-full min-w-0 space-y-6 pb-16">
       <div>
         <h1 className="sos-display text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
           Settings
@@ -249,7 +249,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 @min-[34rem]/settings:grid-cols-2 @min-[64rem]/settings:grid-cols-4 gap-4 [&>*]:min-w-0">
           <div>
             <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>
               Overrun Factor (multiplier)
@@ -300,7 +300,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
               style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
             />
           </div>
-          <div className="md:col-span-2">
+          <div className="col-span-full">
             <span className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>
               Working days (shown to clients in the portal)
             </span>
@@ -478,8 +478,9 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
         </>
       )}
 
+      <div className="grid grid-cols-1 gap-6 @min-[64rem]/settings:grid-cols-2">
       {/* Web Push Notifications (VAPID) */}
-      <section className="sos-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="sos-card min-w-0 p-6 flex flex-col justify-between gap-4">
         <div className="space-y-1">
           <h3 className="sos-display text-[18px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
             <Bell className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />
@@ -531,7 +532,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
       </section>
 
       {/* PWA Install & Reset Seed Data */}
-      <div className="sos-card p-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="sos-card min-w-0 p-6 flex flex-col justify-between gap-4">
         <div>
           <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
             Install Studio OS (PWA) &amp; Seed Data
@@ -540,7 +541,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             Add Studio OS to your phone or desktop dock for native one-tap launch.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {canInstallPWA && onInstallPWA && (
             <button
               type="button"
@@ -564,6 +565,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
           </button>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

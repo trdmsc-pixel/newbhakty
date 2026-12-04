@@ -427,7 +427,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
                       r.url && r.type === "video" ? <video src={r.url} muted playsInline preload="metadata" className="w-full h-full object-cover" /> :
                         <span className="w-full h-full grid place-items-center" style={{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
-                    <span className="absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center text-white" style={{ background: TYPE_META[r.type].fg }}>@{r.key}</span>
+                    <span className="absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center" style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
                   </div>
                   <p className="mt-1 px-0.5 text-[11.5px] font-medium truncate" style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>

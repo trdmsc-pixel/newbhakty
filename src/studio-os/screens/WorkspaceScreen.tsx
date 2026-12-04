@@ -1231,16 +1231,20 @@ const PromptCard: React.FC<{
       )}
 
       {results.length > 0 && onApprove && (
-        <div className="mt-3 rounded-2xl px-3 py-2.5 flex flex-wrap items-center gap-2" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
-          <BookImage className="w-4 h-4 shrink-0" style={{ color: "#0F9F8F" }} />
-          {hubAssets.length ? (
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">{hubAssets.map((a) => <HubChip key={a.id} a={a} onOpen={() => onOpenHub?.(a)} />)}</div>
-          ) : (
-            <p className="text-[12px] flex-1 min-w-[160px]" style={{ color: "var(--sos-text-2)" }}>Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</p>
-          )}
-          <button type="button" onClick={onApprove} className="h-8 px-3.5 rounded-full text-[12px] font-semibold text-white inline-flex items-center gap-1.5 shrink-0" style={{ background: "linear-gradient(135deg,#14B8A6,#0E7490)" }}>
-            <Check className="w-3.5 h-3.5" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
-          </button>
+        <div className="@container/result-approval mt-3 rounded-2xl px-3 py-2.5" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
+          <div className="flex min-w-0 flex-col gap-2.5 @min-[32rem]/result-approval:flex-row @min-[32rem]/result-approval:items-center">
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <BookImage className="mt-1 w-4 h-4 shrink-0" style={{ color: "#0F9F8F" }} />
+              {hubAssets.length ? (
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{hubAssets.map((a) => <HubChip key={a.id} a={a} onOpen={() => onOpenHub?.(a)} wrap />)}</div>
+              ) : (
+                <p className="min-w-0 text-[12px]" style={{ color: "var(--sos-text-2)" }}>Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</p>
+              )}
+            </div>
+            <button type="button" onClick={onApprove} className="min-h-11 w-full px-3.5 rounded-full text-[12px] font-semibold text-white inline-flex items-center justify-center gap-1.5 @min-[32rem]/result-approval:w-auto @min-[32rem]/result-approval:shrink-0" style={{ background: "linear-gradient(135deg,#14B8A6,#0E7490)" }}>
+              <Check className="w-3.5 h-3.5 shrink-0" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
+            </button>
+          </div>
         </div>
       )}
 
