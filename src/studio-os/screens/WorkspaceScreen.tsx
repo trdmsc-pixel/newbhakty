@@ -24,6 +24,7 @@ import { StudiosPanel } from "../components/StudiosPanel";
 import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
+import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptHandle, ScriptPanel, useScript } from "../components/ScriptPanel";
@@ -90,6 +91,8 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 const LIVE: StudioProject["status"][] = ["active", "on_hold", "quoted", "lead"];
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
 const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [], mcp: p.settings?.mcp || "", free: !!p.settings?.free });
+/** Comparable snapshot of the fields the editor changes (title, text, references, generation settings). */
+const snapOf = (v: ComposerValue) => JSON.stringify([v.title, v.kind, v.tool, v.prompt, v.negative, v.model, v.aspect, v.duration, v.resolution, v.mcp || "", !!v.free, (v.references || []).map((r: any) => [r.key, r.type, r.url, r.media_id, r.label])]);
 const fromComposer = (v: ComposerValue) => ({ title: v.title.trim().slice(0, 300), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.mcp ? { mcp: v.mcp } : {}), ...(v.free ? { free: true } : {}), ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
 const fullText = (p: PromptRow) => (p.negative ? `${p.prompt}\n\nNegative: ${p.negative}` : p.prompt);
@@ -161,11 +164,19 @@ export const WorkspaceScreen: React.FC = () => {
   const [askN, setAskN] = useState(6);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [askKind, setAskKind] = useState<Kind>("video");
+  // Refresh / re-sign-in recovery: the prompt to reopen (by id) for this account, applied once data has loaded.
+  const uid = useAuthUid();
+  const restoreRef = React.useRef<(ProjectSel & { pid: string; filtersDone?: boolean; checking?: boolean }) | null>(null);
+  const [restoreTick, setRestoreTick] = useState(0);
+  const lastPid = React.useRef<string | null>(null);
+  useEffect(() => { purgeOldDrafts(); }, []);
 
+  // fresh: true once rows came from the server this visit (cached rows can be stale — never judge "deleted" from them)
+  const [fresh, setFresh] = useState(false);
   const load = useCallback(async (quiet = false) => {
     if (!quiet && !promptCache) setLoading(true);
     const { data, error } = await supabase.from("studio_prompts").select("*").is("archived_at", null).order("position").order("created_at");
-    if (!error && data) setPrompts(data as PromptRow[]);
+    if (!error && data) { setPrompts(data as PromptRow[]); setFresh(true); }
     setLoading(false);
   }, []);
   // cached rows show instantly on return; refresh quietly behind them
@@ -246,8 +257,8 @@ export const WorkspaceScreen: React.FC = () => {
   const scriptBeats = sc.script?.beats || [];
   const scriptMissing = useMemo(() => scriptCoverage(scriptBeats, new Set(projectAll.filter(inEp).map((p) => p.script_beat || "").filter(Boolean))).missing.length, [scriptBeats, projectAll, ep]); // eslint-disable-line react-hooks/exhaustive-deps
   const pPrompts = projectAll.filter((p) => inEp(p) && (!beatFilter || p.script_beat === beatFilter) && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
-  useEffect(() => { setPage(0); }, [current?.id, kind, cat, tagF, ep, beatFilter]);
-  useEffect(() => { setCat("all"); setTagF(""); }, [current?.id]);
+  useEffect(() => { if (!restoreRef.current) setPage(0); }, [current?.id, kind, cat, tagF, ep, beatFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!restoreRef.current) { setCat("all"); setTagF(""); } }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
   const allForProject = projectAll.filter(inEp);
@@ -259,6 +270,61 @@ export const WorkspaceScreen: React.FC = () => {
     if (view === "pages" && i >= 0) { setDir(i > page ? 1 : -1); setPage(i); }
     if (i < 0) { setKind("all"); setCat("all"); setTagF(""); }
   };
+
+  // 1) Account known → which project and prompt to reopen. Switching project later reopens that project's last prompt.
+  useEffect(() => {
+    if (!uid) return;
+    const stored = readSelection(uid);
+    const pid = stored.projectId && allProjects.some((x) => x.id === stored.projectId) ? stored.projectId : projectId;
+    if (pid && pid !== projectId) setProjectId(pid);
+    if (pid && stored.byProject[pid]?.promptId) { restoreRef.current = { ...stored.byProject[pid], pid }; setRestoreTick((n) => n + 1); }
+    lastPid.current = pid;
+  }, [uid, allProjects.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!uid || !current || lastPid.current === current.id) return;
+    lastPid.current = current.id;
+    const sel = readSelection(uid).byProject[current.id];
+    restoreRef.current = sel?.promptId ? { ...sel, pid: current.id } : null;
+    setRestoreTick((n) => n + 1);
+  }, [uid, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2) Apply it only after the server rows are in, so the "first prompt" default can't win.
+  useEffect(() => {
+    const r = restoreRef.current;
+    if (!r || !current || r.pid !== current.id || !fresh) return;
+    if (!r.filtersDone) {
+      r.filtersDone = true;
+      setTab((r.tab as any) === "archived" || !r.tab ? "prompts" : (r.tab as any));
+      setKind((r.kind as any) || "all"); setCat((r.cat as any) || "all"); setTagF(r.tag || "");
+      setRestoreTick((n) => n + 1);
+      return;
+    }
+    const target = projectAll.find((x) => x.id === r.promptId);
+    if (!target) {
+      if (r.checking) return;
+      r.checking = true;
+      // explain why it can't be reopened, then fall back to the list as it is
+      (async () => {
+        const { data } = await supabase.from("studio_prompts").select("id,code,archived_at,project_id").eq("id", r.promptId!).maybeSingle();
+        const code = (data as any)?.code || r.code || "The prompt you were on";
+        const draft = uid && r.promptId && hasDraft(uid, r.promptId) ? " Your unsaved draft for it is kept on this device and won't be applied to any other prompt." : "";
+        const why = !data ? "was deleted or is no longer shared with this account" : (data as any).archived_at ? "was archived — restore it from the Archived tab to keep working on it" : (data as any).project_id !== current.id ? "moved to another project" : "isn't available";
+        pushToast?.(`Couldn't reopen ${code}: it ${why}.${draft}`, "warn");
+        if (restoreRef.current === r) { restoreRef.current = null; setPage(0); }
+      })();
+      return;
+    }
+    if (series && !inEp(target)) { setEp(target.episode || 0); return; }
+    const i = pPrompts.findIndex((x) => x.id === target.id);
+    if (i < 0) { setKind("all"); setCat("all"); setTagF(""); setBeatFilter(null); return; }
+    setDir(1); setPage(i); setFocusId(target.id);
+    restoreRef.current = null;
+  }, [restoreTick, fresh, current?.id, projectAll, pPrompts, ep, series]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 3) Remember where you are (never while a restore is still pending).
+  useEffect(() => {
+    if (!uid || !current || !fresh || restoreRef.current || !focusedId) return;
+    const fp = projectAll.find((x) => x.id === focusedId);
+    saveSelection(uid, current.id, { promptId: focusedId, code: fp?.code || null, episode: ep, kind, cat, tag: tagF, tab });
+  }, [uid, current?.id, fresh, focusedId, ep, kind, cat, tagF, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const catCounts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -285,10 +351,11 @@ export const WorkspaceScreen: React.FC = () => {
     if (i >= 0) setTimeout(() => { setDir(1); setPage(i); }, 0);
   };
 
-  const patch = async (id: string, change: Partial<PromptRow>) => {
+  const patch = async (id: string, change: Partial<PromptRow>): Promise<boolean> => {
     setPrompts((ps) => ps.map((p) => (p.id === id ? { ...p, ...change } : p)));
     const { error } = await supabase.from("studio_prompts").update(change).eq("id", id);
-    if (error) { pushToast?.("Couldn't save — " + error.message, "warn"); load(true); }
+    if (error) { pushToast?.("Couldn't save — " + error.message, "warn"); load(true); return false; }
+    return true;
   };
   const [archived, setArchived] = useState<PromptRow[]>([]);
   const loadArchived = useCallback(async (pid?: string | null) => {
@@ -911,13 +978,44 @@ const Collapsible: React.FC<{ open: boolean; collapsedHeight: number; children: 
 /* ---------- prompt card ---------- */
 const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
-  onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void; onFix?: () => void;
+  onPatch: (c: Partial<PromptRow>) => void | Promise<boolean>; onArchive: () => void; onFix?: () => void;
   library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
   episodes?: number; hubAssets?: HubAsset[]; onApprove?: () => void; onOpenHub?: (a: HubAsset) => void;
   beats?: import("../scripts/parseScript").ScriptBeat[]; scriptVersion?: number; onShowBeat?: (id: string) => void;
   onLocal?: (c: Partial<PromptRow>) => void;
 }> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat, onLocal }) => {
   const [editing, setEditing] = useState(false);
+  /* ---- edit draft: kept per account + prompt so a refresh or re-sign-in reopens the editor with unsaved changes ---- */
+  const uid = useAuthUid();
+  const savedSnap = snapOf(toComposer(p));
+  const [draftInit, setDraftInit] = useState<{ v: ComposerValue; at: string } | null>(null);
+  const [base, setBase] = useState<string>(""); // saved snapshot the draft started from
+  const [ckey, setCkey] = useState(0);
+  const latest = React.useRef<ComposerValue | null>(null);
+  const first = React.useRef<string | null>(null); // what the editor showed on open (after its own fitting of options)
+  const checked = React.useRef(false);
+  useEffect(() => {
+    if (!uid || checked.current) return;
+    checked.current = true;
+    const d = readDraft<ComposerValue>(uid, p.project_id, p.id);
+    if (d) { setDraftInit({ v: d.v, at: d.at }); setBase(d.base); latest.current = d.v; setEditing(true); }
+  }, [uid, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openEditor = () => {
+    const v0 = toComposer(p);
+    setDraftInit(null); setBase(savedSnap); latest.current = v0; first.current = null;
+    if (uid) writeDraft(uid, p.project_id, p.id, v0, savedSnap);
+    setEditing(true);
+  };
+  const closeEditor = () => { if (uid) clearDraft(uid, p.id); setDraftInit(null); latest.current = null; first.current = null; setEditing(false); };
+  const loadSaved = () => { first.current = null; const v0 = toComposer(p); setDraftInit(null); setBase(savedSnap); latest.current = v0; if (uid) writeDraft(uid, p.project_id, p.id, v0, savedSnap); setCkey((k) => k + 1); };
+  const keepMine = () => { setBase(savedSnap); if (uid && latest.current) writeDraft(uid, p.project_id, p.id, latest.current, savedSnap); };
+  const cancelEdit = async () => {
+    const now = latest.current ? snapOf(latest.current) : null;
+    const dirty = !!now && now !== savedSnap && (!!draftInit || now !== first.current);
+    if (dirty && !await askConfirm({ title: `Discard your changes to ${p.code}?`, confirmLabel: "Discard", tone: "danger", message: "Your unsaved edits will be lost. The saved prompt stays as it is." })) return;
+    closeEditor();
+  };
+  const conflict = editing && !!base && base !== savedSnap;
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [addUrl, setAddUrl] = useState("");
@@ -1015,8 +1113,31 @@ const PromptCard: React.FC<{
   if (editing) {
     return (
       <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
-        <PromptComposer heading="Edit prompt" saveLabel="Save" codeLabel={p.code} initial={toComposer(p)} onCancel={() => setEditing(false)} library={library.filter((it) => it.promptId !== p.id || it.ref)}
-          onSave={(v) => { onPatch({ ...fromComposer(v), title: v.title.trim() || p.code } as Partial<PromptRow>); setEditing(false); }} />
+        <PromptComposer key={ckey} heading="Edit prompt" saveLabel="Save" codeLabel={p.code} initial={draftInit?.v || toComposer(p)} onCancel={cancelEdit} library={library.filter((it) => it.promptId !== p.id || it.ref)}
+          onChange={(v) => { if (first.current == null) first.current = snapOf(v); latest.current = v; if (uid) writeDraft(uid, p.project_id, p.id, v, base || savedSnap); }}
+          notice={conflict ? (
+            <div className="mb-3 rounded-xl px-3 py-2.5 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1.5" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} role="alert">
+              <span className="inline-flex items-center gap-1.5 font-semibold"><AlertTriangle className="w-3.5 h-3.5" />{p.code} was changed elsewhere since this draft started.</span>
+              <span className="opacity-90">Nothing was overwritten. Saving now replaces the newer version with your draft.</span>
+              <span className="inline-flex gap-2 ml-auto">
+                <button type="button" onClick={keepMine} className="font-semibold underline">Keep my draft</button>
+                <button type="button" onClick={loadSaved} className="font-semibold underline">Load saved version</button>
+              </span>
+            </div>
+          ) : draftInit ? (
+            <div className="mb-3 rounded-xl px-3 py-2 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-text-2)" }}>
+              <span>Restored your unsaved draft from {new Date(draftInit.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Nothing is saved until you press Save.</span>
+              <button type="button" onClick={async () => { if (await askConfirm({ title: "Discard this draft?", confirmLabel: "Discard", tone: "danger", message: `Go back to the saved version of ${p.code}.` })) closeEditor(); }} className="ml-auto font-semibold underline" style={{ color: "var(--sos-primary)" }}>Discard draft</button>
+            </div>
+          ) : null}
+          onSave={async (v) => {
+            const fc = fromComposer(v);
+            // keep settings the editor doesn't show (e.g. audio) instead of wiping them
+            const { model: _m, aspect: _a, resolution: _r, mcp: _c, free: _f, duration: _d, ...other } = (p.settings || {}) as Record<string, unknown>;
+            const ok = await onPatch({ ...fc, settings: { ...other, ...fc.settings }, title: v.title.trim() || p.code } as Partial<PromptRow>);
+            if (ok === false) return; // save failed: stay in the editor, draft kept
+            closeEditor();
+          }} />
       </motion.div>
     );
   }
@@ -1063,7 +1184,7 @@ const PromptCard: React.FC<{
         </div>
         <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity">
           {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: CLAUDE_REV.fg }} aria-label="Fix with Claude" title="Results not right? Fix with Claude"><Wand2 className="w-4 h-4" /></button>}
-          <button type="button" onClick={() => setEditing(true)} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
+          <button type="button" onClick={openEditor} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
       </div>

@@ -949,7 +949,8 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
     setIsLoggingIn(true);
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/studio-os`, shouldCreateUser: false },
+      // come back to the screen you were on (e.g. /studio-os/workspace) — Workspace then reopens your prompt and draft
+      options: { emailRedirectTo: `${window.location.origin}${/^\/studio-os(\/|$)/.test(window.location.pathname) ? window.location.pathname : "/studio-os"}`, shouldCreateUser: false },
     });
     setIsLoggingIn(false);
     setAuthError(error ? "Couldn't send a link — is this email on the team?" : "Check your inbox for a sign-in link.");
