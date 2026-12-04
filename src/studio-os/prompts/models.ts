@@ -26,11 +26,51 @@ export const MODELS: ModelSpec[] = [
   { id: "seedance-2.5-flash", label: "Seedance 2.5 Flash", kind: "video", via: "Higgsfield", hf: "seedance_2_5_flash", limits: { image: 10, video: 5, audio: 5 }, total: null, duration: { min: 4, max: 30 }, resolutions: ["480p", "720p"], frames: true, verified: true },
   { id: "seedance-2.0", label: "Seedance 2.0", kind: "video", via: "Higgsfield", hf: "seedance_2_0", limits: { image: 9, video: 3, audio: 3 }, total: null, duration: { min: 4, max: 15 }, resolutions: ["480p", "720p", "1080p", "4k"], frames: true, verified: true, note: "Ref video/audio 2–15 s each; audio needs at least one image or video reference." },
   { id: "seedance-2.0-mini", label: "Seedance 2.0 Mini", kind: "video", via: "Higgsfield", hf: "seedance_2_0_mini", limits: { image: 9, video: 3, audio: 3 }, total: null, duration: { min: 4, max: 15 }, resolutions: ["480p", "720p"], frames: true, verified: true },
-  { id: "pixverse", label: "PixVerse", kind: "video", via: "PixVerse", limits: { image: 3, video: 0, audio: 0 }, total: 3, duration: { min: 5, max: 8 }, verified: false, note: "PixVerse MCP isn't connected in this workspace yet — Claude reads its own schema when generating." },
+  { id: "pixverse", label: "PixVerse", kind: "video", via: "PixVerse", limits: { image: 3, video: 0, audio: 0 }, total: 3, duration: { min: 5, max: 8 }, verified: false, note: "Default PixVerse limits — sync PixVerse models for exact ones." },
   { id: "any", label: "Any model", kind: "video", via: "Any", limits: { image: 99, video: 99, audio: 99 }, total: null, duration: { min: 1, max: 30 }, verified: true, note: "No limit checks." },
 ];
 
-export const modelById = (id?: string) => MODELS.find((m) => m.id === id) || MODELS[MODELS.length - 1];
+export const modelById = (id?: string) => MODELS.find((m) => m.id === id || (m.hf && m.hf === id)) || MODELS[MODELS.length - 1];
+
+/** A row of studio_mcp_models — the per-MCP catalog shown in the composer. */
+export interface McpModelRow {
+  id: string; server_id: string; model_id: string; label: string; kind: "video" | "image";
+  limits: Partial<Record<RefType, number>>; roles: string[]; frames: boolean;
+  duration_min: number | null; duration_max: number | null; duration_options: number[] | null;
+  resolutions: string[]; aspect_ratios: string[]; credits_per_second: Record<string, number>;
+  credit_unit: string; notes: string | null; enabled: boolean; position: number; source: string;
+}
+
+/** Turn a catalog row into the ModelSpec the reference tray / slider / payload builder use. */
+export function specFromRow(r: McpModelRow, via: string): ModelSpec & { options?: number[] | null; aspects?: string[]; cps?: Record<string, number>; unit?: string } {
+  const known = r.limits && Object.keys(r.limits).length > 0;
+  return {
+    id: r.model_id,
+    label: r.label,
+    kind: r.kind,
+    via: (via as ModelSpec["via"]) || "Any",
+    hf: /higgsfield/i.test(via) ? r.model_id : undefined,
+    limits: { image: r.limits?.image ?? (known ? 0 : 99), video: r.limits?.video ?? (known ? 0 : 99), audio: r.limits?.audio ?? (known ? 0 : 99) },
+    total: null,
+    duration: r.duration_options?.length ? { min: Math.min(...r.duration_options), max: Math.max(...r.duration_options) } : r.duration_min || r.duration_max ? { min: r.duration_min || 1, max: r.duration_max || 30 } : undefined,
+    resolutions: r.resolutions?.length ? r.resolutions : undefined,
+    frames: r.frames,
+    verified: known,
+    note: r.notes || undefined,
+    options: r.duration_options,
+    aspects: r.aspect_ratios?.length ? r.aspect_ratios : undefined,
+    cps: r.credits_per_second || {},
+    unit: r.credit_unit || "credits",
+  };
+}
+
+/** Credits for a run: price per second at this resolution (or "default") × seconds. null when unknown. */
+export function creditsFor(cps: Record<string, number> | undefined, resolution: string | undefined, seconds: number) {
+  if (!cps) return null;
+  const rate = (resolution && cps[resolution]) ?? cps.default ?? (Object.keys(cps).length === 1 ? Object.values(cps)[0] : undefined);
+  if (rate == null) return null;
+  return { rate, total: Math.round(rate * seconds * 100) / 100 };
+}
 
 export interface PromptRef {
   key: string; // image1, video2, audio1 — how the prompt mentions it

@@ -1,11 +1,11 @@
 /**
  * Studios — the generation MCP servers the studio works with (PixVerse, Higgsfield, …).
- * Each is connected once in Claude as a custom connector (OAuth); Studio OS keeps the list so the
- * team and Claude (list_studios) know which generators are available. Owners can add more.
+ * Studio OS signs in to each OAuth MCP itself (Sign in → the MCP's own consent screen → approve),
+ * so prompts can run on that exact account from here. Claude can also use them as connectors.
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Copy, ExternalLink, Pencil, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, KeyRound, LogIn, LogOut, Pencil, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
@@ -19,10 +19,11 @@ const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none bor
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 const TRANSPORT = { streamable_http: "Streamable HTTP", sse: "SSE" };
 const AUTH = { oauth: "OAuth", none: "No auth", api_key: "API key" };
+type Conn = { server_id: string; signed_in: boolean; expired: boolean; account: string | null; connected_at: string | null; last_error: string | null };
 type Health = { state: "online" | "auth" | "degraded" | "down"; http: number; ms: number; error?: string; checked_at: string };
 const HEALTH: Record<Health["state"] | "checking" | "unknown", { label: string; bg: string; fg: string; hint: string }> = {
   online: { label: "Online", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", hint: "Server answered." },
-  auth: { label: "Online · sign-in", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", hint: "Server is up and asks for OAuth — normal. Claude uses your signed-in connector." },
+  auth: { label: "Online", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", hint: "Server is up and asks for OAuth — normal." },
   degraded: { label: "Unexpected reply", bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)", hint: "Reachable, but the reply wasn't MCP-like. Check the URL." },
   down: { label: "Down", bg: "var(--sos-danger-bg)", fg: "var(--sos-danger-text)", hint: "Couldn't reach the server." },
   checking: { label: "Checking…", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)", hint: "" },
@@ -39,6 +40,46 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   const [editId, setEditId] = useState<string | null>(null);
   const [health, setHealth] = useState<Record<string, Health>>({});
   const [checking, setChecking] = useState(false);
+  const [conns, setConns] = useState<Record<string, Conn>>({});
+  const [signing, setSigning] = useState<string | null>(null);
+
+  const loadConns = useCallback(async () => {
+    try {
+      const r = await studioApi<{ connections: Conn[] }>("/api/studio-os/mcp-auth/status");
+      setConns(Object.fromEntries(r.connections.map((c) => [c.server_id, c])));
+    } catch { /* not owner / offline */ }
+  }, []);
+  useEffect(() => { if (isOwner) loadConns(); }, [isOwner, loadConns]);
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type !== "studio-mcp-auth") return;
+      setSigning(null);
+      loadConns();
+      pushToast?.(e.data.ok ? "Signed in — Studio OS can now run prompts on this account" : `Sign-in failed — ${e.data.error || "try again"}`, e.data.ok ? "success" : "warn");
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [loadConns, pushToast]);
+
+  const signIn = async (s: Studio) => {
+    // Open the popup synchronously (before await) so browsers don't block it.
+    const w = window.open("about:blank", "studio-mcp-auth", "width=520,height=720");
+    setSigning(s.id);
+    try {
+      const { url } = await studioApi<{ url: string }>("/api/studio-os/mcp-auth/start", { body: { server_id: s.id } });
+      if (w) w.location.href = url; else window.location.href = url;
+      const t = setInterval(() => { if (!w || w.closed) { clearInterval(t); setSigning((x) => (x === s.id ? null : x)); loadConns(); } }, 800);
+    } catch (e: any) {
+      w?.close();
+      setSigning(null);
+      pushToast?.(e.message || "Couldn't start sign-in", "warn");
+    }
+  };
+  const signOut = async (s: Studio) => {
+    if (!window.confirm(`Disconnect ${s.name}? Studio OS will stop running prompts on that account.`)) return;
+    await studioApi("/api/studio-os/mcp-auth/disconnect", { body: { server_id: s.id } }).catch(() => {});
+    loadConns();
+  };
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -71,7 +112,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
     const { data, error } = await q.select("*").single();
     if (error) { pushToast?.(error.message.includes("duplicate") ? "That server is already listed" : "Couldn't save — " + error.message, "warn"); return; }
     setList((l) => (editId ? l.map((x) => (x.id === editId ? (data as Studio) : x)) : [...l, data as Studio]));
-    pushToast?.(editId ? `${row.name} updated` : `${row.name} added — now connect it in Claude`, "success");
+    pushToast?.(editId ? `${row.name} updated` : `${row.name} added — sign in to connect it`, "success");
     closeForm();
     check();
   };
@@ -94,7 +135,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
             <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
               MCP Connectors <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full sos-tabular" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{list.filter((s) => s.enabled).length}</span>
             </span>
-            <span className="block text-[12.5px] truncate" style={{ color: "var(--sos-text-2)" }}>Generation MCPs Claude uses for your prompts · live status</span>
+            <span className="block text-[12.5px] truncate" style={{ color: "var(--sos-text-2)" }}>Generation MCPs · sign in once, run prompts on your account</span>
           </span>
           <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.25, ease: EASE }} style={{ color: "var(--sos-text-3)" }}><ChevronDown className="w-4 h-4" /></motion.span>
         </button>
@@ -140,6 +181,32 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                       </div>
                     </div>
                   </div>
+                  {s.auth === "oauth" && isOwner && (() => {
+                    const c = conns[s.id];
+                    const busy = signing === s.id;
+                    if (c?.signed_in) return (
+                      <div className="mt-3 flex items-center gap-2 rounded-xl px-2.5 py-2" style={{ background: "var(--sos-ok-bg)" }}>
+                        <KeyRound className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-ok-text)" }} />
+                        <span className="text-[11.5px] font-semibold truncate" style={{ color: "var(--sos-ok-text)" }} title={c.connected_at ? `Since ${new Date(c.connected_at).toLocaleString()}` : ""}>
+                          Signed in{c.account ? ` · ${c.account}` : ""}
+                        </span>
+                        <button type="button" onClick={() => signIn(s)} className="ml-auto text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
+                        <button type="button" onClick={() => signOut(s)} className="p-1 rounded-full" style={{ color: "var(--sos-ok-text)" }} aria-label={`Disconnect ${s.name}`}><LogOut className="w-3.5 h-3.5" /></button>
+                      </div>
+                    );
+                    return (
+                      <div className="mt-3 flex items-center gap-2 rounded-xl px-2.5 py-2" style={{ background: c?.expired || c?.last_error ? "var(--sos-warn-bg)" : "var(--sos-surface-2)" }}>
+                        <span className="text-[11.5px] min-w-0 truncate" style={{ color: c?.expired || c?.last_error ? "var(--sos-warn-text)" : "var(--sos-text-2)" }} title={c?.last_error || ""}>
+                          {c?.expired ? "Sign-in expired" : c?.last_error ? c.last_error : "Not signed in from Studio OS"}
+                        </span>
+                        <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || !s.enabled} onClick={() => signIn(s)}
+                          className="sos-pill-btn sos-shimmer sos-glow-primary ml-auto h-7 px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 text-white shrink-0 disabled:opacity-60"
+                          style={{ background: "linear-gradient(135deg,#8B6CFF,#5B3FE4)" }}>
+                          {busy ? <RefreshCw className="w-3 h-3 animate-spin" /> : <LogIn className="w-3 h-3" />} {busy ? "Waiting…" : c?.expired ? "Reconnect" : "Sign in"}
+                        </motion.button>
+                      </div>
+                    );
+                  })()}
                   <div className="flex items-center gap-1 mt-3">
                     <button type="button" onClick={() => copy(s.id + ":cfg", JSON.stringify({ mcpServers: { [s.name.toLowerCase().replace(/\W+/g, "-")]: { type: s.transport === "sse" ? "sse" : "streamableHttp", url: s.url } } }, null, 2))}
                       className="sos-pill-btn h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
@@ -178,7 +245,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                     <input value={form.caps} onChange={(e) => setForm({ ...form, caps: e.target.value })} placeholder="Capabilities — video, image, audio" className={`${inputCls} !py-2`} style={inputStyle} />
                     <input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="Website (optional) — https://…" className={`${inputCls} !py-2`} style={inputStyle} />
                     <div className="flex justify-end gap-2"><Btn tone="ghost" size="sm" onClick={closeForm}>Cancel</Btn><Btn tone="primary" size="sm" icon={editId ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />} onClick={add}>{editId ? "Save changes" : "Add connector"}</Btn></div>
-                    <p className="text-[11px]" style={{ color: "var(--sos-text-2)" }}>Then connect it in Claude: Settings → Connectors → Add custom connector, paste the URL, sign in.</p>
+                    <p className="text-[11px]" style={{ color: "var(--sos-text-2)" }}>OAuth MCPs get a Sign in button once saved — approve on the MCP's page and Studio OS runs prompts on that account.</p>
                   </motion.div>
                 )}
               </AnimatePresence>

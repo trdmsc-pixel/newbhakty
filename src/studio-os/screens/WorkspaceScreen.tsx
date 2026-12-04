@@ -49,8 +49,8 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 };
 const LIVE: StudioProject["status"][] = ["active", "on_hold", "quoted", "lead"];
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
-const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [] });
-const fromComposer = (v: ComposerValue) => ({ title: v.title.trim(), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.kind === "video" ? { duration: v.duration } : {}) } });
+const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [], mcp: p.settings?.mcp || "" });
+const fromComposer = (v: ComposerValue) => ({ title: v.title.trim().slice(0, 300), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.mcp ? { mcp: v.mcp } : {}), ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
 const fullText = (p: PromptRow) => (p.negative ? `${p.prompt}\n\nNegative: ${p.negative}` : p.prompt);
 const settingsLine = (s: Record<string, any> = {}) =>

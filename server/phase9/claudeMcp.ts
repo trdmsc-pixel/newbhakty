@@ -241,6 +241,39 @@ const TOOLS = [
     description: "List the generation MCP servers (studios) registered in Studio OS, e.g. PixVerse, with their URLs.",
     inputSchema: { type: "object", properties: {} },
   },
+  {
+    name: "sync_mcp_models",
+    description: "Save a generation MCP's model catalog into Studio OS so the prompt composer offers those models with the right limits, durations, resolutions and credit prices. Read the catalog from that MCP first (e.g. Higgsfield models_explore + estimate_video_cost, or PixVerse's own model list / pricing tools) — never guess numbers; leave a field out if unknown. Upserts by model_id; nothing is deleted.",
+    inputSchema: {
+      type: "object",
+      required: ["studio", "models"],
+      properties: {
+        studio: str("Studio name or URL as list_studios shows it, e.g. PixVerse"),
+        models: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["model_id", "label"],
+            properties: {
+              model_id: str("Exact id the MCP's generate tool takes"),
+              label: str("Display name, e.g. Seedance 2.5 Flash"),
+              kind: str("video or image", { enum: ["video", "image"] }),
+              limits: { type: "object", description: "Max references: {image, video, audio}", properties: { image: { type: "integer" }, video: { type: "integer" }, audio: { type: "integer" } } },
+              frames: { type: "boolean", description: "Supports first/last frame images" },
+              duration_min: { type: "integer" },
+              duration_max: { type: "integer" },
+              duration_options: { type: "array", items: { type: "integer" }, description: "Only these seconds are allowed (e.g. [5, 8])" },
+              resolutions: { type: "array", items: { type: "string" } },
+              aspect_ratios: { type: "array", items: { type: "string" } },
+              credits_per_second: { type: "object", description: "Credits per second keyed by resolution (\"720p\": 5) or \"default\"", additionalProperties: { type: "number" } },
+              credit_unit: str("credits, points, …"),
+              notes: str("One short line"),
+            },
+          },
+        },
+      },
+    },
+  },
 ];
 
 async function overview(sb: SupabaseClient, ctx: StudioCtx) {
@@ -512,6 +545,38 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const { data, error } = await sb.from("studio_mcp_servers").select("name, url, transport, auth, capabilities, enabled").order("position");
       if (error) throw new Error(error.message);
       return data || [];
+    }
+
+    case "sync_mcp_models": {
+      const q = norm(a.studio);
+      const { data: servers } = await sb.from("studio_mcp_servers").select("id, name, url");
+      const srv = (servers || []).find((x: any) => norm(x.name) === q || x.url === a.studio) || (servers || []).find((x: any) => norm(x.name).includes(q) || norm(x.url).includes(q));
+      if (!srv) throw new Error(`No studio "${a.studio}" — see list_studios`);
+      const ints = (v: any) => (Array.isArray(v) ? v.map((n) => parseInt(n, 10)).filter((n) => n > 0 && n <= 120) : null);
+      const strs = (v: any) => (Array.isArray(v) ? v.map(String).slice(0, 20) : []);
+      const rows = (Array.isArray(a.models) ? a.models : []).slice(0, 60).filter((m: any) => m?.model_id && m?.label).map((m: any, i: number) => ({
+        server_id: srv.id,
+        model_id: String(m.model_id).slice(0, 80),
+        label: String(m.label).slice(0, 80),
+        kind: m.kind === "image" ? "image" : "video",
+        limits: m.limits && typeof m.limits === "object" ? { image: m.limits.image ?? 0, video: m.limits.video ?? 0, audio: m.limits.audio ?? 0 } : {},
+        frames: Boolean(m.frames),
+        duration_min: parseInt(m.duration_min, 10) || null,
+        duration_max: parseInt(m.duration_max, 10) || null,
+        duration_options: ints(m.duration_options)?.length ? ints(m.duration_options) : null,
+        resolutions: strs(m.resolutions),
+        aspect_ratios: strs(m.aspect_ratios),
+        credits_per_second: m.credits_per_second && typeof m.credits_per_second === "object" ? Object.fromEntries(Object.entries(m.credits_per_second).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)])) : {},
+        credit_unit: m.credit_unit ? String(m.credit_unit).slice(0, 20) : "credits",
+        notes: m.notes ? String(m.notes).slice(0, 240) : null,
+        source: "claude",
+        position: i + 1,
+        synced_at: new Date().toISOString(),
+      }));
+      if (!rows.length) throw new Error("No valid models given");
+      const { error } = await sb.from("studio_mcp_models").upsert(rows, { onConflict: "server_id,model_id" });
+      if (error) throw new Error(error.message);
+      return { studio: srv.name, saved: rows.length };
     }
 
     case "save_prompt_result": {

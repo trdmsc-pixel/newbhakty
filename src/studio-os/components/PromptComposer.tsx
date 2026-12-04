@@ -3,17 +3,50 @@
  * @-autocomplete from the prompt's references, a reference tray that counts against the chosen
  * model's limits, and the shot settings. References are links or MCP media ids — never stored files.
  */
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, AtSign, Check, ExternalLink, Film, Image as ImageIcon, Music2, Plus, X } from "lucide-react";
+import { AlertTriangle, AtSign, Check, Coins, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
-import { MENTION_RE, MODELS, mentionKey, modelById, nextKey, refUsage, roleOf, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
+import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
+import { supabase } from "../../lib/supabase";
+import { studioApi } from "../api";
 
 export type Kind = "image" | "video";
 export type Tool = "higgsfield" | "pixverse" | "any";
 export interface ComposerValue {
   title: string; kind: Kind; tool: Tool; prompt: string; negative: string;
   model: string; aspect: string; duration: string; resolution: string; references: PromptRef[];
+  mcp?: string; // studio_mcp_servers.id that runs this prompt ("" = any)
+}
+
+/* ---------- MCP catalog: enabled servers + their models (studio_mcp_models) ---------- */
+export interface McpServerLite { id: string; name: string; url: string; enabled: boolean }
+type Spec = ReturnType<typeof specFromRow>;
+export function useMcpCatalog() {
+  const [servers, setServers] = useState<McpServerLite[]>([]);
+  const [rows, setRows] = useState<McpModelRow[]>([]);
+  const load = useCallback(async () => {
+    const [{ data: s }, { data: m }] = await Promise.all([
+      supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).order("position"),
+      supabase.from("studio_mcp_models").select("*").eq("enabled", true).order("position"),
+    ]);
+    if (s) setServers(s as McpServerLite[]);
+    if (m) setRows(m as McpModelRow[]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  return { servers, rows, reload: load };
+}
+export const toolFor = (name?: string): Tool => (/higgsfield/i.test(name || "") ? "higgsfield" : /pixverse/i.test(name || "") ? "pixverse" : "any");
+/** Models a given MCP offers for a kind — its synced catalog, else the built-in fallback list. */
+export function modelsFor(server: McpServerLite | undefined, rows: McpModelRow[], kind: Kind): Spec[] {
+  if (server) {
+    const own = rows.filter((r) => r.server_id === server.id && r.kind === kind).map((r) => specFromRow(r, server.name));
+    if (own.length) return own;
+    const via = toolFor(server.name);
+    const fallback = MODELS.filter((m) => m.kind === kind && (via === "any" ? m.via === "Any" : m.via.toLowerCase() === via));
+    return (fallback.length ? fallback : MODELS.filter((m) => m.id === "any")) as Spec[];
+  }
+  return MODELS.filter((m) => m.kind === kind || m.id === "any") as Spec[];
 }
 
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
@@ -324,19 +357,24 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
 };
 
 /* ---------- duration: 1–30 s, snaps to every second ---------- */
-export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number; min?: number; limit?: number }> = ({ value, onChange, max = 30, min = 1, limit = 30 }) => {
+export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number; min?: number; limit?: number; options?: number[] | null; footer?: React.ReactNode }> = ({ value, onChange, max = 30, min = 1, limit = 30, options, footer }) => {
   const lo = Math.max(1, min), hi = Math.min(max, limit);
-  const clamp = (n: number) => Math.min(hi, Math.max(lo, n));
+  const opts = options?.length ? [...options].sort((a, b) => a - b) : null;
+  const clamp = (n: number) => {
+    const c = Math.min(hi, Math.max(lo, n));
+    return opts ? opts.reduce((best, o) => (Math.abs(o - c) < Math.abs(best - c) ? o : best), opts[0]) : c;
+  };
+  const step = (dir: 1 | -1) => { if (!opts) return onChange(clamp(value + dir)); const i = opts.indexOf(clamp(value)); onChange(opts[Math.min(opts.length - 1, Math.max(0, i + dir))]); };
   React.useEffect(() => { if (value !== clamp(value)) onChange(clamp(value)); }); // keep inside the model's range
   const pct = ((value - 1) / (max - 1)) * 100;
   return (
     <div className="rounded-2xl px-4 pt-3 pb-2.5" style={{ background: "var(--sos-surface-2)" }}>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Duration <span className="font-medium" style={{ color: "var(--sos-text-3)" }}>· this model {lo}–{hi}s</span></span>
+        <span className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Duration <span className="font-medium" style={{ color: "var(--sos-text-3)" }}>· this model {opts ? opts.map((o) => `${o}s`).join(" / ") : `${lo}–${hi}s`}</span></span>
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => onChange(clamp(value - 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second less">−</button>
+          <button type="button" onClick={() => step(-1)} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second less">−</button>
           <motion.span key={value} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="min-w-[52px] text-center text-[15px] font-bold sos-tabular" style={{ color: "var(--sos-primary)" }}>{value}s</motion.span>
-          <button type="button" onClick={() => onChange(clamp(value + 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second more">+</button>
+          <button type="button" onClick={() => step(1)} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second more">+</button>
         </div>
       </div>
       <div className="relative h-7 flex items-center">
@@ -346,26 +384,65 @@ export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => 
       </div>
       <div className="relative h-4 mt-0.5">
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-          <button key={n} type="button" disabled={n < lo || n > hi} onClick={() => onChange(n)} className="absolute -translate-x-1/2 flex flex-col items-center disabled:opacity-30" style={{ left: `${((n - 1) / (max - 1)) * 100}%` }} aria-label={`${n} seconds`}>
+          <button key={n} type="button" disabled={n < lo || n > hi || (opts ? !opts.includes(n) : false)} onClick={() => onChange(n)} className="absolute -translate-x-1/2 flex flex-col items-center disabled:opacity-30" style={{ left: `${((n - 1) / (max - 1)) * 100}%` }} aria-label={`${n} seconds`}>
             <span className="w-px rounded-full" style={{ height: n % 5 === 0 || n === 1 ? 7 : 4, background: n <= value ? "var(--sos-primary)" : "var(--sos-text-3)", opacity: n <= value ? 0.8 : 0.35 }} />
-            {(n === 1 || n % 5 === 0) && <span className="text-[9.5px] font-semibold sos-tabular mt-px" style={{ color: n === value ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{n}</span>}
+            {(n === 1 || n % 5 === 0 || opts?.includes(n)) && <span className="text-[9.5px] font-semibold sos-tabular mt-px" style={{ color: n === value ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{n}</span>}
           </button>
         ))}
       </div>
+      {footer}
     </div>
   );
 };
 
 /* ---------- full composer ---------- */
 export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void }> = ({ initial, codeLabel, heading, saveLabel, onSave, onCancel }) => {
-  const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance-2.5", aspect: "16:9", duration: "5s", resolution: "720p", references: [], ...initial });
+  const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance_2_5", aspect: "16:9", duration: "5s", resolution: "720p", references: [], mcp: "", ...initial });
   const [busy, setBusy] = useState(false);
   const [askRef, setAskRef] = useState<RefType | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const { servers, rows, reload } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
-  const model = modelById(v.model);
+  // Old prompts only stored tool; pick the matching server once the list loads.
+  useEffect(() => {
+    if (v.mcp || !servers.length || v.tool === "any") return;
+    const s = servers.find((x) => toolFor(x.name) === v.tool);
+    if (s) setV((x) => ({ ...x, mcp: s.id }));
+  }, [servers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const server = servers.find((s) => s.id === v.mcp);
+  const models = modelsFor(server, rows, v.kind);
+  const model: Spec = (models.find((m) => m.id === v.model || m.hf === v.model) || (models.length ? models[0] : modelById(v.model))) as Spec;
+  const synced = !!server && rows.some((r) => r.server_id === server.id && r.kind === v.kind);
   const u = refUsage(v.references, model);
-  const models = MODELS.filter((m) => m.kind === v.kind || m.id === "any");
   const mention = (key: string) => set("prompt", `${v.prompt}${v.prompt && !/\s$/.test(v.prompt) ? " " : ""}@${key} `);
+  const secs = parseInt(v.duration, 10) || 5;
+  const cost = v.kind === "video" ? creditsFor(model.cps, v.resolution, secs) : null;
+
+  const fit = (m: Spec, x: ComposerValue): Partial<ComposerValue> => ({
+    model: m.id,
+    resolution: m.resolutions && !m.resolutions.includes(x.resolution) ? m.resolutions[Math.min(1, m.resolutions.length - 1)] : x.resolution,
+    aspect: m.aspects && !m.aspects.includes(x.aspect) ? (m.aspects.includes("16:9") ? "16:9" : m.aspects[0]) : x.aspect,
+    duration: m.duration ? `${Math.min(m.duration.max, Math.max(m.duration.min, parseInt(x.duration, 10) || 5))}s` : x.duration,
+  });
+  const pickServer = (id: string) => setV((x) => {
+    const s = servers.find((y) => y.id === id);
+    const list = modelsFor(s, rows, x.kind);
+    const keep = list.find((m) => m.id === x.model || m.hf === x.model);
+    return { ...x, mcp: id, tool: toolFor(s?.name), ...fit((keep || list[0]) as Spec, x) };
+  });
+  // Keep the model valid when its catalog loads or the kind changes.
+  useEffect(() => {
+    if (!models.length || models.some((m) => m.id === v.model)) return;
+    const alt = models.find((m) => m.hf === v.model) || models[0];
+    setV((x) => ({ ...x, ...fit(alt as Spec, x) }));
+  }, [models.map((m) => m.id).join(), v.model]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const syncModels = async () => {
+    if (!server) return;
+    setSyncing(true);
+    try { await studioApi("/api/studio-os/mcp-models/sync", { body: { server_id: server.id } }); await reload(); } catch { /* shown via hint */ }
+    setSyncing(false);
+  };
 
   return (
     <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
@@ -375,24 +452,57 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
         <button type="button" onClick={onCancel} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
       </div>
       <div className="grid gap-3">
-        <div className="grid lg:grid-cols-[1fr_auto_auto] gap-2.5 items-center">
+        <div className="grid lg:grid-cols-[1fr_auto] gap-2.5 items-center">
           <input value={v.title} onChange={(e) => set("title", e.target.value)} placeholder="Title — e.g. Opening wide shot" className={inputCls} style={inputStyle} />
-          <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k, model: modelById(x.model).kind === k || x.model === "any" ? x.model : MODELS.find((m) => m.kind === k)!.id }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
-          <Pills id={`${codeLabel}-tool`} value={v.tool} onChange={(t) => set("tool", t)} options={[{ id: "any", label: "Any" }, { id: "higgsfield", label: "Higgsfield" }, { id: "pixverse", label: "PixVerse" }]} />
-        </div>
-        <div className="grid sm:grid-cols-3 gap-2.5">
-          <select value={v.model} onChange={(e) => { const m = modelById(e.target.value); setV((x) => ({ ...x, model: m.id, resolution: m.resolutions && !m.resolutions.includes(x.resolution) ? m.resolutions[0] : x.resolution, duration: m.duration ? `${Math.min(m.duration.max, Math.max(m.duration.min, parseInt(x.duration, 10) || 5))}s` : x.duration })); }} className={inputCls} style={inputStyle} aria-label="Model">
-            {models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.via}</option>)}
-          </select>
-          <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
-            {["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"].map((a) => <option key={a}>{a}</option>)}
-          </select>
-          <select value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
-            {(model.resolutions || ["480p", "720p", "1080p", "4k"]).map((a) => <option key={a}>{a}</option>)}
-          </select>
+          <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
         </div>
 
-        {v.kind === "video" && <DurationSlider value={parseInt(v.duration, 10) || 5} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} limit={model.duration?.max ?? 30} />}
+        <div className="rounded-2xl p-3 grid gap-2.5" style={{ background: "var(--sos-surface-2)" }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold mr-1" style={{ color: "var(--sos-text-2)" }}><Server className="w-3.5 h-3.5" /> Run on</span>
+            <Pills id={`${codeLabel}-mcp`} value={v.mcp || ""} onChange={(id) => pickServer(id)} options={[...servers.map((s) => ({ id: s.id, label: s.name })), { id: "", label: "Any" }]} />
+          </div>
+          <div className="grid sm:grid-cols-3 gap-2.5">
+            <select value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">
+              {models.map((m) => {
+                const c = v.kind === "video" ? creditsFor(m.cps, m.resolutions?.includes(v.resolution) ? v.resolution : m.resolutions?.[0], 1) : null;
+                return <option key={m.id} value={m.id}>{m.label}{c ? ` · from ${c.rate}/s` : server ? "" : ` · ${m.via}`}</option>;
+              })}
+            </select>
+            <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
+              {(model.aspects || ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"]).map((a) => <option key={a}>{a}</option>)}
+            </select>
+            <select value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
+              {(model.resolutions || ["480p", "720p", "1080p", "4k"]).map((a) => {
+                const c = v.kind === "video" ? creditsFor(model.cps, a, 1) : null;
+                return <option key={a} value={a}>{a}{c ? ` · ${c.rate}/s` : ""}</option>;
+              })}
+            </select>
+          </div>
+          {server && !synced && (
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px]" style={{ color: "var(--sos-text-2)" }}>
+              <span>{server.name}'s model list isn't synced yet — showing defaults. Sign in under MCP Connectors and sync, or ask Claude to "sync {server.name} models into Studio OS".</span>
+              <Btn size="sm" icon={<RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />} disabled={syncing} onClick={syncModels}>{syncing ? "Syncing" : "Sync models"}</Btn>
+            </div>
+          )}
+        </div>
+
+        {v.kind === "video" && <DurationSlider value={secs} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} limit={model.duration?.max ?? 30} options={model.options}
+          footer={
+            <div className="mt-2 pt-2 border-t flex items-center gap-2" style={{ borderColor: "var(--sos-border)" }}>
+              <span className="w-6 h-6 rounded-full grid place-items-center" style={{ background: "rgba(217,119,6,.16)", color: "#9A4A00" }}><Coins className="w-3.5 h-3.5" /></span>
+              {cost ? (
+                <>
+                  <motion.span key={cost.total} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
+                    {cost.total} {model.unit || "credits"}
+                  </motion.span>
+                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{cost.rate}/s × {secs}s at {v.resolution} · {model.label}{server ? ` on ${server.name}` : ""}</span>
+                </>
+              ) : (
+                <span className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Credit price not known for {model.label}{v.resolution ? ` at ${v.resolution}` : ""} yet.</span>
+              )}
+            </div>
+          } />}
 
         <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
 
