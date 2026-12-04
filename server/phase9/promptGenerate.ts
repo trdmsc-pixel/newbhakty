@@ -44,6 +44,13 @@ function findMediaId(result: any): string | null {
   for (const p of payloads(result)) walk(p, (k, v) => { if (!id && /^(media_id|id)$/.test(k) && typeof v === "string" && UUID.test(v)) id = v; });
   return id || (textOf(result).match(/media_id["':\s]+([0-9a-f-]{36})/i)?.[1] ?? null);
 }
+const CREATION_ID = /^[A-Za-z0-9_-]{6,40}$/;
+/** Magnific replies in prose: "...with these newly-created identifiers: `w4QdFsx7El`, `abc123XYZ0` ..." */
+function idsFromText(t: string): string[] {
+  // Only the backticked list right after "identifiers:" (not later words like `webUrl`).
+  const list = t.match(/identifiers?\s*:\s*((?:`[A-Za-z0-9_-]{6,40}`(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)/i)?.[1] || "";
+  return [...list.matchAll(/`([A-Za-z0-9_-]{6,40})`/g)].map((m) => m[1]);
+}
 function findJobIds(result: any): string[] {
   const ids = new Set<string>();
   for (const p of payloads(result)) walk(p, (k, v) => {
@@ -51,8 +58,11 @@ function findJobIds(result: any): string[] {
     if (/job_?ids$/i.test(k) && Array.isArray(v)) v.forEach((x) => typeof x === "string" && UUID.test(x) && ids.add(x));
     // PixVerse-style: video_ids / image_ids / task_id as exact decimal strings
     if (/^(video|image|task)_?ids?$/i.test(k)) (Array.isArray(v) ? v : [v]).forEach((x) => (typeof x === "string" || typeof x === "number") && /^\d{3,}$/.test(String(x)) && ids.add(String(x)));
+    // Magnific: short creation identifiers (e.g. "w4QdFsx7El").
+    if (/^(creation_?identifiers?|creation_?ids?|identifiers?)$/i.test(k)) (Array.isArray(v) ? v : [v]).forEach((x) => typeof x === "string" && CREATION_ID.test(x) && ids.add(x));
   });
   if (!ids.size) for (const m of textOf(result).matchAll(/job[_ ]?id["':\s]+([0-9a-f-]{36})/gi)) ids.add(m[1]);
+  if (!ids.size) idsFromText(textOf(result)).forEach((x) => ids.add(x));
   return [...ids].slice(0, 4);
 }
 function findKey(result: any, re: RegExp): string | null {
@@ -70,10 +80,12 @@ function parseJobs(result: any, ids: string[]): Job[] {
   const jobs = new Map<string, Job>();
   for (const p of payloads(result)) walk(p, (_k, v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return;
-    const id = [v.job_id, v.id].find((x) => typeof x === "string" && ids.includes(x));
+    const id = [v.job_id, v.id, v.creationIdentifier, v.identifier].find((x) => typeof x === "string" && ids.includes(x));
     if (!id) return;
     const urls = new Set<string>();
-    for (const m of JSON.stringify(v).matchAll(MEDIA_URL)) urls.add(m[0]);
+    // Magnific: { results: { url, thumbnailUrl, previewUrl } } — keep the full file only.
+    const main = v.results && !Array.isArray(v.results) && typeof v.results.url === "string" ? [v.results.url] : null;
+    for (const m of JSON.stringify(main || v).matchAll(MEDIA_URL)) urls.add(m[0]);
     const prev = jobs.get(id);
     jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [...new Set([...(prev?.urls || []), ...urls])], error: v.error ? String(v.error) : prev?.error });
   });
@@ -277,7 +289,16 @@ export function registerPromptGenerateRoutes(app: Express) {
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
     const { data: p } = await sb.from("studio_prompts").select("id,kind,status,results,generation").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
-    const g = p?.generation;
+    let g = p?.generation;
+    // Recover a submit that was marked failed only because the job id came back in prose (Magnific):
+    // the ids are in the error text, so pick them up and track the real job — no new generation, no credits.
+    if (p && g?.status === "failed" && !g.job_ids?.length && /no job id came back/i.test(g.error || "")) {
+      const ids = idsFromText(String(g.error));
+      if (ids.length) {
+        g = { ...g, status: "queued", job_ids: ids, error: null, recovered: true, updated_at: new Date().toISOString() };
+        await sb.from("studio_prompts").update({ generation: g, status: "generating" }).eq("id", p.id);
+      }
+    }
     if (!p || !g?.job_ids?.length) return res.json({ generation: g || null });
     if (!/^(queued|processing|submitting)$/.test(g.status)) return res.json({ generation: g });
     try {
@@ -293,9 +314,14 @@ export function registerPromptGenerateRoutes(app: Express) {
           return { job_id: id, status, urls: [...new Set([...JSON.stringify(payloads(out)).matchAll(MEDIA_URL)].map((m) => m[0]))], error: status === "failed" ? (findKey(out, /^(error|message|reason|fail_reason)$/) || raw) : undefined };
         }));
       } else {
-        const out = isHf
-          ? await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: 0 })
-          : await mcpCall(g.server_id, ((await mcpCall(g.server_id, "tools/list", {}))?.tools || []).map((t: any) => t.name).find((n: string) => /^(task_status|generation_status|get_?task|get_?job|get_?generation)/.test(n)) || "get_status", { job_id: g.job_ids[0], task_id: g.job_ids[0], id: g.job_ids[0] });
+        let out: any;
+        if (isHf) out = await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: 0 });
+        else {
+          const names: string[] = ((await mcpCall(g.server_id, "tools/list", {}))?.tools || []).map((t: any) => t.name);
+          out = names.includes("creations_wait") // Magnific
+            ? await mcpCall(g.server_id, "creations_wait", { creationIdentifiers: g.job_ids.slice(0, 8), timeoutSeconds: 0 })
+            : await mcpCall(g.server_id, names.find((n) => /^(task_status|generation_status|get_?task|get_?job|get_?generation)/.test(n)) || "get_status", { job_id: g.job_ids[0], task_id: g.job_ids[0], id: g.job_ids[0] });
+        }
         jobs = parseJobs(out, g.job_ids);
       }
       const previews = [...new Set([...(g.previews || []), ...jobs.flatMap((j) => j.urls)])].slice(0, 12);

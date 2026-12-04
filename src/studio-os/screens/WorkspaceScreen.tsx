@@ -671,6 +671,14 @@ const PromptCard: React.FC<{
   const [gen, setGen] = useState<Generation | null>(p.generation || null);
   useEffect(() => { setGen(p.generation || null); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const checkStatus = async () => {
+    try {
+      const r = await studioApi<{ generation: Generation | null }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
+      if (r.generation) setGen(r.generation);
+    } catch { /* leave as is */ }
+  };
+  // A submit marked failed only because the job id came back in prose: fetch its real status (free) instead of re-generating.
+  useEffect(() => { if (gen && isRecoverable(gen)) checkStatus(); }, [gen?.status, gen?.error]); // eslint-disable-line react-hooks/exhaustive-deps
   // Credits move when a job finishes — re-read that MCP's balance so every chip is current.
   useEffect(() => { if (gen?.server_id && (gen.status === "completed" || gen.status === "failed")) refreshBalance(gen.server_id); }, [gen?.status, gen?.server_id]);
   useEffect(() => {
@@ -768,7 +776,7 @@ const PromptCard: React.FC<{
         </>
       )}
 
-      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
+      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
 
       {results.length > 0 && (
         <ResultsGallery
@@ -874,7 +882,9 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
 const GEN_STEPS: { id: GenStatus; label: string }[] = [
   { id: "submitting", label: "Sending" }, { id: "queued", label: "Queued" }, { id: "processing", label: "Processing" }, { id: "completed", label: "Generated" },
 ];
-const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, onRetry, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
+/** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
+const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:/i.test(g.error || "");
+const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, onRetry, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
   const [now, setNow] = useState(Date.now());
   const live = ["submitting", "queued", "processing"].includes(gen.status);
   useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
@@ -933,7 +943,9 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismis
         {failed && (
           <div className="mt-2 flex items-start gap-2">
             <p className="text-[12px] flex-1 break-words" style={{ color: "var(--sos-danger-text)" }}>{gen.error || "The MCP didn't finish this job."}</p>
-            {!/unlimited generations are not available/i.test(gen.error || "") && <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onRetry}>Try again</Btn>}
+            {isRecoverable(gen) && onCheck
+              ? <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onCheck}>Check status</Btn>
+              : !/unlimited generations are not available/i.test(gen.error || "") && <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onRetry}>Try again</Btn>}
           </div>
         )}
         {failed && /unlimited generations are not available/i.test(gen.error || "") && (
