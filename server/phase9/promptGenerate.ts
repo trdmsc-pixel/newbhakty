@@ -561,6 +561,37 @@ export function registerPromptGenerateRoutes(app: Express) {
     };
     const start = publicHttps(String(req.body?.url || "").trim());
     if (!start) return res.status(400).json({ error: "Paste a public https link." });
+    // A link from a generator you're signed in to (e.g. kreatorflow.ai/api/kreator/media/generation/<id>) usually needs that
+    // sign-in. Ask the same MCP for the file instead: its job/generation lookup returns a direct, signed download link.
+    let viaMcp: string | null = null;
+    {
+      const base = (h: string) => h.toLowerCase().split(".").slice(-2).join(".");
+      const { data: all } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true);
+      const srv = (all || []).find((x: any) => { try { return base(new URL(x.url).hostname) === base(start.hostname); } catch { return false; } });
+      const id = start.pathname.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0]
+        || start.pathname.split("/").filter(Boolean).pop() || "";
+      if (srv && id && !/\.(png|jpe?g|webp|gif|avif|mp4|mov|webm)$/i.test(start.pathname)) {
+        try {
+          const names: string[] = ((await mcpCall(srv.id, "tools/list", {}))?.tools || []).map((t: any) => t.name);
+          const tool = names.find((n) => /^(get_?job|get_?generation|generation_status|task_status|get_?task|creation_status)$/.test(n));
+          if (tool) {
+            const out = await mcpCall(srv.id, tool, { job_id: id, id, task_id: id });
+            const keyed = [findKey(out, /^(downloadUrl|download_url|outputUrl|output_url)$/)].filter((u) => typeof u === "string" && /^https:/.test(u));
+            const scanned = [...JSON.stringify(payloads(out)).matchAll(MEDIA_URL)].map((m) => m[0]);
+            const found = [...keyed, ...scanned].find((u) => publicHttps(String(u).replace(/\\u0026/g, "&")));
+            if (found) viaMcp = String(found).replace(/\\u0026/g, "&");
+          }
+        } catch { /* fall back to opening the link as it is */ }
+      }
+    }
+    if (viaMcp) {
+      try {
+        const kept = await mirrorRef(sb, viaMcp, String(req.body?.project_id || ""), /\.(mp4|mov|webm)(\?|$)/i.test(viaMcp) ? "video" : "image");
+        return res.json({ url: kept, kind: /\.(mp4|mov|webm)(\?|$)/i.test(kept) ? "video" : "image", from_page: false, via_mcp: true });
+      } catch (e: any) {
+        return res.status(422).json({ error: `Got the file from your signed-in connector, but couldn't save it: ${e.message}` });
+      }
+    }
     const UA = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36", accept: "text/html,image/*,video/*;q=0.9,*/*;q=0.8" };
     const MAX = 48 * 1024 * 1024;
     const isMedia = (t: string) => /^(image|video)\//i.test(t);
