@@ -58,6 +58,34 @@ async function mirrorRef(sb: any, url: string, projectId: string, type: string, 
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl as string;
 }
 
+/**
+ * PixVerse's URL importer refuses big images (MEDIA_LIMIT_EXCEEDED) — Higgsfield 4K PNGs are 10–30 MB.
+ * Its website shrinks files in the browser before upload, which is why the same image works there.
+ * Make a ≤2048 px JPEG copy (plenty for a reference) when the image is larger than that.
+ */
+const IMPORT_MAX_SIDE = 2048;
+const IMPORT_MAX_BYTES = 8 * 1024 * 1024;
+async function fitForImport(sb: any, url: string, projectId: string): Promise<string> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`its copy answered ${r.status}`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  let sharp: any;
+  try { sharp = (await import("sharp")).default; } catch { return url; }
+  const meta = await sharp(buf).metadata();
+  const side = Math.max(meta.width || 0, meta.height || 0);
+  if (side <= IMPORT_MAX_SIDE && buf.length <= IMPORT_MAX_BYTES) return url;
+  let out: Buffer = buf;
+  for (const [max, q] of [[IMPORT_MAX_SIDE, 90], [1600, 85], [1280, 80]] as const) {
+    out = await sharp(buf).rotate().resize({ width: max, height: max, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" }).jpeg({ quality: q, mozjpeg: true }).toBuffer();
+    if (out.length <= IMPORT_MAX_BYTES) break;
+  }
+  const path = `studio-refs/${String(projectId || "misc").replace(/[^\w-]/g, "").slice(0, 40)}/${randomUUID()}-fit.jpg`;
+  const { error } = await sb.storage.from("images").upload(path, out, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error(`couldn't store a resized copy (${error.message})`);
+  return sb.storage.from("images").getPublicUrl(path).data.publicUrl as string;
+}
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const MEDIA_URL = /https:\/\/[^\s"'<>)]+?\.(?:mp4|mov|webm|m3u8|png|jpe?g|webp|gif)(?:\?[^\s"'<>)]*)?/gi;
 
@@ -229,7 +257,10 @@ export function registerPromptGenerateRoutes(app: Express) {
         const pending = refs.filter((r) => !r.mcp_ids?.[server.id] && r.url);
         for (const r of pending) {
           let src: string;
-          try { src = await mirrorRef(sb, r.url!, p.project_id, r.type); }
+          try {
+            src = r.mirror_url && OWN_STORAGE.test(r.mirror_url) ? r.mirror_url : await mirrorRef(sb, r.url!, p.project_id, r.type);
+            if (r.type === "image" && !/-fit\.jpg$/.test(src)) src = await fitForImport(sb, src, p.project_id);
+          }
           catch (e: any) { throw new Error(`@${r.key} couldn't be prepared for PixVerse: ${e.message}.`); }
           if (src !== r.url) { r.mirror_url = src; }
           const op = await mcpCall(server.id, "import_url", { url: src, media_type: r.type, client_request_id: `${p.code}-${r.key}-${Date.now()}` });
