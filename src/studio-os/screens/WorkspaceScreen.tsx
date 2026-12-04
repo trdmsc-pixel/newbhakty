@@ -24,7 +24,7 @@ import type { StudioProject, StudioTask } from "../types";
 
 /* ---------- data ---------- */
 type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
-interface Generation { server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any> }
+interface Generation { server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
@@ -696,19 +696,29 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   const models = modelsFor(server, rows, p.kind);
   const m = models.find((x) => x.id === p.settings?.model || x.hf === p.settings?.model);
   const secs = parseInt(String(p.settings?.duration || ""), 10) || 5;
-  const cost = p.kind === "video" && m ? creditsFor(m.cps, p.settings?.resolution, secs) : null;
+  const table = m ? creditsFor(m.cps, p.settings?.resolution, p.kind === "image" ? 1 : secs) : null;
   const busy = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
+  const [exact, setExact] = useState<number | null>(null);
+  useEffect(() => {
+    if (!server) return;
+    let stop = false;
+    studioApi<{ credits: number | null }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: p.kind, settings: { model: p.settings?.model, duration: p.settings?.duration, resolution: p.settings?.resolution, aspect: p.settings?.aspect }, references: (p.references || []).filter((x: any) => x.media_id) } })
+      .then((r) => { if (!stop) setExact(r.credits ?? null); }).catch(() => {});
+    return () => { stop = true; };
+  }, [server?.id, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cost = exact != null ? { total: exact, exact: true } : table ? { total: table.total, exact: false } : null;
   const go = () => {
     if (!server) return;
     const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
-    if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${cost ? `\nAbout ${cost.total} ${m?.unit || "credits"} from your ${server.name} account.` : ""}\n\nReferences are sent to ${server.name} first.`)) return;
+    if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.`)) return;
     onStart();
   };
   return (
     <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
       {busy ? "Generating…" : `Generate${server ? ` on ${server.name}` : ""}`}
-      {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90"><Coins className="w-3 h-3" />{cost.total}</span>}
+      {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
   );
 };
@@ -734,7 +744,8 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismis
           <p className="text-[13px] font-semibold" style={{ color: failed ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>
             {failed ? "Generation failed" : gen.status === "completed" ? "Generated" : GEN_STEPS[idx]?.label || "Working"}{gen.server ? <span className="font-medium" style={{ color: "var(--sos-text-3)" }}> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
           </p>
-          <span className="ml-auto text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
+          {gen.credits_used != null && <span className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
+          <span className={`${gen.credits_used != null ? "" : "ml-auto "}text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
           {!live && <button type="button" onClick={onDismiss} className="p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>}
         </div>
         {!failed && (

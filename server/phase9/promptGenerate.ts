@@ -12,7 +12,7 @@
 import type { Express, Request, Response } from "express";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
-import { creditTotal } from "./mcpModels.js";
+import { balanceOf, creditTotal } from "./mcpModels.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -124,13 +124,15 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!server) return res.status(400).json({ error: "Pick an MCP for this prompt first." });
     const stamp = () => new Date().toISOString();
     const setGen = (g: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, started_at: p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
+      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: p.settings?.model || null, quality: p.settings?.resolution || null, started_at: p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
     const fail = async (msg: string, status = 502) => { await setGen({ status: "failed", error: msg }); return res.status(status).json({ error: msg }); };
 
     try {
       const isHf = /higgsfield/i.test(server.name + server.url);
       let refs: PromptRef[] = Array.isArray(p.references) ? p.references : [];
       await setGen({ status: "submitting", started_at: stamp(), job_ids: [], previews: [] });
+      // Balance before submitting — the difference after completion is the real cost, learned per model for estimates.
+      const { balance: balance_before, tool: balance_tool } = await balanceOf(server.id).catch(() => ({ balance: null, tool: null }));
 
       if (isHf) {
         // 1) Push link references into Higgsfield storage; keep the media ids so they're reused next time.
@@ -155,13 +157,12 @@ export function registerPromptGenerateRoutes(app: Express) {
         if (err) return fail(err);
         const job_ids = findJobIds(out);
         if (!job_ids.length) return fail(`Submitted, but no job id came back: ${textOf(out).slice(0, 240)}`);
-        await setGen({ status: "queued", tool, job_ids, previews: [], params }, { status: "generating" });
+        await setGen({ status: "queued", tool, job_ids, previews: [], params, balance_before, balance_tool }, { status: "generating" });
         return res.json({ ok: true, job_ids });
       }
 
       // PixVerse: import link references (import_url → import_status), then create_video / create_image.
       if (/pixverse/i.test(server.name + server.url)) {
-        const balance_before = creditTotal(await mcpCall(server.id, "account", {}).catch(() => null));
         const pending = refs.filter((r) => !r.mcp_ids?.[server.id] && r.url);
         for (const r of pending) {
           const op = await mcpCall(server.id, "import_url", { url: r.url, media_type: r.type, client_request_id: `${p.code}-${r.key}-${Date.now()}` });
@@ -204,7 +205,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         if (err) return fail(err);
         const job_ids = findJobIds(out);
         if (!job_ids.length) return fail(`Submitted to PixVerse, but no task id came back: ${textOf(out).slice(0, 240)}`);
-        await setGen({ status: "queued", tool, job_ids, previews: [], params: { ...args, client_request_id: undefined }, balance_before }, { status: "generating" });
+        await setGen({ status: "queued", tool, job_ids, previews: [], params: { ...args, client_request_id: undefined }, balance_before, balance_tool }, { status: "generating" });
         return res.json({ ok: true, job_ids });
       }
 
@@ -219,7 +220,7 @@ export function registerPromptGenerateRoutes(app: Express) {
       if (err) return fail(err);
       const job_ids = findJobIds(out);
       if (!job_ids.length) return fail(`Submitted to ${server.name}, but no job id came back: ${textOf(out).slice(0, 240)}`);
-      await setGen({ status: "queued", tool: t.name, job_ids, previews: [], params: args }, { status: "generating" });
+      await setGen({ status: "queued", tool: t.name, job_ids, previews: [], params: args, balance_before, balance_tool }, { status: "generating" });
       return res.json({ ok: true, job_ids });
     } catch (e: any) {
       return fail(e.message || "Generation failed.", e.status || 502);
@@ -265,18 +266,21 @@ export function registerPromptGenerateRoutes(app: Express) {
         update.status = "generated";
         // Measure what it actually cost (balance before − after) and remember the per-second rate for estimates.
         if (g.balance_before != null) {
-          const after = creditTotal(await mcpCall(g.server_id, "account", {}).catch(() => null));
+          const after = creditTotal(await mcpCall(g.server_id, g.balance_tool || "account", {}).catch(() => null));
           const used = after != null ? Math.round((g.balance_before - after) * 100) / 100 : null;
           if (used != null && used > 0) {
             (next as any).credits_used = used;
-            const secs = Number(g.params?.duration) || 0;
-            const model = g.params?.model;
+            const prm = g.params?.params || g.params || {};
+            const secs = parseInt(String(prm.duration ?? ""), 10) || 0;
+            const model = g.model_id || prm.model;
             if (model) {
               const { data: row } = await sb.from("studio_mcp_models").select("credits_per_second,notes").eq("server_id", g.server_id).eq("model_id", model).maybeSingle();
               if (row) {
-                const key = String(g.params?.quality || "default");
-                const rate = g.tool === "create_image" ? used : secs ? Math.round((used / secs) * 100) / 100 : null;
-                if (rate) await sb.from("studio_mcp_models").update({ credits_per_second: { ...(row.credits_per_second || {}), [key]: rate }, notes: `${g.tool === "create_image" ? "Credits per image" : "Credits/s"} measured from a real generation.` }).eq("server_id", g.server_id).eq("model_id", model);
+                const image = p.kind === "image";
+                const key = String(g.quality || prm.quality || prm.resolution || "default");
+                const n = Math.max(1, Number(prm.count || prm.batch_size || prm.num_images) || 1);
+                const rate = image ? Math.round((used / n) * 100) / 100 : secs ? Math.round((used / secs) * 100) / 100 : null;
+                if (rate) await sb.from("studio_mcp_models").update({ credits_per_second: { ...(row.credits_per_second || {}), [key]: rate }, notes: `${image ? "Credits per image" : "Credits/s"} measured from a real generation.` }).eq("server_id", g.server_id).eq("model_id", model);
               }
             }
           }

@@ -68,6 +68,14 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
     if (dmax) f.duration_max = dmax;
     const res = v.resolutions || v.qualities || v.resolution?.options || v.resolution?.enum;
     if (Array.isArray(res)) f.resolutions = res.map(String).slice(0, 10);
+    // Higgsfield-style parameters: [{ name: "resolution", options: ["1k","2k","4k"] }] (Soul models call it "quality").
+    if (Array.isArray(v.parameters) && !f.resolutions?.length) {
+      const ps = v.parameters.filter((x: any) => x && Array.isArray(x.options));
+      const tier = ps.find((x: any) => x.name === "resolution") || ps.find((x: any) => /^(quality|image_size)$/.test(x.name) && x.options.some((o: any) => /^\d+(\.\d+)?k$|^\d{3,4}p$/i.test(String(o))));
+      if (tier) f.resolutions = tier.options.map(String).slice(0, 10);
+      const dur = ps.find((x: any) => x.name === "duration");
+      if (dur && !f.duration_options) f.duration_options = dur.options.map(num).filter((n: any): n is number => !!n);
+    }
     const ar = v.aspect_ratios || v.aspect_ratio?.options || v.aspect_ratio?.enum;
     if (Array.isArray(ar)) f.aspect_ratios = ar.map(String).slice(0, 12);
     // prices: {credits_per_second: {...}} | {credits: 5} | {pricing: {"720p": 5}} | {price_per_second: 3}
@@ -248,6 +256,25 @@ export function creditsIn(result: any): number | null {
   return best;
 }
 
+/** The MCP's own balance tool (account / balance / credits …), found once per server. */
+const balanceTools = new Map<string, { at: number; name: string | null }>();
+export async function balanceTool(serverId: string): Promise<string | null> {
+  const hit = balanceTools.get(serverId);
+  if (hit && Date.now() - hit.at < 30 * 60_000) return hit.name;
+  const list: any = await mcpCall(serverId, "tools/list", {}).catch(() => null);
+  const tools: any[] = list?.tools || [];
+  const t = tools.find((x) => /^(account|balance|credits|me|get_balance|get_credits|get_account|account_info|credit_balance)$/i.test(x.name))
+    || tools.find((x) => /(^|_)(balance|credits)($|_)/i.test(x.name) && !/workspace|transaction|history|usage|plans/i.test(x.name) && !(x.inputSchema?.required || []).length);
+  const name = t?.name || null;
+  if (list) balanceTools.set(serverId, { at: Date.now(), name });
+  return name;
+}
+export async function balanceOf(serverId: string): Promise<{ balance: number | null; tool: string | null }> {
+  const tool = await balanceTool(serverId).catch(() => null);
+  if (!tool) return { balance: null, tool: null };
+  return { balance: creditTotal(await mcpCall(serverId, tool, {}).catch(() => null)), tool };
+}
+
 export async function quote(serverId: string, body: { kind: string; prompt?: string; settings?: Record<string, any>; references?: PromptRef[] }) {
   const sb = getServiceSupabase()!;
   const { data: srv } = await sb.from("studio_mcp_servers").select("name,url").eq("id", serverId).maybeSingle();
@@ -270,8 +297,7 @@ export async function quote(serverId: string, body: { kind: string; prompt?: str
     && (want.test(x.name) || !/image|video/.test(x.name))
     && ((x.inputSchema?.required || []) as string[]).every((r) => fillable.test(r)));
   if (!t) {
-    const acct = (list?.tools || []).find((x: any) => /^(account|balance|credits|me)$/i.test(x.name) || /get_?(account|balance|credits)/i.test(x.name));
-    const balance = acct ? creditTotal(await mcpCall(serverId, acct.name, {}).catch(() => null)) : null;
+    const { balance } = await balanceOf(serverId);
     return { credits: null, unit: "credits", exact: false, balance, note: `${srv.name} doesn't publish prices through its MCP` };
   }
   const out = await mcpCall(serverId, t.name, mapArgs(t, { prompt, settings: body.settings }, body.references || []));

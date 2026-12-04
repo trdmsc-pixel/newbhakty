@@ -418,11 +418,14 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const u = refUsage(v.references, model);
   const mention = (key: string) => set("prompt", `${v.prompt}${v.prompt && !/\s$/.test(v.prompt) ? " " : ""}@${key} `);
   const secs = parseInt(v.duration, 10) || 5;
-  const cost = v.kind === "video" ? creditsFor(model.cps, v.resolution, secs) : null;
+  const isImg = v.kind === "image";
+  // Table/learned estimate: credits per second for video, per image for images.
+  const cost = creditsFor(model.cps, v.resolution, isImg ? 1 : secs);
+  const per = isImg ? "/image" : "/s";
 
   const fit = (m: Spec, x: ComposerValue): Partial<ComposerValue> => ({
     model: m.id,
-    resolution: m.resolutions && !m.resolutions.includes(x.resolution) ? m.resolutions[Math.min(1, m.resolutions.length - 1)] : x.resolution,
+    resolution: m.resolutions ? (m.resolutions.includes(x.resolution) ? x.resolution : m.resolutions[Math.min(1, m.resolutions.length - 1)]) : x.kind === "image" ? "" : x.resolution || "720p",
     aspect: m.aspects && !m.aspects.includes(x.aspect) ? (m.aspects.includes("16:9") ? "16:9" : m.aspects[0]) : x.aspect,
     duration: m.duration ? `${Math.min(m.duration.max, Math.max(m.duration.min, parseInt(x.duration, 10) || 5))}s` : x.duration,
   });
@@ -455,7 +458,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   };
   // Exact price from the MCP itself (e.g. Higgsfield estimate_video_cost), debounced.
   useEffect(() => {
-    if (!server || v.kind !== "video" && !/higgsfield/i.test(server.name)) { setQuote(null); return; }
+    if (!server) { setQuote(null); return; }
     setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
     const t = setTimeout(async () => {
       try {
@@ -467,6 +470,37 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
     }, 650);
     return () => clearTimeout(t);
   }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const priceLine = (
+    <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full grid place-items-center" style={{ background: "rgba(217,119,6,.16)", color: "#9A4A00" }}><Coins className="w-3.5 h-3.5" /></span>
+              {quote?.credits != null ? (
+                <>
+                  <motion.span key={quote.credits} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
+                    {quote.credits} {model.unit || "credits"}
+                  </motion.span>
+                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>exact quote from {server?.name} · {isImg ? "1 image" : `${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}</span>
+                  {quote.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
+                </>
+              ) : cost ? (
+                <>
+                  <motion.span key={cost.total} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
+                    {cost.total} {model.unit || "credits"}
+                  </motion.span>
+                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{isImg ? `${cost.rate} per image` : `${cost.rate}/s × ${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}{server ? ` on ${server.name}` : ""}</span>
+                  {quote?.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
+                </>
+              ) : (
+                <span className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
+                  {quote?.loading ? `Asking ${server?.name} for the price…`
+                    : quote?.error === "signin" ? `Sign in to ${server?.name} under MCP Connectors to see the exact price.`
+                    : !server ? "Pick an MCP to see the price."
+                    : quote?.note ? `${quote.note}${quote.balance != null ? ` · balance ${quote.balance.toLocaleString()} credits` : ""}. Studio OS measures the real cost of your first ${model.label} run at ${v.resolution || "this quality"} and estimates from then on.`
+                    : `${server.name} didn't return a price for ${model.label}${v.resolution ? ` at ${v.resolution}` : ""}${quote?.error ? ` (${quote.error})` : ""}.`}
+                </span>
+              )}
+                </div>
+  );
 
   return (
     <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
@@ -489,19 +523,23 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           <div className="grid sm:grid-cols-3 gap-2.5">
             <select value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">
               {models.map((m) => {
-                const c = v.kind === "video" ? creditsFor(m.cps, m.resolutions?.includes(v.resolution) ? v.resolution : m.resolutions?.[0], 1) : null;
-                return <option key={m.id} value={m.id}>{m.label}{c ? ` · from ${c.rate}/s` : server ? "" : ` · ${m.via}`}</option>;
+                const c = creditsFor(m.cps, m.resolutions?.includes(v.resolution) ? v.resolution : m.resolutions?.[0], 1);
+                return <option key={m.id} value={m.id}>{m.label}{c ? ` · from ${c.rate}${per}` : server ? "" : ` · ${m.via}`}</option>;
               })}
             </select>
             <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
               {(model.aspects || ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"]).map((a) => <option key={a}>{a}</option>)}
             </select>
-            <select value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
-              {(model.resolutions || ["480p", "720p", "1080p", "4k"]).map((a) => {
-                const c = v.kind === "video" ? creditsFor(model.cps, a, 1) : null;
-                return <option key={a} value={a}>{a}{c ? ` · ${c.rate}/s` : ""}</option>;
-              })}
-            </select>
+            {isImg && !model.resolutions ? (
+              <select disabled value="" className={`${inputCls} opacity-70`} style={inputStyle} aria-label="Resolution"><option value="">Model's default size</option></select>
+            ) : (
+              <select value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
+                {(model.resolutions || (isImg ? ["1k", "2k", "4k"] : ["480p", "720p", "1080p", "4k"])).map((a) => {
+                  const c = creditsFor(model.cps, a, 1);
+                  return <option key={a} value={a}>{/^\d+(\.\d+)?k$/i.test(a) ? a.toUpperCase() : a}{c ? ` · ${c.rate}${per}` : ""}</option>;
+                })}
+              </select>
+            )}
           </div>
           {server && (
             <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
@@ -518,36 +556,11 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           )}
         </div>
 
+        {isImg && <div className="rounded-2xl px-3 py-2.5" style={{ background: "var(--sos-surface-2)" }}>{priceLine}</div>}
+
         {v.kind === "video" && <DurationSlider value={secs} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} limit={model.duration?.max ?? 30} options={model.options}
           footer={
-            <div className="mt-2 pt-2 border-t flex items-center gap-2" style={{ borderColor: "var(--sos-border)" }}>
-              <span className="w-6 h-6 rounded-full grid place-items-center" style={{ background: "rgba(217,119,6,.16)", color: "#9A4A00" }}><Coins className="w-3.5 h-3.5" /></span>
-              {quote?.credits != null ? (
-                <>
-                  <motion.span key={quote.credits} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
-                    {quote.credits} {model.unit || "credits"}
-                  </motion.span>
-                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>exact quote from {server?.name} · {secs}s at {v.resolution} · {model.label}</span>
-                  {quote.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
-                </>
-              ) : cost ? (
-                <>
-                  <motion.span key={cost.total} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
-                    {cost.total} {model.unit || "credits"}
-                  </motion.span>
-                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{cost.rate}/s × {secs}s at {v.resolution} · {model.label}{server ? ` on ${server.name}` : ""}</span>
-                  {quote?.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
-                </>
-              ) : (
-                <span className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
-                  {quote?.loading ? `Asking ${server?.name} for the price…`
-                    : quote?.error === "signin" ? `Sign in to ${server?.name} under MCP Connectors to see the exact price.`
-                    : !server ? "Pick an MCP to see the price."
-                    : quote?.note ? `${quote.note}${quote.balance != null ? ` · balance ${quote.balance.toLocaleString()} credits` : ""}. Studio OS measures the real cost of your first ${model.label} run at ${v.resolution || "this quality"} and estimates from then on.`
-                    : `${server.name} didn't return a price for ${model.label}${v.resolution ? ` at ${v.resolution}` : ""}${quote?.error ? ` (${quote.error})` : ""}.`}
-                </span>
-              )}
-            </div>
+            <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}</div>
           } />}
 
         <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />

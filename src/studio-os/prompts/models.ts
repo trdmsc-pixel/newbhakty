@@ -112,6 +112,7 @@ export function refUsage(refs: PromptRef[], model: ModelSpec) {
  * References that only have a URL are listed in `import` — Claude imports them first
  * (media_import_url) and puts the returned media_id in their place.
  */
+const HF_QUALITY_PARAM = /^(soul|seedream_v4_5$|seedream_v5_lite$|openai_hazel$|ideogram_4_6_precise_edit$|ideogram_vector$)/;
 export function higgsfieldPayload(p: { prompt: string; kind: string; settings?: Record<string, any>; references?: PromptRef[] }) {
   const m = modelById(p.settings?.model);
   const rank = (r: PromptRef) => (r.type === "image" ? (roleOf(r) === "image_references" ? 0 : 1) : r.type === "video" ? 2 : 3);
@@ -124,7 +125,8 @@ export function higgsfieldPayload(p: { prompt: string; kind: string; settings?: 
     if (m.hf?.startsWith("seedance_2_5")) params.mode = medias.length ? "omni_reference" : "t2v";
   }
   if (p.settings?.aspect) params.aspect_ratio = p.settings.aspect;
-  if (p.settings?.resolution) params.resolution = p.settings.resolution;
+  // Most Higgsfield models take `resolution` (1k/2k/4k, 720p…); Soul-family and a few others call the same tier `quality`.
+  if (p.settings?.resolution) params[HF_QUALITY_PARAM.test(String(params.model)) ? "quality" : "resolution"] = p.settings.resolution;
   if (medias.length) params.medias = medias;
   const toImport = refs.filter((r) => !r.media_id && r.url).map((r) => ({ key: r.key, url: r.url, type: r.type }));
   return { params, import: toImport };
