@@ -101,7 +101,7 @@ export function registerStudioDriveRoutes(app: Express) {
   }));
 
   app.get("/api/studio-os/drive/callback", async (req: Request, res: Response) => {
-    const back = (status: string, detail?: string) => res.redirect(302, `/studio-os/workspace?drive=${encodeURIComponent(status)}${detail ? `&detail=${encodeURIComponent(detail.replace(/[^\w .:/@-]/g, "").slice(0, 160))}` : ""}`);
+    const back = (status: string, detail?: string) => res.redirect(302, `/studio-os/drive?drive=${encodeURIComponent(status)}${detail ? `&detail=${encodeURIComponent(detail.replace(/[^\w .:/@-]/g, "").slice(0, 160))}` : ""}`);
     if (req.query.error) return back("denied", String(req.query.error));
     const state = verifyState(String(req.query.state || ""));
     if (!state || state.kind !== "drive") return back("expired");

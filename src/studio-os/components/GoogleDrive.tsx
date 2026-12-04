@@ -1,6 +1,6 @@
 /**
- * Google Drive in the Workspace's left column. Several Google accounts can be connected; browse folders, search,
- * upload straight to Drive, copy links, manage who can open a file, and drop a file into a project's deliverables.
+ * Google Drive for Studio OS (sidebar → Drive, and the Drive picker in project deliverables). Several Google accounts can be
+ * connected; browse folders, search, upload straight to Drive, copy links, manage who can open a file, send to deliverables.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, Film, Folder, FolderPlus, Globe2, HardDrive,
   Image as ImageIcon, Loader2, Lock, LogOut, Maximize2, MoreHorizontal, Music2, PackagePlus, Pencil, Plus, RefreshCw,
-  Search, Share2, Star, Trash2, Upload, UserPlus, X,
+  Search, Share2, Star, Trash2, Upload, UserPlus, X, List, LayoutGrid,
 } from "lucide-react";
 import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
@@ -39,40 +39,25 @@ const FileGlyph: React.FC<{ f: DFile; className?: string }> = ({ f, className = 
 const card: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)" };
 const inputCls = "w-full h-8 rounded-full pl-8 pr-3 text-[12.5px] outline-none border focus:shadow-[0_0_0_3px_rgba(91,63,228,.15)]";
 
+// Portals must sit inside the Studio OS root so theme variables (cards, text colours) apply.
+const portalRoot = () => (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
 async function copyText(t: string) { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } }
 
-export const DrivePanel: React.FC<{ currentProjectId?: string | null }> = ({ currentProjectId }) => {
+/* ---------- accounts ---------- */
+export function useDriveAccounts() {
   const { pushToast } = useStudioOS() as any;
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem("sos-drive-open") !== "0"; } catch { return true; } });
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [configured, setConfigured] = useState(true);
-  const [acct, setAcct] = useState<string>(() => { try { return localStorage.getItem("sos-drive-acct") || ""; } catch { return ""; } });
-  const [wide, setWide] = useState(false);
-
-  useEffect(() => { try { localStorage.setItem("sos-drive-open", open ? "1" : "0"); } catch { /* */ } }, [open]);
-  useEffect(() => { try { if (acct) localStorage.setItem("sos-drive-acct", acct); } catch { /* */ } }, [acct]);
-
+  const [acct, setAcctRaw] = useState<string>(() => { try { return localStorage.getItem("sos-drive-acct") || ""; } catch { return ""; } });
+  const setAcct = (id: string) => { setAcctRaw(id); try { localStorage.setItem("sos-drive-acct", id); } catch { /* */ } };
   const load = useCallback(async () => {
     try {
       const r = await studioApi<{ accounts: Account[]; configured: boolean }>("/api/studio-os/drive/accounts");
       setAccounts(r.accounts); setConfigured(r.configured);
-      setAcct((a) => (r.accounts.some((x) => x.id === a) ? a : r.accounts[0]?.id || ""));
+      setAcctRaw((a) => (r.accounts.some((x) => x.id === a) ? a : r.accounts[0]?.id || ""));
     } catch { setAccounts([]); }
   }, []);
   useEffect(() => { load(); }, [load]);
-
-  // Back from Google's consent screen.
-  useEffect(() => {
-    const u = new URL(window.location.href);
-    const st = u.searchParams.get("drive");
-    if (!st) return;
-    const detail = u.searchParams.get("detail") || "";
-    pushToast?.(st === "connected" ? `Google Drive connected — ${detail}` : `Drive didn't connect: ${detail || st}`, st === "connected" ? "success" : "warn");
-    u.searchParams.delete("drive"); u.searchParams.delete("detail");
-    window.history.replaceState({}, "", u.toString());
-    load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   const connect = async (hint?: string) => {
     try {
       const r = await studioApi<{ url: string }>(`/api/studio-os/drive/auth-url${hint ? `?hint=${encodeURIComponent(hint)}` : ""}`);
@@ -84,80 +69,149 @@ export const DrivePanel: React.FC<{ currentProjectId?: string | null }> = ({ cur
     await studioApi("/api/studio-os/drive/disconnect", { body: { account_id: a.id } }).catch(() => {});
     load();
   };
-
   const current = accounts?.find((a) => a.id === acct) || null;
+  return { accounts, configured, acct, setAcct, current, load, connect, disconnect };
+}
+type DriveAccts = ReturnType<typeof useDriveAccounts>;
+
+const Avatar: React.FC<{ a: Account; size?: number }> = ({ a, size = 24 }) =>
+  a.photo_url ? <img src={a.photo_url} alt="" referrerPolicy="no-referrer" className="rounded-full shrink-0" style={{ width: size, height: size }} />
+    : <span className="rounded-full grid place-items-center text-[10px] font-bold shrink-0" style={{ width: size, height: size, background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>{a.email[0].toUpperCase()}</span>;
+
+const ConnectEmpty: React.FC<{ d: DriveAccts }> = ({ d }) => (
+  <div className="rounded-2xl border border-dashed p-6 text-center max-w-md mx-auto my-8" style={{ borderColor: "var(--sos-border)" }}>
+    <span className="w-11 h-11 rounded-2xl grid place-items-center mx-auto mb-3" style={{ background: "linear-gradient(135deg,#E7F5FF,#E6FCF5)", color: "#1C7ED6" }}><HardDrive className="w-5 h-5" /></span>
+    <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connect your Google Drive</p>
+    <p className="text-[12.5px] mt-1 mb-3" style={{ color: "var(--sos-text-3)" }}>{d.configured ? "Browse, upload, copy links, share and send files to client deliverables. Add as many Google accounts as you like." : "Google sign-in isn't set up on the server yet (GOOGLE_DRIVE_CLIENT_ID / SECRET in Vercel)."}</p>
+    <button type="button" disabled={!d.configured} onClick={() => d.connect()} className="h-9 px-4 rounded-full text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}><Plus className="w-3.5 h-3.5" /> Connect Google Drive</button>
+  </div>
+);
+
+const Reconnect: React.FC<{ d: DriveAccts; a: Account }> = ({ d, a }) => (
+  <div className="rounded-xl p-3 flex items-center gap-2" style={{ background: "var(--sos-warn-bg)" }}>
+    <p className="text-[12px] flex-1" style={{ color: "var(--sos-warn-text)" }}>Google signed {a.email} out.</p>
+    <button type="button" onClick={() => d.connect(a.email)} className="h-8 px-3 rounded-full text-[12px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>Reconnect</button>
+  </div>
+);
+
+/** Horizontal account chips (picker / small spaces). */
+const AccountChips: React.FC<{ d: DriveAccts }> = ({ d }) => (
+  <div className="flex items-center gap-1.5 overflow-x-auto sos-scroll-thin pb-0.5">
+    {(d.accounts || []).map((a) => (
+      <button key={a.id} type="button" onClick={() => d.setAcct(a.id)} title={a.email}
+        className="shrink-0 h-8 pl-1 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 max-w-[220px]"
+        style={a.id === d.acct ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+        <Avatar a={a} /><span className="truncate">{a.email}</span>
+        {a.needs_reconnect && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />}
+      </button>
+    ))}
+    <button type="button" onClick={() => d.connect()} className="shrink-0 h-8 w-8 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} title="Add another Google account" aria-label="Add Google account"><Plus className="w-3.5 h-3.5" /></button>
+  </div>
+);
+
+/* ---------- full screen (sidebar → Drive) ---------- */
+export const DriveScreenView: React.FC = () => {
+  const { pushToast } = useStudioOS() as any;
+  const d = useDriveAccounts();
+  // Back from Google's consent screen.
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    const st = u.searchParams.get("drive");
+    if (!st) return;
+    const detail = u.searchParams.get("detail") || "";
+    pushToast?.(st === "connected" ? `Google Drive connected — ${detail}` : `Drive didn't connect: ${detail || st}`, st === "connected" ? "success" : "warn");
+    u.searchParams.delete("drive"); u.searchParams.delete("detail");
+    window.history.replaceState(window.history.state, "", u.pathname + (u.search || ""));
+    d.load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className="sos-card p-3">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 text-left px-1 pt-1 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--sos-primary)]">
-        <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "linear-gradient(135deg,#E7F5FF,#E6FCF5)", color: "#1C7ED6" }}><HardDrive className="w-4 h-4" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Google Drive {accounts && accounts.length > 0 && <span className="text-[11px] font-semibold px-1.5 rounded-full" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{accounts.length}</span>}</span>
-          <span className="block truncate text-[11.5px]" style={{ color: "var(--sos-text-2)" }}>{current ? current.email : "Files, links and sharing"}</span>
-        </span>
-        <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} style={{ color: "var(--sos-text-3)" }} />
-      </button>
-
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25, ease: EASE }} className="overflow-hidden">
-            <div className="pt-3 space-y-2.5">
-              {accounts === null ? (
-                <div className="h-20 rounded-2xl animate-pulse" style={{ background: "var(--sos-surface-2)" }} />
-              ) : accounts.length === 0 ? (
-                <div className="rounded-2xl border border-dashed p-3 text-center" style={{ borderColor: "var(--sos-border)" }}>
-                  <p className="text-[12.5px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connect your Google Drive</p>
-                  <p className="text-[11.5px] mt-0.5 mb-2.5" style={{ color: "var(--sos-text-3)" }}>{configured ? "Browse, upload, copy links and share — without leaving Studio OS. Add as many accounts as you like." : "Google sign-in isn't set up on the server yet."}</p>
-                  <button type="button" disabled={!configured} onClick={() => connect()} className="h-8 px-3.5 rounded-full text-[12px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}><Plus className="w-3.5 h-3.5" /> Connect Google Drive</button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-1.5 overflow-x-auto sos-scroll-thin pb-0.5">
-                    {accounts.map((a) => (
-                      <button key={a.id} type="button" onClick={() => setAcct(a.id)} title={a.email}
-                        className="shrink-0 h-7 pl-0.5 pr-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 max-w-[170px]"
-                        style={a.id === acct ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
-                        {a.photo_url ? <img src={a.photo_url} alt="" referrerPolicy="no-referrer" className="w-6 h-6 rounded-full" /> : <span className="w-6 h-6 rounded-full grid place-items-center text-[10px] font-bold" style={{ background: "rgba(255,255,255,.25)" }}>{a.email[0].toUpperCase()}</span>}
-                        <span className="truncate">{a.email.split("@")[0]}</span>
-                        {a.needs_reconnect && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />}
-                      </button>
-                    ))}
-                    <button type="button" onClick={() => connect()} className="shrink-0 h-7 w-7 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} title="Add another Google account" aria-label="Add Google account"><Plus className="w-3.5 h-3.5" /></button>
-                  </div>
-                  {current?.needs_reconnect ? (
-                    <div className="rounded-xl p-2.5 flex items-center gap-2" style={{ background: "var(--sos-warn-bg)" }}>
-                      <p className="text-[11.5px] flex-1" style={{ color: "var(--sos-warn-text)" }}>Google signed {current.email} out.</p>
-                      <button type="button" onClick={() => connect(current.email)} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>Reconnect</button>
-                    </div>
-                  ) : current && (
-                    <DriveBrowser key={current.id} account={current} compact currentProjectId={currentProjectId} onExpand={() => setWide(true)} onDisconnect={() => disconnect(current)} onAuthLost={load} />
-                  )}
-                </>
-              )}
-            </div>
-          </motion.div>
+    <div className="max-w-[1500px] mx-auto">
+      <header className="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+          <h1 className="sos-display text-[28px] md:text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Google Drive</h1>
+          <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>All your Drive accounts in one place — upload, share, set permissions and send files to client deliverables.</p>
+        </div>
+        {d.accounts && d.accounts.length > 0 && (
+          <button type="button" onClick={() => d.connect()} className="h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}><Plus className="w-3.5 h-3.5" /> Add account</button>
         )}
-      </AnimatePresence>
-
-      {wide && current && createPortal(
-        <div className="fixed inset-0 z-[90] grid place-items-center p-3 md:p-8" style={{ background: "rgba(8,8,16,.6)", backdropFilter: "blur(6px)" }} onClick={() => setWide(false)}>
-          <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.2, ease: EASE }} onClick={(e) => e.stopPropagation()}
-            className="sos-card w-full max-w-5xl h-[86vh] p-4 flex flex-col">
-            <div className="flex items-center gap-2 mb-3">
-              <HardDrive className="w-4 h-4" style={{ color: "#1C7ED6" }} />
-              <p className="text-[14px] font-semibold flex-1 truncate" style={{ color: "var(--sos-text-1)" }}>Google Drive · {current.email}</p>
-              <button type="button" onClick={() => setWide(false)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="flex-1 min-h-0"><DriveBrowser account={current} currentProjectId={currentProjectId} onAuthLost={load} /></div>
-          </motion.div>
-        </div>, document.body)}
-    </section>
+      </header>
+      {d.accounts === null ? (
+        <div className="h-[60vh] rounded-3xl animate-pulse" style={{ background: "var(--sos-surface-2)" }} />
+      ) : d.accounts.length === 0 ? (
+        <div className="sos-card p-4"><ConnectEmpty d={d} /></div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
+          <aside className="sos-card p-2.5 h-max lg:sticky lg:top-4">
+            <p className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Accounts</p>
+            <ul className="space-y-1">
+              {d.accounts.map((a) => (
+                <li key={a.id} className="group">
+                  <button type="button" onClick={() => d.setAcct(a.id)} className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left"
+                    style={a.id === d.acct ? { background: "var(--sos-violet-soft)" } : undefined}>
+                    <Avatar a={a} size={30} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-semibold" style={{ color: a.id === d.acct ? "var(--sos-primary)" : "var(--sos-text-1)" }}>{a.name || a.email.split("@")[0]}</span>
+                      <span className="block truncate text-[11px]" style={{ color: a.needs_reconnect ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>{a.needs_reconnect ? "Signed out — reconnect" : a.email}</span>
+                    </span>
+                    <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); d.disconnect(a); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); d.disconnect(a); } }}
+                      className="p-1 rounded-md opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ color: "var(--sos-text-3)" }} title={`Disconnect ${a.email}`} aria-label={`Disconnect ${a.email}`}><LogOut className="w-3.5 h-3.5" /></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => d.connect()} className="w-full mt-1.5 flex items-center gap-2 p-2 rounded-xl text-[12.5px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
+              <span className="w-[30px] h-[30px] rounded-full grid place-items-center border border-dashed" style={{ borderColor: "var(--sos-border)" }}><Plus className="w-3.5 h-3.5" /></span> Add Google account
+            </button>
+          </aside>
+          <section className="sos-card p-3 md:p-4 h-[calc(100vh-190px)] min-h-[520px] flex flex-col">
+            {d.current?.needs_reconnect ? <Reconnect d={d} a={d.current} />
+              : d.current && <div className="flex-1 min-h-0"><DriveBrowser key={d.current.id} account={d.current} onAuthLost={d.load} /></div>}
+          </section>
+        </div>
+      )}
+    </div>
   );
 };
 
+/* ---------- picker (project deliverables) ---------- */
+export interface DrivePick { file: DFile; account: Account }
+export const DrivePickerModal: React.FC<{ title?: string; onPick: (p: DrivePick) => void; onClose: () => void }> = ({ title = "Choose from Google Drive", onPick, onClose }) => {
+  const d = useDriveAccounts();
+  return createPortal(
+    <div className="fixed inset-0 z-[90] grid place-items-center p-3 md:p-8" style={{ background: "rgba(8,8,16,.6)", backdropFilter: "blur(6px)" }} onClick={onClose}>
+      <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.2, ease: EASE }} onClick={(e) => e.stopPropagation()}
+        className="sos-card w-full max-w-5xl h-[86vh] p-4 flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <HardDrive className="w-4 h-4" style={{ color: "#1C7ED6" }} />
+          <p className="text-[14px] font-semibold flex-1 truncate" style={{ color: "var(--sos-text-1)" }}>{title}</p>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>
+        </div>
+        {d.accounts === null ? <div className="flex-1 rounded-2xl animate-pulse" style={{ background: "var(--sos-surface-2)" }} />
+          : d.accounts.length === 0 ? <ConnectEmpty d={d} />
+          : (
+            <>
+              <AccountChips d={d} />
+              {d.current?.needs_reconnect ? <Reconnect d={d} a={d.current} />
+                : d.current && <div className="flex-1 min-h-0"><DriveBrowser key={d.current.id} account={d.current} onAuthLost={d.load} onPick={(file) => onPick({ file, account: d.current! })} /></div>}
+            </>
+          )}
+      </motion.div>
+    </div>, portalRoot());
+};
+
+/** Make a Drive file viewable by anyone with the link; returns the updated file. */
+export async function makeDrivePublic(p: DrivePick): Promise<DFile> {
+  const r = await studioApi<{ file: DFile }>("/api/studio-os/drive/share", { body: { account_id: p.account.id, file_id: p.file.id, mode: "anyone", role: "reader" } });
+  return r.file;
+}
+
 /* ---------- browser ---------- */
-const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProjectId?: string | null; onExpand?: () => void; onDisconnect?: () => void; onAuthLost: () => void }> = ({ account, compact, currentProjectId, onExpand, onDisconnect, onAuthLost }) => {
+export const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProjectId?: string | null; onExpand?: () => void; onDisconnect?: () => void; onAuthLost: () => void; onPick?: (f: DFile) => void }> = ({ account, compact: compactProp, currentProjectId, onExpand, onDisconnect, onAuthLost, onPick }) => {
   const { pushToast } = useStudioOS() as any;
+  const [layout, setLayout] = useState<"list" | "grid">(() => { try { return (localStorage.getItem("sos-drive-layout") as any) || "grid"; } catch { return "grid"; } });
+  useEffect(() => { try { localStorage.setItem("sos-drive-layout", layout); } catch { /* */ } }, [layout]);
+  const compact = compactProp || layout === "list";
   const [view, setView] = useState<View>("my");
   const [folder, setFolder] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -243,7 +297,7 @@ const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProje
   const up = () => { if (crumbs.length > 1) setFolder(crumbs[crumbs.length - 2].id); else setFolder(null); };
 
   return (
-    <div className={`flex flex-col ${compact ? "" : "h-full"}`}
+    <div className={`flex flex-col ${compactProp ? "" : "h-full"}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files?.length) upload(e.dataTransfer.files); }}>
@@ -262,6 +316,7 @@ const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProje
         <IconBtn label="Upload files" onClick={() => fileInput.current?.click()}><Upload className="w-3.5 h-3.5" /></IconBtn>
         {(view === "my" || folder) && !query && <IconBtn label="New folder" onClick={newFolder}><FolderPlus className="w-3.5 h-3.5" /></IconBtn>}
         <IconBtn label="Refresh" onClick={() => list()}><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /></IconBtn>
+        {!compactProp && <IconBtn label={layout === "grid" ? "List view" : "Grid view"} onClick={() => setLayout(layout === "grid" ? "list" : "grid")}>{layout === "grid" ? <List className="w-3.5 h-3.5" /> : <LayoutGrid className="w-3.5 h-3.5" />}</IconBtn>}
         {onExpand && <IconBtn label="Open large" onClick={onExpand}><Maximize2 className="w-3.5 h-3.5" /></IconBtn>}
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
       </div>
@@ -297,7 +352,7 @@ const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProje
       )}
 
       {/* Files */}
-      <div className={`relative rounded-xl border overflow-y-auto sos-scroll-thin ${compact ? "max-h-[360px]" : "flex-1 min-h-0"}`} style={card}>
+      <div className={`relative rounded-xl border overflow-y-auto sos-scroll-thin ${compactProp ? "max-h-[360px]" : "flex-1 min-h-0"}`} style={card}>
         {drag && <div className="absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed text-[12.5px] font-semibold" style={{ borderColor: "var(--sos-primary)", background: "color-mix(in srgb, var(--sos-surface) 85%, transparent)", color: "var(--sos-primary)" }}>Drop to upload{crumbs.length && folder ? ` to ${crumbs[crumbs.length - 1].name}` : ""}</div>}
         {err ? (
           <div className="p-3 text-[12px]" style={{ color: "var(--sos-danger-text)" }}>{err}</div>
@@ -310,12 +365,15 @@ const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProje
             {files.map((f) => (
               <li key={f.id} className={`group relative ${compact ? "" : "rounded-xl border overflow-hidden"}`} style={compact ? undefined : card}>
                 {!compact && (
-                  <button type="button" onClick={() => (isFolder(f) ? openFolder(f) : window.open(f.webViewLink, "_blank", "noopener"))} className="block w-full aspect-[4/3] grid place-items-center overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
+                  <button type="button" onClick={() => (isFolder(f) ? openFolder(f) : onPick ? onPick(f) : window.open(f.webViewLink, "_blank", "noopener"))} className="block w-full aspect-[4/3] grid place-items-center overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
                     {f.thumbnailLink && !isFolder(f) ? <img src={f.thumbnailLink} referrerPolicy="no-referrer" alt="" loading="lazy" className="w-full h-full object-cover" /> : <FileGlyph f={f} className="w-8 h-8" />}
                   </button>
                 )}
+                {!compact && !isFolder(f) && onPick && (
+                  <button type="button" onClick={() => onPick(f)} className="absolute top-2 right-2 h-7 px-3 rounded-full text-[11px] font-semibold text-white shadow-lg" style={{ background: "var(--sos-primary-fill)" }}>Select</button>
+                )}
                 <div className={`flex items-center gap-2 ${compact ? "px-2 py-1.5 hover:bg-[var(--sos-surface-2)]" : "px-2.5 py-2"}`}>
-                  <button type="button" onClick={() => (isFolder(f) ? openFolder(f) : window.open(f.webViewLink, "_blank", "noopener"))} className="flex items-center gap-2 min-w-0 flex-1 text-left" title={f.name}>
+                  <button type="button" onClick={() => (isFolder(f) ? openFolder(f) : onPick ? onPick(f) : window.open(f.webViewLink, "_blank", "noopener"))} className="flex items-center gap-2 min-w-0 flex-1 text-left" title={f.name}>
                     {compact && <FileGlyph f={f} />}
                     <span className="min-w-0">
                       <span className="block truncate text-[12px] font-medium" style={{ color: "var(--sos-text-1)" }}>{f.name}</span>
@@ -325,6 +383,9 @@ const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProje
                       </span>
                     </span>
                   </button>
+                  {!isFolder(f) && onPick && compact && (
+                    <button type="button" onClick={() => onPick(f)} className="h-7 px-2.5 rounded-full text-[11px] font-semibold text-white shrink-0" style={{ background: "var(--sos-primary-fill)" }}>Select</button>
+                  )}
                   {!isFolder(f) && (
                     <button type="button" onClick={() => copyLink(f, false)} className="p-1 rounded-md opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 hover:bg-[var(--sos-surface)]" style={{ color: "var(--sos-text-2)" }} title="Copy link" aria-label={`Copy link to ${f.name}`}><Copy className="w-3.5 h-3.5" /></button>
                   )}
@@ -357,8 +418,8 @@ const DriveBrowser: React.FC<{ account: Account; compact?: boolean; currentProje
         </div>
       )}
 
-      {share && createPortal(<ShareDialog account={account} file={share} onClose={() => setShare(null)} onChange={upsert} />, document.body)}
-      {deliver && createPortal(<DeliverDialog account={account} file={deliver} currentProjectId={currentProjectId} onClose={() => setDeliver(null)} onShared={upsert} />, document.body)}
+      {share && createPortal(<ShareDialog account={account} file={share} onClose={() => setShare(null)} onChange={upsert} />, portalRoot())}
+      {deliver && createPortal(<DeliverDialog account={account} file={deliver} currentProjectId={currentProjectId} onClose={() => setDeliver(null)} onShared={upsert} />, portalRoot())}
     </div>
   );
 };

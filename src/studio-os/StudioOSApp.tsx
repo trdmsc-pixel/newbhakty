@@ -28,6 +28,7 @@ import {
   CalendarCheck2,
   Loader2,
   Mail,
+  HardDrive,
   RotateCcw,
   Menu,
   X,
@@ -54,6 +55,7 @@ import { QuickAddModal } from "./components/QuickAddModal";
 import { WhatsAppImportModal } from "./components/WhatsAppImportModal";
 import { ClientPulseProvider, useClientPulse } from "./components/ClientPulse";
 import { StudioBell } from "./components/StudioBell";
+const DriveScreen = lazy(() => import("./components/GoogleDrive").then((m) => ({ default: m.DriveScreenView })));
 const MailScreen = lazy(() => import("./screens/MailScreen").then((m) => ({ default: m.MailScreen })));
 const StudioCopilot = lazy(() => import("./components/StudioCopilot").then((m) => ({ default: m.StudioCopilot })));
 const MoneyScreen = lazy(() => import("./screens/MoneyScreen").then((m) => ({ default: m.MoneyScreen })));
@@ -315,6 +317,7 @@ const StudioOSShell: React.FC<{
     { group: "My work", id: "workspace", label: "Workspace", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "table", label: "Tasks", matches: ["board", "table"], icon: <Kanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "mail", label: "Mail", icon: <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: mailCount > 0 ? String(mailCount) : undefined },
+    { group: "My work", id: "drive", label: "Drive", icon: <HardDrive className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Productions — projects and clients
     { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Productions", id: "inquiries", label: "Inquiries", icon: <Inbox className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: newInquiries > 0 ? String(newInquiries) : undefined, urgent: newInquiries > 0 },
@@ -326,7 +329,7 @@ const StudioOSShell: React.FC<{
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
   ];
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "money", "weekly_review", "clients", "inquiries", "invoices"];
+  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "drive", "money", "weekly_review", "clients", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -627,6 +630,7 @@ const StudioOSShell: React.FC<{
             {route === "inbox" && (isOwner ? <MailScreen /> : <TodayScreen />)}
             {route === "money" && (isOwner ? <MoneyScreen /> : <TodayScreen />)}
             {route === "mail" && (isOwner ? <MailScreen /> : <TodayScreen />)}
+            {route === "drive" && (isOwner ? <DriveScreen /> : <TodayScreen />)}
             </ScreenTransition>
             </Suspense>
           </main>

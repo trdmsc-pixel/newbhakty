@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { Award, Copy, Download, Eye, EyeOff, Image as ImageIcon, Link2, Loader2, MessageSquare, Play, Plus, Send, Trash2, Upload, X } from "lucide-react";
+import { Award, Copy, Download, Eye, EyeOff, HardDrive, Image as ImageIcon, Link2, Loader2, MessageSquare, Play, Plus, Send, Trash2, Upload, X } from "lucide-react";
 import { thumbFor } from "../../review/ProjectThumb";
 import { ReviewMedia, type ReviewMediaHandle, fmtTime, parseMedia, parseNote } from "../../review/ReviewMedia";
 import { supabase } from "../../lib/supabase";
@@ -10,6 +10,7 @@ import { downloadZip } from "../../review/zipDownload";
 import { StudioGate, StudioProject } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { DrivePickerModal, makeDrivePublic, type DrivePick } from "./GoogleDrive";
 
 export interface Deliverable {
   id: string;
@@ -282,6 +283,25 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
   const [openId, setOpenId] = useState<string | null>(focus?.startsWith("deliverable:") ? focus.slice(12) : null);
   const [category, setCategory] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [drivePick, setDrivePick] = useState(false);
+  const [driveName, setDriveName] = useState<string | null>(null);
+  const pickFromDrive = async (p: DrivePick) => {
+    setDrivePick(false);
+    setBusy(true);
+    try {
+      // Clients open deliverables without a Google login, so a shared item gets an "anyone with the link" view.
+      const f = shared ? await makeDrivePublic(p) : p.file;
+      setUrl(f.webViewLink || p.file.webViewLink || "");
+      setDriveName(f.name);
+      if (!title.trim()) setTitle(f.name.replace(/\.[a-z0-9]{2,5}$/i, ""));
+      if (!downloadUrl.trim() && f.mimeType && !f.mimeType.startsWith("application/vnd.google-apps")) setDownloadUrl(`https://drive.google.com/uc?export=download&id=${f.id}`);
+      pushToast(shared ? "Drive file picked — anyone with the link can view it" : "Drive file picked", "success");
+    } catch (err: any) {
+      pushToast(err?.message || "Couldn't use that Drive file", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => {
     if (focus?.startsWith("deliverable:")) setOpenId(focus.slice(12));
   }, [focus]);
@@ -323,6 +343,7 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
     setTitle("");
     setUrl("");
     setDownloadUrl("");
+    setDriveName(null);
     setIsFinal(false);
     pushToast(shared ? "Added & shared in the client portal" : "Added (internal only)", "success");
     reload();
@@ -392,9 +413,12 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
       <form onSubmit={add} className="grid grid-cols-1 md:grid-cols-6 gap-2.5 p-3 rounded-[18px]" style={{ background: "var(--sos-surface-2)" }}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (e.g. Fine cut)" className="md:col-span-2 h-10 px-3 rounded-[12px] border text-[13px]" style={inputStyle} />
         <div className="md:col-span-2 flex gap-1.5">
-          <input value={url.startsWith("storage://") ? "🖼 Uploaded image" : url} readOnly={url.startsWith("storage://")} onChange={(e) => setUrl(e.target.value)} placeholder="YouTube / Vimeo / image link" className="flex-1 min-w-0 h-10 px-3 rounded-[12px] border text-[13px]" style={inputStyle} />
+          <input value={url.startsWith("storage://") ? "🖼 Uploaded image" : url} readOnly={url.startsWith("storage://")} onChange={(e) => { setUrl(e.target.value); setDriveName(null); }} placeholder="YouTube / Vimeo / image / Drive link" className="flex-1 min-w-0 h-10 px-3 rounded-[12px] border text-[13px]" style={inputStyle} />
           <button type="button" onClick={() => (url.startsWith("storage://") ? setUrl("") : fileRef.current?.click())} className="shrink-0 h-10 px-3 rounded-[12px] border text-[12px] font-semibold inline-flex items-center gap-1" style={inputStyle} title="Upload an image for review">
             {url.startsWith("storage://") ? <X className="w-3.5 h-3.5" /> : <Upload className="w-3.5 h-3.5" />} {url.startsWith("storage://") ? "" : "Image"}
+          </button>
+          <button type="button" onClick={() => setDrivePick(true)} className="shrink-0 h-10 px-3 rounded-[12px] border text-[12px] font-semibold inline-flex items-center gap-1" style={inputStyle} title="Choose, upload or manage files in Google Drive">
+            <HardDrive className="w-3.5 h-3.5" /> Drive
           </button>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadImage(f); e.target.value = ""; }} />
         </div>
@@ -427,6 +451,8 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
         </button>
       </form>
 
+      {driveName && url && <p className="-mt-3 text-[12px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-2)" }}><HardDrive className="w-3.5 h-3.5" /> From Google Drive: <b className="font-semibold">{driveName}</b></p>}
+      {drivePick && <DrivePickerModal title={`Google Drive → ${project.code || project.title} deliverables`} onPick={pickFromDrive} onClose={() => setDrivePick(false)} />}
       {loading ? (
         <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Loading…</p>
       ) : items.length === 0 ? (
