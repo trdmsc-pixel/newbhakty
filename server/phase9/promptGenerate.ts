@@ -124,7 +124,7 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!server) return res.status(400).json({ error: "Pick an MCP for this prompt first." });
     const stamp = () => new Date().toISOString();
     const setGen = (g: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: p.settings?.model || null, quality: p.settings?.resolution || null, started_at: p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
+      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: p.settings?.model || null, quality: p.settings?.resolution || null, free: !!p.settings?.free, started_at: p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
     const fail = async (msg: string, status = 502) => { await setGen({ status: "failed", error: msg }); return res.status(status).json({ error: msg }); };
 
     try {
@@ -152,7 +152,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         const { params } = higgsfieldPayload({ prompt: p.prompt, kind: p.kind, settings: p.settings, references: refs });
         if (p.negative) params.negative_prompt = p.negative;
         const tool = p.kind === "image" ? "generate_image" : "generate_video";
-        const out = await mcpCall(server.id, tool, { params: { ...params, use_unlim: false }, context: "Studio OS prompt generation" });
+        const out = await mcpCall(server.id, tool, { params: { ...params, use_unlim: !!p.settings?.free }, context: "Studio OS prompt generation" });
         const err = findError(out);
         if (err) return fail(err);
         const job_ids = findJobIds(out);
@@ -186,6 +186,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         if (s.model) args.model = s.model;
         if (s.aspect) args.aspect_ratio = s.aspect;
         if (s.resolution) args.quality = s.resolution;
+        if (s.free && p.kind === "video") args.off_peak = true; // PixVerse Relax mode
         let tool = "create_image";
         if (p.kind === "video") {
           tool = "create_video";
@@ -273,7 +274,7 @@ export function registerPromptGenerateRoutes(app: Express) {
             const prm = g.params?.params || g.params || {};
             const secs = parseInt(String(prm.duration ?? ""), 10) || 0;
             const model = g.model_id || prm.model;
-            if (model) {
+            if (model && !g.free) { // Unlimited/Relax runs don't teach the credit rate
               const { data: row } = await sb.from("studio_mcp_models").select("credits_per_second,notes").eq("server_id", g.server_id).eq("model_id", model).maybeSingle();
               if (row) {
                 const image = p.kind === "image";

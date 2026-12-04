@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, AtSign, Check, Coins, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
+import { AlertTriangle, AtSign, Check, Coins, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
@@ -17,6 +17,7 @@ export interface ComposerValue {
   title: string; kind: Kind; tool: Tool; prompt: string; negative: string;
   model: string; aspect: string; duration: string; resolution: string; references: PromptRef[];
   mcp?: string; // studio_mcp_servers.id that runs this prompt ("" = any)
+  free?: boolean; // run on the MCP's free mode for this model: Higgsfield Unlimited / PixVerse Relax
 }
 
 /* ---------- MCP catalog: enabled servers + their models (studio_mcp_models) ---------- */
@@ -402,7 +403,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const [askRef, setAskRef] = useState<RefType | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; error?: string; balance?: number | null; note?: string } | null>(null);
+  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; error?: string; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } } | null>(null);
   const { servers, rows, reload } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
   // Old prompts only stored tool; pick the matching server once the list loads.
@@ -419,6 +420,11 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const mention = (key: string) => set("prompt", `${v.prompt}${v.prompt && !/\s$/.test(v.prompt) ? " " : ""}@${key} `);
   const secs = parseInt(v.duration, 10) || 5;
   const isImg = v.kind === "image";
+  // Free mode only exists where the MCP says this model has it; otherwise it's hidden and never sent.
+  const freeMode = model.freeMode || null;
+  const freeOn = !!v.free && !!freeMode;
+  const FREE_LABEL = freeMode === "unlimited" ? "Unlimited" : "Relax mode";
+  useEffect(() => { if (v.free && !freeMode && models.length) setV((x) => ({ ...x, free: false })); }, [freeMode, models.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Table/learned estimate: credits per second for video, per image for images.
   const cost = creditsFor(model.cps, v.resolution, isImg ? 1 : secs);
   const per = isImg ? "/image" : "/s";
@@ -462,16 +468,30 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
     setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
     const t = setTimeout(async () => {
       try {
-        const r = await studioApi<{ credits: number | null; balance?: number | null; note?: string }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect }, references: v.references.filter((x) => x.media_id) } });
-        setQuote({ credits: r.credits, loading: false, balance: r.balance, note: r.note });
+        const r = await studioApi<{ credits: number | null; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect, free: freeOn }, references: v.references.filter((x) => x.media_id) } });
+        setQuote({ credits: r.credits, loading: false, balance: r.balance, note: r.note, free: r.free });
       } catch (e: any) {
         setQuote({ credits: null, loading: false, error: /signed in|sign-in|401/i.test(e.message) ? "signin" : e.message });
       }
     }, 650);
     return () => clearTimeout(t);
-  }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect, freeOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const priceLine = (
+  const freeStatus = quote?.free && quote.free.available === false
+    ? `Unlimited isn't active on your ${server?.name || ""} plan right now — Generate will stop and tell you; it won't switch to credits.`
+    : quote?.free?.remaining != null ? `${quote.free.remaining} unlimited generations left` : null;
+  const priceLine = freeOn ? (
+    <div className="flex items-center gap-2 min-w-0">
+      <span className="w-6 h-6 rounded-full grid place-items-center shrink-0" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>{freeMode === "unlimited" ? <InfinityIcon className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}</span>
+      <span className="text-[14px] font-bold" style={{ color: "var(--sos-text-1)" }}>{freeMode === "unlimited" ? "0 credits" : "Relax"}</span>
+      <span className="text-[11.5px] min-w-0" style={{ color: quote?.free?.available === false ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>
+        {freeMode === "unlimited"
+          ? `${FREE_LABEL} on ${server?.name} · ${model.label}${freeStatus ? ` · ${freeStatus}` : ""}`
+          : `${server?.name}'s off-peak queue · slower, uses fewer or no credits depending on your plan · the real cost is measured after it finishes`}
+      </span>
+      {quote?.loading && <RefreshCw className="w-3 h-3 animate-spin shrink-0" style={{ color: "var(--sos-text-3)" }} />}
+    </div>
+  ) : (
     <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-full grid place-items-center" style={{ background: "rgba(217,119,6,.16)", color: "#9A4A00" }}><Coins className="w-3.5 h-3.5" /></span>
               {quote?.credits != null ? (
@@ -541,6 +561,27 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
               </select>
             )}
           </div>
+          <AnimatePresence initial={false}>
+            {freeMode && (
+              <motion.button key="free" type="button" role="switch" aria-checked={freeOn} onClick={() => set("free", !freeOn)}
+                initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22, ease: EASE }}
+                className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left border transition-colors overflow-hidden"
+                style={{ background: freeOn ? "var(--sos-ok-bg)" : "var(--sos-surface)", borderColor: freeOn ? "transparent" : "var(--sos-border)" }}>
+                <span className="w-8 h-8 rounded-lg grid place-items-center shrink-0" style={{ background: freeOn ? "rgba(255,255,255,.6)" : "var(--sos-surface-2)", color: freeOn ? "var(--sos-ok-text)" : "var(--sos-text-2)" }}>
+                  {freeMode === "unlimited" ? <InfinityIcon className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-semibold" style={{ color: freeOn ? "var(--sos-ok-text)" : "var(--sos-text-1)" }}>{FREE_LABEL} on {server?.name || "this MCP"}</span>
+                  <span className="block text-[11.5px]" style={{ color: freeOn ? "var(--sos-ok-text)" : "var(--sos-text-3)" }}>
+                    {freeMode === "unlimited" ? `${model.label} can run on your unlimited generations instead of credits.` : `${model.label} can run in the off-peak queue — slower, cheaper or free on your plan.`}
+                  </span>
+                </span>
+                <span className="relative w-10 h-6 rounded-full shrink-0 transition-colors" style={{ background: freeOn ? "var(--sos-ok-text)" : "var(--sos-border)" }}>
+                  <motion.span layout transition={JELLY} className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow" style={{ left: freeOn ? 18 : 2 }} />
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
           {server && (
             <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
               <Btn size="sm" tone={synced ? "ghost" : "soft"} icon={<RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />} disabled={syncing} onClick={syncModels}>

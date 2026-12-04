@@ -20,6 +20,8 @@ type Found = {
   model_id: string; label?: string; kind?: "video" | "image"; limits?: Record<string, number>; frames?: boolean;
   duration_min?: number; duration_max?: number; duration_options?: number[]; resolutions?: string[]; aspect_ratios?: string[];
   credits_per_second?: Record<string, number>; notes?: string; via: string;
+  /** Runs without credits on this MCP: Higgsfield "Unlimited" (supports_unlim), PixVerse "Relax" (off_peak). null = known not to. */
+  free_mode?: "unlimited" | "relax" | null;
 };
 const ID_RE = /^[a-z0-9][a-z0-9._:/-]{1,60}$/i;
 const isGenTool = (n: string) => /generat|create|text_?to|image_?to|t2v|i2v|t2i|render|make_/.test(n);
@@ -82,6 +84,8 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
     const pr = v.credits_per_second || v.pricing || v.prices || v.price_per_second || v.credits_per_sec;
     if (pr && typeof pr === "object") f.credits_per_second = Object.fromEntries(Object.entries(pr).map(([a, b]) => [a, num(b)]).filter(([, b]) => b != null)) as Record<string, number>;
     else if (num(pr) != null) f.credits_per_second = { default: num(pr)! };
+    if (typeof v.supports_unlim === "boolean") f.free_mode = v.supports_unlim ? "unlimited" : null;
+    else if (typeof v.supports_relax === "boolean" || typeof v.off_peak === "boolean") f.free_mode = v.supports_relax || v.off_peak ? "relax" : null;
     const purpose = [v.purpose, v.description].find((x) => typeof x === "string");
     if (purpose && !f.notes) f.notes = purpose.slice(0, 200);
     out.set(id, f);
@@ -106,6 +110,8 @@ export function modelsFromCapabilities(result: any, kind: "video" | "image", via
       if (q?.length) f.resolutions = q.map(String);
       const ar = en("aspect_ratio");
       if (ar?.length) f.aspect_ratios = ar.map(String);
+      const relax = prm.off_peak || prm.relax || prm.relax_mode;
+      if (relax && typeof relax.supported === "boolean" && !reference) f.free_mode = relax.supported ? "relax" : null;
       if (reference) {
         f.limits = {
           image: prm.images?.supported === false ? 0 : Number(prm.images?.max_count) || 0,
@@ -206,10 +212,11 @@ export async function syncModels(serverId: string) {
     if (f.notes) fields.notes = f.notes;
     if (f.limits) fields.limits = f.limits;
     if (f.frames != null) fields.frames = f.frames;
+    if (f.free_mode !== undefined) fields.free_mode = f.free_mode;
     if (have.has(f.model_id)) {
       // Seeded / Claude rows keep their hand-checked numbers; only fill what the MCP adds on top.
       const src = have.get(f.model_id);
-      const patch = src === "seed" || src === "claude" ? { synced_at: now } : fields;
+      const patch = src === "seed" || src === "claude" ? { synced_at: now, ...(f.free_mode !== undefined ? { free_mode: f.free_mode } : {}) } : fields;
       await sb.from("studio_mcp_models").update(patch).eq("server_id", serverId).eq("model_id", f.model_id);
       updated++;
     } else {
@@ -275,11 +282,23 @@ export async function balanceOf(serverId: string): Promise<{ balance: number | n
   return { balance: creditTotal(await mcpCall(serverId, tool, {}).catch(() => null)), tool };
 }
 
+/** Free-mode status for the composer: Higgsfield reports whether Unlimited is usable right now and how many are left. */
+async function freeQuote(serverId: string, name: string) {
+  if (/higgsfield/i.test(name)) {
+    const out: any = await mcpCall(serverId, "models_explore", { action: "list", unlim: true, limit: 1, context: "Studio OS: is Unlimited usable right now" }).catch(() => null);
+    let unlim: any = null;
+    for (const p of payloads(out)) if (p?.unlim) unlim = p.unlim;
+    return { credits: 0, unit: "credits", exact: true, free: { mode: "unlimited", available: unlim ? !!unlim.available : null, remaining: unlim?.remaining ?? null, expires_at: unlim?.expires_at ?? null } };
+  }
+  return { credits: null, unit: "credits", exact: false, free: { mode: "relax", available: null, remaining: null, expires_at: null } };
+}
+
 export async function quote(serverId: string, body: { kind: string; prompt?: string; settings?: Record<string, any>; references?: PromptRef[] }) {
   const sb = getServiceSupabase()!;
   const { data: srv } = await sb.from("studio_mcp_servers").select("name,url").eq("id", serverId).maybeSingle();
   if (!srv) throw Object.assign(new Error("MCP not found."), { status: 404 });
   const prompt = body.prompt || "quote";
+  if (body.settings?.free) return freeQuote(serverId, srv.name);
   if (/higgsfield/i.test(srv.name + srv.url)) {
     const { params } = higgsfieldPayload({ prompt, kind: body.kind, settings: body.settings, references: (body.references || []).filter((r) => r.media_id) });
     const tool = body.kind === "image" ? "estimate_image_cost" : "estimate_video_cost";
@@ -320,7 +339,7 @@ export function registerMcpModelRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     if (!getServiceSupabase()) return res.status(503).json({ error: "Not configured." });
     const b = req.body || {};
-    const key = JSON.stringify([b.server_id, b.kind, b.settings?.model, b.settings?.duration, b.settings?.resolution, b.settings?.aspect, (b.references || []).length]);
+    const key = JSON.stringify([b.server_id, b.kind, b.settings?.model, b.settings?.duration, b.settings?.resolution, b.settings?.aspect, !!b.settings?.free, (b.references || []).length]);
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < 10 * 60_000) return res.json(hit.v);
     try {

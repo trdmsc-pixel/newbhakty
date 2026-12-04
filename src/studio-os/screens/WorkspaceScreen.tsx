@@ -12,6 +12,7 @@ import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw,
+  Infinity as InfinityIcon, Moon,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
@@ -54,8 +55,8 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 };
 const LIVE: StudioProject["status"][] = ["active", "on_hold", "quoted", "lead"];
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
-const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [], mcp: p.settings?.mcp || "" });
-const fromComposer = (v: ComposerValue) => ({ title: v.title.trim().slice(0, 300), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.mcp ? { mcp: v.mcp } : {}), ...(v.kind === "video" ? { duration: v.duration } : {}) } });
+const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [], mcp: p.settings?.mcp || "", free: !!p.settings?.free });
+const fromComposer = (v: ComposerValue) => ({ title: v.title.trim().slice(0, 300), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.mcp ? { mcp: v.mcp } : {}), ...(v.free ? { free: true } : {}), ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
 const fullText = (p: PromptRow) => (p.negative ? `${p.prompt}\n\nNegative: ${p.negative}` : p.prompt);
 const settingsLine = (s: Record<string, any> = {}) =>
@@ -707,17 +708,19 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
       .then((r) => { if (!stop) setExact(r.credits ?? null); }).catch(() => {});
     return () => { stop = true; };
   }, [server?.id, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cost = exact != null ? { total: exact, exact: true } : table ? { total: table.total, exact: false } : null;
+  const free = p.settings?.free && m?.freeMode ? m.freeMode : null;
+  const cost = free ? null : exact != null ? { total: exact, exact: true } : table ? { total: table.total, exact: false } : null;
   const go = () => {
     if (!server) return;
     const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
-    if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.`)) return;
+    if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.`)) return;
     onStart();
   };
   return (
     <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
       {busy ? "Generating…" : `Generate${server ? ` on ${server.name}` : ""}`}
+      {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
       {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
   );
