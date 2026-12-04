@@ -668,7 +668,8 @@ export const WorkspaceScreen: React.FC = () => {
           {!scriptOpen && <ScriptHandle onOpen={() => setScriptOpen(true)} has={!!sc.script} missing={scriptMissing} label={scriptEp ? `Ep ${scriptEp}` : current.code} />}
           <ScriptPanel open={scriptOpen} onClose={() => setScriptOpen(false)} projectId={current.id} projectCode={current.code} episode={scriptEp} series={series}
             script={sc.script} loading={sc.loading} onChanged={(s) => sc.setScript(s)}
-            prompts={projectAll.filter(inEp).map((p) => ({ id: p.id, code: p.code, title: p.title, script_beat: p.script_beat, script_version: p.script_version, status: p.status }))}
+            prompts={projectAll.filter(inEp).map((p) => ({ id: p.id, code: p.code, title: p.title, script_beat: p.script_beat, script_version: p.script_version, status: p.status, kind: p.kind, tags: p.tags, prompt: p.prompt }))}
+            onLink={(m) => { for (const [id, b] of Object.entries(m) as [string, string][]) patch(id, { script_beat: b, script_version: sc.script?.version || null }); }}
             beatFilter={beatFilter} onBeatFilter={(id) => { setBeatFilter(id); if (id) setTab("prompts"); }}
             onGoToPrompt={(id) => { setTab("prompts"); focusPrompt(id); setTimeout(() => document.getElementById(`prompt-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}
             focusBeat={focusBeat} toast={(m, k) => pushToast?.(m, k === "error" ? "warn" : "success")} />

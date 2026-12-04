@@ -16,6 +16,26 @@ import { createTask, loadStudioCtx, logActivity, type StudioCtx } from "../phase
 import { recomputeProjectForecast } from "../phase4/routes.js";
 import { STATUSES, TYPES, createClient, createProjectWithGates, findClient } from "./mailScan.js";
 import { higgsfieldPayload } from "../../src/studio-os/prompts/models.js";
+import { autoMatch } from "../../src/studio-os/scripts/parseScript.js";
+
+/** Link an episode's unlinked shot prompts to its current script's beats (story order + content). */
+async function autoLinkScript(sb: SupabaseClient, projectId: string, episode: number | null): Promise<string[]> {
+  let q = sb.from("studio_scripts").select("version, beats").eq("project_id", projectId).eq("is_current", true).limit(1);
+  q = episode ? q.eq("episode", episode) : q.is("episode", null);
+  const { data: sr } = await q;
+  const script: any = (sr || [])[0];
+  if (!script?.beats?.length) return [];
+  let pq = sb.from("studio_prompts").select("id, code, title, prompt, kind, tags, script_beat, position").eq("project_id", projectId).is("archived_at", null).order("position");
+  pq = episode ? pq.eq("episode", episode) : pq.is("episode", null);
+  const { data: prompts } = await pq;
+  const m = autoMatch(script.beats, (prompts || []) as any, { onlyUnlinked: true });
+  const out: string[] = [];
+  for (const [id, beat] of Object.entries(m)) {
+    const { error } = await sb.from("studio_prompts").update({ script_beat: beat, script_version: script.version }).eq("id", id);
+    if (!error) out.push(`${(prompts || []).find((x: any) => x.id === id)?.code} → ${beat}`);
+  }
+  return out;
+}
 
 const hashToken = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
 const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -276,7 +296,7 @@ const TOOLS = [
               model: str("Model, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 5s"), resolution: str("e.g. 1080p"),
               tags: { type: "array", items: { type: "string" } },
               episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: episode for this prompt" },
-              beat: str("Script beat this prompt makes, e.g. B06 (from get_script). Always set it when the episode has a script."),
+              beat: str("Script beat this prompt makes, e.g. B06 (from get_script). Always set it when the episode has a script — several prompts can share one beat (the panel then labels the beat by its prompts, e.g. E5-B5–B6). If left out, the prompt is matched to the script automatically."),
               references: REF_SCHEMA,
               attach: NEEDS_SCHEMA,
             },
@@ -304,7 +324,7 @@ const TOOLS = [
   },
   {
     name: "attach_script",
-    description: "Attach the client's script to a project (and episode, for a series) so the Workspace shows it in a side panel and prompts can be matched to it. Read the PDF yourself first and send the breakdown as beats — one beat per visual + the V.O. over it, in order. For Joshua-style scripts (VISUAL / V.O. / ON CAMERA blocks): ON CAMERA = treatment skip (filmed by the client); real-world / historical photos (e.g. a GOING DEEPER section) = archival with treatment stock, or recreate if it will be recreated cinematically; story visuals = generate. Reference images in the PDF are inspiration for the look, not to be copied. Put director notes (e.g. 'Note to Shyam: …') verbatim in notes, character descriptions in cast, and continuity you notice (wounds, costume changes, props carried) in continuity. Keep beat ids stable when sending a revised version (same moment = same id) — beats whose text changed are flagged and their prompts marked for review. pdf_url (public https link to the PDF) is optional; if given, Studio OS stores a copy so the original pages show too.",
+    description: "Call it together with add_prompts whenever you push an episode's prompts, so the Workspace script panel stays in sync; existing prompts without a beat are linked automatically after it. Number shot prompts in story order (E5-B1, E5-B2 … in the title) so they line up with the beats. The PDF itself only gets attached when you pass pdf_url; otherwise the PDF the user uploaded in the panel is kept. Attach the client's script to a project (and episode, for a series) so the Workspace shows it in a side panel and prompts can be matched to it. Read the PDF yourself first and send the breakdown as beats — one beat per visual + the V.O. over it, in order. For Joshua-style scripts (VISUAL / V.O. / ON CAMERA blocks): ON CAMERA = treatment skip (filmed by the client); real-world / historical photos (e.g. a GOING DEEPER section) = archival with treatment stock, or recreate if it will be recreated cinematically; story visuals = generate. Reference images in the PDF are inspiration for the look, not to be copied. Put director notes (e.g. 'Note to Shyam: …') verbatim in notes, character descriptions in cast, and continuity you notice (wounds, costume changes, props carried) in continuity. Keep beat ids stable when sending a revised version (same moment = same id) — beats whose text changed are flagged and their prompts marked for review. pdf_url (public https link to the PDF) is optional; if given, Studio OS stores a copy so the original pages show too.",
     inputSchema: {
       type: "object",
       required: ["project_code", "beats"],
@@ -667,7 +687,10 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const { data, error } = await sb.from("studio_prompts").insert(rows).select("code, title");
       if (error) throw new Error(error.message);
       await log("project", p.id, `Added ${rows.length} prompt${rows.length === 1 ? "" : "s"} to the Workspace`);
-      return { added: data };
+      // prompts sent without a beat get matched to the script automatically
+      const auto: string[] = [];
+      if (rows.some((r: any) => !r.script_beat)) for (const e of new Set(rows.filter((r: any) => !r.script_beat).map((r: any) => r.episode))) auto.push(...await autoLinkScript(sb, p.id, e as number | null).catch(() => []));
+      return { added: data, ...(auto.length ? { auto_linked_to_script: auto, note: "These prompts had no beat, so they were matched to the script by order and content — check with get_script and fix any with update_prompt(beat)." } : {}) };
     }
 
     case "update_prompt": {
@@ -742,7 +765,8 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       if (error) throw new Error(error.message);
       await log("project", p.id, `Script ${episode ? `for episode ${episode} ` : ""}attached (v${(data as any).version}, ${beats.length} beats)`);
       const changed = prev ? marked.filter((b: any) => b.changed).map((b) => b.id) : [];
-      return { attached: true, version: (data as any).version, beats: beats.length, to_generate: beats.filter((b) => b.treatment === "generate" || b.treatment === "recreate").length, changed_beats: changed, next: "Add prompts with add_prompts and set beat on each one." };
+      const linked = await autoLinkScript(sb, p.id, episode).catch(() => [] as string[]);
+      return { attached: true, ...(linked.length ? { auto_linked: linked } : {}), version: (data as any).version, beats: beats.length, to_generate: beats.filter((b) => b.treatment === "generate" || b.treatment === "recreate").length, changed_beats: changed, next: "Add prompts with add_prompts and set beat on each one." };
     }
 
     case "get_script": {

@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, BookOpen, Camera, Check, Clock, FileText, Film, Loader2, MapPin, ScrollText, Upload, Users, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { askConfirm } from "../../components/ConfirmDialog";
-import { coverage, linesFromItems, parseScript, type ParsedScript, type ScriptBeat, type Treatment } from "../scripts/parseScript";
+import { autoMatch, coverLabel, isShotPrompt, coverage, linesFromItems, parseScript, type ParsedScript, type ScriptBeat, type Treatment } from "../scripts/parseScript";
 import { EASE } from "../motion";
 
 export interface ScriptRow {
@@ -17,7 +17,7 @@ export interface ScriptRow {
   cast_list: { name: string; traits: string[]; beats: string[] }[]; notes: { beat: string; text: string }[]; source: string; created_at: string;
   meta?: { subtitle?: string; revised?: string };
 }
-export interface ScriptPromptLink { id: string; code: string; title: string; script_beat?: string | null; script_version?: number | null; status: string }
+export interface ScriptPromptLink { id: string; code: string; title: string; script_beat?: string | null; script_version?: number | null; status: string; kind?: string; tags?: string[]; prompt?: string }
 
 const BUCKET = "studio-scripts";
 const PREFIX = `storage://${BUCKET}/`;
@@ -166,9 +166,10 @@ export const ScriptPanel: React.FC<{
   prompts: ScriptPromptLink[];
   beatFilter: string | null; onBeatFilter: (id: string | null) => void;
   onGoToPrompt: (id: string) => void;
+  onLink?: (links: Record<string, string>) => void;
   focusBeat?: string | null;
   toast?: (m: string, kind?: "success" | "error") => void;
-}> = ({ open, onClose, projectId, projectCode, episode, series, script, loading, onChanged, prompts, beatFilter, onBeatFilter, onGoToPrompt, focusBeat, toast }) => {
+}> = ({ open, onClose, projectId, projectCode, episode, series, script, loading, onChanged, prompts, beatFilter, onBeatFilter, onGoToPrompt, onLink, focusBeat, toast }) => {
   const reduce = useReducedMotion();
   const [tab, setTab] = useState<"beats" | "pdf" | "cast">("beats");
   const [jump, setJump] = useState<number | null>(null);
@@ -190,6 +191,15 @@ export const ScriptPanel: React.FC<{
     return new Set(prompts.filter((p) => p.script_beat && ch.has(p.script_beat) && (p.script_version || 0) < script.version).map((p) => p.id));
   }, [script, prompts]);
 
+  const unlinkedShots = useMemo(() => prompts.filter((p) => !p.script_beat && isShotPrompt(p as any)), [prompts]);
+  const matchPrompts = () => {
+    if (!script || !onLink) return;
+    const m = autoMatch(script.beats, prompts as any, { onlyUnlinked: true });
+    const n = Object.keys(m).length;
+    if (!n) return toast?.("Nothing to match — every shot prompt is already linked", "success");
+    onLink(m);
+    toast?.(`Linked ${n} prompt${n === 1 ? "" : "s"} to the script — check them and change any on the prompt card`, "success");
+  };
   useEffect(() => {
     if (!open || !focusBeat || tab !== "beats") return;
     setTimeout(() => listRef.current?.querySelector(`[data-beat="${focusBeat}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }), 120);
@@ -327,6 +337,11 @@ export const ScriptPanel: React.FC<{
                   <label className="inline-flex items-center gap-2 text-[12px] font-semibold cursor-pointer" style={{ color: "var(--sos-text-2)" }}>
                     <input type="checkbox" checked={hideSkip} onChange={(e) => setHideSkip(e.target.checked)} className="accent-[var(--sos-primary)]" /> Hide on-camera parts
                   </label>
+                  {unlinkedShots.length > 0 && onLink && (
+                    <button type="button" onClick={matchPrompts} className="h-7 px-2.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1" style={{ background: "var(--sos-primary-fill)", color: "#fff" }} title="Link the shot prompts to their beats by story order and content">
+                      <ScrollText className="w-3 h-3" /> Match {unlinkedShots.length} prompt{unlinkedShots.length === 1 ? "" : "s"}
+                    </button>
+                  )}
                   {beatFilter && <button type="button" onClick={() => onBeatFilter(null)} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>Showing {beatFilter} <X className="w-3 h-3" /></button>}
                 </div>
                 {beats.map((b, i) => {
@@ -343,7 +358,12 @@ export const ScriptPanel: React.FC<{
                         className="rounded-2xl p-3 transition-shadow"
                         style={{ background: skip ? "transparent" : "var(--sos-surface)", border: `1px solid ${active ? "var(--sos-primary)" : "var(--sos-border)"}`, boxShadow: active ? "0 0 0 3px color-mix(in srgb, var(--sos-primary) 18%, transparent)" : undefined, opacity: skip ? 0.72 : 1 }}>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[12px] font-extrabold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{b.id}</span>
+                          {linked.length > 0 ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-[22px] px-2 rounded-md text-[12px] font-extrabold sos-tabular inline-flex items-center" style={{ background: "var(--sos-ink, #101828)", color: "var(--sos-ink-text, #fff)" }} title={`Script beat ${b.id} — covered by ${linked.length} prompt${linked.length === 1 ? "" : "s"}`}>{coverLabel(linked)}</span>
+                              <span className="text-[10.5px] font-bold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{b.id}{linked.length > 1 ? ` · ${linked.length} prompts` : ""}</span>
+                            </span>
+                          ) : <span className="text-[12px] font-extrabold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{b.id}</span>}
                           {b.kind === "archival" ? (
                             <span className="inline-flex p-0.5 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
                               {(["stock", "recreate"] as const).map((k) => (

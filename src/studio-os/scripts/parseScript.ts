@@ -233,3 +233,76 @@ export function coverage(beats: ScriptBeat[], linked: Set<string>) {
   const done = need.filter((b) => linked.has(b.id));
   return { need: need.length, done: done.length, missing: need.filter((b) => !linked.has(b.id)).map((b) => b.id) };
 }
+
+/* ---------- prompts ↔ beats ---------- */
+export interface MatchPrompt { id: string; title: string; prompt?: string; kind?: string; tags?: string[]; script_beat?: string | null }
+const MSTOP = new Set("the and with from that this then into onto over under their them they his her him she he its are was were has have had for but not all any one two three four five six seven shot shots runs run real time true human speed hard cut cuts between transitions every plays slow motion ramps style photorealism film grain camera lens lenses frame light no on in at of to a an as by is it be or ep episode prompt".split(" "));
+const stem = (w: string) => w.replace(/(ing|ed|es|s|e|y)$/, "");
+const mtoks = (s: string) => (s.toLowerCase().replace(/[’']s\b/g, "").match(/[a-z]{3,}/g) || []).filter((w) => !MSTOP.has(w)).map(stem);
+/** Is this prompt a shot (not a character / location / prop reference sheet)? */
+export const isShotPrompt = (p: MatchPrompt) =>
+  p.kind === "video" || /\bE\d+[-\s]?B\d+\b|\bshot\b|\bscene\b/i.test(p.title) && !(p.tags || []).some((t) => /^(character|location|prop|costume|style|real figure)$/i.test(t));
+
+/**
+ * Link shot prompts to script beats: text similarity (rarer words count more) + story order
+ * (prompts in their Workspace order map to beats in script order — a beat may take several prompts).
+ * Returns { promptId: beatId } for prompts that should be linked.
+ */
+export function autoMatch(beats: ScriptBeat[], prompts: MatchPrompt[], opts: { onlyUnlinked?: boolean } = {}) {
+  const bs = beats.filter((b) => b.treatment !== "skip");
+  const ps = prompts.filter(isShotPrompt);
+  if (!bs.length || !ps.length) return {} as Record<string, string>;
+  const bt = bs.map((b) => new Set(mtoks(`${b.direction} ${b.direction} ${b.vo} ${b.characters.join(" ")} ${b.segment}`)));
+  const pt = ps.map((p) => {
+    const title = p.title.replace(/^.*?\bE\d+[-\s]?B\d+\b/i, "");
+    return { title: new Set(mtoks(title)), body: new Set(mtoks((p.prompt || "").slice(0, 2500))) };
+  });
+  const df = new Map<string, number>();
+  for (const s of bt) for (const w of s) df.set(w, (df.get(w) || 0) + 1);
+  const idf = (w: string) => Math.log(1 + bs.length / (df.get(w) || bs.length));
+  const sim = pt.map(({ title, body }) => bt.map((b) => {
+    let s = 0;
+    for (const w of title) if (b.has(w)) s += 2.2 * idf(w);
+    for (const w of body) if (b.has(w) && !title.has(w)) s += 0.35 * idf(w);
+    return s;
+  }));
+  // monotonic alignment: dp[i][j] = best score with prompt i on beat j (beat index never decreases)
+  const n = ps.length, m = bs.length, NEG = -1e9;
+  const dp = Array.from({ length: n }, () => new Array(m).fill(NEG));
+  const from = Array.from({ length: n }, () => new Array(m).fill(-1));
+  // scale-free costs: stacking prompts on one beat or skipping beats costs a share of the typical match score
+  const avg = sim.flat().reduce((x, y) => x + y, 0) / (n * m) || 1;
+  const STACK = avg * 1.6, SKIP = avg * 0.9, DRIFT = avg * 0.25;
+  const expect = (i: number) => (n === 1 ? 0 : (i * (m - 1)) / (n - 1));
+  for (let j = 0; j < m; j++) dp[0][j] = sim[0][j] - DRIFT * Math.abs(j - expect(0));
+  for (let i = 1; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      let best = NEG, arg = -1;
+      for (let k = 0; k <= j; k++) {
+        const v = dp[i - 1][k] - (k === j ? STACK : Math.max(0, j - k - 1) * SKIP);
+        if (v > best) { best = v; arg = k; }
+      }
+      dp[i][j] = best + sim[i][j] - DRIFT * Math.abs(j - expect(i));
+      from[i][j] = arg;
+    }
+  }
+  let j = dp[n - 1].indexOf(Math.max(...dp[n - 1]));
+  const out: Record<string, string> = {};
+  for (let i = n - 1; i >= 0; i--) {
+    if (!opts.onlyUnlinked || !ps[i].script_beat) out[ps[i].id] = bs[j].id;
+    j = from[i][j] >= 0 ? from[i][j] : j;
+  }
+  return out;
+}
+
+/** "E5-B5 → B6" style label for the prompts a beat covers (uses the prompt's own shot code, else its code). */
+export function coverLabel(prompts: { code: string; title: string }[]) {
+  const codes = prompts.map((p) => p.title.match(/\bE(\d+)[-\s]?B(\d+)\b/i)).map((m, i) => (m ? { ep: m[1], n: Number(m[2]) } : { code: prompts[i].code.replace(/^.*-/, "") }));
+  if (codes.length && codes.every((c: any) => c.n !== undefined)) {
+    const ns = (codes as { ep: string; n: number }[]).map((c) => c.n).sort((a, b) => a - b);
+    const ep = (codes[0] as any).ep;
+    const consecutive = ns.every((x, i) => i === 0 || x === ns[i - 1] + 1);
+    return ns.length === 1 ? `E${ep}-B${ns[0]}` : consecutive ? `E${ep}-B${ns[0]}–B${ns[ns.length - 1]}` : `E${ep}-B${ns.join(", B")}`;
+  }
+  return codes.map((c: any) => (c.n !== undefined ? `E${c.ep}-B${c.n}` : c.code)).join(", ");
+}
