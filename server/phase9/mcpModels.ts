@@ -1,0 +1,230 @@
+/**
+ * Model catalogs and credit quotes, read live from a signed-in MCP — works for any MCP, not just Higgsfield.
+ *
+ *   POST /api/studio-os/mcp-models/sync  { server_id }            → studio_mcp_models (+ a report and the MCP's tool list)
+ *   POST /api/studio-os/mcp-quote        { server_id, kind, settings, references } → { credits, unit, exact }
+ *
+ * Sync looks in three places, in order of trust:
+ *   1. catalog tools the MCP offers (models_explore, list_models, get_features, pricing…) — ids, labels, limits, prices
+ *   2. `model` enums / oneOf in the generate tools' input schemas
+ *   3. model ids quoted in the `model` field's description
+ * Seeded / Claude-synced rows are never overwritten with blanks.
+ */
+import type { Express, Request, Response } from "express";
+import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { mcpCall } from "./mcpAuth.js";
+import { mapArgs, payloads, textOf, walk } from "./promptGenerate.js";
+import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
+
+type Found = {
+  model_id: string; label?: string; kind?: "video" | "image"; limits?: Record<string, number>; frames?: boolean;
+  duration_min?: number; duration_max?: number; duration_options?: number[]; resolutions?: string[]; aspect_ratios?: string[];
+  credits_per_second?: Record<string, number>; notes?: string; via: string;
+};
+const ID_RE = /^[a-z0-9][a-z0-9._:/-]{1,60}$/i;
+const isGenTool = (n: string) => /generat|create|text_?to|image_?to|t2v|i2v|t2i|render|make_/.test(n);
+const kindOf = (n: string, d = ""): "video" | "image" | null => (/video|t2v|i2v|clip|motion/.test(n + " " + d.slice(0, 80).toLowerCase()) ? "video" : /image|photo|t2i|picture/.test(n) ? "image" : null);
+const MODEL_KEYS = ["model", "model_id", "model_version", "model_name", "version"];
+const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? Number(v) : undefined);
+const nice = (id: string) => id.replace(/[_-]+/g, " ").replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\bV(\d)/g, "V$1");
+
+/** Fill a catalog tool's required args sensibly: action → "list", type/kind → video|image. */
+export function catalogCalls(t: any): Record<string, unknown>[] {
+  const props = t.inputSchema?.properties || {};
+  const req: string[] = t.inputSchema?.required || [];
+  const base: Record<string, unknown> = {};
+  let typeKey: string | null = null;
+  for (const k of req) {
+    const p = props[k] || {};
+    const en: any[] = p.enum || [];
+    if (/^(type|kind|media_type|category)$/.test(k)) { typeKey = k; continue; }
+    if (en.length) base[k] = en.find((x) => /^list|all|models?$/.test(String(x))) ?? en[0];
+    else if (/action|mode/.test(k)) base[k] = "list";
+    else return []; // unknown required input — don't guess
+  }
+  if (!typeKey && props.type?.enum?.some((x: string) => /video/.test(x))) typeKey = "type";
+  if (!typeKey) return [base];
+  const en: string[] = props[typeKey]?.enum || ["video", "image"];
+  return ["video", "image"].filter((k) => !props[typeKey!]?.enum || en.includes(k)).map((k) => ({ ...base, [typeKey!]: k }));
+}
+
+/** Pull model-like objects out of any JSON a catalog tool returns. */
+export function modelsFromResult(result: any, kindHint: "video" | "image" | null, via: string): Found[] {
+  const out = new Map<string, Found>();
+  for (const p of payloads(result)) walk(p, (_k, v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return;
+    const id = [v.model_id, v.model, v.id, v.value, v.key, v.slug].find((x) => typeof x === "string" && ID_RE.test(x) && !/^[0-9a-f-]{36}$/.test(x));
+    if (!id) return;
+    const hasModelish = ["label", "name", "title", "display_name", "description", "purpose", "durations", "duration", "resolutions", "credits", "price", "cost", "pricing", "credits_per_second", "medias", "aspect_ratios"].some((k) => k in v);
+    if (!hasModelish) return;
+    const f: Found = out.get(id) || { model_id: id, via };
+    f.label ||= [v.label, v.display_name, v.name, v.title].find((x) => typeof x === "string" && x.length < 60);
+    const k = kindOf(String(v.type || v.kind || v.category || "").toLowerCase()) || kindHint;
+    if (k) f.kind = k;
+    const durs = v.durations || v.duration_options || v.allowed_durations || v.duration?.options;
+    if (Array.isArray(durs)) f.duration_options = durs.map(num).filter((n): n is number => !!n);
+    const dmin = num(v.duration_min ?? v.min_duration ?? v.duration?.min), dmax = num(v.duration_max ?? v.max_duration ?? v.duration?.max);
+    if (dmin) f.duration_min = dmin;
+    if (dmax) f.duration_max = dmax;
+    const res = v.resolutions || v.qualities || v.resolution?.options || v.resolution?.enum;
+    if (Array.isArray(res)) f.resolutions = res.map(String).slice(0, 10);
+    const ar = v.aspect_ratios || v.aspect_ratio?.options || v.aspect_ratio?.enum;
+    if (Array.isArray(ar)) f.aspect_ratios = ar.map(String).slice(0, 12);
+    // prices: {credits_per_second: {...}} | {credits: 5} | {pricing: {"720p": 5}} | {price_per_second: 3}
+    const pr = v.credits_per_second || v.pricing || v.prices || v.price_per_second || v.credits_per_sec;
+    if (pr && typeof pr === "object") f.credits_per_second = Object.fromEntries(Object.entries(pr).map(([a, b]) => [a, num(b)]).filter(([, b]) => b != null)) as Record<string, number>;
+    else if (num(pr) != null) f.credits_per_second = { default: num(pr)! };
+    const purpose = [v.purpose, v.description].find((x) => typeof x === "string");
+    if (purpose && !f.notes) f.notes = purpose.slice(0, 200);
+    out.set(id, f);
+  });
+  return [...out.values()];
+}
+
+export async function syncModels(serverId: string) {
+  const sb = getServiceSupabase()!;
+  const { data: srv } = await sb.from("studio_mcp_servers").select("id,name,url").eq("id", serverId).maybeSingle();
+  if (!srv) throw Object.assign(new Error("MCP not found."), { status: 404 });
+  const via = srv.name;
+  const list: any = await mcpCall(serverId, "tools/list", {});
+  const tools: any[] = list?.tools || [];
+  const found = new Map<string, Found>();
+  const add = (f: Found) => {
+    const prev = found.get(f.model_id);
+    found.set(f.model_id, prev ? { ...f, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))) } : f);
+  };
+  const report: Record<string, any> = { tools: tools.length, catalog_tools: [] as string[], generate_tools: [] as string[], errors: [] as string[] };
+
+  // 1) catalog tools
+  const catalogs = tools.filter((t) => /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import/i.test(t.name)).slice(0, 4);
+  for (const t of catalogs) {
+    for (const args of catalogCalls(t).slice(0, 2)) {
+      try {
+        const out = await mcpCall(serverId, t.name, args);
+        const ms = modelsFromResult(out, (args.type as any) || kindOf(t.name.toLowerCase()), via);
+        ms.forEach(add);
+        report.catalog_tools.push(`${t.name}${Object.keys(args).length ? JSON.stringify(args) : ""} → ${ms.length}`);
+      } catch (e: any) {
+        report.errors.push(`${t.name}: ${e.message}`);
+      }
+    }
+  }
+  // 2) + 3) generate tools' schemas
+  for (const t of tools) {
+    const name = String(t.name || "").toLowerCase();
+    if (!isGenTool(name)) continue;
+    const k = kindOf(name, t.description || "");
+    if (!k) continue;
+    const props = t.inputSchema?.properties?.params?.properties || t.inputSchema?.properties || {};
+    const key = MODEL_KEYS.find((x) => x in props);
+    if (!key) continue;
+    report.generate_tools.push(t.name);
+    const p = props[key];
+    const ids: string[] = [...(p.enum || []), ...((p.anyOf || p.oneOf || []).flatMap((x: any) => x.enum || (x.const ? [x.const] : [])))];
+    const labels = new Map<string, string>(((p.anyOf || p.oneOf || []) as any[]).filter((x) => x.const && x.title).map((x) => [x.const, x.title]));
+    if (!ids.length && typeof p.description === "string") {
+      for (const m of p.description.matchAll(/[`'"]([a-z0-9][a-z0-9._:/-]{1,40})[`'"]/gi)) if (!/^(model|string|default)$/i.test(m[1])) ids.push(m[1]);
+    }
+    for (const id of ids) if (typeof id === "string" && ID_RE.test(id)) add({ model_id: id, label: labels.get(id), kind: k, via });
+  }
+
+  // upsert
+  const { data: existing } = await sb.from("studio_mcp_models").select("model_id,source").eq("server_id", serverId);
+  const have = new Map((existing || []).map((r: any) => [r.model_id, r.source]));
+  const now = new Date().toISOString();
+  let added = 0, updated = 0, priced = 0;
+  let pos = 200 + (existing?.length || 0);
+  for (const f of found.values()) {
+    if (f.credits_per_second && Object.keys(f.credits_per_second).length) priced++;
+    const fields: Record<string, unknown> = { synced_at: now };
+    if (f.label) fields.label = f.label;
+    if (f.kind) fields.kind = f.kind;
+    if (f.duration_options?.length) fields.duration_options = f.duration_options;
+    if (f.duration_min) fields.duration_min = f.duration_min;
+    if (f.duration_max) fields.duration_max = f.duration_max;
+    if (f.resolutions?.length) fields.resolutions = f.resolutions;
+    if (f.aspect_ratios?.length) fields.aspect_ratios = f.aspect_ratios;
+    if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
+    if (f.notes) fields.notes = f.notes;
+    if (have.has(f.model_id)) {
+      // Seeded / Claude rows keep their hand-checked numbers; only fill what the MCP adds on top.
+      const src = have.get(f.model_id);
+      const patch = src === "seed" || src === "claude" ? { synced_at: now } : fields;
+      await sb.from("studio_mcp_models").update(patch).eq("server_id", serverId).eq("model_id", f.model_id);
+      updated++;
+    } else {
+      await sb.from("studio_mcp_models").insert({ server_id: serverId, model_id: f.model_id, label: f.label || nice(f.model_id), kind: f.kind || "video", limits: {}, source: "mcp", position: pos++, ...fields });
+      added++;
+    }
+  }
+  Object.assign(report, { found: found.size, added, updated, priced, at: now });
+  await sb.from("studio_mcp_connections").update({
+    tools: tools.map((t) => ({ name: t.name, description: String(t.description || "").slice(0, 600), input: t.inputSchema })).slice(0, 120),
+    sync_report: report,
+    tools_synced_at: now,
+  }).eq("server_id", serverId);
+  return report;
+}
+
+/* ---------- quotes ---------- */
+export function creditsIn(result: any): number | null {
+  let best: number | null = null;
+  for (const p of payloads(result)) walk(p, (k, v) => {
+    if (best != null) return;
+    if (/^(credits?|total_credits|credit_cost|cost|price|total|amount|credits_required|estimated_credits)$/i.test(k) && num(v) != null) best = num(v)!;
+  });
+  if (best == null) {
+    const m = textOf(result).match(/(\d+(?:\.\d+)?)\s*(?:credits?|points?)/i);
+    if (m) best = Number(m[1]);
+  }
+  return best;
+}
+
+export async function quote(serverId: string, body: { kind: string; prompt?: string; settings?: Record<string, any>; references?: PromptRef[] }) {
+  const sb = getServiceSupabase()!;
+  const { data: srv } = await sb.from("studio_mcp_servers").select("name,url").eq("id", serverId).maybeSingle();
+  if (!srv) throw Object.assign(new Error("MCP not found."), { status: 404 });
+  const prompt = body.prompt || "quote";
+  if (/higgsfield/i.test(srv.name + srv.url)) {
+    const { params } = higgsfieldPayload({ prompt, kind: body.kind, settings: body.settings, references: (body.references || []).filter((r) => r.media_id) });
+    const tool = body.kind === "image" ? "estimate_image_cost" : "estimate_video_cost";
+    const out = await mcpCall(serverId, tool, { params, context: "Studio OS composer price preview" });
+    if (out?.isError) throw new Error(textOf(out).slice(0, 200) || "Quote refused.");
+    return { credits: creditsIn(out), unit: "credits", exact: true };
+  }
+  const list: any = await mcpCall(serverId, "tools/list", {});
+  const want = body.kind === "image" ? /image/ : /video/;
+  const t = (list?.tools || []).find((x: any) => /estimat|quote|cost|price/i.test(x.name) && (want.test(x.name) || !/image|video/.test(x.name)));
+  if (!t) return { credits: null, unit: "credits", exact: false, note: `${srv.name} has no price-quote tool.` };
+  const out = await mcpCall(serverId, t.name, mapArgs(t, { prompt, settings: body.settings }, body.references || []));
+  return { credits: out?.isError ? null : creditsIn(out), unit: "credits", exact: true };
+}
+
+export function registerMcpModelRoutes(app: Express) {
+  app.post("/api/studio-os/mcp-models/sync", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    if (!getServiceSupabase()) return res.status(503).json({ error: "Not configured." });
+    try {
+      res.json(await syncModels(String(req.body?.server_id || "")));
+    } catch (e: any) {
+      res.status(e.status || 502).json({ error: e.message || "Sync failed." });
+    }
+  });
+
+  const cache = new Map<string, { at: number; v: any }>();
+  app.post("/api/studio-os/mcp-quote", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    if (!getServiceSupabase()) return res.status(503).json({ error: "Not configured." });
+    const b = req.body || {};
+    const key = JSON.stringify([b.server_id, b.kind, b.settings?.model, b.settings?.duration, b.settings?.resolution, b.settings?.aspect, (b.references || []).length]);
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60_000) return res.json(hit.v);
+    try {
+      const v = await quote(String(b.server_id || ""), b);
+      cache.set(key, { at: Date.now(), v });
+      res.json(v);
+    } catch (e: any) {
+      res.status(e.status || 502).json({ error: e.message || "Quote failed." });
+    }
+  });
+}

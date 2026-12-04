@@ -401,6 +401,8 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const [busy, setBusy] = useState(false);
   const [askRef, setAskRef] = useState<RefType | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; error?: string } | null>(null);
   const { servers, rows, reload } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
   // Old prompts only stored tool; pick the matching server once the list loads.
@@ -439,10 +441,32 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
 
   const syncModels = async () => {
     if (!server) return;
-    setSyncing(true);
-    try { await studioApi("/api/studio-os/mcp-models/sync", { body: { server_id: server.id } }); await reload(); } catch { /* shown via hint */ }
+    setSyncing(true); setSyncMsg(null);
+    try {
+      const r = await studioApi<{ found: number; added: number; priced: number; tools: number; errors?: string[] }>("/api/studio-os/mcp-models/sync", { body: { server_id: server.id } });
+      await reload();
+      setSyncMsg(r.found
+        ? { ok: true, text: `${r.found} models from ${server.name}${r.added ? ` · ${r.added} new` : ""}${r.priced ? ` · ${r.priced} with prices` : ""}` }
+        : { ok: false, text: `${server.name} answered (${r.tools} tools) but doesn't list its models. Ask Claude to "sync ${server.name} models into Studio OS" — it can read them and save them here.` });
+    } catch (e: any) {
+      setSyncMsg({ ok: false, text: /signed in|sign-in|401/i.test(e.message) ? `Sign in to ${server.name} under MCP Connectors first.` : e.message || "Sync failed" });
+    }
     setSyncing(false);
   };
+  // Exact price from the MCP itself (e.g. Higgsfield estimate_video_cost), debounced.
+  useEffect(() => {
+    if (!server || v.kind !== "video" && !/higgsfield/i.test(server.name)) { setQuote(null); return; }
+    setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
+    const t = setTimeout(async () => {
+      try {
+        const r = await studioApi<{ credits: number | null }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect }, references: v.references.filter((x) => x.media_id) } });
+        setQuote({ credits: r.credits, loading: false });
+      } catch (e: any) {
+        setQuote({ credits: null, loading: false, error: /signed in|sign-in|401/i.test(e.message) ? "signin" : e.message });
+      }
+    }, 650);
+    return () => clearTimeout(t);
+  }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
@@ -479,10 +503,17 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
               })}
             </select>
           </div>
-          {server && !synced && (
-            <div className="flex flex-wrap items-center gap-2 text-[11.5px]" style={{ color: "var(--sos-text-2)" }}>
-              <span>{server.name}'s model list isn't synced yet — showing defaults. Sign in under MCP Connectors and sync, or ask Claude to "sync {server.name} models into Studio OS".</span>
-              <Btn size="sm" icon={<RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />} disabled={syncing} onClick={syncModels}>{syncing ? "Syncing" : "Sync models"}</Btn>
+          {server && (
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+              <Btn size="sm" tone={synced ? "ghost" : "soft"} icon={<RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />} disabled={syncing} onClick={syncModels}>
+                {syncing ? `Syncing ${server.name}…` : `Sync ${server.name} models`}
+              </Btn>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span key={syncMsg?.text || (synced ? "s" : "n")} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: EASE }} className="min-w-0 flex-1"
+                  style={{ color: syncMsg ? (syncMsg.ok ? "var(--sos-ok-text)" : "var(--sos-warn-text)") : "var(--sos-text-3)" }}>
+                  {syncMsg ? syncMsg.text : synced ? `${models.length} ${v.kind} models from ${server.name}` : `${server.name}'s models aren't synced yet — showing defaults.`}
+                </motion.span>
+              </AnimatePresence>
             </div>
           )}
         </div>
@@ -491,15 +522,29 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           footer={
             <div className="mt-2 pt-2 border-t flex items-center gap-2" style={{ borderColor: "var(--sos-border)" }}>
               <span className="w-6 h-6 rounded-full grid place-items-center" style={{ background: "rgba(217,119,6,.16)", color: "#9A4A00" }}><Coins className="w-3.5 h-3.5" /></span>
-              {cost ? (
+              {quote?.credits != null ? (
+                <>
+                  <motion.span key={quote.credits} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
+                    {quote.credits} {model.unit || "credits"}
+                  </motion.span>
+                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>exact quote from {server?.name} · {secs}s at {v.resolution} · {model.label}</span>
+                  {quote.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
+                </>
+              ) : cost ? (
                 <>
                   <motion.span key={cost.total} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
                     {cost.total} {model.unit || "credits"}
                   </motion.span>
                   <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{cost.rate}/s × {secs}s at {v.resolution} · {model.label}{server ? ` on ${server.name}` : ""}</span>
+                  {quote?.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
                 </>
               ) : (
-                <span className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Credit price not known for {model.label}{v.resolution ? ` at ${v.resolution}` : ""} yet.</span>
+                <span className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
+                  {quote?.loading ? `Asking ${server?.name} for the price…`
+                    : quote?.error === "signin" ? `Sign in to ${server?.name} under MCP Connectors to see the exact price.`
+                    : !server ? "Pick an MCP to see the price."
+                    : `${server.name} didn't return a price for ${model.label}${v.resolution ? ` at ${v.resolution}` : ""}${quote?.error ? ` (${quote.error})` : ""}.`}
+                </span>
               )}
             </div>
           } />}

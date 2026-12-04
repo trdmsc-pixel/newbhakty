@@ -18,7 +18,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const MEDIA_URL = /https:\/\/[^\s"'<>)]+?\.(?:mp4|mov|webm|m3u8|png|jpe?g|webp|gif)(?:\?[^\s"'<>)]*)?/gi;
 
 /** Every JSON object an MCP tool result carries. */
-function payloads(result: any): any[] {
+export function payloads(result: any): any[] {
   const out: any[] = [];
   if (result?.structuredContent) out.push(result.structuredContent);
   for (const c of result?.content || []) {
@@ -31,11 +31,11 @@ function payloads(result: any): any[] {
   }
   return out;
 }
-function walk(o: any, fn: (k: string, v: any, parent: any) => void, depth = 0) {
+export function walk(o: any, fn: (k: string, v: any, parent: any) => void, depth = 0) {
   if (!o || typeof o !== "object" || depth > 8) return;
   for (const [k, v] of Object.entries(o)) { fn(k, v, o); walk(v, fn, depth + 1); }
 }
-function textOf(result: any) {
+export function textOf(result: any) {
   return (result?.content || []).map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("\n");
 }
 function findMediaId(result: any): string | null {
@@ -76,6 +76,24 @@ function parseJobs(result: any, ids: string[]): Job[] {
   }
   return [...jobs.values()];
 }
+/** Map a prompt onto another MCP's tool by the field names its schema uses. */
+export function mapArgs(t: any, p: { prompt: string; negative?: string | null; settings?: Record<string, any> }, refs: PromptRef[] = []) {
+  const props = t?.inputSchema?.properties || {};
+  const s = p.settings || {};
+  const args: Record<string, unknown> = {};
+  const put = (keys: string[], v: unknown) => { const k = keys.find((x) => x in props); if (k && v != null && v !== "") args[k] = v; };
+  put(["prompt", "text", "text_prompt"], p.prompt);
+  put(["negative_prompt"], p.negative);
+  put(["model", "model_id", "model_version", "model_name"], s.model);
+  put(["duration", "duration_seconds", "seconds", "length"], parseInt(String(s.duration || ""), 10) || undefined);
+  put(["aspect_ratio", "aspect", "ratio"], s.aspect);
+  put(["resolution", "quality"], s.resolution);
+  const imgs = refs.filter((r) => r.type === "image").map((r) => r.media_id || r.url).filter(Boolean);
+  const imgKey = Object.keys(props).find((k) => /^(image|img)/.test(k));
+  if (imgs.length && imgKey) args[imgKey] = props[imgKey]?.type === "array" ? imgs : imgs[0];
+  return args;
+}
+
 const DONE = /^(completed|succeeded|success|done|finished)$/;
 const FAIL = /^(failed|error|nsfw|ip_detected|cancel+ed|rejected)$/;
 
@@ -138,18 +156,7 @@ export function registerPromptGenerateRoutes(app: Express) {
       const want = p.kind === "image" ? /image/ : /video/;
       const t = (list?.tools || []).find((x: any) => want.test(x.name) && /generat|create|text_to/.test(x.name));
       if (!t) return fail(`${server.name} has no ${p.kind} generation tool Studio OS recognises.`, 400);
-      const props = t.inputSchema?.properties || {};
-      const s = p.settings || {};
-      const args: Record<string, unknown> = {};
-      const put = (keys: string[], v: unknown) => { const k = keys.find((x) => x in props); if (k && v != null && v !== "") args[k] = v; };
-      put(["prompt", "text", "text_prompt"], p.prompt);
-      put(["negative_prompt"], p.negative);
-      put(["model", "model_id", "model_version"], s.model);
-      put(["duration", "duration_seconds"], parseInt(String(s.duration || ""), 10) || undefined);
-      put(["aspect_ratio", "aspect"], s.aspect);
-      put(["resolution", "quality"], s.resolution);
-      const imgs = refs.filter((r) => r.type === "image").map((r) => r.media_id || r.url).filter(Boolean);
-      if (imgs.length) put(["image_urls", "images", "image_url", "image"], /s$/.test(Object.keys(props).find((k) => /^image/.test(k)) || "") ? imgs : imgs[0]);
+      const args = mapArgs(t, p, refs);
       const out = await mcpCall(server.id, t.name, args);
       const err = findError(out);
       if (err) return fail(err);

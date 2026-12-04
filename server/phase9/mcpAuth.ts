@@ -9,7 +9,6 @@
  *   POST /api/studio-os/mcp-auth/disconnect  { server_id }
  *   GET  /api/studio-os/mcp-auth/status                                  → per-server sign-in state
  *   POST /api/studio-os/mcp-call             { server_id, tool, arguments } → MCP tools/call as the signed-in account
- *   POST /api/studio-os/mcp-models/sync      { server_id }               → reads the MCP's generate tools' model enums into studio_mcp_models
  *
  * Tokens are AES-256-GCM sealed in studio_mcp_connections (RLS on, no policies — service role only).
  * They are never returned to the browser.
@@ -352,34 +351,6 @@ export function registerMcpAuthRoutes(app: Express) {
       res.json({ result: await mcpCall(String(server_id), String(tool), args || {}) });
     } catch (e: any) {
       res.status(e.status || 502).json({ error: e.message || "MCP call failed." });
-    }
-  });
-
-  app.post("/api/studio-os/mcp-models/sync", async (req: Request, res: Response) => {
-    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
-    const sb = getServiceSupabase();
-    if (!sb) return res.status(503).json({ error: "Not configured." });
-    const serverId = String(req.body?.server_id || "");
-    try {
-      const list: any = await mcpCall(serverId, "tools/list", {});
-      const found = new Map<string, { kind: "video" | "image"; label: string }>();
-      for (const t of list?.tools || []) {
-        const name = String(t.name || "").toLowerCase();
-        const kind = /video|i2v|t2v/.test(name) ? "video" : /image|t2i/.test(name) ? "image" : null;
-        if (!kind || !/generat|create|text_to|image_to/.test(name)) continue;
-        const prop = t.inputSchema?.properties?.model || t.inputSchema?.properties?.model_id || t.inputSchema?.properties?.model_version;
-        const ids: string[] = prop?.enum || prop?.anyOf?.flatMap((x: any) => x.enum || (x.const ? [x.const] : [])) || prop?.oneOf?.flatMap((x: any) => (x.const ? [x.const] : x.enum || [])) || [];
-        for (const id of ids) if (typeof id === "string" && !found.has(id)) found.set(id, { kind, label: id.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) });
-      }
-      if (!found.size) return res.json({ synced: 0, note: "This MCP doesn't list its models in its tool schema — ask Claude to run sync_mcp_models for it." });
-      const { data: existing } = await sb.from("studio_mcp_models").select("model_id").eq("server_id", serverId);
-      const have = new Set((existing || []).map((r: any) => r.model_id));
-      const rows = [...found].filter(([id]) => !have.has(id)).map(([id, m], i) => ({ server_id: serverId, model_id: id, label: m.label, kind: m.kind, limits: {}, source: "mcp", position: 100 + i }));
-      if (rows.length) await sb.from("studio_mcp_models").insert(rows);
-      await sb.from("studio_mcp_models").update({ synced_at: new Date().toISOString() }).eq("server_id", serverId).in("model_id", [...found.keys()]);
-      res.json({ synced: found.size, added: rows.length });
-    } catch (e: any) {
-      res.status(e.status || 502).json({ error: e.message || "Sync failed." });
     }
   });
 }

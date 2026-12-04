@@ -42,6 +42,26 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   const [checking, setChecking] = useState(false);
   const [conns, setConns] = useState<Record<string, Conn>>({});
   const [signing, setSigning] = useState<string | null>(null);
+  const [modelCount, setModelCount] = useState<Record<string, number>>({});
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const loadCounts = useCallback(async () => {
+    const { data } = await supabase.from("studio_mcp_models").select("server_id").eq("enabled", true);
+    const c: Record<string, number> = {};
+    (data || []).forEach((r: any) => { c[r.server_id] = (c[r.server_id] || 0) + 1; });
+    setModelCount(c);
+  }, []);
+  useEffect(() => { loadCounts(); }, [loadCounts]);
+  const syncModels = async (s: Studio) => {
+    setSyncing(s.id);
+    try {
+      const r = await studioApi<{ found: number; added: number; priced: number; tools: number }>("/api/studio-os/mcp-models/sync", { body: { server_id: s.id } });
+      await loadCounts();
+      pushToast?.(r.found ? `${s.name}: ${r.found} models synced${r.added ? ` (${r.added} new)` : ""}${r.priced ? ` · ${r.priced} priced` : ""}` : `${s.name} doesn't list its models (${r.tools} tools) — ask Claude to sync them`, r.found ? "success" : "warn");
+    } catch (e: any) {
+      pushToast?.(`${s.name}: ${e.message || "sync failed"}`, "warn");
+    }
+    setSyncing(null);
+  };
 
   const loadConns = useCallback(async () => {
     try {
@@ -190,7 +210,10 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                         <span className="text-[11.5px] font-semibold truncate" style={{ color: "var(--sos-ok-text)" }} title={c.connected_at ? `Since ${new Date(c.connected_at).toLocaleString()}` : ""}>
                           Signed in{c.account ? ` · ${c.account}` : ""}
                         </span>
-                        <button type="button" onClick={() => signIn(s)} className="ml-auto text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
+                        <button type="button" onClick={() => syncModels(s)} disabled={syncing === s.id} className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold" style={{ background: "rgba(255,255,255,.55)", color: "var(--sos-ok-text)" }} title="Read this MCP's model list and prices">
+                          <RefreshCw className={`w-3 h-3 ${syncing === s.id ? "animate-spin" : ""}`} /> {syncing === s.id ? "Syncing" : `${modelCount[s.id] || 0} models`}
+                        </button>
+                        <button type="button" onClick={() => signIn(s)} className="text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
                         <button type="button" onClick={() => signOut(s)} className="p-1 rounded-full" style={{ color: "var(--sos-ok-text)" }} aria-label={`Disconnect ${s.name}`}><LogOut className="w-3.5 h-3.5" /></button>
                       </div>
                     );
