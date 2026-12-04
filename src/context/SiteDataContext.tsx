@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { VideoBlock, PricingTier, PortfolioTab } from "../types";
 import { PORTFOLIO_VIDEOS, PRICING_TIERS } from "../data";
-import { askConfirm, askPrompt } from "../components/ConfirmDialog";
+import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
 
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -849,11 +849,11 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         if (opts.silent) return false;
-        window.alert(body.error || `Delete failed (${res.status}).`);
+        void askAlert(body.error || `Delete failed (${res.status}).`);
         return false;
       }
     } catch (e: any) {
-      window.alert(e?.message || "Delete failed.");
+      void askAlert(e?.message || "Delete failed.");
       return false;
     }
     // Same file may be listed more than once: drop every row with that URL.

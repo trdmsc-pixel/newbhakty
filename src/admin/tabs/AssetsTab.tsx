@@ -19,7 +19,7 @@ import {
   ExternalLink,
   Plus,
 } from "lucide-react";
-import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { askConfirm, askPrompt, askAlert } from "../../components/ConfirmDialog";
 
 export interface AssetsTabProps {
   assets: MediaAsset[];
@@ -69,9 +69,9 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
       const res = await fetch("/api/media-storage/compact", { method: "POST", headers: await adminAuthHeaders() });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Failed (${res.status}).`);
-      window.alert("Done. Deleted files no longer count against storage. GitHub reclaims the space on its next clean-up, usually within a day.");
+      void askAlert("Done. Deleted files no longer count against storage. GitHub reclaims the space on its next clean-up, usually within a day.");
     } catch (e: any) {
-      window.alert(e?.message || "Could not free up storage.");
+      void askAlert(e?.message || "Could not free up storage.");
     } finally {
       setCompacting(false);
     }

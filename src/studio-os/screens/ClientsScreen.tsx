@@ -37,7 +37,7 @@ type Filter = "all" | "active" | "portal" | "waiting" | "unread";
 const VIEW_KEY = "sos_clients_view";
 import { CLIENT_FOCUS_KEY } from "../components/ClientPulse";
 import { ThemedSelect } from "../../components/ThemedSelect";
-import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { askConfirm, askPrompt, askAlert } from "../../components/ConfirmDialog";
 
 interface PortalMessage {
   id: string;
@@ -145,7 +145,7 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
                     onChange={async (e) => {
                       const role = e.target.value;
                       const { error } = (await supabase?.from("studio_client_contacts").update({ portal_role: role }).eq("id", ct.id)) || {};
-                      if (error) return window.alert(error.message);
+                      if (error) return void askAlert(error.message);
                       ct.portal_role = role as any;
                       e.target.blur();
                     }}

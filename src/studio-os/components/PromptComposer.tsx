@@ -563,7 +563,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
         <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{heading} <span className="text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{codeLabel}</span></h3>
         <button type="button" onClick={onCancel} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
       </div>
-      <div className="grid gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="grid lg:grid-cols-[1fr_auto] gap-2.5 items-center">
           <input value={v.title} onChange={(e) => set("title", e.target.value)} placeholder="Title — e.g. Opening wide shot" className={inputCls} style={inputStyle} />
           <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />

@@ -6,6 +6,7 @@
  * account signed in under MCP Connectors; status and previews are read back from the MCP.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
@@ -287,7 +288,7 @@ export const WorkspaceScreen: React.FC = () => {
     pushToast?.(`${row?.code || "Prompt"} archived — find it under Archived`, "info", row ? { label: "Undo", duration: 10_000, onClick: () => restore(row, true) } : undefined);
   };
   const deleteForever = async (row: PromptRow) => {
-    if (!window.confirm(`Delete ${row.code} “${row.title}” permanently? This can't be undone.`)) return;
+    if (!await askConfirm(`Delete ${row.code} “${row.title}” permanently? This can't be undone.`)) return;
     setArchived((a) => a.filter((x) => x.id !== row.id));
     const { error } = await supabase.from("studio_prompts").delete().eq("id", row.id);
     if (error) { pushToast?.("Couldn't delete — " + error.message, "warn"); loadArchived(row.project_id); }
@@ -387,31 +388,9 @@ export const WorkspaceScreen: React.FC = () => {
     </AnimatePresence>
   );
 
-  return (
-    <div className="space-y-5 sos-workspace-wide">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="sos-display text-[28px] md:text-[32px] font-semibold tracking-[-0.02em]"><span className="sos-gradient-text">Workspace</span></h1>
-          <p className="text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>
-            Pick a project, work its prompts, generate through your MCPs. Prompts Claude writes land here live.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start md:self-center">
-          <span className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>
-            <span className="sos-live-dot" /> Live with Claude
-          </span>
-          <Btn icon={<RefreshCw className="w-4 h-4" />} onClick={() => load()} aria-label="Refresh">Refresh</Btn>
-        </div>
-      </div>
-
-      {/* Three columns: connectors + projects · prompts · project + Claude. Side columns stick, so long prompts never push the tools away. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-5 items-start">
-        {/* Left */}
-        <div className="space-y-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 xl:row-span-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto sos-scroll-thin pr-0.5">
-          <StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />
-          <aside className="sos-card p-3">
-            <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
+  const [mView, setMView] = useState<"prompts" | "project" | "tools">("prompts");
+  const [sheet, setSheet] = useState(false);
+  const projectFilters = (
           <div className="p-2 space-y-2.5">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
@@ -425,7 +404,9 @@ export const WorkspaceScreen: React.FC = () => {
               <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--sos-text-3)" }} />
             </div>
           </div>
-          <div className="mt-1 max-h-[46vh] xl:max-h-[calc(100vh-430px)] min-h-[160px] overflow-y-auto pr-0.5 space-y-0.5">
+  );
+  const projectList = (where: "desk" | "sheet") => (
+          <div className={where === "desk" ? "mt-1 max-h-[46vh] xl:max-h-[calc(100vh-430px)] min-h-[160px] overflow-y-auto pr-0.5 space-y-0.5" : "space-y-0.5"}>
             {list.length === 0 && <p className="px-3 py-6 text-[13px] text-center" style={{ color: "var(--sos-text-3)" }}>No live projects{clientId !== "all" ? " for this client" : ""}.</p>}
             {list.map((p, i) => {
               const active = current?.id === p.id;
@@ -433,11 +414,11 @@ export const WorkspaceScreen: React.FC = () => {
               const pc = promptCount[p.id] || 0;
               return (
                 <motion.button
-                  key={p.id} type="button" onClick={() => { setProjectId(p.id); setAdding(false); }}
+                  key={p.id} type="button" onClick={() => { setProjectId(p.id); setAdding(false); setSheet(false); setMView("prompts"); }}
                   initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.24, ease: EASE, delay: Math.min(i, 10) * 0.025 }}
                   className="relative w-full text-left px-3 py-2.5 rounded-[14px] group"
                 >
-                  {active && <ActivePill layoutId="ws-project-pill" className="!rounded-[14px]" style={{ background: "var(--sos-violet-soft)", borderRadius: 14 }} />}
+                  {active && <ActivePill layoutId={`ws-project-pill-${where}`} className="!rounded-[14px]" style={{ background: "var(--sos-violet-soft)", borderRadius: 14 }} />}
                   <span className="relative z-[1] flex items-center gap-3">
                     <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 transition-transform group-hover:scale-105"
                       style={active ? { background: "linear-gradient(135deg,#8B6CFF,#5B3FE4 55%,#4338CA)", color: "#fff", boxShadow: "0 6px 16px -8px rgba(91,63,228,.8)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
@@ -456,16 +437,83 @@ export const WorkspaceScreen: React.FC = () => {
               );
             })}
           </div>
+  );
+
+  return (
+    <div className="space-y-5 sos-workspace-wide">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="sos-display text-[28px] md:text-[32px] font-semibold tracking-[-0.02em]"><span className="sos-gradient-text">Workspace</span></h1>
+          <p className="text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>
+            Pick a project, work its prompts, generate through your MCPs. Prompts Claude writes land here live.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 self-start md:self-center">
+          <span className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>
+            <span className="sos-live-dot" /> Live with Claude
+          </span>
+          <Btn icon={<RefreshCw className="w-4 h-4" />} onClick={() => load()} aria-label="Refresh">Refresh</Btn>
+        </div>
+      </div>
+
+      {/* Phone / tablet: app-style bar — project switcher + section tabs */}
+      <div className="lg:hidden sticky top-0 z-30 -mx-4 px-4 pt-1 pb-2 space-y-2" style={{ background: "color-mix(in srgb, var(--sos-bg, var(--sos-surface-2)) 88%, transparent)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
+        <button type="button" onClick={() => setSheet(true)} className="w-full flex items-center gap-3 p-2.5 pr-3 rounded-[16px] border text-left active:scale-[0.99] transition-transform" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+          <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 text-white" style={{ background: "linear-gradient(135deg,#8B6CFF,#5B3FE4 55%,#4338CA)" }}>{current?.code.slice(0, 3) || "—"}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{current?.title || "Pick a project"}</span>
+            <span className="block text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>{current ? `${current.code} · ${clientName(current.client_id) || "—"} · ${projectAll.length} prompts` : "Tap to choose"}</span>
+          </span>
+          <ChevronDown className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
+        </button>
+        <div className="grid grid-cols-3 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }} role="tablist">
+          {([["prompts", "Prompts"], ["project", "Project"], ["tools", "Connectors"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={mView === id} onClick={() => { setMView(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="relative h-9 rounded-full text-[13px] font-semibold" style={{ color: mView === id ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
+              {mView === id && <ActivePill layoutId="ws-mview" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
+              <span className="relative z-[1]">{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <AnimatePresence>
+        {sheet && (
+          <motion.div className="lg:hidden fixed inset-0 z-[70] flex items-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="absolute inset-0" style={{ background: "rgba(10,10,18,.45)", backdropFilter: "blur(4px)" }} onClick={() => setSheet(false)} />
+            <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 320 }}
+              drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, i) => { if (i.offset.y > 90 || i.velocity.y > 600) setSheet(false); }}
+              className="relative w-full max-h-[82vh] rounded-t-[26px] flex flex-col" style={{ background: "var(--sos-surface)", boxShadow: "0 -20px 60px -20px rgba(0,0,0,.35)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+              <div className="pt-2.5 pb-1 grid place-items-center"><span className="w-10 h-1.5 rounded-full" style={{ background: "var(--sos-border)" }} /></div>
+              <div className="px-4 pb-1 flex items-center justify-between">
+                <p className="text-[16px] font-bold" style={{ color: "var(--sos-text-1)" }}>Projects</p>
+                <button type="button" onClick={() => setSheet(false)} className="w-9 h-9 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>
+              </div>
+              <div className="px-2">{projectFilters}</div>
+              <div className="flex-1 overflow-y-auto px-2 pb-4">{projectList("sheet")}</div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Three columns: connectors + projects · prompts · project + Claude. Side columns stick, so long prompts never push the tools away. */}
+      <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-5 items-start">
+        {/* Left */}
+        <div className={`${mView === "tools" ? "" : "hidden"} lg:block space-y-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 xl:row-span-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto sos-scroll-thin pr-0.5`}>
+          <StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />
+          <aside className="hidden lg:block sos-card p-3">
+            <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
+          {projectFilters}
+          {projectList("desk")}
           </aside>
         </div>
 
         {/* Right */}
-        <div className="min-w-0 lg:col-start-2 lg:row-start-1 xl:col-start-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto sos-scroll-thin">
+        <div className={`${mView === "project" ? "" : "hidden"} lg:block min-w-0 lg:col-start-2 lg:row-start-1 xl:col-start-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto sos-scroll-thin`}>
           {projectPanel}
         </div>
 
         {/* Center — the prompts */}
-        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2 xl:row-start-1">
+        <div className={`${mView === "prompts" ? "" : "hidden"} lg:block min-w-0 space-y-4 lg:col-start-2 lg:row-start-2 xl:row-start-1`}>
           {!current ? (
             <div className="sos-card p-10 text-center">
               <Sparkles className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--sos-primary)" }} />
@@ -956,10 +1004,10 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   }, [server?.id, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
   const free = p.settings?.free && m?.freeMode ? m.freeMode : null;
   const cost = free ? null : exact != null ? { total: exact, exact: true } : table ? { total: table.total, exact: false } : null;
-  const go = () => {
+  const go = async () => {
     if (!server) return;
     const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
-    if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.`)) return;
+    if (!await askConfirm({ title: `Generate ${p.code} on ${server.name}?`, confirmLabel: "Generate", icon: "sparkles", tone: "primary", message: `${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.` })) return;
     onStart();
   };
   // Higgsfield only honours Unlimited for requests from Claude chat / Cowork (and ChatGPT), not for apps calling its MCP

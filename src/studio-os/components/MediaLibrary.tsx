@@ -4,6 +4,7 @@
  * A result can be named and marked "reference" so it's offered first when building the next prompt.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Plus, Trash2, X } from "lucide-react";
@@ -139,7 +140,7 @@ export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex:
           </button>
           <a href={it.url} target="_blank" rel="noreferrer" className="h-10 w-10 rounded-xl grid place-items-center text-white" style={{ background: "rgba(255,255,255,.1)" }} title="Open original"><ExternalLink className="w-4 h-4" /></a>
           {onGoToPrompt && <button type="button" onClick={() => onGoToPrompt(it)} className="h-10 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(255,255,255,.1)" }}>{it.promptCode} <ArrowUpRight className="w-3.5 h-3.5" /></button>}
-          {onRemove && <button type="button" onClick={() => { if (window.confirm("Remove this result from the prompt? (The file stays on the MCP.)")) onRemove(it); }} className="h-10 w-10 rounded-xl grid place-items-center" style={{ background: "rgba(255,255,255,.1)", color: "#fca5a5" }} title="Remove result"><Trash2 className="w-4 h-4" /></button>}
+          {onRemove && <button type="button" onClick={async () => { if (await askConfirm("Remove this result from the prompt? (The file stays on the MCP.)")) onRemove(it); }} className="h-10 w-10 rounded-xl grid place-items-center" style={{ background: "rgba(255,255,255,.1)", color: "#fca5a5" }} title="Remove result"><Trash2 className="w-4 h-4" /></button>}
         </div>
         <p className="text-center text-[11px] text-white/45 mt-2">References are offered first in the composer's “From generations” shelf · ← → to browse · Esc to close</p>
       </div>

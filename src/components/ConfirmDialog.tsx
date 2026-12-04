@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AlertTriangle, HelpCircle, Trash2 } from "lucide-react";
+import { AlertTriangle, HelpCircle, Info, Sparkles, Trash2 } from "lucide-react";
 
 type Tone = "danger" | "primary" | "neutral";
 export interface Choice {
@@ -25,6 +25,9 @@ interface Opts {
   tone?: Tone;
   input?: { value?: string; placeholder?: string };
   choices?: Choice[];
+  /** OK-only notice (replaces window.alert). */
+  alert?: boolean;
+  icon?: "sparkles" | "info";
 }
 
 const DANGER = /\b(delete|remove|revoke|reset|disconnect|discard|decline|scrap|lost|cancel this|turn off|free up|unlink)\b/i;
@@ -65,11 +68,12 @@ const Dialog: React.FC<{ o: Opts; done: (v: any) => void }> = ({ o, done }) => {
     return () => window.removeEventListener("keydown", key, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const okLabel = o.confirmLabel || (o.input ? "Save" : tone === "danger" ? (/remove/i.test(o.title || "") ? "Remove" : /delete/i.test(o.title || "") ? "Delete" : "Confirm") : "Confirm");
-  const Icon = tone === "danger" ? (/delete|remove/i.test(o.title || "") ? Trash2 : AlertTriangle) : HelpCircle;
+  const okLabel = o.confirmLabel || (o.alert ? "OK" : o.input ? "Save" : tone === "danger" ? (/remove/i.test(o.title || "") ? "Remove" : /delete/i.test(o.title || "") ? "Delete" : "Confirm") : "Confirm");
+  const Icon = o.icon === "sparkles" ? Sparkles : o.icon === "info" || o.alert ? Info : tone === "danger" ? (/delete|remove/i.test(o.title || "") ? Trash2 : AlertTriangle) : HelpCircle;
   return (
     <div className={`tcs-dlg ${isDark() ? "tcs-dlg-dark" : ""} ${show ? "is-in" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && close(cancelValue)}>
       <div className="tcs-dlg__card" role="alertdialog" aria-modal="true" aria-labelledby="tcs-dlg-title">
+        <span className="tcs-dlg__sheen" aria-hidden />
         <div className={`tcs-dlg__icon tcs-dlg__icon--${tone}`}>
           <Icon className="w-5 h-5" />
         </div>
@@ -99,9 +103,11 @@ const Dialog: React.FC<{ o: Opts; done: (v: any) => void }> = ({ o, done }) => {
           </div>
         ) : (
           <div className="tcs-dlg__row">
-            <button type="button" className="tcs-dlg__btn tcs-dlg__btn--ghost" onClick={() => close(cancelValue)}>
-              {o.cancelLabel || "Cancel"}
-            </button>
+            {!o.alert && (
+              <button type="button" className="tcs-dlg__btn tcs-dlg__btn--ghost" onClick={() => close(cancelValue)}>
+                {o.cancelLabel || "Cancel"}
+              </button>
+            )}
             <button ref={okRef} type="button" className={`tcs-dlg__btn tcs-dlg__btn--${tone}`} onClick={() => close(okValue())}>
               {okLabel}
             </button>
@@ -144,4 +150,9 @@ export function askPrompt(text: string, value = "", extra: Partial<Opts> = {}): 
 /** Several labelled choices. Resolves to the chosen id, or null if cancelled. */
 export function askChoice(o: { title: string; message?: string; choices: Choice[] }): Promise<string | null> {
   return open<string | null>({ ...o, tone: "primary" });
+}
+
+/** Themed notice with a single OK (replaces window.alert). */
+export function askAlert(text: string, extra: Partial<Opts> = {}): Promise<void> {
+  return open<boolean>({ ...split(text), alert: true, tone: "primary", ...extra }).then(() => undefined);
 }

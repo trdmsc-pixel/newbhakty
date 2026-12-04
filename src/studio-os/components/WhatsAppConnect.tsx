@@ -1,5 +1,6 @@
 /** Settings → WhatsApp: connect the WhatSync MCP (OAuth sign-in or API key), see the account, sync. */
 import React, { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Check, KeyRound, Link2, Loader2, LogOut, MessageCircle, RefreshCw } from "lucide-react";
 import { studioApi } from "../api";
@@ -84,7 +85,7 @@ export const WhatsAppConnect: React.FC<{ compact?: boolean; onChange?: () => voi
     setBusy(null);
   };
   const disconnect = async () => {
-    if (!status?.server || !window.confirm("Disconnect WhatsApp? Chats already synced stay in Studio OS.")) return;
+    if (!status?.server || !await askConfirm("Disconnect WhatsApp? Chats already synced stay in Studio OS.")) return;
     await studioApi("/api/studio-os/mcp-auth/disconnect", { body: { server_id: status.server.id } }).catch(() => {});
     if (status.api_key) await studioApi("/api/studio-os/mcp-auth/api-key", { body: { server_id: status.server.id, remove: true } }).catch(() => {});
     reload(); onChange?.();

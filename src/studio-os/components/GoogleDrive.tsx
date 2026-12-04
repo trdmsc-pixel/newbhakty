@@ -3,6 +3,7 @@
  * connected; browse folders, search, upload straight to Drive, copy links, manage who can open a file, send to deliverables.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -65,7 +66,7 @@ export function useDriveAccounts() {
     } catch (e: any) { pushToast?.(e.message, "warn"); }
   };
   const disconnect = async (a: Account) => {
-    if (!window.confirm(`Disconnect ${a.email} from Studio OS? Your files stay in Drive.`)) return;
+    if (!await askConfirm(`Disconnect ${a.email} from Studio OS? Your files stay in Drive.`)) return;
     await studioApi("/api/studio-os/drive/disconnect", { body: { account_id: a.id } }).catch(() => {});
     load();
   };
@@ -278,17 +279,17 @@ export const DriveBrowser: React.FC<{ account: Account; compact?: boolean; curre
     } catch (e: any) { pushToast?.(e.message, "warn"); }
   };
   const newFolder = async () => {
-    const name = window.prompt("Folder name");
+    const name = await askPrompt("Folder name");
     if (!name?.trim()) return;
     try { const r = await call("/api/studio-os/drive/folder", { name: name.trim(), parent_id: folder }); upsert(r.file); } catch (e: any) { pushToast?.(e.message, "warn"); }
   };
   const rename = async (f: DFile) => {
-    const name = window.prompt("Rename", f.name);
+    const name = await askPrompt("Rename", f.name);
     if (!name?.trim() || name === f.name) return;
     try { const r = await call("/api/studio-os/drive/rename", { file_id: f.id, name: name.trim() }); upsert(r.file); } catch (e: any) { pushToast?.(e.message, "warn"); }
   };
   const trash = async (f: DFile) => {
-    if (!window.confirm(`Move “${f.name}” to Drive's trash?`)) return;
+    if (!await askConfirm(`Move “${f.name}” to Drive's trash?`)) return;
     try { await call("/api/studio-os/drive/trash", { file_id: f.id }); setFiles((fs) => fs.filter((x) => x.id !== f.id)); } catch (e: any) { pushToast?.(e.message, "warn"); }
   };
 

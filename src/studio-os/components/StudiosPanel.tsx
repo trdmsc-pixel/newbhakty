@@ -4,6 +4,7 @@
  * so prompts can run on that exact account from here. Claude can also use them as connectors.
  */
 import React, { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, Coins, Copy, ExternalLink, KeyRound, LogIn, LogOut, Pause, Pencil, Play, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { fmtCredits, useMcpBalances } from "./mcpBalance";
@@ -99,7 +100,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   };
   const [keyFor, setKeyFor] = useState<string | null>(null);
   const signOut = async (s: Studio) => {
-    if (!window.confirm(`Disconnect ${s.name}? Studio OS will stop running prompts on that account.`)) return;
+    if (!await askConfirm(`Disconnect ${s.name}? Studio OS will stop running prompts on that account.`)) return;
     await studioApi("/api/studio-os/mcp-auth/disconnect", { body: { server_id: s.id } }).catch(() => {});
     loadConns();
   };
@@ -144,7 +145,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
     await supabase.from("studio_mcp_servers").update({ enabled: !s.enabled }).eq("id", s.id);
   };
   const remove = async (s: Studio) => {
-    if (!window.confirm(`Remove ${s.name} from Studios? (It stays connected in Claude until you remove it there.)`)) return;
+    if (!await askConfirm(`Remove ${s.name} from Studios? (It stays connected in Claude until you remove it there.)`)) return;
     setList((l) => l.filter((x) => x.id !== s.id));
     await supabase.from("studio_mcp_servers").delete().eq("id", s.id);
   };
@@ -324,7 +325,7 @@ const ApiKeyForm: React.FC<{ studio: Studio; conn?: Conn; onClose: () => void; o
     } catch (e: any) { setMsg({ ok: false, text: e.message }); } finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!window.confirm(`Remove the API key for ${studio.name}?`)) return;
+    if (!await askConfirm(`Remove the API key for ${studio.name}?`)) return;
     await studioApi("/api/studio-os/mcp-auth/api-key", { body: { server_id: studio.id, remove: true } }).catch(() => {});
     onSaved(); onClose();
   };

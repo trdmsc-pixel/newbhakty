@@ -46,7 +46,7 @@ import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../re
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ProductionPanel, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
 import { ThemedSelect } from "../components/ThemedSelect";
-import { askConfirm, askPrompt } from "../components/ConfirmDialog";
+import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
 
 // ---------------------------------------------------------------------------
 // Types (mirror the portal_* views — no internal fields exist on these)
@@ -1341,7 +1341,7 @@ const ProjectView: React.FC<{
     setTaskBusy(t.id);
     const { error } = await supabase.rpc("portal_complete_task", { p_task: t.id, p_done: t.status !== "done", p_note: null });
     setTaskBusy(null);
-    if (error) window.alert(/not_permitted/.test(error.message) ? "Your account can view this but can't tick it off." : "Couldn't update. Please try again.");
+    if (error) void askAlert(/not_permitted/.test(error.message) ? "Your account can view this but can't tick it off." : "Couldn't update. Please try again.");
     onChanged();
   };
   const [flash, setFlash] = useState("");
@@ -1714,7 +1714,7 @@ const FilesTab: React.FC<{ projects: PortalProject[]; deliverables: PortalDelive
       const signed = await Promise.all(list.map(async (u) => ({ name: u.name, url: (await supabase!.storage.from("client-uploads").createSignedUrl(u.path, 600)).data?.signedUrl || "" })));
       await downloadZip(signed.filter((x) => x.url), `my-files-${new Date().toISOString().slice(0, 10)}`, setZipPct);
     } catch {
-      window.alert("Couldn't build the zip — please try again.");
+      void askAlert("Couldn't build the zip — please try again.");
     } finally {
       setZipPct(null);
     }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { askConfirm } from "../../components/ConfirmDialog";
 import type { VideoBlock } from "../../types";
 import { adminAuthHeaders } from "../../lib/adminAuth";
 import { SeoPreview } from "./SeoPreview";
@@ -54,7 +55,7 @@ const Research: React.FC<{area: keyof typeof register}> = ({ area }) => {
     } catch(e) { setMessage((e as Error).message); } finally { setBusy(false); }
   }
   async function remove(id: string) {
-    if (!window.confirm("Remove this SEO record?")) return;
+    if (!await askConfirm("Remove this SEO record?")) return;
     setBusy(true);
     try { await request(endpoint + "/" + id, "DELETE"); setRows(prev => prev.filter(x => x.id !== id)); }
     catch(e) { setMessage((e as Error).message); } finally {setBusy(false);}
