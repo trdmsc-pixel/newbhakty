@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "../../components/ConfirmDialog";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
@@ -855,6 +855,14 @@ const PromptPager: React.FC<{
 }> = ({ prompts, view, setView, page, dir, go, render }) => {
   const reduce = useReducedMotion();
   const touch = useCoarsePointer();
+  // Swipe between prompts starts only from "plain" parts of the card. Text being edited, scroll areas (diffs, the
+  // reference row) and form controls keep their own native touch scrolling — the pager must not capture them.
+  const dragControls = useDragControls();
+  const startSwipe = (e: React.PointerEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-no-swipe], textarea, input, select, [contenteditable="true"], .overflow-x-auto, .overflow-y-auto, .overflow-auto')) return;
+    dragControls.start(e);
+  };
   const strip = React.useRef<HTMLDivElement>(null);
   const n = prompts.length;
   const cur = prompts[Math.min(page, n - 1)];
@@ -920,7 +928,8 @@ const PromptPager: React.FC<{
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, x: dir * -48, scale: 0.985 }}
               transition={{ duration: 0.32, ease: EASE }}
-              drag={reduce || !touch ? false : "x"} dragConstraints={{ left: 0, right: 0 }} dragElastic={0.12} dragSnapToOrigin
+              drag={reduce || !touch ? false : "x"} dragListener={false} dragControls={dragControls} onPointerDown={startSwipe} dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }} dragElastic={0.12} dragSnapToOrigin
               onDragEnd={(_, info) => { if (info.offset.x < -90 && page < n - 1) go(page + 1, 1); else if (info.offset.x > 90 && page > 0) go(page - 1, -1); }}>
               {render(cur)}
             </motion.div>
@@ -1190,7 +1199,7 @@ const PromptCard: React.FC<{
       </div>
 
       {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {refs.length > 0 && <div className="mt-3"><ReferenceTray refs={refs} model={model} /></div>}
+      {refs.length > 0 && <div className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} /></div>}
       {(
         <>
         {p.revised_by === "claude" && p.revision_note && !shown && (

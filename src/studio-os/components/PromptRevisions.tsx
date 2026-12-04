@@ -162,7 +162,7 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
                 {b.note && <p style={{ color: b.source === "claude" ? CLAUDE_REV.fg : "var(--sos-text-2)" }}><b>{b.source === "claude" ? "Claude's fix:" : "Change:"}</b> {b.note}</p>}
               </div>
             )}
-            <div className="mt-2 rounded-xl p-3 max-h-[340px] overflow-y-auto sos-scroll-thin" style={{ background: "var(--sos-surface-2)" }}>
+            <div data-no-swipe className="sos-diff-box mt-2 rounded-xl p-3 pb-4 max-h-[340px] overflow-y-auto sos-scroll-thin break-words" style={{ background: "var(--sos-surface-2)", overscrollBehavior: "contain" }}>
               <DiffText parts={parts} />
               {(a.negative || "") !== (b.negative || "") && (
                 <div className="mt-2 pt-2 border-t text-[12px]" style={{ borderColor: "var(--sos-border)" }}>

@@ -122,7 +122,7 @@ export const MentionText: React.FC<{ text: string; refs: PromptRef[]; className?
 };
 
 /* ---------- editor with highlight backdrop + @ autocomplete ---------- */
-const EDITOR_TEXT = "text-[14px] leading-[1.7] pl-4 pr-12 py-3.5 whitespace-pre-wrap break-words font-[inherit] tracking-normal";
+const EDITOR_TEXT = "sos-editor-text text-[14px] leading-[1.7] pl-4 pr-12 py-3.5 whitespace-pre-wrap break-words font-[inherit] tracking-normal";
 
 /** One-tap copy of a whole prompt — sits in the top-right corner of a prompt box. */
 export const CopyTextButton: React.FC<{ text: string; className?: string; label?: string }> = ({ text, className = "", label = "Copy prompt" }) => {
@@ -149,6 +149,52 @@ export const CopyTextButton: React.FC<{ text: string; className?: string; label?
   );
 };
 
+/**
+ * Horizontal row that scrolls by touch to its last item. It is excluded from the prompt pager's swipe (data-no-swipe),
+ * contains horizontal overscroll (no page shift / browser back), and shows fades plus a "+N" button while items are
+ * offscreen. Taps on items still work: browsers don't fire click after a scroll gesture.
+ */
+export const HScrollRow: React.FC<{ count: number; children: React.ReactNode }> = ({ count, children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ l: false, r: false, hidden: 0 });
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const right = el.scrollLeft + el.clientWidth;
+    const box = el.getBoundingClientRect();
+    let hidden = 0;
+    for (const c of Array.from(el.children) as HTMLElement[]) { const r = c.getBoundingClientRect(); if (r.right > box.right + 2) hidden++; }
+    setEdge({ l: el.scrollLeft > 4, r: right < el.scrollWidth - 4, hidden });
+  }, []);
+  useLayoutEffect(() => { update(); }, [count, update]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update); ro.observe(el);
+    return () => ro.disconnect();
+  }, [update]);
+  const nudge = (d: 1 | -1) => ref.current?.scrollBy({ left: d * Math.max(140, ref.current.clientWidth * 0.8), behavior: "smooth" });
+  return (
+    <div className="relative min-w-0 max-w-full">
+      <motion.div ref={ref} layoutScroll data-no-swipe onScroll={update}
+        className="flex gap-2 overflow-x-auto pb-1 sos-scroll-thin"
+        style={{ overscrollBehaviorX: "contain", touchAction: "pan-x pan-y", scrollSnapType: "x proximity", WebkitOverflowScrolling: "touch" } as React.CSSProperties}>
+        {children}
+      </motion.div>
+      {edge.l && <span aria-hidden className="pointer-events-none absolute left-0 top-0 bottom-1 w-6" style={{ background: "linear-gradient(90deg, var(--sos-surface), transparent)" }} />}
+      {edge.r && (
+        <>
+          <span aria-hidden className="pointer-events-none absolute right-0 top-0 bottom-1 w-12" style={{ background: "linear-gradient(270deg, var(--sos-surface), transparent)" }} />
+          <button type="button" onClick={() => nudge(1)} className="absolute right-1 top-1/2 -translate-y-1/2 h-7 min-w-7 px-2 rounded-full text-[11px] font-bold sos-tabular shadow"
+            style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)", border: "1px solid var(--sos-border)" }} aria-label={`${edge.hidden} more reference${edge.hidden === 1 ? "" : "s"} — scroll right`}>
+            {edge.hidden > 0 ? `+${edge.hidden}` : "›"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+};
+
 export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => void; refs: PromptRef[]; placeholder?: string; autoFocus?: boolean; onRequestRef?: (t: RefType) => void }> = ({ value, onChange, refs, placeholder, autoFocus, onRequestRef }) => {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [menu, setMenu] = useState<{ start: number; query: string; x: number; y: number } | null>(null);
@@ -156,12 +202,30 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
   const [hi, setHi] = useState(0);
   const keys = new Set(refs.map((r) => r.key));
 
+  // Desktop: the box grows with the text (unchanged). Touch screens: it grows up to about half the visible screen,
+  // then scrolls inside itself, so a long prompt can be swiped from first line to last and the caret stays in view
+  // above the on-screen keyboard. The highlight layer follows the textarea's scroll position.
+  const coarse = useMemo(() => typeof window !== "undefined" && !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches, []);
+  const overlay = useRef<HTMLDivElement>(null);
+  const [vh, setVh] = useState(() => (typeof window !== "undefined" ? window.visualViewport?.height || window.innerHeight : 800));
+  useEffect(() => {
+    if (!coarse) return;
+    const vv = window.visualViewport;
+    const on = () => setVh(vv?.height || window.innerHeight);
+    vv?.addEventListener("resize", on); window.addEventListener("resize", on);
+    return () => { vv?.removeEventListener("resize", on); window.removeEventListener("resize", on); };
+  }, [coarse]);
+  const syncScroll = () => { const el = ta.current; if (el && overlay.current) overlay.current.scrollTop = el.scrollTop; };
   useLayoutEffect(() => {
     const el = ta.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.max(el.scrollHeight, 168)}px`;
-  }, [value]);
+    const full = Math.max(el.scrollHeight, 168);
+    const cap = coarse ? Math.max(168, Math.round(vh * 0.55)) : Infinity;
+    el.style.height = `${Math.min(full, cap)}px`;
+    el.style.overflowY = full > cap ? "auto" : "hidden";
+    syncScroll();
+  }, [value, coarse, vh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const options = useMemo(() => {
     if (!menu) return [];
@@ -184,7 +248,7 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
         mark.textContent = "@";
         mr.appendChild(mark);
         x = mark.offsetLeft;
-        y = mark.offsetTop + mark.offsetHeight + 6;
+        y = mark.offsetTop - el.scrollTop + mark.offsetHeight + 6;
       }
       const maxX = Math.max(8, el.clientWidth - 300);
       setMenu({ start: m.index, query: m[1], x: Math.min(Math.max(8, x - 8), maxX), y });
@@ -210,7 +274,7 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
   return (
     <div className="relative">
       <div className="relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
-        <div aria-hidden className={`absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`} style={{ color: "var(--sos-text-1)" }}>
+        <div ref={overlay} aria-hidden className={`absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`} style={{ color: "var(--sos-text-1)" }}>
           {value ? splitMentions(value).map((p, i) => (p.key ? <span key={i} style={mentionStyle(keys.has(p.key), p.key.replace(/\d+$/, ""))}>{p.t}</span> : <React.Fragment key={i}>{p.t}</React.Fragment>)) : <span style={{ color: "var(--sos-text-3)" }}>{placeholder}</span>}
           {"​"}
         </div>
@@ -224,6 +288,7 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
           onChange={(e) => { onChange(e.target.value); requestAnimationFrame(detect); }}
           onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) detect(); }}
           onClick={detect}
+          onScroll={syncScroll}
           onBlur={() => setTimeout(() => setMenu(null), 150)}
           onKeyDown={(e) => {
             if (!menu) return;
@@ -233,8 +298,10 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
             if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => (h - 1 + options.length) % options.length); }
             if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insert(options[hi].key); }
           }}
+          data-no-swipe
           className={`relative block w-full bg-transparent outline-none resize-none overflow-hidden ${EDITOR_TEXT}`}
-          style={{ color: "transparent", caretColor: "var(--sos-text-1)" }}
+          // contain: reaching the first/last line doesn't drag the page behind; pan-y: vertical swipes scroll the text
+          style={{ color: "transparent", caretColor: "var(--sos-text-1)", overscrollBehavior: "contain", touchAction: "pan-y", WebkitOverflowScrolling: "touch" } as React.CSSProperties}
         />
       </div>
 
@@ -350,11 +417,11 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
       </AnimatePresence>
 
       {refs.length > 0 && (
-        <motion.div layout className="flex gap-2 overflow-x-auto pb-1">
+        <HScrollRow count={refs.length}>
           <AnimatePresence initial={false}>
             {refs.map((r) => (
               <motion.div key={r.key} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
-                className="group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+                className="group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
                 <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
                   <div className="relative w-full h-[76px] rounded-xl overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
@@ -364,7 +431,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                   </div>
                   <p className="mt-1 px-0.5 text-[11.5px] font-medium truncate" style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>
-                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="absolute right-8 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
+                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="sos-touch-show absolute right-8 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
                 {r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false && (
                   <div className="mt-1 flex gap-0.5 p-0.5 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
                     {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {
@@ -377,11 +444,11 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                     })}
                   </div>
                 )}
-                {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className="absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
+                {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className="sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
               </motion.div>
             ))}
           </AnimatePresence>
-        </motion.div>
+        </HScrollRow>
       )}
       {model.note && editable && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{model.note}</p>}
     </div>
@@ -584,7 +651,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   );
 
   return (
-    <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
+    <div data-no-swipe className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
       <span className="sos-orb" style={{ width: 200, height: 200, right: -70, top: -90, background: "color-mix(in srgb, var(--sos-primary-fill) 25%, transparent)" }} />
       <div className="flex items-center justify-between mb-3">
         <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{heading} <span className="text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{codeLabel}</span></h3>

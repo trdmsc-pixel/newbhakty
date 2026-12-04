@@ -290,7 +290,8 @@
 @media (max-width: 767px) {
   .studio-os-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   .studio-os-root textarea,
-  .studio-os-root select {
+  .studio-os-root select,
+  .studio-os-root .sos-editor-text {
     font-size: 16px !important;
   }
 }
@@ -714,3 +715,9 @@
 @keyframes sos-shimmer-move { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .sos-shimmer { background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--sos-text-1) 7%, transparent) 50%, transparent 70%) 0 0 / 200% 100%; animation: sos-shimmer-move 1.3s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sos-shimmer { animation: none; } }
+
+/* Touch screens have no hover: show per-item controls (remove / open) that are hover-revealed on desktop. */
+@media (hover: none) { .studio-os-root .sos-touch-show { opacity: 1 !important; } }
+/* Version diff: on touch screens let the whole diff flow in the page (one scroller — the page) instead of a nested
+   340px box that fights the page for vertical swipes and can hide the last lines. Desktop keeps the box. */
+@media (hover: none) { .studio-os-root .sos-diff-box { max-height: none !important; overflow: visible !important; } }
