@@ -592,7 +592,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
         </div>
 
-        <div className="rounded-2xl p-3 grid gap-2.5" style={{ background: "var(--sos-surface-2)" }}>
+        <div className="rounded-2xl p-3 grid grid-cols-[minmax(0,1fr)] gap-2.5" style={{ background: "var(--sos-surface-2)" }}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold mr-1" style={{ color: "var(--sos-text-2)" }}><Server className="w-3.5 h-3.5" /> Run on</span>
             <Pills id={`${codeLabel}-mcp`} value={v.mcp || ""} onChange={(id) => pickServer(id)} options={[...servers.map((s) => ({ id: s.id, label: s.name })), { id: "", label: "Any" }]} />

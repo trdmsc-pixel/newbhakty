@@ -650,7 +650,11 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
   const name = String(label || s.model || "this model").replace(/\s*\(default\)/i, "");
   const res = s.resolution ? String(s.resolution) : undefined;
   const secs = parseInt(String(s.duration || ""), 10) || 5;
-  const others = (rows || []).filter((r: any) => r !== row).flatMap((r: any) => [r.model_id, String(r.label || "").replace(/\(default\)/i, "")]);
+  // Every model the price text could be about — synced rows and every model the tools' own text names — so a sentence
+  // about "Seedance 2.5 Flash" is never read as Seedance 2.5's price, even if Flash isn't synced.
+  const named = gen.flatMap((t) => modelsFromDescription(t, kind, srv.name)).filter((f) => f.model_id !== "default");
+  const others = [...(rows || []).filter((r: any) => r !== row).flatMap((r: any) => [r.model_id, String(r.label || "").replace(/\(default\)/i, "")]),
+    ...named.filter((f) => f.model_id !== String(s.model || "")).flatMap((f) => [f.model_id, f.label || ""])].filter((x) => normId(x) !== normId(name));
   const m = { id: String(s.model || ""), label, others, kind, resolution: res, seconds: secs };
   const warnings = refWarnings(gen[0], body.references || [], srv.name);
   const out = (credits: number | null, basis?: string, note?: string): Estimate => ({ credits, unit: "credits", exact: false, estimate: true, basis, note, balance, ...(warnings.length ? { warnings } : {}) });
