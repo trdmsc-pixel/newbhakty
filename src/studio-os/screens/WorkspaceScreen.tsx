@@ -13,7 +13,7 @@ import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
-  Infinity as InfinityIcon, Moon,
+  Infinity as InfinityIcon, Moon, ScrollText,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
@@ -28,12 +28,13 @@ import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type 
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptHandle, ScriptPanel, useScript } from "../components/ScriptPanel";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
+import { GenMeter, useGenPercent } from "../components/GenProgress";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 
 /* ---------- data ---------- */
 type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
-interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number; project_url?: string | null; share_url?: string | null; progress?: string | null }
+interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number; project_url?: string | null; share_url?: string | null; progress?: string | null; percent?: number | null; percent_live?: boolean }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
@@ -484,7 +485,8 @@ export const WorkspaceScreen: React.FC = () => {
 
       {/* Phone / tablet: app-style bar — project switcher + section tabs */}
       <div className="lg:hidden sticky top-0 z-30 -mx-4 px-4 pt-1 pb-2 space-y-2" style={{ background: "color-mix(in srgb, var(--sos-bg, var(--sos-surface-2)) 88%, transparent)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
-        <button type="button" onClick={() => setSheet(true)} className="w-full flex items-center gap-3 p-2.5 pr-3 rounded-[16px] border text-left active:scale-[0.99] transition-transform" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+        <div className="flex items-stretch gap-2">
+        <button type="button" onClick={() => setSheet(true)} className="flex-1 min-w-0 flex items-center gap-3 p-2.5 pr-3 rounded-[16px] border text-left active:scale-[0.99] transition-transform" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
           <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 text-white" style={{ background: "var(--sos-grad)" }}>{current?.code.slice(0, 3) || "—"}</span>
           <span className="min-w-0 flex-1">
             <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{current?.title || "Pick a project"}</span>
@@ -492,6 +494,16 @@ export const WorkspaceScreen: React.FC = () => {
           </span>
           <ChevronDown className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
         </button>
+        {current && (
+          <button type="button" onClick={() => setScriptOpen(true)} aria-label={sc.script ? "Open script" : "Add script"} title="Script"
+            className="relative w-[58px] shrink-0 rounded-[16px] border flex flex-col items-center justify-center gap-0.5 active:scale-[0.96] transition-transform"
+            style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-primary)" }}>
+            <ScrollText className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold" style={{ color: "var(--sos-text-2)" }}>{sc.script ? "Script" : "Add"}</span>
+            {sc.script && scriptMissing > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] font-bold sos-tabular" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" }}>{scriptMissing}</span>}
+          </button>
+        )}
+        </div>
         <div className="grid grid-cols-3 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }} role="tablist">
           {([["prompts", "Prompts"], ["project", "Project"], ["tools", "Connectors"]] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={mView === id} onClick={() => { setMView(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="relative h-9 rounded-full text-[13px] font-semibold" style={{ color: mView === id ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
@@ -620,7 +632,7 @@ export const WorkspaceScreen: React.FC = () => {
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} onFix={() => { focusPrompt(p.id); setTimeout(() => document.getElementById("ws-fix")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => { focusPrompt(p.id); setTimeout(() => document.getElementById("ws-fix")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
                           episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={() => setApproveFor({ id: p.id })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       />
                     )}
@@ -784,6 +796,28 @@ const PromptPager: React.FC<{
   );
 };
 
+/** Height-animated reveal: measures its content and springs between a clamp and full height (no layout scaling). */
+const Collapsible: React.FC<{ open: boolean; collapsedHeight: number; children: React.ReactNode }> = ({ open, collapsedHeight, children }) => {
+  const inner = React.useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState<number | null>(null);
+  React.useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setFull(el.scrollHeight));
+    ro.observe(el);
+    setFull(el.scrollHeight);
+    return () => ro.disconnect();
+  }, []);
+  const clamp = full != null && full > collapsedHeight + 4;
+  const h = !clamp ? "auto" : open ? full! : collapsedHeight;
+  return (
+    <motion.div initial={false} animate={{ height: h }} transition={{ type: "spring", stiffness: 260, damping: 32, mass: 0.8 }}
+      className="relative overflow-hidden" style={!open && clamp ? { WebkitMaskImage: "linear-gradient(#000 62%, transparent)", maskImage: "linear-gradient(#000 62%, transparent)" } : undefined}>
+      <div ref={inner}>{children}</div>
+    </motion.div>
+  );
+};
+
 /* ---------- prompt card ---------- */
 const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
@@ -791,7 +825,8 @@ const PromptCard: React.FC<{
   library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
   episodes?: number; hubAssets?: HubAsset[]; onApprove?: () => void; onOpenHub?: (a: HubAsset) => void;
   beats?: import("../scripts/parseScript").ScriptBeat[]; scriptVersion?: number; onShowBeat?: (id: string) => void;
-}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat }) => {
+  onLocal?: (c: Partial<PromptRow>) => void;
+}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat, onLocal }) => {
   const [editing, setEditing] = useState(false);
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -800,15 +835,25 @@ const PromptCard: React.FC<{
   const [adding, setAdding] = useState<string | null>(null); // what's happening while a result is added
   const [addErr, setAddErr] = useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
-  const [gen, setGen] = useState<Generation | null>(p.generation || null);
-  useEffect(() => { setGen(p.generation || null); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [gen, setGenRaw] = useState<Generation | null>(p.generation || null);
+  // While a new run starts, the DB (and realtime) can still hand back the previous run for a moment —
+  // ignore that so the live meter never blinks out between "Generate" and the first real status.
+  const stale = React.useRef<string | null>(null);
+  const take = useCallback((g: Generation | null | undefined) => {
+    if (!g) return;
+    if (stale.current && g.started_at === stale.current) return;
+    setGenRaw(g);
+  }, []);
+  useEffect(() => { take(p.generation); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
-  const checkStatus = async () => {
-    try {
-      const r = await studioApi<{ generation: Generation | null }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
-      if (r.generation) setGen(r.generation);
-    } catch { /* leave as is */ }
-  };
+  const poll = useCallback(async () => {
+    const r = await studioApi<{ generation: Generation | null; results?: MediaResult[] }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
+    take(r.generation);
+    // Show finished files at once instead of waiting for the list to re-sync.
+    if (r.results?.length && r.generation?.status === "completed") onLocal?.({ results: r.results as any, status: p.status === "approved" ? "approved" : "generated" });
+    return r.generation;
+  }, [p.id, p.status, take, onLocal]);
+  const checkStatus = async () => { try { await poll(); } catch { /* leave as is */ } };
   // A submit marked failed only because the job id came back in prose: fetch its real status (free) instead of re-generating.
   useEffect(() => { if (gen && isRecoverable(gen)) checkStatus(); }, [gen?.status, gen?.error]); // eslint-disable-line react-hooks/exhaustive-deps
   // Credits move when a job finishes — re-read that MCP's balance so every chip is current.
@@ -816,26 +861,27 @@ const PromptCard: React.FC<{
   useEffect(() => {
     if (!live) return;
     let stop = false;
+    let t: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      try {
-        const r = await studioApi<{ generation: Generation | null }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
-        if (!stop && r.generation) setGen(r.generation);
-      } catch { /* keep polling */ }
+      if (stop) return;
+      if (!document.hidden) { try { await poll(); } catch { /* keep polling */ } }
+      if (!stop) t = setTimeout(tick, 2500);
     };
-    const t = setInterval(tick, 5000);
     tick();
-    return () => { stop = true; clearInterval(t); };
-  }, [live, p.id]);
+    return () => { stop = true; clearTimeout(t); };
+  }, [live, poll]);
   const start = async () => {
-    setGen({ server_id: "", server: gen?.server || "", status: "submitting", started_at: new Date().toISOString(), previews: [] });
+    stale.current = gen?.started_at || p.generation?.started_at || null;
+    setGenRaw({ server_id: gen?.server_id || "", server: gen?.server || "", params: gen?.params, status: "submitting", started_at: new Date().toISOString(), previews: [], percent: 0, percent_live: false });
     try {
       await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
-      setGen((g) => (g ? { ...g, status: "queued" } : g));
+      setGenRaw((g) => (g && g.status === "submitting" ? { ...g, status: "queued" } : g));
     } catch (e: any) {
-      setGen((g) => ({ ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
+      setGenRaw((g) => ({ ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
     }
   };
-  const long = p.prompt.length > 320;
+  const setGen = setGenRaw;
+  const long = p.prompt.length + (p.negative?.length || 0) > 320;
   const tool = p.tool !== "any" ? TOOLS[p.tool] : null;
   const results = p.results || [];
 
@@ -888,7 +934,6 @@ const PromptCard: React.FC<{
 
   return (
     <motion.article id={`prompt-${p.id}`}
-      layout
       initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
       transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
       className="sos-card p-4 md:p-5 group"
@@ -941,9 +986,11 @@ const PromptCard: React.FC<{
         )}
         <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute top-2.5 right-2.5" />
-          <MentionText text={shown ? shown.text : p.prompt} refs={refs} className={`pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words ${!expanded && long ? "line-clamp-5" : ""}`} style={{ color: "var(--sos-text-1)" }} />
-          {(shown ? shown.negative : p.negative) && (expanded || !long) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}
-          {long && <button type="button" onClick={() => setExpanded((x) => !x)} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
+          <Collapsible open={expanded || !long} collapsedHeight={115}>
+            <MentionText text={shown ? shown.text : p.prompt} refs={refs} className="pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }} />
+            {(shown ? shown.negative : p.negative) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}
+          </Collapsible>
+          {long && <button type="button" onClick={() => { const closing = expanded; setExpanded(!expanded); if (closing) setTimeout(() => { const el = document.getElementById(`prompt-${p.id}`); const r = el?.getBoundingClientRect(); if (el && r && r.top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>
         {!!p.revision && (
           <VersionBar p={p} onShow={(text, negative) => setShown(text ? { text, negative } : null)}
@@ -952,7 +999,7 @@ const PromptCard: React.FC<{
         </>
       )}
 
-      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
+      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
 
       {results.length > 0 && (
         <ResultsGallery
@@ -1035,6 +1082,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   const secs = parseInt(String(p.settings?.duration || ""), 10) || 5;
   const table = m ? creditsFor(m.cps, p.settings?.resolution, p.kind === "image" ? 1 : secs) : null;
   const busy = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const { pct: busyPct } = useGenPercent(busy ? gen : null, p.kind === "image" ? "image" : "video");
   // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
   const [exact, setExact] = useState<number | null>(null);
   useEffect(() => {
@@ -1070,7 +1118,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   return (
     <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
-      {busy ? "Generating…" : `Generate${server ? ` on ${server.name}` : ""}`}
+      {busy ? <span className="sos-tabular">Generating {Math.round(busyPct)}%</span> : `Generate${server ? ` on ${server.name}` : ""}`}
       {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
       {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
@@ -1082,63 +1130,56 @@ const GEN_STEPS: { id: GenStatus; label: string }[] = [
 ];
 /** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
 const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:/i.test(g.error || "");
-const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, onRetry, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
-  const [now, setNow] = useState(Date.now());
+const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onRetry: () => void; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, kind = "video", onRetry, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
   const live = ["submitting", "queued", "processing"].includes(gen.status);
-  useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
-  const secs = gen.started_at ? Math.max(0, Math.round(((live ? now : new Date(gen.updated_at || now).getTime()) - new Date(gen.started_at).getTime()) / 1000)) : 0;
+  const { pct, real, secs } = useGenPercent(gen, kind === "image" ? "image" : "video");
   const idx = GEN_STEPS.findIndex((s) => s.id === gen.status);
   const failed = gen.status === "failed";
   const previews = gen.previews || [];
-  if (gen.status === "completed") {
-    return (
-      <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
-        <div className="mt-3 flex items-center gap-2 h-9 px-2.5 rounded-xl" style={{ background: "var(--sos-ok-bg)" }}>
+  // Seen live in this session → finish on the meter (100% + burst) before folding into the compact line.
+  const sawLive = React.useRef(live);
+  if (live) sawLive.current = true;
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (gen.status !== "completed" || !sawLive.current) return;
+    sawLive.current = false;
+    setCelebrate(true);
+    const t = setTimeout(() => setCelebrate(false), 1900);
+    return () => clearTimeout(t);
+  }, [gen.status]);
+  const meta = gen.server ? <span className="font-medium" style={{ color: "var(--sos-text-3)" }}> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null;
+  return (
+    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.32, ease: EASE }} className="overflow-hidden">
+      <AnimatePresence mode="popLayout" initial={false}>
+      {gen.status === "completed" && !celebrate ? (
+        <motion.div key="done" initial={{ opacity: 0, y: 6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }}
+          className="mt-3 flex items-center gap-2 h-9 px-2.5 rounded-xl" style={{ background: "var(--sos-ok-bg)" }}>
           <Check className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-ok-text)" }} />
           <p className="text-[12.5px] font-semibold truncate min-w-0" style={{ color: "var(--sos-ok-text)" }}>
             Generated{gen.server ? <span className="font-medium opacity-80"> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
           </p>
           {gen.adjusted && <span className="shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} title={gen.adjusted}><AlertTriangle className="w-3 h-3" />Settings adjusted</span>}
           {(gen.share_url || gen.project_url) && <a href={(gen.share_url || gen.project_url)!} target="_blank" rel="noreferrer noopener" className="shrink-0 text-[11.5px] font-semibold underline" style={{ color: "var(--sos-ok-text)" }}>Open in {gen.server}</a>}
-          {gen.credits_used != null && <span className="ml-auto shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
-          <span className={`${gen.credits_used != null ? "" : "ml-auto "}shrink-0 text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
+          {gen.credits_used != null && <span className="ml-auto shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
+          <span className={`${gen.credits_used != null ? "" : "ml-auto "}shrink-0 text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(Math.floor(secs % 60)).padStart(2, "0")}</span>
           <button type="button" onClick={onDismiss} className="p-1 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>
-        </div>
-      </motion.div>
-    );
-  }
-  return (
-    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
-      <div className={`mt-3 rounded-2xl p-3.5 relative overflow-hidden ${live ? "sos-aurora" : ""}`} style={{ background: failed ? "var(--sos-danger-bg)" : "var(--sos-surface-2)" }}>
-        <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-full grid place-items-center shrink-0" style={{ background: failed ? "rgba(220,38,38,.14)" : gen.status === "completed" ? "var(--sos-ok-bg)" : "color-mix(in srgb, var(--sos-primary-fill) 14%, transparent)", color: failed ? "var(--sos-danger-text)" : gen.status === "completed" ? "var(--sos-ok-text)" : "var(--sos-primary)" }}>
-            {failed ? <AlertTriangle className="w-3.5 h-3.5" /> : gen.status === "completed" ? <Check className="w-3.5 h-3.5" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-          </span>
-          <p className="text-[13px] font-semibold" style={{ color: failed ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>
-            {failed ? "Generation failed" : gen.status === "completed" ? "Generated" : gen.progress || GEN_STEPS[idx]?.label || "Working"}{gen.server ? <span className="font-medium" style={{ color: "var(--sos-text-3)" }}> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
-          </p>
-          {gen.project_url && <a href={gen.project_url} target="_blank" rel="noreferrer noopener" className="text-[11.5px] font-semibold underline shrink-0" style={{ color: "var(--sos-primary)" }}>Open in {gen.server}</a>}
-          {gen.credits_used != null && <span className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
-          <span className={`${gen.credits_used != null ? "" : "ml-auto "}text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
-          {!live && <button type="button" onClick={onDismiss} className="p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>}
-        </div>
-        {!failed && (
-          <div className="mt-3 grid grid-cols-4 gap-1.5">
-            {GEN_STEPS.map((s, i) => {
-              const done = i < idx || gen.status === "completed";
-              const on = i === idx && live;
-              return (
-                <div key={s.id}>
-                  <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--sos-border)" }}>
-                    <motion.div className="h-full rounded-full" initial={false} animate={{ width: done ? "100%" : on ? ["15%", "85%", "15%"] : "0%" }}
-                      transition={on ? { duration: 2.4, repeat: Infinity, ease: "easeInOut" } : { duration: 0.4, ease: EASE }}
-                      style={{ background: "var(--sos-grad-x)" }} />
-                  </div>
-                  <p className="mt-1 text-[10.5px] font-semibold" style={{ color: done || on ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{s.label}</p>
-                </div>
-              );
-            })}
+        </motion.div>
+      ) : (
+      <motion.div key="live" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.25, ease: EASE }}
+        className={`mt-3 rounded-2xl p-3.5 relative overflow-hidden ${live ? "sos-aurora" : ""}`} style={{ background: failed ? "var(--sos-danger-bg)" : "var(--sos-surface-2)" }}>
+        {failed ? (
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-full grid place-items-center shrink-0" style={{ background: "rgba(220,38,38,.14)", color: "var(--sos-danger-text)" }}><AlertTriangle className="w-3.5 h-3.5" /></span>
+            <p className="text-[13px] font-semibold" style={{ color: "var(--sos-danger-text)" }}>Generation failed{meta}</p>
+            <button type="button" onClick={onDismiss} className="ml-auto p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>
           </div>
+        ) : (
+          <>
+            <GenMeter pct={pct} real={real} done={gen.status === "completed"} secs={secs}
+              label={gen.status === "completed" ? "Generated — bringing it in" : gen.progress || GEN_STEPS[idx]?.label || "Working"} sub={meta}
+              steps={GEN_STEPS.map((s, i) => ({ label: s.label, done: i < idx || gen.status === "completed", on: i === idx && live }))} />
+            {gen.project_url && <a href={gen.project_url} target="_blank" rel="noreferrer noopener" className="mt-2 inline-block text-[11.5px] font-semibold underline" style={{ color: "var(--sos-primary)" }}>Open in {gen.server}</a>}
+          </>
         )}
         {failed && (
           <div className="mt-2 flex items-start gap-2">
@@ -1167,8 +1208,10 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onCheck?
           </div>
         )}
         {gen.adjusted && !failed && <p className="mt-2 text-[11.5px] flex items-center gap-1.5" style={{ color: "var(--sos-warn-text)" }}><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{gen.adjusted}</p>}
-        {live && previews.length === 0 && <p className="mt-2 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Checking {gen.server || "the MCP"} every few seconds — previews appear here as soon as they're ready. You can leave this page.</p>}
-      </div>
+        {live && previews.length === 0 && <p className="mt-2 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{real ? `Live progress from ${gen.server || "the MCP"}` : `Checking ${gen.server || "the MCP"} every few seconds`} — previews appear here as soon as they're ready. You can leave this page.</p>}
+      </motion.div>
+      )}
+      </AnimatePresence>
     </motion.div>
   );
 };

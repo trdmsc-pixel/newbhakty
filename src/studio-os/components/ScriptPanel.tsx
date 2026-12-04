@@ -414,8 +414,8 @@ export const ScriptPanel: React.FC<{
 /** Edge tab that opens the panel (always visible). */
 export const ScriptHandle: React.FC<{ onOpen: () => void; has: boolean; missing: number; label: string }> = ({ onOpen, has, missing, label }) => (
   <motion.button type="button" onClick={onOpen} initial={{ x: 40 }} animate={{ x: 0 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
-    className="fixed z-[55] right-0 bottom-24 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 flex lg:flex-col items-center gap-1.5 pl-3 pr-2.5 py-2.5 lg:px-2 lg:py-3 rounded-l-2xl text-[12px] font-bold"
-    style={{ background: "var(--sos-primary-fill)", color: "#fff", boxShadow: "0 10px 30px -10px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }} title="Script (S)" aria-label="Open script">
+    className="fixed z-[55] right-0 top-1/2 hidden lg:flex lg:flex-col items-center gap-1.5 pl-3 pr-2.5 py-2.5 lg:px-2 lg:py-3 rounded-l-2xl text-[12px] font-bold"
+    style={{ y: "-50%", background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)", boxShadow: "0 10px 30px -10px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }} title="Script (S)" aria-label="Open script">
     <ScrollText className="w-4 h-4" />
     <span className="lg:[writing-mode:vertical-rl] lg:rotate-180">{has ? `Script · ${label}` : "Add script"}</span>
     {has && missing > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] sos-tabular" style={{ background: "#fff", color: "var(--sos-primary)" }}>{missing}</span>}

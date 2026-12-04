@@ -146,7 +146,23 @@ function findError(result: any): string | null {
   for (const p of payloads(result)) if (p?.unlim_choice) return "Higgsfield asks whether to use free unlimited generations — choose in Higgsfield, or generate again.";
   return null;
 }
-type Job = { job_id: string; status: string; urls: string[]; error?: string };
+type Job = { job_id: string; status: string; urls: string[]; error?: string; pct?: number };
+/** A progress value as an MCP reports it — 0.42, 42, "42%", "42.5" — as 0–100, or undefined. */
+function toPct(v: unknown): number | undefined {
+  if (v == null || typeof v === "boolean") return undefined;
+  const m = typeof v === "number" ? v : Number(String(v).match(/(\d+(?:\.\d+)?)/)?.[1]);
+  if (!Number.isFinite(m) || m < 0) return undefined;
+  const pct = m <= 1 && !/%/.test(String(v)) && (typeof v !== "number" || !Number.isInteger(v)) ? m * 100 : m;
+  return pct > 100 ? undefined : Math.round(pct * 10) / 10;
+}
+const PCT_KEY = /^(progress|percent|percentage|progress_percent(age)?|progress_rate|completion|completion_rate|pct)$/i;
+function pctIn(v: any): number | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  for (const [k, x] of Object.entries(v)) if (PCT_KEY.test(k)) { const p = toPct(x && typeof x === "object" ? (x as any).percent ?? (x as any).value : x); if (p != null) return p; }
+  return undefined;
+}
+/** "Rendering… 63%" in an MCP's prose. */
+const pctInText = (t: string) => { const m = t.match(/(\d{1,3}(?:\.\d+)?)\s?%/); return m ? toPct(m[1]) : undefined; };
 function parseJobs(result: any, ids: string[]): Job[] {
   const jobs = new Map<string, Job>();
   for (const p of payloads(result)) walk(p, (_k, v) => {
@@ -158,12 +174,13 @@ function parseJobs(result: any, ids: string[]): Job[] {
     const main = v.results && !Array.isArray(v.results) && typeof v.results.url === "string" ? [v.results.url] : null;
     for (const m of JSON.stringify(main || v).matchAll(MEDIA_URL)) urls.add(m[0]);
     const prev = jobs.get(id);
-    jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [...new Set([...(prev?.urls || []), ...urls])], error: v.error ? String(v.error) : prev?.error });
+    jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [...new Set([...(prev?.urls || []), ...urls])], error: v.error ? String(v.error) : prev?.error, pct: pctIn(v) ?? prev?.pct });
   });
   if (!jobs.size && ids.length === 1) {
     const t = textOf(result);
     const status = /\b(completed|succeeded|done|finished)\b/i.test(t) ? "completed" : /\b(failed|nsfw|ip_detected|error)\b/i.test(t) ? "failed" : /\bqueued|pending\b/i.test(t) ? "queued" : "processing";
-    jobs.set(ids[0], { job_id: ids[0], status, urls: [...new Set([...t.matchAll(MEDIA_URL)].map((m) => m[0]))] });
+    let pct: number | undefined; for (const p of payloads(result)) walk(p, (_k, v) => { if (pct == null) pct = pctIn(v); });
+    jobs.set(ids[0], { job_id: ids[0], status, urls: [...new Set([...t.matchAll(MEDIA_URL)].map((m) => m[0]))], pct: pct ?? (status === "processing" ? pctInText(t) : undefined) });
   }
   return [...jobs.values()];
 }
@@ -478,7 +495,11 @@ export function registerPromptGenerateRoutes(app: Express) {
         const label = findKey(out, /^label$/);
         const projectUrl = findKey(out, /^project_url$/) || g.project_url || null;
         const stamp = new Date().toISOString();
-        let next: any = { ...g, project_url: projectUrl, progress: label || g.progress || null, updated_at: stamp };
+        const dpct = toPct(findKey(out, PCT_KEY)) ?? (label ? pctInText(String(label)) : undefined);
+        // Two phases (edit, then export): map each onto half the bar so it never runs backwards.
+        const span = g.phase === "publish" ? [50, 100] : p.kind === "video" ? [0, 50] : [0, 100];
+        const percent = dpct != null ? Math.max(g.percent || 0, Math.round(span[0] + (dpct / 100) * (span[1] - span[0]))) : g.percent ?? null;
+        let next: any = { ...g, project_url: projectUrl, progress: label || g.progress || null, percent, percent_live: dpct != null || !!g.percent_live, updated_at: stamp };
         const update: Record<string, unknown> = {};
         if (state === "cancelled" || (state === "stopped" && /error|fail/.test(rstatus))) {
           next = { ...next, status: "failed", error: findKey(out, /^(error|message|reason)$/) || (state === "cancelled" ? "The Descript job was cancelled." : "Agent Underlord couldn't finish this.") };
@@ -506,7 +527,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         } else next = { ...next, status: state === "running" ? "processing" : "queued" };
         update.generation = next;
         await sb.from("studio_prompts").update(update).eq("id", p.id);
-        return res.json({ generation: next });
+        return res.json({ generation: next, results: (update.results as any) || undefined });
       }
       const isHf = /higgsfield/i.test(g.server || "");
       const isPv = /pixverse/i.test(g.server || "");
@@ -517,7 +538,7 @@ export function registerPromptGenerateRoutes(app: Express) {
           const out = await mcpCall(g.server_id, "generation_status", { type, id, wait_seconds: 0 });
           const raw = String(findKey(out, /^(status|state|task_status)$/) || "").toLowerCase();
           const status = /complet|success|succeed|done|finish/.test(raw) ? "completed" : /fail|error|reject|moderat|nsfw|cancel/.test(raw) ? "failed" : /queue|pending|wait/.test(raw) ? "queued" : "processing";
-          return { job_id: id, status, urls: [...new Set([...JSON.stringify(payloads(out)).matchAll(MEDIA_URL)].map((m) => m[0]))], error: status === "failed" ? (findKey(out, /^(error|message|reason|fail_reason)$/) || raw) : undefined };
+          return { job_id: id, status, urls: [...new Set([...JSON.stringify(payloads(out)).matchAll(MEDIA_URL)].map((m) => m[0]))], error: status === "failed" ? (findKey(out, /^(error|message|reason|fail_reason)$/) || raw) : undefined, pct: toPct(findKey(out, PCT_KEY)) ?? (status === "processing" ? pctInText(textOf(out)) : undefined) };
         }));
       } else {
         let out: any;
@@ -534,7 +555,10 @@ export function registerPromptGenerateRoutes(app: Express) {
       const allDone = jobs.length > 0 && jobs.every((j) => DONE.test(j.status) || FAIL.test(j.status));
       const anyOk = jobs.some((j) => DONE.test(j.status));
       const status = allDone ? (anyOk ? "completed" : "failed") : jobs.some((j) => /process|running|generat|progress/.test(j.status)) ? "processing" : g.status === "submitting" ? "queued" : g.status;
-      const next = { ...g, status, previews, jobs, error: allDone && !anyOk ? jobs.map((j) => j.error).filter(Boolean).join("; ") || "Generation failed." : null, updated_at: new Date().toISOString() };
+      const known = jobs.map((j) => (DONE.test(j.status) ? 100 : j.pct)).filter((x): x is number => x != null);
+      const live = known.length > 0 && jobs.some((j) => j.pct != null);
+      const percent = status === "completed" ? 100 : live ? Math.max(g.percent || 0, Math.round(known.reduce((a, b) => a + b, 0) / jobs.length)) : g.percent ?? null;
+      const next = { ...g, status, previews, jobs, percent, percent_live: live || !!g.percent_live, error: allDone && !anyOk ? jobs.map((j) => j.error).filter(Boolean).join("; ") || "Generation failed." : null, updated_at: new Date().toISOString() };
       const update: Record<string, unknown> = { generation: next };
       if (status === "completed") {
         const have = new Set((p.results || []).map((r: any) => r.url));
@@ -564,7 +588,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         }
       } else if (status === "failed") update.status = "ready";
       await sb.from("studio_prompts").update(update).eq("id", p.id);
-      res.json({ generation: next });
+      res.json({ generation: next, results: (update.results as any) || undefined });
     } catch (e: any) {
       res.status(e.status || 502).json({ error: e.message || "Couldn't read status.", generation: g });
     }
