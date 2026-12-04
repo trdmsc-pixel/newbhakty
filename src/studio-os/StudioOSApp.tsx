@@ -72,6 +72,7 @@ import { NewProjectModal } from "./components/NewProjectModal";
 import { EveningShutdownModal, StudioClosedOverlay } from "./components/EveningShutdownModal";
 import { StackedAvatars } from "./components/StatusChip";
 import { StudioRoute } from "./types";
+import { GlobalSearch } from "./components/GlobalSearch";
 import { AnimatePresence, motion } from "motion/react";
 import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
@@ -365,13 +366,13 @@ const StudioOSShell: React.FC<{
     <div data-sos-theme={theme} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <AuraBackdrop on={aura} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
-      <div className="sos-panel sos-panel-full min-h-screen flex">
+      <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
         {/* Desktop / Tablet Left Sidebar */}
         <aside
-          className={`hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-screen ${
+          className={`hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-[100dvh] ${
             sidebarCollapsed ? "w-[76px]" : "w-[256px]"
           }`}
-          style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}
+          style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", paddingLeft: "env(safe-area-inset-left)" }}
         >
           <div className="p-4 space-y-6 overflow-y-auto flex-1 min-h-0 overscroll-contain">
             {/* Brand + Collapse */}
@@ -528,7 +529,7 @@ const StudioOSShell: React.FC<{
         <div className={`flex-1 flex flex-col min-w-0 transition-[margin] duration-200 ${sidebarCollapsed ? "md:ml-[76px]" : "md:ml-[256px]"}`}>
           {/* Top Bar */}
           <header
-            className="sos-topbar sticky top-0 z-30 h-16 md:h-[72px] px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
+            className="sos-topbar sticky top-0 z-30 px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
             style={{ borderColor: "var(--sos-border)", paddingTop: "env(safe-area-inset-top)" }}
           >
             <button
@@ -542,30 +543,8 @@ const StudioOSShell: React.FC<{
               <Menu className="w-5 h-5" />
               {(clientUnread > 0 || mailCount > 0) && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B42318]" aria-hidden />}
             </button>
-            {/* Search Pill */}
-            <div
-              className="flex items-center gap-2 px-4 h-10 rounded-full flex-1 max-w-md"
-              style={{ background: "var(--sos-surface-2)" }}
-            >
-              <Search className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
-              <input
-                ref={searchRef}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && searchQuery.trim()) setRoute("table");
-                }}
-                placeholder="Search tasks or press N to quick-add..."
-                className="w-full bg-transparent outline-none text-[13px]"
-                style={{ color: "var(--sos-text-1)" }}
-              />
-              <kbd
-                className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded"
-                style={{ background: "var(--sos-surface)", color: "var(--sos-text-3)" }}
-              >
-                /
-              </kbd>
-            </div>
+            {/* Search — grows on focus, live results dropdown */}
+            <GlobalSearch inputRef={searchRef} screens={visibleNav.map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))} />
 
             {/* Right controls */}
             <div className="flex items-center gap-2.5">

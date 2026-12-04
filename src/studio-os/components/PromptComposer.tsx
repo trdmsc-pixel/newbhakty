@@ -82,9 +82,9 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { ton
 };
 
 export const Pills = <T extends string>({ id, value, options, onChange }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void }) => (
-  <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
+  <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)", scrollbarWidth: "none" }}>
     {options.map((o) => (
-      <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-8 px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
+      <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative shrink-0 whitespace-nowrap h-8 px-3 sm:px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
         {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
         <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
       </button>

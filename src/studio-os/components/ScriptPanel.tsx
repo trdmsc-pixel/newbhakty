@@ -237,7 +237,7 @@ export const ScriptPanel: React.FC<{
           initial={reduce ? { opacity: 0 } : { x: "100%" }} animate={reduce ? { opacity: 1 } : { x: 0 }} exit={reduce ? { opacity: 0 } : { x: "100%" }}
           transition={{ type: "spring", stiffness: 380, damping: 38 }}
           className="fixed top-0 right-0 bottom-0 z-[60] w-full sm:w-[460px] xl:w-[500px] flex flex-col"
-          style={{ background: "var(--sos-bg, var(--sos-surface))", borderLeft: "1px solid var(--sos-border)", boxShadow: "-24px 0 60px -30px rgba(16,24,40,.45)" }}
+          style={{ background: "var(--sos-canvas, var(--sos-surface))", borderLeft: "1px solid var(--sos-border)", boxShadow: "-24px 0 60px -30px rgba(16,24,40,.45)" }}
           aria-label="Script"
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
@@ -412,12 +412,12 @@ export const ScriptPanel: React.FC<{
 };
 
 /** Edge tab that opens the panel (always visible). */
-export const ScriptHandle: React.FC<{ onOpen: () => void; has: boolean; missing: number; label: string }> = ({ onOpen, has, missing, label }) => (
+export const ScriptHandle: React.FC<{ onOpen: () => void; has: boolean; missing: number; label: string; inline?: boolean }> = ({ onOpen, has, missing, label, inline }) => (
   <motion.button type="button" onClick={onOpen} initial={{ x: 40 }} animate={{ x: 0 }} transition={{ type: "spring", stiffness: 400, damping: 30 }}
-    className="fixed z-[55] right-0 top-1/2 hidden lg:flex lg:flex-col items-center gap-1.5 pl-3 pr-2.5 py-2.5 lg:px-2 lg:py-3 rounded-l-2xl text-[12px] font-bold"
-    style={{ y: "-50%", background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)", boxShadow: "0 10px 30px -10px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }} title="Script (S)" aria-label="Open script">
+    className={`${inline ? "relative flex flex-col" : "fixed z-[55] right-0 top-1/2 hidden lg:flex lg:flex-col"} items-center gap-1.5 px-2 py-3 rounded-l-2xl text-[12px] font-bold`}
+    style={{ ...(inline ? {} : { y: "-50%" }), background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)", boxShadow: "0 10px 30px -10px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent)" }} title="Script (S)" aria-label="Open script">
     <ScrollText className="w-4 h-4" />
-    <span className="lg:[writing-mode:vertical-rl] lg:rotate-180">{has ? `Script · ${label}` : "Add script"}</span>
+    <span className="[writing-mode:vertical-rl] rotate-180">{has ? `Script · ${label}` : "Add script"}</span>
     {has && missing > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] sos-tabular" style={{ background: "#fff", color: "var(--sos-primary)" }}>{missing}</span>}
   </motion.button>
 );

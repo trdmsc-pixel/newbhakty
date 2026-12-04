@@ -445,3 +445,27 @@
 @media (prefers-reduced-motion: reduce) {
   .sos-gen-ring-glow, .sos-gen-core, .sos-gen-head, .sos-gen-dot-on, .sos-gen-sheen, .sos-media-skel { animation: none !important; }
 }
+
+/* ---------- Shell: safe areas + seamless top bar ---------- */
+.studio-os-root .sos-topbar { height: calc(64px + env(safe-area-inset-top)); }
+@media (min-width: 768px) { .studio-os-root .sos-topbar { height: calc(72px + env(safe-area-inset-top)); } }
+/* With the aura on, the bar is glass over the glow — no dark band with a hard edge under it. */
+.studio-os-root.studio-os-aura .sos-topbar {
+  background: color-mix(in srgb, var(--sos-surface) 55%, transparent) !important;
+  border-bottom-color: color-mix(in srgb, var(--sos-border) 55%, transparent) !important;
+}
+.studio-os-root.studio-os-aura.studio-os-dark .sos-topbar { background: color-mix(in srgb, var(--sos-surface) 62%, transparent) !important; }
+/* Room for the home indicator at the bottom of scrolling pages on tablets */
+@media (min-width: 768px) { .studio-os-root main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); } }
+
+/* ---------- Global search ---------- */
+.studio-os-root .sos-search { background: var(--sos-surface-2); transition: box-shadow .25s ease, background-color .25s ease; }
+.studio-os-root .sos-search.is-open {
+  background: var(--sos-surface);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent), 0 0 0 6px color-mix(in srgb, var(--sos-primary-fill) 14%, transparent), 0 10px 30px -12px color-mix(in srgb, var(--sos-primary-fill) 45%, transparent);
+}
+.sos-search-pop { box-shadow: 0 30px 80px -24px rgba(10,12,20,.45), 0 0 0 1px var(--sos-border) !important; }
+.studio-os-aura .sos-search-pop { background: color-mix(in srgb, var(--sos-surface) 86%, transparent); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); }
+.sos-search-mark { background: color-mix(in srgb, var(--sos-primary-fill) 26%, transparent); color: inherit; border-radius: 4px; padding: 0 1px; }
+.studio-os-root .sos-search input, .studio-os-root .sos-search input:focus, .studio-os-root .sos-search input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
+.studio-os-aura .sos-search-pop { background: color-mix(in srgb, var(--sos-surface) 96%, transparent) !important; }
