@@ -475,7 +475,7 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
           ))}
         </div>
       )}
-      {a.description && <p className="text-[14px] whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
+      {a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[14px] whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
       {Object.entries(a.details || {}).filter(([, val]) => val).length > 0 && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
           {Object.entries(a.details).filter(([, val]) => val).map(([k, val]) => (
@@ -627,7 +627,8 @@ export const AssetLibrary: React.FC<{ projectId: string; mode: "creative" | "bib
                     <div className="p-3.5 flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>{KIND_LABEL[a.kind]}</p>
-                        <p className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{a.name}</p>
+                        <p className="text-[16px] font-bold leading-snug" style={{ color: "var(--sos-text-1)" }}>{a.name}</p>
+                        {!open && a.description && !/^From Workspace\b/.test(a.description) && <p className="text-[13px] mt-0.5 line-clamp-2" style={{ color: "var(--sos-text-2)" }}>{a.description}</p>}
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <Chip t={st.t}>{st.label}</Chip>
                           {vs.length > 1 && <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{vs.length} versions</span>}

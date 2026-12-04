@@ -742,7 +742,8 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                     </button>
                     {open && (
                       <div className="px-3 pb-3 space-y-3">
-                        <textarea rows={2} className={area} style={fieldStyle} placeholder="Description (client sees this once published)" defaultValue={a.description || ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
+                        <input key={`n-${a.id}-${a.name}`} className={`${input} w-full h-9 font-semibold`} style={fieldStyle} placeholder="Name (shown in bold to the client)" defaultValue={a.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== a.name && patch(a.id, { name: e.target.value.trim().slice(0, 120) })} />
+                        <textarea rows={2} className={area} style={fieldStyle} placeholder="What it is — the client sees this under the name" defaultValue={a.description || ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
                         <div className="grid sm:grid-cols-[1fr_auto] gap-2 items-start">
                           {epTotal > 1 ? (
                             <div>

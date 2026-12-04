@@ -138,6 +138,24 @@ export function kindFor(p: { tags?: string[]; title: string; prompt?: string; mi
   return "concept";
 }
 /** "Ep5 · @MADHAI character sheet" → "Madhai"; "Opening — diya lit at dusk" stays. */
+/** "The man: Haridas Thakur, the great saint of the holy name, …" → { name, about } */
+export function subjectFrom(prompt?: string | null): { name: string; about: string } | null {
+  const text = String(prompt || "");
+  const keyRe = /\b(?:the\s+(?:man|woman|boy|girl|child|old man|old woman|young man|young woman|character|saint|king|queen|figure|hero|villain|place|location|setting)|character|subject|location|setting|name)\s*[:—–-]\s*/gi;
+  const nameRe = /^([A-Z][\p{L}'’.-]*(?:\s+(?:[A-Z][\p{L}'’.-]*|of|the|de|da|van|von)){0,4})\s*(?:[,—–(-]\s*([^\n]{0,220}))?/u;
+  let m: RegExpMatchArray | null = null;
+  for (const k of text.matchAll(keyRe)) { m = text.slice(k.index! + k[0].length).match(nameRe); if (m && !/^(A|An|The|One|Two|Exactly|Strict|Critical|STRICT|CRITICAL)$/.test(m[1])) break; m = null; }
+  if (!m) return null;
+  const name = m[1].replace(/\s+(of|the|de|da|van|von)$/i, "").trim();
+  if (name.length < 3 || /^(A|An|The|One|Two|Exactly|Strict|Critical)$/i.test(name)) return null;
+  let about = (m[2] || "").split(/(?<=[a-z0-9)])\.\s/)[0].replace(/[.\s]+$/, "").trim();
+  if (about) about = about[0].toUpperCase() + about.slice(1);
+  return { name, about };
+}
+/** Default Hub name: the character/location named in the prompt, else the cleaned title. */
+export function defaultName(p: { title: string; prompt?: string | null }): string {
+  return subjectFrom(p.prompt)?.name || nameFor(p.title);
+}
 export function nameFor(title: string): string {
   let t = title.replace(/^\s*ep\.?\s*\d+\s*[·:\-–—|]\s*/i, "").replace(/@/g, "")
     .replace(/\b(character|reference|ref|turnaround|model|concept)?\s*(sheet|sheets)\b/gi, "").replace(/\b(location|environment|prop|costume)\s+(plate|ref|reference)\b/gi, "$1")
@@ -160,7 +178,8 @@ export const ApproveToHub: React.FC<{
   const results = p.results || [];
   const [pick, setPick] = useState<number>(initialIndex ?? Math.max(0, results.length - 1));
   const [kind, setKind] = useState(() => kindFor(p));
-  const [name, setName] = useState(() => nameFor(p.title));
+  const [name, setName] = useState(() => defaultName(p));
+  const [about, setAbout] = useState(() => subjectFrom(p.prompt)?.about || "");
   const [eps, setEps] = useState<number[]>(p.episode ? [p.episode] : []);
   const [gate, setGate] = useState<string>("");
   const [share, setShare] = useState<"hub" | "notify" | "quiet">("hub");
@@ -168,7 +187,7 @@ export const ApproveToHub: React.FC<{
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
-    setPick(initialIndex ?? Math.max(0, results.length - 1)); setKind(kindFor(p)); setName(nameFor(p.title)); setEps(p.episode ? [p.episode] : []); setErr(null); setShare("hub");
+    setPick(initialIndex ?? Math.max(0, results.length - 1)); setKind(kindFor(p)); setName(defaultName(p)); setAbout(subjectFrom(p.prompt)?.about || ""); setEps(p.episode ? [p.episode] : []); setErr(null); setShare("hub");
   }, [open, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const match = useMemo(() => assets.find((a) => a.kind === kind && a.name.trim().toLowerCase() === name.trim().toLowerCase()), [assets, kind, name]);
   // default milestone: the asset's, else the first open client-approval stage of the episode
@@ -201,12 +220,12 @@ export const ApproveToHub: React.FC<{
       if (!id) {
         const { data, error } = await supabase.from("studio_assets").insert({
           project_id: p.project_id, kind, name: name.trim().slice(0, 120), status: "draft", episodes, gate_id: gate || null, source_prompt_id: p.id,
-          description: `From Workspace ${p.code}${p.episode ? ` · Episode ${p.episode}` : ""}`, sort: assets.length,
+          description: about.trim() || `From Workspace ${p.code}${p.episode ? ` · Episode ${p.episode}` : ""}`, sort: assets.length,
         }).select("id").single();
         if (error) throw error;
         id = data.id;
       } else {
-        const { error } = await supabase.from("studio_assets").update({ episodes, gate_id: gate || match?.gate_id || null, source_prompt_id: p.id }).eq("id", id);
+        const { error } = await supabase.from("studio_assets").update({ episodes, gate_id: gate || match?.gate_id || null, source_prompt_id: p.id, ...(about.trim() ? { description: about.trim() } : {}) }).eq("id", id);
         if (error) throw error;
       }
       // 3) publish as the current version
@@ -274,6 +293,9 @@ export const ApproveToHub: React.FC<{
                   <datalist id={`hub-names-${p.id}`}>{assets.filter((a) => a.kind === kind).map((a) => <option key={a.id} value={a.name} />)}</datalist>
                 </label>
               </div>
+              <label className="block text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>What it is <span className="font-normal">(the client sees this under the name)</span>
+                <input value={about} onChange={(e) => setAbout(e.target.value)} placeholder="e.g. The great saint of the holy name, Bengal c. 1510" className={`${field} mt-1`} style={fs} />
+              </label>
               <p className="-mt-1.5 text-[11.5px] inline-flex items-center gap-1.5" style={{ color: match ? "#0F9F8F" : "var(--sos-text-3)" }}>
                 <Layers className="w-3.5 h-3.5" /> {match ? `Adds a new version to "${match.name}" — earlier versions stay in its history` : "Creates a new entry in the Hub"}
               </p>
