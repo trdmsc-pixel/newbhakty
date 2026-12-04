@@ -479,7 +479,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect, freeOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const freeStatus = quote?.free && quote.free.available === false
-    ? `Unlimited isn't active on your ${server?.name || ""} plan right now — Generate will stop and tell you; it won't switch to credits.`
+    ? `Unlimited isn't active on your ${server?.name || ""} plan right now — it won't switch to credits.`
     : quote?.free?.remaining != null ? `${quote.free.remaining} unlimited generations left` : null;
   const priceLine = freeOn ? (
     <div className="flex items-center gap-2 min-w-0">
@@ -574,7 +574,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px] font-semibold" style={{ color: freeOn ? "var(--sos-ok-text)" : "var(--sos-text-1)" }}>{FREE_LABEL} on {server?.name || "this MCP"}</span>
                   <span className="block text-[11.5px]" style={{ color: freeOn ? "var(--sos-ok-text)" : "var(--sos-text-3)" }}>
-                    {freeMode === "unlimited" ? `${model.label} can run on your unlimited generations instead of credits.` : `${model.label} can run in the off-peak queue — slower, cheaper or free on your plan.`}
+                    {freeMode === "unlimited" ? `${model.label} can run on your unlimited generations instead of credits. Higgsfield allows this only from Claude chat or Cowork, so these prompts generate through Claude.` : `${model.label} can run in the off-peak queue — slower, cheaper or free on your plan.`}
                   </span>
                 </span>
                 <span className="relative w-10 h-6 rounded-full shrink-0 transition-colors" style={{ background: freeOn ? "var(--sos-ok-text)" : "var(--sos-border)" }}>

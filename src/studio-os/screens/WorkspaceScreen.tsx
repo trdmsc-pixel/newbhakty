@@ -87,9 +87,11 @@ const claudeGenerate = (p: PromptRow) => {
   const m = modelById(p.settings?.model);
   const via = p.tool === "pixverse" ? "PixVerse" : "Higgsfield";
   const refs = (p.references || []).length ? ` It has ${p.references.length} reference${p.references.length === 1 ? "" : "s"} (${p.references.map((r) => "@" + r.key).join(", ")}).` : "";
+  const unlim = via === "Higgsfield" && p.settings?.free ? " Use my Higgsfield Unlimited: keep use_unlim: true in the params so it costs no credits — if Unlimited isn't available for this model, stop and tell me instead of spending credits." : "";
+  const relax = via === "PixVerse" && p.settings?.free ? " Use Relax mode (off_peak: true) so it runs in the off-peak queue." : "";
   return via === "Higgsfield"
-    ? `Generate Studio OS prompt ${p.code} with the Higgsfield MCP (${m.label}).${refs} Call list_prompts with prompt_code ${p.code}, follow its "higgsfield" instructions exactly — import any reference links with media_import_url, save their media_id back with update_prompt, then call ${p.kind === "image" ? "generate_image" : "generate_video"} with the given params — and save the result with save_prompt_result.`
-    : `Generate Studio OS prompt ${p.code} with the PixVerse MCP.${refs} Call list_prompts with prompt_code ${p.code}, pass the prompt and its references in order (@image1 first) using PixVerse's own tool schema, then save the result with save_prompt_result.`;
+    ? `Generate Studio OS prompt ${p.code} with the Higgsfield MCP (${m.label}).${refs}${unlim} Call list_prompts with prompt_code ${p.code}, follow its "higgsfield" instructions exactly — import any reference links with media_import_url, save their media_id back with update_prompt, then call ${p.kind === "image" ? "generate_image" : "generate_video"} with the given params — and save the result with save_prompt_result.`
+    : `Generate Studio OS prompt ${p.code} with the PixVerse MCP.${refs} Call list_prompts with prompt_code ${p.code}, pass the prompt and its references in order (@image1 first) using PixVerse's own tool schema, then save the result with save_prompt_result.${relax}`;
 };
 const claudeWrite = (pr: StudioProject, n: number, kind: Kind) =>
   `Read Studio OS project ${pr.code} — ${pr.title} (get_studio_overview + list_prompts), then write ${n} ${kind} prompts for it and push them to the Studio OS Workspace with add_prompts. Keep the look consistent across shots and set tool/settings for Higgsfield or PixVerse.`;
@@ -703,7 +705,7 @@ const PromptCard: React.FC<{
         </div>
       )}
 
-      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onDismiss={() => setGen(null)} />}</AnimatePresence>
+      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
 
       {results.length > 0 && (
         <ResultsGallery
@@ -715,7 +717,7 @@ const PromptCard: React.FC<{
 
       {!editing && (
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <GenerateButton p={p} gen={gen} onStart={start} />
+          <GenerateButton p={p} gen={gen} onStart={start} copied={copied} copy={copy} onPatch={onPatch} />
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":c", claudeGenerate(p))}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
@@ -756,7 +758,7 @@ const PromptCard: React.FC<{
 };
 
 /* ---------- direct MCP generation ---------- */
-const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: () => void }> = ({ p, gen, onStart }) => {
+const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: () => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, onStart, copied, copy, onPatch }) => {
   const { servers, rows } = useMcpCatalog();
   const server = servers.find((s) => s.id === p.settings?.mcp) || servers.find((s) => p.tool !== "any" && toolFor(s.name) === p.tool) || servers[0];
   const models = modelsFor(server, rows, p.kind);
@@ -781,6 +783,21 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
     if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.`)) return;
     onStart();
   };
+  // Higgsfield only honours Unlimited for requests from Claude chat / Cowork (and ChatGPT), not for apps calling its MCP
+  // directly, so an Unlimited run is handed to Claude; it saves the result back here through the Studio OS connector.
+  if (free === "unlimited" && /higgsfield/i.test(server?.name || "") && !busy) {
+    const k = p.id + ":u";
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <Btn tone="primary" size="sm" onClick={() => copy(k, claudeGenerate(p))} icon={copied === k ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
+          title="Higgsfield allows Unlimited only from Claude chat or Cowork. Copies the request — paste it in Claude; the result lands back on this prompt.">
+          {copied === k ? "Copied — paste in Claude" : "Generate in Claude"}
+          <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90"><InfinityIcon className="w-3 h-3" />Unlimited</span>
+        </Btn>
+        <Btn size="sm" tone="ghost" icon={<Coins className="w-3.5 h-3.5" />} onClick={() => onPatch({ settings: { ...p.settings, free: false } })} title="Turn Unlimited off for this prompt and generate here with credits">Use credits</Btn>
+      </span>
+    );
+  }
   return (
     <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
@@ -794,7 +811,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
 const GEN_STEPS: { id: GenStatus; label: string }[] = [
   { id: "submitting", label: "Sending" }, { id: "queued", label: "Queued" }, { id: "processing", label: "Processing" }, { id: "completed", label: "Generated" },
 ];
-const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismiss: () => void }> = ({ gen, onRetry, onDismiss }) => {
+const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, onRetry, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
   const [now, setNow] = useState(Date.now());
   const live = ["submitting", "queued", "processing"].includes(gen.status);
   useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
@@ -852,7 +869,14 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismis
         {failed && (
           <div className="mt-2 flex items-start gap-2">
             <p className="text-[12px] flex-1 break-words" style={{ color: "var(--sos-danger-text)" }}>{gen.error || "The MCP didn't finish this job."}</p>
-            <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onRetry}>Try again</Btn>
+            {!/unlimited generations are not available/i.test(gen.error || "") && <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onRetry}>Try again</Btn>}
+          </div>
+        )}
+        {failed && /unlimited generations are not available/i.test(gen.error || "") && (
+          <div className="mt-2.5 rounded-xl p-2.5 flex flex-wrap items-center gap-2" style={{ background: "var(--sos-surface)" }}>
+            <p className="text-[12px] flex-1 min-w-[200px]" style={{ color: "var(--sos-text-2)" }}>Higgsfield only allows Unlimited from Claude chat or Cowork. Run it through Claude to keep it free (the result comes back here), or generate here with credits.</p>
+            {onCopyClaude && <Btn size="sm" tone="primary" icon={claudeCopied ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={onCopyClaude}>{claudeCopied ? "Copied — paste in Claude" : "Copy for Claude · Unlimited"}</Btn>}
+            {onUseCredits && <Btn size="sm" icon={<Coins className="w-3.5 h-3.5" />} onClick={onUseCredits}>Use credits instead</Btn>}
           </div>
         )}
         {previews.length > 0 && (

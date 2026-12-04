@@ -130,6 +130,7 @@ export function higgsfieldPayload(p: { prompt: string; kind: string; settings?: 
   // Most Higgsfield models take `resolution` (1k/2k/4k, 720p…); Soul-family and a few others call the same tier `quality`.
   if (p.settings?.resolution) params[HF_QUALITY_PARAM.test(String(params.model)) ? "quality" : "resolution"] = p.settings.resolution;
   if (medias.length) params.medias = medias;
+  if (p.settings?.free) params.use_unlim = true; // Higgsfield Unlimited — only honoured when Claude chat / Cowork runs it
   const toImport = refs.filter((r) => !r.media_id && r.url).map((r) => ({ key: r.key, url: r.url, type: r.type }));
   return { params, import: toImport };
 }
