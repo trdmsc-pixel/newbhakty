@@ -25,6 +25,8 @@ import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
+import { BeatChip, ScriptHandle, ScriptPanel, useScript } from "../components/ScriptPanel";
+import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 
@@ -63,6 +65,7 @@ interface PromptRow {
   source: "studio" | "claude"; created_at: string; updated_at: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
   episode?: number | null;
+  script_beat?: string | null; script_version?: number | null;
 }
 
 const TOOLS: Record<Exclude<Tool, "any">, { label: string; href: string }> = {
@@ -219,8 +222,28 @@ export const WorkspaceScreen: React.FC = () => {
   const hub = useHubAssets(current?.id || null);
   const hubByEp = useMemo(() => { const m: Record<number, number> = {}; hub.assets.forEach((a) => (a.episodes || []).forEach((e) => { m[e] = (m[e] || 0) + 1; })); return m; }, [hub.assets]);
   const [approveFor, setApproveFor] = useState<{ id: string; index?: number } | null>(null);
-  const pPrompts = projectAll.filter((p) => inEp(p) && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
-  useEffect(() => { setPage(0); }, [current?.id, kind, cat, tagF, ep]);
+  // Client script for this project / episode (side panel)
+  const scriptEp = series ? (typeof ep === "number" && ep > 0 ? ep : null) : null;
+  const sc = useScript(current?.id, scriptEp);
+  const [scriptOpen, setScriptOpenRaw] = useState<boolean>(() => { try { return localStorage.getItem("sos-ws-script") === "1"; } catch { return false; } });
+  const setScriptOpen = (v: boolean) => { setScriptOpenRaw(v); try { localStorage.setItem("sos-ws-script", v ? "1" : "0"); } catch { /* */ } };
+  const [beatFilter, setBeatFilter] = useState<string | null>(null);
+  const [focusBeat, setFocusBeat] = useState<string | null>(null);
+  useEffect(() => { setBeatFilter(null); setFocusBeat(null); }, [current?.id, ep]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))) return;
+      if (e.key === "s" || e.key === "S") { e.preventDefault(); setScriptOpenRaw((v) => { try { localStorage.setItem("sos-ws-script", v ? "0" : "1"); } catch { /* */ } return !v; }); }
+      if (e.key === "Escape") setScriptOpenRaw((v) => (v ? false : v));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const scriptBeats = sc.script?.beats || [];
+  const scriptMissing = useMemo(() => scriptCoverage(scriptBeats, new Set(projectAll.filter(inEp).map((p) => p.script_beat || "").filter(Boolean))).missing.length, [scriptBeats, projectAll, ep]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pPrompts = projectAll.filter((p) => inEp(p) && (!beatFilter || p.script_beat === beatFilter) && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
+  useEffect(() => { setPage(0); }, [current?.id, kind, cat, tagF, ep, beatFilter]);
   useEffect(() => { setCat("all"); setTagF(""); }, [current?.id]);
   useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
@@ -596,7 +619,7 @@ export const WorkspaceScreen: React.FC = () => {
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
                         render={(p) => <PromptCard key={p.id} p={p} index={0} onFix={() => { focusPrompt(p.id); setTimeout(() => document.getElementById("ws-fix")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
-                          episodes={series ? epCount : 0} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={() => setApproveFor({ id: p.id })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
+                          episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={() => setApproveFor({ id: p.id })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       />
                     )}
                   </div>
@@ -638,6 +661,17 @@ export const WorkspaceScreen: React.FC = () => {
           )}
         </div>
       </div>
+      {current && (
+        <>
+          {!scriptOpen && <ScriptHandle onOpen={() => setScriptOpen(true)} has={!!sc.script} missing={scriptMissing} label={scriptEp ? `Ep ${scriptEp}` : current.code} />}
+          <ScriptPanel open={scriptOpen} onClose={() => setScriptOpen(false)} projectId={current.id} projectCode={current.code} episode={scriptEp} series={series}
+            script={sc.script} loading={sc.loading} onChanged={(s) => sc.setScript(s)}
+            prompts={projectAll.filter(inEp).map((p) => ({ id: p.id, code: p.code, title: p.title, script_beat: p.script_beat, script_version: p.script_version, status: p.status }))}
+            beatFilter={beatFilter} onBeatFilter={(id) => { setBeatFilter(id); if (id) setTab("prompts"); }}
+            onGoToPrompt={(id) => { setTab("prompts"); focusPrompt(id); setTimeout(() => document.getElementById(`prompt-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}
+            focusBeat={focusBeat} toast={(m, k) => pushToast?.(m, k === "error" ? "warn" : "success")} />
+        </>
+      )}
     </div>
   );
 };
@@ -753,7 +787,8 @@ const PromptCard: React.FC<{
   onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void; onFix?: () => void;
   library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
   episodes?: number; hubAssets?: HubAsset[]; onApprove?: () => void; onOpenHub?: (a: HubAsset) => void;
-}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub }) => {
+  beats?: import("../scripts/parseScript").ScriptBeat[]; scriptVersion?: number; onShowBeat?: (id: string) => void;
+}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat }) => {
   const [editing, setEditing] = useState(false);
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -849,7 +884,7 @@ const PromptCard: React.FC<{
   const refs = p.references || [];
 
   return (
-    <motion.article
+    <motion.article id={`prompt-${p.id}`}
       layout
       initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
       transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
@@ -866,6 +901,9 @@ const PromptCard: React.FC<{
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {p.source === "claude" && <Chip bg="linear-gradient(135deg,#F3EEFF,#E6EEFF)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
             <RevisionBadge p={p} />
+            <BeatChip beat={p.script_beat} beats={beats} onShow={onShowBeat}
+              stale={!!p.script_beat && (p.script_version || 0) < scriptVersion && !!(beats.find((b) => b.id === p.script_beat) as any)?.changed}
+              onPick={(id) => onPatch({ script_beat: id, script_version: id ? scriptVersion || null : null })} />
             {episodes > 1 && (
               <label className="relative inline-flex items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold cursor-pointer" style={{ background: p.episode ? "color-mix(in srgb, #5B3FE4 12%, transparent)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
                 {p.episode ? `Ep ${p.episode}` : "No episode"}

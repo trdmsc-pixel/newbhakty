@@ -46,6 +46,47 @@ const REF_SCHEMA = {
     },
   },
 };
+const BEAT_SCHEMA = {
+  type: "array",
+  description: "Script beats in order. One beat = one visual (what we see) + the narration/V.O. over it. Skip nothing: include the client's on-camera parts with treatment skip.",
+  items: {
+    type: "object",
+    required: ["id"],
+    properties: {
+      id: { type: "string", description: "B01, B02… (stable across versions so prompts stay linked)" },
+      segment: { type: "string", description: "Section heading, e.g. STANDARD OPENING, STORY, GOING DEEPER" },
+      kind: { type: "string", enum: ["visual", "on_camera", "archival"] },
+      treatment: { type: "string", enum: ["generate", "recreate", "stock", "skip"], description: "generate = we make it; recreate = real event recreated cinematically; stock = real/stock footage; skip = filmed by the client (on camera)" },
+      pages: { type: "array", items: { type: "integer" } },
+      direction: { type: "string", description: "What we see (the bracketed visual direction)" },
+      vo: { type: "string", description: "Narration / words over this beat" },
+      est_seconds: { type: "integer" },
+      characters: { type: "array", items: { type: "string" } },
+      location: { type: "string" }, time: { type: "string" }, transition: { type: "string" },
+      notes: { type: "array", items: { type: "string" }, description: "Director notes for this beat, verbatim (e.g. 'Note to Shyam: …')" },
+      continuity: { type: "array", items: { type: "string" }, description: "Continuity to keep, e.g. 'Nityananda's forehead bandaged from B08 on'" },
+      props: { type: "array", items: { type: "string" } },
+    },
+  },
+};
+function cleanBeats(v: unknown) {
+  if (!Array.isArray(v)) return [];
+  const s = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+  const arr = (x: unknown, n = 20, m = 400) => (Array.isArray(x) ? x.filter((y) => typeof y === "string" && y.trim()).slice(0, n).map((y: string) => y.trim().slice(0, m)) : []);
+  return v.slice(0, 400).map((b: any, i: number) => {
+    const kind = ["visual", "on_camera", "archival"].includes(b?.kind) ? b.kind : "visual";
+    const treatment = ["generate", "recreate", "stock", "skip"].includes(b?.treatment) ? b.treatment : kind === "on_camera" ? "skip" : kind === "archival" ? "stock" : "generate";
+    const vo = s(b?.vo, 6000);
+    return {
+      id: s(b?.id, 12).toUpperCase() || `B${String(i + 1).padStart(2, "0")}`, segment: s(b?.segment, 60) || "STORY", kind, treatment,
+      pages: Array.isArray(b?.pages) ? b.pages.filter((n: any) => Number.isInteger(n) && n > 0).slice(0, 10) : [],
+      direction: s(b?.direction, 4000), vo,
+      est_seconds: Number.isInteger(b?.est_seconds) ? b.est_seconds : vo ? Math.max(3, Math.round(vo.split(/\s+/).length / 2.5)) : 4,
+      characters: arr(b?.characters, 20, 60), location: s(b?.location, 120) || undefined, time: s(b?.time, 40) || undefined, transition: s(b?.transition, 60) || undefined,
+      notes: arr(b?.notes), continuity: arr(b?.continuity), props: arr(b?.props, 30, 80),
+    };
+  });
+}
 function cleanRefs(v: unknown) {
   if (!Array.isArray(v)) return [];
   return v.slice(0, 60).flatMap((r: any) => {
@@ -209,6 +250,7 @@ const TOOLS = [
               model: str("Model, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 5s"), resolution: str("e.g. 1080p"),
               tags: { type: "array", items: { type: "string" } },
               episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: episode for this prompt" },
+              beat: str("Script beat this prompt makes, e.g. B06 (from get_script). Always set it when the episode has a script."),
               references: REF_SCHEMA,
             },
           },
@@ -228,8 +270,32 @@ const TOOLS = [
         model: str("Studio OS model id, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 8s"), resolution: str("e.g. 1080p"),
         episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: move the prompt to this episode" },
         tags: { type: "array", items: { type: "string" }, description: "Replaces the tags" },
+        beat: str("Script beat id (e.g. B06), or empty to unlink"),
       },
     },
+  },
+  {
+    name: "attach_script",
+    description: "Attach the client's script to a project (and episode, for a series) so the Workspace shows it in a side panel and prompts can be matched to it. Read the PDF yourself first and send the breakdown as beats — one beat per visual + the V.O. over it, in order. For Joshua-style scripts (VISUAL / V.O. / ON CAMERA blocks): ON CAMERA = treatment skip (filmed by the client); real-world / historical photos (e.g. a GOING DEEPER section) = archival with treatment stock, or recreate if it will be recreated cinematically; story visuals = generate. Reference images in the PDF are inspiration for the look, not to be copied. Put director notes (e.g. 'Note to Shyam: …') verbatim in notes, character descriptions in cast, and continuity you notice (wounds, costume changes, props carried) in continuity. Keep beat ids stable when sending a revised version (same moment = same id) — beats whose text changed are flagged and their prompts marked for review. pdf_url (public https link to the PDF) is optional; if given, Studio OS stores a copy so the original pages show too.",
+    inputSchema: {
+      type: "object",
+      required: ["project_code", "beats"],
+      properties: {
+        project_code: str("Project code"),
+        episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: which episode this script is for" },
+        title: str("Script title, e.g. 'Episode 5 — An Offense Forgiven'"),
+        revised: str("Revision label from the script, e.g. 10-2-26"),
+        pdf_url: str("Optional public https link to the PDF"),
+        beats: BEAT_SCHEMA,
+        cast: { type: "array", items: { type: "object", required: ["name"], properties: { name: { type: "string" }, traits: { type: "array", items: { type: "string" } } } } },
+      },
+    },
+  },
+  {
+    name: "get_script",
+    description: "Read the client's script for a project/episode: every beat (direction, V.O., characters, place/time, director notes, continuity, treatment), the cast, which prompts are linked to each beat, which beats still need prompts, and beats changed in the latest version. Call this before writing prompts for a scripted project, and set beat on every prompt you add.",
+    inputSchema: { type: "object", required: ["project_code"], properties: { project_code: str("Project code"), episode: { type: "integer", minimum: 1, maximum: 500 } } },
+    annotations: { readOnlyHint: true },
   },
   {
     name: "list_revision_requests",
@@ -546,8 +612,22 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const { data: pe } = await sb.from("studio_projects").select("episode_count").eq("id", p.id).maybeSingle();
       const epMax = Math.max(1, Number((pe as any)?.episode_count) || 500);
       const epOf = (x: any) => { const e = Number.isInteger(x?.episode) ? x.episode : Number.isInteger(a.episode) ? a.episode : null; return e && e >= 1 && e <= epMax ? e : null; };
+      const verCache = new Map<string, number | null>();
+      const scriptVer = async (e: number | null) => {
+        const k = String(e ?? "-");
+        if (!verCache.has(k)) {
+          let q = sb.from("studio_scripts").select("version").eq("project_id", p.id).eq("is_current", true).limit(1);
+          q = e ? q.eq("episode", e) : q.is("episode", null);
+          const { data: sv } = await q;
+          verCache.set(k, (sv as any)?.[0]?.version ?? null);
+        }
+        return verCache.get(k)!;
+      };
+      for (const x of list) if (typeof x?.beat === "string" && x.beat.trim()) x._sv = await scriptVer(epOf(x));
       const rows = list.filter((x: any) => full(x?.prompt) && clean(x?.title, 160)).map((x: any) => ({
         episode: epOf(x),
+        script_beat: typeof x.beat === "string" && x.beat.trim() ? x.beat.trim().toUpperCase().slice(0, 12) : null,
+        script_version: typeof x.beat === "string" && x.beat.trim() ? x._sv ?? null : null,
         code: `${p.code.toUpperCase()}-P${++n}`, project_id: p.id, title: clean(x.title, 160)!, prompt: full(x.prompt)!,
         references: cleanRefs(x.references),
         kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
@@ -567,6 +647,19 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       if (Array.isArray(a.references)) patch.references = cleanRefs(a.references);
       if (Number.isInteger(a.episode) && a.episode >= 1 && a.episode <= 500) patch.episode = a.episode;
       if (Array.isArray(a.tags)) patch.tags = a.tags.filter((t: any) => typeof t === "string").slice(0, 12);
+      if (typeof a.beat === "string") {
+        const b = a.beat.trim().toUpperCase().slice(0, 12);
+        patch.script_beat = b || null;
+        if (b) {
+          const { data: pr } = await sb.from("studio_prompts").select("project_id, episode").eq("code", String(a.prompt_code || "").toUpperCase()).maybeSingle();
+          if (pr) {
+            let q = sb.from("studio_scripts").select("version").eq("project_id", (pr as any).project_id).eq("is_current", true).limit(1);
+            q = (pr as any).episode ? q.eq("episode", (pr as any).episode) : q.is("episode", null);
+            const { data: sv } = await q;
+            patch.script_version = (sv as any)?.[0]?.version ?? null;
+          }
+        } else patch.script_version = null;
+      }
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
       if (Object.keys(set).length) {
         const { data: cur } = await sb.from("studio_prompts").select("settings").eq("code", String(a.prompt_code || "").toUpperCase()).maybeSingle();
@@ -579,6 +672,70 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       if (error) throw new Error(error.message);
       if (!data) throw new Error(`No prompt ${a.prompt_code}`);
       return data;
+    }
+
+    case "attach_script": {
+      const p = byCode(a.project_code);
+      if (!p) throw new Error(`No project ${a.project_code}`);
+      const beats = cleanBeats(a.beats);
+      if (!beats.length) throw new Error("beats are required — read the script and send its breakdown");
+      const episode = Number.isInteger(a.episode) && a.episode >= 1 && a.episode <= 500 ? a.episode : null;
+      let q = sb.from("studio_scripts").select("id, version, beats, file_path, file_name, pages").eq("project_id", p.id).eq("is_current", true).limit(1);
+      q = episode ? q.eq("episode", episode) : q.is("episode", null);
+      const { data: prevRows } = await q;
+      const prev: any = (prevRows || [])[0] || null;
+      const sig = (b: any) => `${b.direction}|${b.vo}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const old = new Map<string, string>((prev?.beats || []).map((b: any) => [b.id, sig(b)]));
+      const marked = prev ? beats.map((b) => ({ ...b, changed: old.get(b.id) !== sig(b) })) : beats;
+      let file_path = prev?.file_path || null, file_name = prev?.file_name || null, pages = prev?.pages || null;
+      if (typeof a.pdf_url === "string" && /^https:\/\/\S+$/.test(a.pdf_url)) {
+        const r = await fetch(a.pdf_url, { signal: AbortSignal.timeout(30000) });
+        if (!r.ok) throw new Error(`pdf_url answered ${r.status}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (!buf.slice(0, 5).toString().startsWith("%PDF")) throw new Error("pdf_url is not a PDF file");
+        const path = `${p.id}/${episode || 0}/${crypto.randomUUID()}.pdf`;
+        const up = await sb.storage.from("studio-scripts").upload(path, buf, { contentType: "application/pdf" });
+        if (up.error) throw new Error(up.error.message);
+        file_path = `storage://studio-scripts/${path}`; file_name = decodeURIComponent(new URL(a.pdf_url).pathname.split("/").pop() || "script.pdf"); pages = Math.max(0, ...beats.flatMap((b) => b.pages)) || null;
+      }
+      const cast = Array.isArray(a.cast) ? a.cast.slice(0, 60).filter((c: any) => typeof c?.name === "string").map((c: any) => ({
+        name: c.name.trim().slice(0, 60), traits: Array.isArray(c.traits) ? c.traits.filter((t: any) => typeof t === "string").slice(0, 12) : [],
+        beats: beats.filter((b) => b.characters.includes(c.name.trim())).map((b) => b.id),
+      })) : [];
+      const notes = beats.flatMap((b) => b.notes.map((text) => ({ beat: b.id, text })));
+      if (prev) await sb.from("studio_scripts").update({ is_current: false }).eq("id", prev.id);
+      const title = [typeof a.title === "string" ? a.title.trim().slice(0, 200) : "", typeof a.revised === "string" && a.revised.trim() ? `(rev. ${a.revised.trim().slice(0, 20)})` : ""].filter(Boolean).join(" ") || null;
+      const { data, error } = await sb.from("studio_scripts").insert({
+        project_id: p.id, episode, version: (prev?.version || 0) + 1, title, file_path, file_name, pages,
+        profile: "claude", status: "ready", beats: marked, cast_list: cast, notes, source: "claude",
+      }).select("id, version").single();
+      if (error) throw new Error(error.message);
+      await log("project", p.id, `Script ${episode ? `for episode ${episode} ` : ""}attached (v${(data as any).version}, ${beats.length} beats)`);
+      const changed = prev ? marked.filter((b: any) => b.changed).map((b) => b.id) : [];
+      return { attached: true, version: (data as any).version, beats: beats.length, to_generate: beats.filter((b) => b.treatment === "generate" || b.treatment === "recreate").length, changed_beats: changed, next: "Add prompts with add_prompts and set beat on each one." };
+    }
+
+    case "get_script": {
+      const p = byCode(a.project_code);
+      if (!p) throw new Error(`No project ${a.project_code}`);
+      const episode = Number.isInteger(a.episode) ? a.episode : null;
+      let q = sb.from("studio_scripts").select("version, title, beats, cast_list, notes, file_name, created_at").eq("project_id", p.id).eq("is_current", true).limit(1);
+      q = episode ? q.eq("episode", episode) : q.is("episode", null);
+      const { data: sd } = await q;
+      const s: any = (sd || [])[0];
+      if (!s) return { script: null, note: `No script attached to ${p.code}${episode ? ` episode ${episode}` : ""} yet. Read the client's PDF and call attach_script.` };
+      let pq = sb.from("studio_prompts").select("code, title, status, script_beat, script_version").eq("project_id", p.id).is("archived_at", null);
+      pq = episode ? pq.eq("episode", episode) : pq;
+      const { data: ps } = await pq;
+      const linked = new Map<string, any[]>();
+      for (const x of ps || []) if ((x as any).script_beat) linked.set((x as any).script_beat, [...(linked.get((x as any).script_beat) || []), x]);
+      const beats = (s.beats || []).map((b: any) => ({ ...b, prompts: (linked.get(b.id) || []).map((x: any) => ({ code: x.code, title: x.title, status: x.status, needs_review: !!b.changed && (x.script_version || 0) < s.version })) }));
+      const need = beats.filter((b: any) => b.treatment === "generate" || b.treatment === "recreate");
+      return {
+        version: s.version, title: s.title, file: s.file_name, cast: s.cast_list, director_notes: s.notes, beats,
+        coverage: { beats_to_make: need.length, with_prompts: need.filter((b: any) => b.prompts.length).length, missing: need.filter((b: any) => !b.prompts.length).map((b: any) => b.id) },
+        unlinked_prompts: (ps || []).filter((x: any) => !x.script_beat).map((x: any) => x.code),
+      };
     }
 
     case "list_revision_requests": {
@@ -594,7 +751,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
 
     case "get_prompt_context": {
       const code = String(a.prompt_code || "").toUpperCase();
-      const { data: r, error } = await sb.from("studio_prompts").select("id, code, title, kind, tool, status, prompt, negative, settings, references, results, tags, project_id, revision, revised_by, revision_request").eq("code", code).maybeSingle();
+      const { data: r, error } = await sb.from("studio_prompts").select("id, code, title, kind, tool, status, prompt, negative, settings, references, results, tags, project_id, revision, revised_by, revision_request, episode, script_beat, script_version").eq("code", code).maybeSingle();
       if (error) throw new Error(error.message);
       if (!r) throw new Error(`No prompt ${code}`);
       const pr = ctx.projects.find((x) => x.id === r.project_id) as any;
@@ -604,7 +761,26 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
         sb.from("studio_prompts").select("code, title, kind, status, prompt, settings").eq("project_id", r.project_id).is("archived_at", null).neq("id", r.id).order("position").limit(40),
         client ? sb.from("studio_clients").select("notes").eq("id", client.id).maybeSingle() : Promise.resolve({ data: null } as any),
       ]);
+      let script: any = null;
+      {
+        let q = sb.from("studio_scripts").select("version, title, beats, cast_list, notes").eq("project_id", r.project_id).eq("is_current", true).limit(1);
+        q = (r as any).episode ? q.eq("episode", (r as any).episode) : q.is("episode", null);
+        const { data: sd } = await q;
+        const sr = (sd as any)?.[0];
+        if (sr) {
+          const beat = (sr.beats || []).find((b: any) => b.id === (r as any).script_beat) || null;
+          const i = beat ? sr.beats.indexOf(beat) : -1;
+          script = {
+            version: sr.version, title: sr.title, beat,
+            before: i > 0 ? sr.beats[i - 1] : null, after: i >= 0 ? sr.beats[i + 1] || null : null,
+            written_for_older_version: !!beat?.changed && ((r as any).script_version || 0) < sr.version,
+            director_notes: sr.notes || [], cast: (sr.cast_list || []).filter((c: any) => !beat || (beat.characters || []).includes(c.name)),
+            note: beat ? "Match the prompt to this beat: characters, place, time of day, action, props, continuity and the director notes." : "This prompt isn't linked to a script beat yet — find its beat with get_script and set it with update_prompt beat.",
+          };
+        }
+      }
       return {
+        script,
         prompt: { code: r.code, title: r.title, kind: r.kind, tool: r.tool, status: r.status, text: r.prompt, negative: r.negative, settings: r.settings, references: r.references, tags: r.tags, revision: r.revision, last_revised_by: r.revised_by },
         feedback: r.revision_request?.status === "open" ? { what_is_wrong: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at } : null,
         results: (r.results || []).slice(-6).map((x: any) => ({ url: x.url, kind: x.kind, note: x.note, rating: x.rating, rejected: x.rejected })),
