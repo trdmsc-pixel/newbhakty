@@ -434,7 +434,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const [askRef, setAskRef] = useState<RefType | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; error?: string; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } } | null>(null);
+  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; exact?: boolean; error?: string; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } } | null>(null);
   const { servers, rows, reload } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
   // Old prompts only stored tool; pick the matching server once the list loads.
@@ -502,8 +502,8 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
     setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
     const t = setTimeout(async () => {
       try {
-        const r = await studioApi<{ credits: number | null; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect, free: freeOn }, references: v.references.filter((x) => x.media_id) } });
-        setQuote({ credits: r.credits, loading: false, balance: r.balance, note: r.note, free: r.free });
+        const r = await studioApi<{ credits: number | null; exact?: boolean; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect, free: freeOn }, references: v.references.filter((x) => x.media_id) } });
+        setQuote({ credits: r.credits, loading: false, exact: r.exact !== false, balance: r.balance, note: r.note, free: r.free });
       } catch (e: any) {
         setQuote({ credits: null, loading: false, error: /signed in|sign-in|401/i.test(e.message) ? "signin" : e.message });
       }
@@ -533,7 +533,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
                   <motion.span key={quote.credits} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
                     {quote.credits} {model.unit || "credits"}
                   </motion.span>
-                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>exact quote from {server?.name} · {isImg ? "1 image" : `${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}</span>
+                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{quote.exact === false ? `${server?.name}'s published price` : `exact quote from ${server?.name}`} · {isImg ? "1 image" : `${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}</span>
                   {quote.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
                 </>
               ) : cost ? (

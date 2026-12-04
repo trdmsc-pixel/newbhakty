@@ -192,12 +192,14 @@ export function mapArgs(t: any, p: { prompt: string; negative?: string | null; s
   const put = (keys: string[], v: unknown) => { const k = keys.find((x) => x in props); if (k && v != null && v !== "") args[k] = v; };
   put(["prompt", "text", "text_prompt"], p.prompt);
   put(["negative_prompt"], p.negative);
-  put(["model", "model_id", "model_version", "model_name", "slug"], s.model);
+  put(["model", "model_id", "model_version", "model_name", "slug"], s.model === "default" ? undefined : s.model);
   // Magnific's images_generate names the model "mode".
   if (!("model" in args || "slug" in args) && /^images?_generate$/.test(String(t?.name || "")) && "mode" in props) put(["mode"], s.model);
   put(["duration", "duration_seconds", "seconds", "length"], parseInt(String(s.duration || ""), 10) || undefined);
   put(["aspect_ratio", "aspectRatio", "aspect", "ratio"], s.aspect);
-  put(["resolution", "quality"], s.resolution);
+  // KreatorFlow: "resolution" takes 1k/2k/4k, "quality" takes low/medium/high (Ideogram) — use the option whose enum fits.
+  const fits = ["resolution", "quality"].find((k) => (props[k]?.enum || []).includes(s.resolution));
+  put(fits ? [fits] : ["resolution", "quality"], s.resolution);
   const imgs = refs.filter((r) => r.type === "image").map((r) => r.media_id || r.url).filter(Boolean);
   const imgKey = Object.keys(props).find((k) => /^(image|img)/.test(k));
   if (imgs.length && imgKey) args[imgKey] = props[imgKey]?.type === "array" ? imgs : imgs[0];
