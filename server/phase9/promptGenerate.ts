@@ -13,7 +13,7 @@ import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
-import { balanceOf, creditTotal } from "./mcpModels.js";
+import { balanceOf, creditTotal, refWarnings } from "./mcpModels.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
 /**
@@ -200,10 +200,44 @@ export function mapArgs(t: any, p: { prompt: string; negative?: string | null; s
   // KreatorFlow: "resolution" takes 1k/2k/4k, "quality" takes low/medium/high (Ideogram) — use the option whose enum fits.
   const fits = ["resolution", "quality"].find((k) => (props[k]?.enum || []).includes(s.resolution));
   put(fits ? [fits] : ["resolution", "quality"], s.resolution);
-  const imgs = refs.filter((r) => r.type === "image").map((r) => r.media_id || r.url).filter(Boolean);
-  const imgKey = Object.keys(props).find((k) => /^(image|img)/.test(k));
-  if (imgs.length && imgKey) args[imgKey] = props[imgKey]?.type === "array" ? imgs : imgs[0];
+  // A boolean "audio" switch (KreatorFlow generate_video, PixVerse) — keep sound on unless the prompt turned it off.
+  if (props.audio && (props.audio.type === "boolean" || (Array.isArray(props.audio.type) && props.audio.type.includes("boolean")))) args.audio = s.audio === false ? false : true;
+  Object.assign(args, refPlan(t, refs).args);
   return args;
+}
+
+/**
+ * Where each reference goes in a generate tool's schema, and what doesn't fit. Images: an image array if the tool has
+ * one, else its single start image (first_frame / image…); clips → reference_videos; voices → audio_references.
+ * Nothing is dropped silently: `unsent` counts what has no slot so the caller can refuse the run.
+ */
+export function refPlan(t: any, refs: PromptRef[] = []) {
+  const props = t?.inputSchema?.properties || {};
+  const keys = Object.keys(props);
+  const isArr = (k: string) => props[k]?.type === "array" || (Array.isArray(props[k]?.type) && props[k].type.includes("array"));
+  const val = (r: PromptRef) => r.media_id || r.url;
+  const by = (type: string) => refs.filter((r) => r.type === type && val(r)).map(val) as string[];
+  const imgArr = keys.find((k) => /^(images|image_references|reference_images|image_urls|image_paths)$/.test(k) && isArr(k)) || keys.find((k) => /^(image|img)/.test(k) && isArr(k));
+  const imgOne = keys.find((k) => /^(first_frame|start_image|start_frame|image_url|image|img|image_path)$/.test(k) && !isArr(k)) || keys.find((k) => /^(image|img)/.test(k) && !isArr(k));
+  const vidKey = keys.find((k) => /^(reference_videos|video_references|videos)$/.test(k));
+  const audKey = keys.find((k) => /^(audio_references|reference_audio|audios)$/.test(k));
+  const args: Record<string, unknown> = {};
+  const imgs = by("image"), vids = by("video"), auds = by("audio");
+  let sentImg = 0;
+  if (imgs.length && imgArr) { args[imgArr] = imgs; sentImg = imgs.length; }
+  else if (imgs.length && imgOne) { args[imgOne] = imgs[0]; sentImg = 1; }
+  if (vids.length && vidKey) args[vidKey] = isArr(vidKey) ? vids : vids[0];
+  if (auds.length && audKey) args[audKey] = isArr(audKey) ? auds : auds[0];
+  const audMax = Number(/up to\s*(\d+)/i.exec(String(props[audKey || ""]?.description || ""))?.[1]) || Infinity;
+  const sentAud = audKey ? Math.min(auds.length, isArr(audKey) ? audMax : 1) : 0;
+  if (audKey && Array.isArray(args[audKey]) && sentAud < auds.length) args[audKey] = auds.slice(0, sentAud);
+  return {
+    args,
+    slots: { image: imgArr ? 99 : imgOne ? 1 : 0, video: vidKey ? 99 : 0, audio: audKey ? (Number.isFinite(audMax) ? audMax : 99) : 0 },
+    unsent: { image: imgs.length - sentImg, video: vidKey ? 0 : vids.length, audio: auds.length - sentAud },
+    // KreatorFlow: "audio_references … Needs first_frame"
+    needsFirstFrame: !!(audKey && auds.length && /needs first_frame/i.test(String(props[audKey]?.description || "")) && !(imgOne && imgs.length)),
+  };
 }
 
 const DONE = /^(completed|succeeded|success|done|finished)$/;
@@ -378,6 +412,11 @@ export function registerPromptGenerateRoutes(app: Express) {
       const t = (list?.tools || []).find((x: any) => plain.test(x.name)) || (list?.tools || []).find((x: any) => want.test(x.name) && /generat|create|text_to/.test(x.name));
       if (!t) return fail(`${server.name} has no ${p.kind} generation tool Studio OS recognises.`, 400);
       const args = mapArgs(t, p, refs);
+      if (/kreatorflow\.ai/i.test(server.url)) {
+        // Never drop references or audio silently, never change the ratio: refuse before anything is spent.
+        const problems = refWarnings(t, refs, server.name);
+        if (problems.length) return fail(`${problems.join(" ")} Nothing was sent or charged.`, 400);
+      }
       const out = await mcpCall(server.id, t.name, args);
       const err = findError(out);
       if (err) return fail(err);

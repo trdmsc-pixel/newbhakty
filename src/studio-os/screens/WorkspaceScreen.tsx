@@ -1174,20 +1174,21 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   const busy = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
   const { pct: busyPct } = useGenPercent(busy ? gen : null, p.kind === "image" ? "image" : "video");
   // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
-  const [exact, setExact] = useState<number | null>(null);
+  const [exact, setExact] = useState<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] } | null>(null);
   useEffect(() => {
     if (!server) return;
     let stop = false;
-    studioApi<{ credits: number | null }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: p.kind, settings: { model: p.settings?.model, duration: p.settings?.duration, resolution: p.settings?.resolution, aspect: p.settings?.aspect }, references: (p.references || []).filter((x: any) => x.media_id) } })
-      .then((r) => { if (!stop) setExact(r.credits ?? null); }).catch(() => {});
+    studioApi<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: p.kind, settings: { model: p.settings?.model, duration: p.settings?.duration, resolution: p.settings?.resolution, aspect: p.settings?.aspect }, references: (p.references || []).map((x: any) => ({ key: x.key, type: x.type, media_id: x.media_id, url: x.url })) } })
+      .then((r) => { if (!stop) setExact(r); }).catch(() => {});
     return () => { stop = true; };
-  }, [server?.id, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [server?.id, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect, (p.references || []).map((x: any) => x.type).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const free = p.settings?.free && m?.freeMode ? m.freeMode : null;
-  const cost = free ? null : exact != null ? { total: exact, exact: true } : table ? { total: table.total, exact: false } : null;
+  // A provider estimate (published / verified rates) is never shown as a quote; "Estimate unavailable" beats a local guess.
+  const cost = free ? null : exact?.credits != null ? { total: exact.credits, exact: !exact.estimate, basis: exact.basis } : exact?.estimate ? null : table ? { total: table.total, exact: false, basis: undefined as string | undefined } : null;
   const go = async () => {
     if (!server) return;
     const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
-    if (!await askConfirm({ title: `Generate ${p.code} on ${server.name}?`, confirmLabel: "Generate", icon: "sparkles", tone: "primary", message: `${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : " (estimate)"}.` : `\n${server.name} doesn't publish a price for this — the real cost is measured after it finishes.`}\n\nReferences are sent to ${server.name} first.` })) return;
+    if (!await askConfirm({ title: `Generate ${p.code} on ${server.name}?`, confirmLabel: "Generate", icon: "sparkles", tone: "primary", message: `${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : ` (estimate${cost.basis ? ": " + cost.basis : ""})`}.` : `\nEstimate unavailable${exact?.note ? " — " + exact.note.replace(/^Estimate unavailable\s*[—-]\s*/, "") : ""}. The real cost is measured after it finishes.`}${exact?.warnings?.length ? `\n\n⚠ ${exact.warnings.join("\n⚠ ")}\nStudio OS will refuse this run — nothing is sent or charged.` : ""}\n\nReferences are sent to ${server.name} first.` })) return;
     onStart();
   };
   // Higgsfield only honours Unlimited for requests from Claude chat / Cowork (and ChatGPT), not for apps calling its MCP

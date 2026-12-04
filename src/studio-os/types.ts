@@ -195,6 +195,7 @@ export interface StudioProject {
   runtime_seconds?: number;
   versions: number;
   aspect_ratios: string[];
+  aspect_unverified?: string[] | null;
   hard_deadline?: string; // YYYY-MM-DD
   promised_date?: string; // YYYY-MM-DD
   forecast_date?: string; // computed YYYY-MM-DD

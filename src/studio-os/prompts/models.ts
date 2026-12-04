@@ -37,13 +37,13 @@ export interface McpModelRow {
   id: string; server_id: string; model_id: string; label: string; kind: "video" | "image" | "agent";
   limits: Partial<Record<RefType, number>>; roles: string[]; frames: boolean;
   duration_min: number | null; duration_max: number | null; duration_options: number[] | null;
-  resolutions: string[]; aspect_ratios: string[]; credits_per_second: Record<string, number>;
+  resolutions: string[]; aspect_ratios: string[]; aspect_unverified?: string[] | null; credits_per_second: Record<string, number>;
   credit_unit: string; notes: string | null; enabled: boolean; position: number; source: string;
   free_mode?: "unlimited" | "relax" | null;
 }
 
 /** Turn a catalog row into the ModelSpec the reference tray / slider / payload builder use. */
-export function specFromRow(r: McpModelRow, via: string): ModelSpec & { options?: number[] | null; aspects?: string[]; cps?: Record<string, number>; unit?: string; freeMode?: "unlimited" | "relax" | null } {
+export function specFromRow(r: McpModelRow, via: string): ModelSpec & { options?: number[] | null; aspects?: string[]; aspectsUnverified?: string[]; cps?: Record<string, number>; unit?: string; freeMode?: "unlimited" | "relax" | null } {
   const known = r.limits && Object.keys(r.limits).length > 0;
   return {
     id: r.model_id,
@@ -60,6 +60,7 @@ export function specFromRow(r: McpModelRow, via: string): ModelSpec & { options?
     note: r.notes || undefined,
     options: r.duration_options,
     aspects: r.aspect_ratios?.length ? r.aspect_ratios : undefined,
+    aspectsUnverified: r.aspect_unverified?.length ? r.aspect_unverified : undefined,
     cps: r.credits_per_second || {},
     unit: r.credit_unit || "credits",
     freeMode: r.free_mode || null,

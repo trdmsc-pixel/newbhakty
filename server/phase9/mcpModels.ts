@@ -13,7 +13,7 @@
 import type { Express, Request, Response } from "express";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
-import { mapArgs, payloads, textOf, walk } from "./promptGenerate.js";
+import { mapArgs, payloads, refPlan, textOf, walk } from "./promptGenerate.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
 type Found = {
@@ -22,6 +22,8 @@ type Found = {
   credits_per_second?: Record<string, number>; notes?: string; via: string;
   /** Runs without credits on this MCP: Higgsfield "Unlimited" (supports_unlim), PixVerse "Relax" (off_peak). null = known not to. */
   free_mode?: "unlimited" | "relax" | null;
+  /** Ratios Studio OS offers although the MCP only gave examples ("e.g. 16:9, 9:16, 1:1") — sent unchanged, flagged unverified. */
+  aspect_unverified?: string[];
 };
 const ID_RE = /^[a-z0-9][a-z0-9._:/-]{1,60}$/i;
 const isGenTool = (n: string) => /generat|create|text_?to|image_?to|t2v|i2v|t2i|render|make_/.test(n);
@@ -178,61 +180,152 @@ export function modelsFromDescription(t: any, kind: "video" | "image", via: stri
   if (mp.enum?.length || mp.anyOf || mp.oneOf) return [];
   const desc = String(t.description || "");
   const mdesc = String(mp.description || "");
-  const quotedIn = (s: string) => [...s.matchAll(/[`"“'(]([a-z0-9][a-z0-9._:/-]{2,60})[`"”')]/gi)].map((m) => ({ id: m[1], at: m.index || 0 }));
-  const quotedVals = (s: string, re: RegExp) => [...new Set([...String(s || "").matchAll(/[`"“']([^`"”']{1,12})[`"”']/g)].map((m) => m[1]).filter((v) => re.test(v)))];
-  const RES = /^(\d{3,4}p|\dk)$/i, AR = /^\d{1,2}:\d{1,2}$/;
-  const resKey = ["resolution", "quality"].find((k) => k in props && (props[k].enum || []).some((v: string) => RES.test(v))) || ["resolution", "quality"].find((k) => k in props);
-  const toolRes: string[] = resKey ? ((props[resKey].enum || []).filter((v: string) => RES.test(v)).length ? props[resKey].enum.filter((v: string) => RES.test(v)) : quotedVals(props[resKey].description, RES)) : [];
-  const arKey = ["aspect_ratio", "aspectRatio", "aspect"].find((k) => k in props);
-  const toolAr: string[] = arKey ? ((props[arKey].enum || []).filter((v: string) => AR.test(v)).length ? props[arKey].enum.filter((v: string) => AR.test(v)) : quotedVals(props[arKey].description, AR)) : [];
+  const { res: toolRes, ar: toolAr, arExample } = toolOptions(t);
+  const unverified = (have: string[]) => (arExample ? COMMON_AR.filter((x) => !have.includes(x)) : []);
+  // Reference slots this tool really has: one start image (first_frame) or an image array; clip and voice arrays.
+  const props0 = props;
+  const imgArr = Object.keys(props0).find((k) => /^(images|image_references|reference_images|image_urls)$/.test(k) && props0[k].type === "array");
+  const imgOne = Object.keys(props0).find((k) => /^(image|first_frame|start_image|start_frame|image_url)$/.test(k));
+  const vidKey = Object.keys(props0).find((k) => /^(reference_videos|video_references|videos)$/.test(k));
+  const audKey = Object.keys(props0).find((k) => /^(audio_references|reference_audio|audios)$/.test(k));
+  const allSents = sentences(desc + "\n" + Object.values<any>(props0).map((p) => p?.description || "").join("\n"));
+  const audMax = Number(/up to\s*(\d+)\s*audio[_ ]references/i.exec(desc + " " + (audKey ? props0[audKey].description || "" : ""))?.[1]) || 99;
+  const limitsFor = (label?: string, own = "") => {
+    const names = label ? [label, label.split(/\s+/).slice(1).join(" ")].filter((x) => x.length > 2).map((x) => x.toLowerCase()) : [];
+    // the model's own text counts whole; elsewhere a sentence must name it ("Seedance 2.5" never matches "Seedance 2.5 Flash")
+    const about = (re: RegExp) => re.test(own) || allSents.some((x) => re.test(x) && names.some((n) => new RegExp(`(^|[^a-z0-9.])${esc(n)}(?![a-z0-9.]|\\s+flash)`, "i").test(x)));
+    return {
+      image: imgArr ? 99 : imgOne ? 1 : 0,
+      video: vidKey && about(/reference_videos|reference clips|video_role/i) ? 99 : 0,
+      audio: audKey && about(/audio[_ ]references|lip sync/i) ? audMax : 0,
+    };
+  };
   const out = new Map<string, Found>();
-  const hits = [...quotedIn(desc).map((h) => ({ ...h, src: desc })), ...quotedIn(mdesc).map((h) => ({ ...h, src: mdesc }))].filter((h) => looksLikeModel(h.id));
-  hits.forEach((h, i) => {
-    if (out.has(h.id)) return;
-    const next = hits.slice(i + 1).find((x) => x.src === h.src && x.id !== h.id);
-    // this model's own text: up to its closing bracket / sentence end / the next model id
-    let seg = h.src.slice(h.at, Math.min(next ? next.at : h.at + 260, h.at + 260));
-    const stop = seg.slice(h.id.length + 2).search(/\)|\.\s|;/);
-    if (stop >= 0) seg = seg.slice(0, h.id.length + 2 + stop);
-    const before = h.src.slice(Math.max(0, h.at - 70), h.at);
-    const label = /([A-Z][A-Za-z0-9.+]*(?:\s+[A-Za-z0-9.+]+){0,4})\s*[(:,–-]?\s*(?:model\s*[:=]?\s*)?[(]?$/.exec(before)?.[1]?.trim();
-    const f: Found = { model_id: h.id, kind, via };
-    if (label && label.length < 40 && !/^(Also|Use|Pass|Set|The|With|Defaults?)$/.test(label)) f.label = label;
-    const res = [...new Set([...seg.matchAll(/\b(\d{3,4}p|\dk)\b/gi)].map((m) => m[1].toLowerCase()))];
-    if (res.length) f.resolutions = res; else if (toolRes.length) f.resolutions = toolRes;
-    const ar = [...new Set(seg.match(/\b\d{1,2}:\d{1,2}\b/g) || [])];
-    if (ar.length > 1) f.aspect_ratios = ar; else if (toolAr.length) f.aspect_ratios = toolAr;
-    if (kind === "video") {
-      const d = /(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:s|sec|secs|seconds)\b/i.exec(seg);
-      if (d) { f.duration_min = Number(d[1]); f.duration_max = Number(d[2]); }
-    }
-    out.set(h.id, f);
-  });
-  // The default model, under the id "default" (mapArgs leaves `model` out, so the MCP picks it) — unless it's already listed.
+  for (const src of [desc, mdesc]) {
+    const sents = sentences(src);
+    const idsIn = (x: string) => [...x.matchAll(/[`"“']([a-z0-9][a-z0-9._:/-]{2,60})[`"”']/gi)].map((m) => ({ id: m[1], at: m.index || 0 })).filter((h) => looksLikeModel(h.id));
+    sents.forEach((sent, i) => {
+      for (const h of idsIn(sent)) {
+        if (out.has(h.id)) continue;
+        // This model's text: its sentence, plus the next one or two while they name no other model
+        // ("Kling 4.0 (model …), Kling 4.0 Flash (model …). 720p or 1080p, 3 to 15 seconds (Kling 4.0: up to 30)").
+        let seg = sent;
+        for (let j = i + 1; j < Math.min(sents.length, i + 3) && !idsIn(sents[j]).length; j++) seg += " " + sents[j];
+        const before = sent.slice(Math.max(0, h.at - 80), h.at).replace(/\s+(?:is|are)\s+(?:also\s+)?available(?:\s+too)?\s*/i, " ");
+        const label = /([A-Z][A-Za-z0-9.+]*(?:\s+[A-Za-z0-9.+]+){0,4}?)\s*[(:,–-]?\s*(?:model\s*[:=]?\s*)?[(]?\s*$/.exec(before)?.[1]?.trim();
+        const f: Found = { model_id: h.id, kind, via };
+        if (label && label.length < 40 && !/^(Also|Use|Pass|Set|The|With|Defaults?|Advanced)\b/.test(label)) f.label = label;
+        // sizes, skipping ones the text rules out ("480p is also available, no 1080p or 4K")
+        const res: string[] = [];
+        for (const m of seg.matchAll(/\b(\d{3,4}p|\dk)\b/gi)) {
+          const lead = seg.slice(Math.max(0, (m.index || 0) - 24), m.index);
+          if (/\b(no|not|without)\b[^,.;()]*$/i.test(lead)) continue;
+          const v = m[1].toLowerCase();
+          if (!res.includes(v)) res.push(v);
+        }
+        if (res.length) f.resolutions = res.sort((x, y) => parseInt(x) * (/k$/.test(x) ? 1000 : 1) - parseInt(y) * (/k$/.test(y) ? 1000 : 1));
+        else if (toolRes.length) f.resolutions = toolRes;
+        const ar = [...new Set(seg.match(/\b\d{1,2}:\d{1,2}\b/g) || [])];
+        if (ar.length > 1) f.aspect_ratios = ar; // the model's own explicit list ("in 16:9, 9:16 or 1:1")
+        else { if (toolAr.length) f.aspect_ratios = toolAr; f.aspect_unverified = unverified(toolAr); }
+        if (kind === "video") {
+          const d = /(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})[\s-]*(?:s|sec|secs|seconds?)\b/i.exec(seg);
+          if (d) { f.duration_min = Number(d[1]); f.duration_max = Number(d[2]); }
+          // per-model cap inside a shared range: "(Kling 4.0: up to 30) (4.0 Flash: up to 20)"
+          if (f.label) for (const name of [f.label, f.label.split(/\s+/).slice(1).join(" ")].filter((x) => x.length > 2)) {
+            const cap = new RegExp(`${esc(name)}\\s*:\\s*up to\\s*(\\d{1,2})`, "i").exec(seg);
+            if (cap) { f.duration_max = Number(cap[1]); break; }
+          }
+        }
+        if (kind === "video") f.limits = limitsFor(f.label, seg.slice(seg.indexOf(h.id)));
+        out.set(h.id, f);
+      }
+    });
+  }
+  // The default model, under the id "default" (mapArgs leaves `model` out, so the MCP picks it).
   const def = /defaults?\s+to\s+([A-Z][A-Za-z0-9.+]*(?:\s+[A-Za-z0-9.+]+){0,3}?)(?=\s*(?:[.;,(]|$|when|unless|if))/i.exec(mdesc + " " + desc)?.[1]?.trim();
-  if (def) out.set("default", { model_id: "default", label: `${def} (default)`, kind, via, ...(toolRes.length ? { resolutions: toolRes } : {}), ...(toolAr.length ? { aspect_ratios: toolAr } : {}), notes: `${t.name} without a model — ${via} picks ${def}.` });
+  if (def) {
+    const f: Found = { model_id: "default", label: `${def} (default)`, kind, via, ...(toolRes.length ? { resolutions: toolRes } : {}), ...(toolAr.length ? { aspect_ratios: toolAr } : {}), aspect_unverified: unverified(toolAr), notes: `${t.name} without a model — ${via} picks ${def}.` };
+    if (kind === "video") {
+      f.limits = limitsFor(def);
+      // "Unlimited passes … cover Seedance 2.5 (up to 30 s; 720p or 1080p)"
+      const cap = new RegExp(`${esc(def)}\\s*\\(up to\\s*(\\d{1,2})\\s*s`, "i").exec(desc);
+      if (cap) { f.duration_min = 4; f.duration_max = Number(cap[1]); }
+    }
+    out.set("default", f);
+  }
   return [...out.values()];
 }
 
-/** Credits for one run, read from an MCP's published price text (tool descriptions / account info) when it has no quote tool. */
-export function priceFromText(text: string, m: { id: string; label?: string; kind: string; resolution?: string; seconds: number }): number | null {
+const sentences = (text: string) => text.split(/\n+|(?<=[.;:])\s+(?=[A-Z(])/).map((x) => x.trim()).filter(Boolean);
+/** Standard ratios offered when a tool lists its ratios only as examples ("e.g. 16:9, 9:16, 1:1"). */
+const COMMON_AR = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+/** A generate tool's own size / ratio options: its enums, else the values quoted in their descriptions. */
+export function toolOptions(t: any): { res: string[]; ar: string[]; arExample: boolean } {
+  const props = t.inputSchema?.properties?.params?.properties || t.inputSchema?.properties || {};
+  const quotedVals = (x: string, re: RegExp) => [...new Set([...String(x || "").matchAll(/[`"“']([^`"”']{1,12})[`"”']/g)].map((m) => m[1]).filter((v) => re.test(v)))];
+  const RES = /^(\d{3,4}p|\dk)$/i, AR = /^\d{1,2}:\d{1,2}$/;
+  const resKey = ["resolution", "quality"].find((k) => k in props && (props[k].enum || []).some((v: string) => RES.test(v))) || ["resolution", "quality"].find((k) => k in props);
+  const res: string[] = resKey ? ((props[resKey].enum || []).filter((v: string) => RES.test(v)).length ? props[resKey].enum.filter((v: string) => RES.test(v)) : quotedVals(props[resKey].description, RES)) : [];
+  const arKey = ["aspect_ratio", "aspectRatio", "aspect"].find((k) => k in props);
+  const ar: string[] = arKey ? ((props[arKey].enum || []).filter((v: string) => AR.test(v)).length ? props[arKey].enum.filter((v: string) => AR.test(v)) : quotedVals(props[arKey].description, AR)) : [];
+  const arExample = !!arKey && !props[arKey].enum && /\be\.?g\.?|such as|for example/i.test(String(props[arKey].description || ""));
+  return { res, ar, arExample };
+}
+
+type PriceAsk = { id: string; label?: string; kind: string; resolution?: string; seconds: number; others?: string[] };
+/**
+ * Credits for one run, read from an MCP's published price text (tool descriptions / account info) when it has no quote
+ * tool. A price sentence belongs to the model it names, or else to the nearest model named before it; with several
+ * models named, the most specific name wins ("Seedance 2.5 Flash" over "Seedance 2.5").
+ */
+export function priceFromText(text: string, m: PriceAsk): number | null {
   if (!text) return null;
-  const keys = [m.id, (m.label || "").replace(/\(default\)/i, "")].map(normId).filter((k) => k.length >= 4 && k !== "default");
-  const segs = text.split(/\n+|(?<=[.;])\s+(?=[A-Z(])/).map((s) => s.trim()).filter(Boolean);
-  const priced = segs.filter((s) => /\d/.test(s) && /credits?|\bcr\b/i.test(s));
-  const mine = keys.length ? priced.filter((s) => keys.some((k) => normId(s).includes(k))) : [];
-  const generic = priced.filter((s) => (m.kind === "video" ? /video|clip|second|\/\s*s\b/i : /image|picture|photo/i).test(s) && !/audio|speech|sound|voice|lip|upscale|sharpen|transcri|translat/i.test(s));
-  for (const s of mine.length ? mine : generic) { const v = readPrice(s, m); if (v != null) return v; }
+  const keyOf = (id: string, label?: string) => [id, (label || "").replace(/\(default\)/i, "")].map(normId).filter((k) => k.length >= 4 && k !== "default");
+  const mine = keyOf(m.id, m.label);
+  const all = [...new Set([...mine, ...(m.others || []).map(normId).filter((k) => k.length >= 4 && k !== "default")])];
+  const owner = (sent: string) => { const n = normId(sent); return all.filter((k) => n.includes(k)).sort((a, b) => b.length - a.length)[0] || null; };
+  const sents = sentences(text);
+  let current: string | null = null;
+  for (const sent of sents) {
+    const o = owner(sent);
+    if (o) current = o;
+    if (!/\d/.test(sent) || !/credits?|\bcr\b/i.test(sent)) continue;
+    const who = o || current;
+    const isMine = who ? mine.includes(who) : all.length <= 1;
+    if (!isMine) continue;
+    const v = readPrice(sent, m);
+    if (v != null) return v;
+  }
   return null;
 }
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const round2 = (n: number) => Math.round(n * 100) / 100;
-function readPrice(s: string, m: { kind: string; resolution?: string; seconds: number }): number | null {
+function readPrice(s: string, m: PriceAsk): number | null {
   const N = "(\\d+(?:\\.\\d+)?)";
   const PER_S = "\\s*(?:credits?|cr)?\\s*(?:\\/\\s*s(?:ec(?:ond)?)?\\b|per\\s+sec(?:ond)?|a\\s+second|each\\s+second)";
   const CR = "\\s*(?:credits?|cr)\\b";
   const video = m.kind === "video";
   const res = (m.resolution || "").toLowerCase();
+  // "50 credits per 15 seconds at 720p and 36 at 480p"
+  const block = /(\d+(?:\.\d+)?)\s*credits?\s*per\s*(\d+)\s*(?:s|sec|secs|seconds?)\b([^.;]*)/i.exec(s);
+  if (block && video) {
+    const per = Number(block[2]) || 1;
+    const pairs: [string, number][] = [];
+    const first = /^\s*(?:at|for|@|in)\s*(\d{3,4}p|\dk)/i.exec(block[3]);
+    if (first) pairs.push([first[1].toLowerCase(), Number(block[1])]);
+    for (const x of block[3].matchAll(/(\d+(?:\.\d+)?)\s*(?:credits?\s*)?(?:at|for)\s*(\d{3,4}p|\dk)/gi)) if (!pairs.some(([r]) => r === x[2].toLowerCase()) || x.index) pairs.push([x[2].toLowerCase(), Number(x[1])]);
+    const hit = pairs.find(([r]) => r === res) || (first ? [first[1], Number(block[1])] : null) || ["", Number(block[1])];
+    if (res && pairs.length && !pairs.some(([r]) => r === res)) return null; // this size isn't priced
+    return Math.round((Number(hit[1]) / per) * m.seconds);
+  }
+  // "low 1/2 (2K/4K), medium 2/4 (2K/4K), high 3/7 (2K/4K)" — tier by quality, first size is the default
+  const tiers = [...s.matchAll(/\b([a-z]+)\s+(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\s*\(\s*(\w+)\s*\/\s*(\w+)\s*\)/gi)];
+  if (tiers.length && !video) {
+    const t = tiers.find((x) => x[1].toLowerCase() === res) || tiers.find((x) => /medium|standard|default/i.test(x[1])) || tiers[0];
+    const sizeIdx = [t[4], t[5]].findIndex((z) => z.toLowerCase() === res);
+    return Number(sizeIdx === 1 ? t[3] : t[2]);
+  }
   if (res) {
     let r = new RegExp(`${esc(res)}\\s*[:=(–-]?\\s*${N}${PER_S}`, "i").exec(s) || new RegExp(`${N}${PER_S}\\s*(?:at|for|@|in)\\s*${esc(res)}`, "i").exec(s);
     if (r) return round2(Number(r[1]) * (video ? m.seconds : 1));
@@ -246,7 +339,7 @@ function readPrice(s: string, m: { kind: string; resolution?: string; seconds: n
   return null;
 }
 /** A JSON price table in an account result: { pricing: { "<model>": { "720p": 12 } | 12 } } → credits for this run. */
-function priceFromJson(result: any, m: { id: string; label?: string; kind: string; resolution?: string; seconds: number }): number | null {
+function priceFromJson(result: any, m: PriceAsk): number | null {
   const keys = [m.id, (m.label || "").replace(/\(default\)/i, "")].map(normId).filter((k) => k.length >= 4 && k !== "default");
   if (!keys.length) return null;
   let hit: number | null = null;
@@ -339,6 +432,14 @@ export async function syncModels(serverId: string) {
       else add(f);
     }
     if (prose.length) report.catalog_tools.push(`${t.name} (description) → ${prose.length}`);
+    // catalog models (list_models) that came without sizes / ratios take the generate tool's own options
+    const opt = toolOptions(t);
+    const hasRefInput = Object.keys(props).some((x) => /image|frame|reference|video|audio_ref|audios/.test(x) && x !== "audio");
+    for (const f of found.values()) if (f.kind === k && f.via === via) {
+      if (!f.aspect_ratios?.length && opt.ar.length) { f.aspect_ratios = opt.ar; f.aspect_unverified ||= opt.arExample ? COMMON_AR.filter((x) => !opt.ar.includes(x)) : []; }
+      if (!f.resolutions?.length && opt.res.length) f.resolutions = opt.res;
+      if (!f.limits && !hasRefInput && prose.length) f.limits = { image: 0, video: 0, audio: 0 }; // generate_image takes no references
+    }
   }
 
   // 4) "Available models:" lists inside any tool option's description (Descript's Agent Underlord: `- claude-opus-5.5 (cost: high)`).
@@ -387,6 +488,7 @@ export async function syncModels(serverId: string) {
     if (f.limits) fields.limits = f.limits;
     if (f.frames != null) fields.frames = f.frames;
     if (f.free_mode !== undefined) fields.free_mode = f.free_mode;
+    if (f.aspect_unverified) fields.aspect_unverified = f.aspect_unverified;
     if (have.has(f.model_id)) {
       // Seeded / Claude rows keep their hand-checked numbers; only fill what the MCP adds on top.
       const src = have.get(f.model_id);
@@ -508,22 +610,77 @@ export async function quote(serverId: string, body: { kind: string; prompt?: str
     && (want.test(x.name) || !/image|video/.test(x.name))
     && ((x.inputSchema?.required || []) as string[]).every((r) => fillable.test(r)));
   if (!t) {
-    // No quote tool: read the prices the MCP writes into its generate tool's description and its account info (KreatorFlow).
-    const s = body.settings || {};
-    const tools: any[] = list?.tools || [];
-    const gen = tools.filter((x) => isGenTool(String(x.name).toLowerCase()) && kindOf(String(x.name).toLowerCase(), x.description || "") === (body.kind === "image" ? "image" : "video"));
-    const accTool = await balanceTool(serverId).catch(() => null);
-    const acc = accTool ? await mcpCall(serverId, accTool, {}).catch(() => null) : null;
-    const balance = acc ? creditTotal(acc) : null;
-    let label: string | undefined;
-    if (s.model) { const { data: row } = await sb.from("studio_mcp_models").select("label").eq("server_id", serverId).eq("model_id", String(s.model)).maybeSingle(); label = row?.label; }
-    const m = { id: String(s.model || ""), label, kind: body.kind === "image" ? "image" : "video", resolution: s.resolution ? String(s.resolution) : undefined, seconds: parseInt(String(s.duration || ""), 10) || 5 };
-    const credits = (acc ? priceFromJson(acc, m) : null) ?? priceFromText([...gen.map((x) => String(x.description || "")), acc ? textOf(acc) : ""].join("\n"), m);
-    if (credits != null) return { credits, unit: "credits", exact: false, balance, note: `from ${srv.name}'s published prices` };
-    return { credits: null, unit: "credits", exact: false, balance, note: `${srv.name} doesn't publish prices through its MCP` };
+    // No non-billing quote tool (KreatorFlow): estimate from model-specific rates only — never the balance or a generic rate.
+    return estimate(serverId, srv, list?.tools || [], body);
   }
   const out = await mcpCall(serverId, t.name, mapArgs(t, { prompt, settings: body.settings }, body.references || []));
   return { credits: out?.isError ? null : creditsIn(out), unit: "credits", exact: true };
+}
+
+/**
+ * Studio prices verified outside the MCP (the provider's website), per second at one size. The connector's own surcharge
+ * is applied on top from its account tool (KreatorFlow get_account: creditMultiplier 1.1, "rounded to the nearest credit,
+ * never less than the studio price").
+ */
+export const VERIFIED_RATES: { host: RegExp; model: string; kind: "video" | "image"; resolution: string; studioPerSecond: number; source: string }[] = [
+  { host: /kreatorflow\.ai/i, model: "seedance25", kind: "video", resolution: "720p", studioPerSecond: 4.4, source: "kreatorflow.ai: Seedance 2.5 720p — 66 credits for 15 s, 88 for 20 s" },
+];
+export const connectorPrice = (studio: number, mult: number) => Math.max(Math.ceil(studio - 1e-9), Math.round(studio * mult));
+
+type Estimate = { credits: number | null; unit: string; exact: false; estimate: true; basis?: string; note?: string; balance: number | null; warnings?: string[] };
+export async function estimate(serverId: string, srv: { name: string; url: string }, tools: any[], body: { kind: string; settings?: Record<string, any>; references?: PromptRef[] }): Promise<Estimate> {
+  const sb = getServiceSupabase()!;
+  const accTool = await balanceTool(serverId).catch(() => null);
+  const acc = accTool ? await mcpCall(serverId, accTool, {}).catch(() => null) : null;
+  const { data: rows } = await sb.from("studio_mcp_models").select("model_id,label,credits_per_second,notes").eq("server_id", serverId);
+  return estimateFrom({ srv, tools, acc, rows: rows || [], body });
+}
+
+/** The estimate itself, with no I/O: the MCP's tools, its account result and the synced model rows in, credits out. */
+export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: string; url: string }; tools: any[]; acc: any; rows: any[]; body: { kind: string; settings?: Record<string, any>; references?: PromptRef[] } }): Estimate {
+  const s = body.settings || {};
+  const kind = body.kind === "image" ? "image" : "video";
+  const gen = tools.filter((x) => isGenTool(String(x.name).toLowerCase()) && kindOf(String(x.name).toLowerCase(), x.description || "") === kind);
+  const balance = acc ? creditTotal(acc) : null;
+  let mult = 1;
+  if (acc) for (const p of payloads(acc)) walk(p, (k, v) => { if (/^(credit_?multiplier|price_?multiplier)$/i.test(k) && num(v)) mult = num(v)!; });
+  if (mult === 1 && /kreatorflow\.ai/i.test(srv.url)) mult = 1.1; // stated on get_account: connector runs cost 10% more
+  const row: any = (rows || []).find((r: any) => r.model_id === String(s.model || ""));
+  const label = row?.label;
+  const name = String(label || s.model || "this model").replace(/\s*\(default\)/i, "");
+  const res = s.resolution ? String(s.resolution) : undefined;
+  const secs = parseInt(String(s.duration || ""), 10) || 5;
+  const others = (rows || []).filter((r: any) => r !== row).flatMap((r: any) => [r.model_id, String(r.label || "").replace(/\(default\)/i, "")]);
+  const m = { id: String(s.model || ""), label, others, kind, resolution: res, seconds: secs };
+  const warnings = refWarnings(gen[0], body.references || [], srv.name);
+  const out = (credits: number | null, basis?: string, note?: string): Estimate => ({ credits, unit: "credits", exact: false, estimate: true, basis, note, balance, ...(warnings.length ? { warnings } : {}) });
+  const at = `${kind === "image" ? "1 image" : `${secs}s`}${res ? ` at ${res}` : ""}`;
+
+  // 1) prices the MCP itself publishes (already connector prices)
+  const pub = (acc ? priceFromJson(acc, m) : null) ?? priceFromText([...gen.map((x) => String(x.description || "")), acc ? textOf(acc) : ""].join("\n"), m);
+  if (pub != null) return out(pub, `${srv.name}'s published ${name} rate · ${at}`);
+  // 2) what this model really cost on an earlier run here (balance before − after)
+  const measured = row?.credits_per_second && /measured/i.test(row?.notes || "") ? num(row.credits_per_second[res || ""] ?? row.credits_per_second.default) : undefined;
+  if (measured != null) return out(Math.round(kind === "image" ? measured : measured * secs), `measured from your last ${name} run · ${at}`);
+  // 3) studio rates verified on the provider's website, plus the connector surcharge
+  const v = VERIFIED_RATES.find((r) => r.host.test(srv.url) && r.kind === kind && r.resolution === res && [normId(name), normId(String(s.model || ""))].includes(r.model));
+  if (v) {
+    const studio = v.studioPerSecond * (kind === "image" ? 1 : secs);
+    return out(connectorPrice(studio, mult), `${srv.name} website rate ${v.studioPerSecond}/s${mult !== 1 ? ` + ${Math.round((mult - 1) * 100)}% MCP` : ""} · ${at}`);
+  }
+  return out(null, undefined, `Estimate unavailable — ${srv.name} publishes no verified rate for ${name}${res ? ` at ${res}` : ""}`);
+}
+
+/** References a generate tool can't take, said plainly (Studio OS refuses the run rather than dropping them). */
+export function refWarnings(t: any, refs: PromptRef[], via: string): string[] {
+  if (!t) return [];
+  const plan = refPlan(t, refs);
+  const w: string[] = [];
+  if (plan.unsent.image) w.push(`${via}'s ${t.name} takes ${plan.slots.image ? `only ${plan.slots.image === 1 ? "one start image (first_frame)" : `${plan.slots.image} images`}` : "no image references"} — ${plan.unsent.image} of your image reference${plan.unsent.image > 1 ? "s" : ""} can't be sent.`);
+  if (plan.unsent.video) w.push(`${via}'s ${t.name} has no slot for ${plan.unsent.video} video reference${plan.unsent.video > 1 ? "s" : ""}.`);
+  if (plan.unsent.audio) w.push(`${via}'s ${t.name} has no slot for ${plan.unsent.audio} audio reference${plan.unsent.audio > 1 ? "s" : ""}.`);
+  if (plan.needsFirstFrame) w.push(`${via} needs a start image (first_frame) for audio references.`);
+  return w;
 }
 
 export function registerMcpModelRoutes(app: Express) {
@@ -565,7 +722,7 @@ export function registerMcpModelRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     if (!getServiceSupabase()) return res.status(503).json({ error: "Not configured." });
     const b = req.body || {};
-    const key = JSON.stringify([b.server_id, b.kind, b.settings?.model, b.settings?.duration, b.settings?.resolution, b.settings?.aspect, !!b.settings?.free, (b.references || []).length]);
+    const key = JSON.stringify([b.server_id, b.kind, b.settings?.model, b.settings?.duration, b.settings?.resolution, b.settings?.aspect, !!b.settings?.free, (b.references || []).map((r: any) => r.type).join(",")]);
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < 10 * 60_000) return res.json(hit.v);
     try {

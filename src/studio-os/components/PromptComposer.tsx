@@ -434,7 +434,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const [askRef, setAskRef] = useState<RefType | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; exact?: boolean; error?: string; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } } | null>(null);
+  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; exact?: boolean; estimate?: boolean; basis?: string; warnings?: string[]; error?: string; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } } | null>(null);
   const { servers, rows, reload } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
   // Old prompts only stored tool; pick the matching server once the list loads.
@@ -461,12 +461,21 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   useEffect(() => { if (v.free && !freeMode && models.length) setV((x) => ({ ...x, free: false })); }, [freeMode, models.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Table/learned estimate: credits per second for video, per image for images.
   const cost = creditsFor(model.cps, v.resolution, isImg ? 1 : secs);
+  // When a model change has to move the ratio, say so instead of switching quietly.
+  const [aspectNote, setAspectNote] = useState<string | null>(null);
+  const prevAspect = useRef({ model: model.id, aspect: v.aspect });
+  useEffect(() => {
+    const p = prevAspect.current;
+    if (p.model !== model.id && p.aspect !== v.aspect) setAspectNote(`${model.label} doesn't offer ${p.aspect} — switched to ${v.aspect}.`);
+    else if (p.aspect !== v.aspect) setAspectNote(null);
+    prevAspect.current = { model: model.id, aspect: v.aspect };
+  }, [model.id, v.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
   const per = isImg ? "/image" : "/s";
 
   const fit = (m: Spec, x: ComposerValue): Partial<ComposerValue> => ({
     model: m.id,
     resolution: m.resolutions ? (m.resolutions.includes(x.resolution) ? x.resolution : m.resolutions[Math.min(1, m.resolutions.length - 1)]) : x.kind === "image" ? "" : x.resolution || "720p",
-    aspect: m.aspects && !m.aspects.includes(x.aspect) ? (m.aspects.includes("16:9") ? "16:9" : m.aspects[0]) : x.aspect,
+    aspect: m.aspects && !m.aspects.includes(x.aspect) && !m.aspectsUnverified?.includes(x.aspect) ? (m.aspects.includes("16:9") ? "16:9" : m.aspects[0]) : x.aspect,
     duration: m.duration ? `${Math.min(m.duration.max, Math.max(m.duration.min, parseInt(x.duration, 10) || 5))}s` : x.duration,
   });
   const pickServer = (id: string) => setV((x) => {
@@ -502,18 +511,27 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
     setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
     const t = setTimeout(async () => {
       try {
-        const r = await studioApi<{ credits: number | null; exact?: boolean; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect, free: freeOn }, references: v.references.filter((x) => x.media_id) } });
-        setQuote({ credits: r.credits, loading: false, exact: r.exact !== false, balance: r.balance, note: r.note, free: r.free });
+        const r = await studioApi<{ credits: number | null; exact?: boolean; estimate?: boolean; basis?: string; warnings?: string[]; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect, free: freeOn }, references: v.references.map((x) => ({ key: x.key, type: x.type, media_id: x.media_id, url: x.url })) } });
+        setQuote({ credits: r.credits, loading: false, exact: r.exact !== false && !r.estimate, estimate: !!r.estimate, basis: r.basis, warnings: r.warnings, balance: r.balance, note: r.note, free: r.free });
       } catch (e: any) {
         setQuote({ credits: null, loading: false, error: /signed in|sign-in|401/i.test(e.message) ? "signin" : e.message });
       }
     }, 650);
     return () => clearTimeout(t);
-  }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect, freeOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect, freeOn, v.references.map((x) => x.type).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const freeStatus = quote?.free && quote.free.available === false
     ? `Unlimited isn't active on your ${server?.name || ""} plan right now — it won't switch to credits.`
     : quote?.free?.remaining != null ? `${quote.free.remaining} unlimited generations left` : null;
+  // Said before Generate, never fixed silently: references the MCP has no slot for, and a ratio its schema doesn't list.
+  const aspectUnverified = !!model.aspectsUnverified?.includes(v.aspect);
+  const refAlerts = (quote?.warnings?.length || aspectUnverified || aspectNote) ? (
+    <div className="mt-1.5 space-y-1">
+      {(quote?.warnings || []).map((w) => <p key={w} className="text-[11.5px] font-semibold flex gap-1.5" style={{ color: "var(--sos-danger-text)" }}><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />{w} Studio OS won't send this run until it fits.</p>)}
+      {aspectUnverified && <p className="text-[11.5px] flex gap-1.5" style={{ color: "var(--sos-warn-text)" }}><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />{v.aspect} is unverified on {server?.name}'s MCP — its schema lists only {(model.aspects || []).join(", ")} as examples and has no free way to check. Studio OS sends {v.aspect} unchanged; if {server?.name} refuses it you'll see its error, it won't switch to 16:9.</p>}
+      {aspectNote && <p className="text-[11.5px] flex gap-1.5" style={{ color: "var(--sos-warn-text)" }}><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />{aspectNote}</p>}
+    </div>
+  ) : null;
   const priceLine = freeOn ? (
     <div className="flex items-center gap-2 min-w-0">
       <span className="w-6 h-6 rounded-full grid place-items-center shrink-0" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>{freeMode === "unlimited" ? <InfinityIcon className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}</span>
@@ -533,9 +551,14 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
                   <motion.span key={quote.credits} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
                     {quote.credits} {model.unit || "credits"}
                   </motion.span>
-                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{quote.exact === false ? `${server?.name}'s published price` : `exact quote from ${server?.name}`} · {isImg ? "1 image" : `${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}</span>
+                  <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{quote.estimate ? <><b className="font-semibold" style={{ color: "var(--sos-warn-text)" }}>Estimate</b> · {quote.basis || `${server?.name}'s published rate`}</> : <>{quote.exact === false ? `${server?.name}'s published price` : `exact quote from ${server?.name}`} · {isImg ? "1 image" : `${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}</>}</span>
                   {quote.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
                 </>
+              ) : quote?.estimate && !quote.loading ? (
+                <span className="text-[11.5px] min-w-0" style={{ color: "var(--sos-text-3)" }}>
+                  <b className="text-[13px] font-bold" style={{ color: "var(--sos-text-1)" }}>Estimate unavailable</b>
+                  {quote.note ? ` · ${quote.note.replace(/^Estimate unavailable\s*[—-]\s*/, "")}` : ""}. Studio OS measures the real cost of your first {model.label} run{v.resolution ? ` at ${v.resolution}` : ""} and estimates from then on.
+                </span>
               ) : cost ? (
                 <>
                   <motion.span key={cost.total} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="text-[14px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>
@@ -590,7 +613,8 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
               })}
             </select>
             <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
-              {(model.aspects || ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"]).map((a) => <option key={a}>{a}</option>)}
+              {(model.aspects || ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"]).map((a) => <option key={a} value={a}>{a}</option>)}
+              {(model.aspectsUnverified || []).map((a) => <option key={a} value={a}>{a} · unverified</option>)}
             </select>
             {isImg && !model.resolutions ? (
               <select disabled value="" className={`${inputCls} opacity-70`} style={inputStyle} aria-label="Resolution"><option value="">Model's default size</option></select>
@@ -653,11 +677,11 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           )}
         </div>
 
-        {isImg && <div className="rounded-2xl px-3 py-2.5" style={{ background: "var(--sos-surface-2)" }}>{priceLine}</div>}
+        {isImg && <div className="rounded-2xl px-3 py-2.5" style={{ background: "var(--sos-surface-2)" }}>{priceLine}{refAlerts}</div>}
 
         {v.kind === "video" && <DurationSlider value={secs} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} limit={model.duration?.max ?? 30} options={model.options}
           footer={
-            <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}</div>
+            <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}{refAlerts}</div>
           } />}
 
         <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
