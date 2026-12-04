@@ -402,7 +402,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const [askRef, setAskRef] = useState<RefType | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; error?: string } | null>(null);
+  const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; error?: string; balance?: number | null; note?: string } | null>(null);
   const { servers, rows, reload } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
   // Old prompts only stored tool; pick the matching server once the list loads.
@@ -459,8 +459,8 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
     setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
     const t = setTimeout(async () => {
       try {
-        const r = await studioApi<{ credits: number | null }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect }, references: v.references.filter((x) => x.media_id) } });
-        setQuote({ credits: r.credits, loading: false });
+        const r = await studioApi<{ credits: number | null; balance?: number | null; note?: string }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect }, references: v.references.filter((x) => x.media_id) } });
+        setQuote({ credits: r.credits, loading: false, balance: r.balance, note: r.note });
       } catch (e: any) {
         setQuote({ credits: null, loading: false, error: /signed in|sign-in|401/i.test(e.message) ? "signin" : e.message });
       }
@@ -543,6 +543,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
                   {quote?.loading ? `Asking ${server?.name} for the price…`
                     : quote?.error === "signin" ? `Sign in to ${server?.name} under MCP Connectors to see the exact price.`
                     : !server ? "Pick an MCP to see the price."
+                    : quote?.note ? `${quote.note}${quote.balance != null ? ` · balance ${quote.balance.toLocaleString()} credits` : ""}. Studio OS measures the real cost of your first ${model.label} run at ${v.resolution || "this quality"} and estimates from then on.`
                     : `${server.name} didn't return a price for ${model.label}${v.resolution ? ` at ${v.resolution}` : ""}${quote?.error ? ` (${quote.error})` : ""}.`}
                 </span>
               )}

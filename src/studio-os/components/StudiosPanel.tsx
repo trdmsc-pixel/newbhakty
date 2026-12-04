@@ -31,7 +31,7 @@ const HEALTH: Record<Health["state"] | "checking" | "unknown", { label: string; 
 };
 const EMPTY = { name: "", url: "", transport: "streamable_http" as Studio["transport"], auth: "oauth" as Studio["auth"], caps: "video, image", website: "" };
 
-export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, t?: "success" | "info" | "warn") => void }> = ({ isOwner, pushToast }) => {
+export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, t?: "success" | "info" | "warn") => void; vertical?: boolean }> = ({ isOwner, pushToast, vertical }) => {
   const [list, setList] = useState<Studio[]>([]);
   const [open, setOpen] = useState(() => { try { return localStorage.getItem("sos-studios-open") !== "0"; } catch { return true; } });
   const [adding, setAdding] = useState(false);
@@ -147,22 +147,22 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   };
 
   return (
-    <section className="sos-card p-4 md:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-3 text-left min-w-0">
-          <span className="w-10 h-10 rounded-2xl grid place-items-center shrink-0" style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Plug className="w-5 h-5" /></span>
-          <span className="min-w-0">
+    <section className={vertical ? "sos-card p-3" : "sos-card p-4 md:p-5"}>
+      <div className={vertical ? "flex flex-col gap-2.5" : "flex items-center justify-between gap-3"}>
+        <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-3 text-left min-w-0 ${vertical ? "w-full px-1 pt-1" : ""}`}>
+          <span className={`${vertical ? "w-9 h-9 rounded-xl" : "w-10 h-10 rounded-2xl"} grid place-items-center shrink-0`} style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Plug className={vertical ? "w-4 h-4" : "w-5 h-5"} /></span>
+          <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
               MCP Connectors <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full sos-tabular" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{list.filter((s) => s.enabled).length}</span>
             </span>
-            <span className="block text-[12.5px] truncate" style={{ color: "var(--sos-text-2)" }}>Generation MCPs · sign in once, run prompts on your account</span>
+            <span className={`block truncate ${vertical ? "text-[11.5px]" : "text-[12.5px]"}`} style={{ color: "var(--sos-text-2)" }}>{vertical ? "Sign in once, generate here" : "Generation MCPs · sign in once, run prompts on your account"}</span>
           </span>
           <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.25, ease: EASE }} style={{ color: "var(--sos-text-3)" }}><ChevronDown className="w-4 h-4" /></motion.span>
         </button>
         {isOwner && (
-          <div className="flex items-center gap-2 shrink-0">
-            <Btn size="sm" icon={<RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />} disabled={checking} onClick={() => { setOpen(true); check(); }}>{checking ? "Checking" : "Check status"}</Btn>
-            <button type="button" onClick={() => { setOpen(true); if (adding && !editId) closeForm(); else { setEditId(null); setForm(EMPTY); setAdding(true); } }} className="sos-jelly inline-flex items-center gap-1.5 h-9 px-3.5 text-[12.5px]"><Plus className="w-4 h-4" /> Add MCP</button>
+          <div className={vertical ? "grid grid-cols-2 gap-1.5" : "flex items-center gap-2 shrink-0"}>
+            <Btn size="sm" icon={<RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />} disabled={checking} onClick={() => { setOpen(true); check(); }}>{checking ? "Checking" : vertical ? "Status" : "Check status"}</Btn>
+            <button type="button" onClick={() => { setOpen(true); if (adding && !editId) closeForm(); else { setEditId(null); setForm(EMPTY); setAdding(true); } }} className={`sos-jelly inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-[12.5px]`}><Plus className="w-4 h-4" /> Add MCP</button>
           </div>
         )}
       </div>
@@ -170,11 +170,11 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
       <AnimatePresence initial={false}>
         {open && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
-            <div className="pt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 sos-stagger">
+            <div className={vertical ? "pt-3 grid grid-cols-[minmax(0,1fr)] gap-2.5 sos-stagger" : "pt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 sos-stagger"}>
               {list.map((s, i) => (
-                <div key={s.id} className="sos-row group relative rounded-2xl border p-3.5" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)", opacity: s.enabled ? 1 : 0.55 }}>
+                <div key={s.id} className={`sos-row group relative min-w-0 rounded-2xl border ${vertical ? "p-3" : "p-3.5"}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)", opacity: s.enabled ? 1 : 0.55 }}>
                   <div className="flex items-start gap-3">
-                    <span className="sos-row-thumb w-11 h-11 rounded-xl grid place-items-center text-white text-[16px] font-bold shrink-0" style={{ background: GRADIENTS[i % GRADIENTS.length], boxShadow: "0 8px 18px -10px rgba(91,63,228,.7)" }}>{s.name.slice(0, 1).toUpperCase()}</span>
+                    <span className={`sos-row-thumb ${vertical ? "w-9 h-9 text-[14px]" : "w-11 h-11 text-[16px]"} rounded-xl grid place-items-center text-white font-bold shrink-0`} style={{ background: GRADIENTS[i % GRADIENTS.length], boxShadow: "0 8px 18px -10px rgba(91,63,228,.7)" }}>{s.name.slice(0, 1).toUpperCase()}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <p className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{s.name}</p>
@@ -186,7 +186,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                             <span className="ml-auto inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[10.5px] font-semibold whitespace-nowrap" style={{ background: m.bg, color: m.fg }}
                               title={h ? `${m.hint} HTTP ${h.http || "—"} · ${h.ms} ms · ${formatDistanceToNowStrict(new Date(h.checked_at))} ago` : !s.enabled ? "Paused" : m.hint}>
                               {(key === "online" || key === "auth") && <span className="sos-live-dot" />}
-                              {!s.enabled ? "Paused" : m.label}{h && (key === "online" || key === "auth") ? <span className="sos-tabular opacity-70">{h.ms}ms</span> : null}
+                              {!s.enabled ? "Paused" : m.label}{h && !vertical && (key === "online" || key === "auth") ? <span className="sos-tabular opacity-70">{h.ms}ms</span> : null}
                             </span>
                           );
                         })()}
@@ -195,7 +195,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                         <span className="truncate">{s.url.replace(/^https:\/\//, "")}</span>{copied === s.id ? <Check className="w-3 h-3 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
                       </button>
                       <div className="flex flex-wrap gap-1 mt-2">
-                        {[TRANSPORT[s.transport], AUTH[s.auth], ...s.capabilities].map((c) => (
+                        {(vertical ? s.capabilities : [TRANSPORT[s.transport], AUTH[s.auth], ...s.capabilities]).map((c) => (
                           <span key={c} className="h-5 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center capitalize" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{c}</span>
                         ))}
                       </div>
@@ -205,15 +205,16 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                     const c = conns[s.id];
                     const busy = signing === s.id;
                     if (c?.signed_in) return (
-                      <div className="mt-3 flex items-center gap-2 rounded-xl px-2.5 py-2" style={{ background: "var(--sos-ok-bg)" }}>
+                      <div className={`mt-3 flex items-center gap-2 rounded-xl px-2.5 py-2 ${vertical ? "flex-wrap gap-y-1.5" : ""}`} style={{ background: "var(--sos-ok-bg)" }}>
                         <KeyRound className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-ok-text)" }} />
-                        <span className="text-[11.5px] font-semibold truncate" style={{ color: "var(--sos-ok-text)" }} title={c.connected_at ? `Since ${new Date(c.connected_at).toLocaleString()}` : ""}>
+                        <span className={`text-[11.5px] font-semibold truncate ${vertical ? "flex-1 min-w-0" : ""}`} style={{ color: "var(--sos-ok-text)" }} title={c.connected_at ? `Since ${new Date(c.connected_at).toLocaleString()}` : ""}>
                           Signed in{c.account ? ` · ${c.account}` : ""}
                         </span>
-                        <button type="button" onClick={() => syncModels(s)} disabled={syncing === s.id} className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold" style={{ background: "rgba(255,255,255,.55)", color: "var(--sos-ok-text)" }} title="Read this MCP's model list and prices">
+                        {vertical && <span className="basis-full h-0" />}
+                        <button type="button" onClick={() => syncModels(s)} disabled={syncing === s.id} className={`${vertical ? "" : "ml-auto "} inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold`} style={{ background: "rgba(255,255,255,.55)", color: "var(--sos-ok-text)" }} title="Read this MCP's model list and prices">
                           <RefreshCw className={`w-3 h-3 ${syncing === s.id ? "animate-spin" : ""}`} /> {syncing === s.id ? "Syncing" : `${modelCount[s.id] || 0} models`}
                         </button>
-                        <button type="button" onClick={() => signIn(s)} className="text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
+                        <button type="button" onClick={() => signIn(s)} className="ml-auto text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
                         <button type="button" onClick={() => signOut(s)} className="p-1 rounded-full" style={{ color: "var(--sos-ok-text)" }} aria-label={`Disconnect ${s.name}`}><LogOut className="w-3.5 h-3.5" /></button>
                       </div>
                     );
@@ -232,7 +233,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                   })()}
                   <div className="flex items-center gap-1 mt-3">
                     <button type="button" onClick={() => copy(s.id + ":cfg", JSON.stringify({ mcpServers: { [s.name.toLowerCase().replace(/\W+/g, "-")]: { type: s.transport === "sse" ? "sse" : "streamableHttp", url: s.url } } }, null, 2))}
-                      className="sos-pill-btn h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
+                      className="sos-pill-btn shrink-0 h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
                       {copied === s.id + ":cfg" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} Config
                     </button>
                     {s.website && <a href={s.website} target="_blank" rel="noreferrer" className="sos-pill-btn h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-text-2)" }}>Open <ExternalLink className="w-3 h-3" /></a>}
@@ -250,7 +251,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
               <AnimatePresence>
                 {adding && isOwner && (
                   <motion.div key="add" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.22, ease: EASE }}
-                    className="rounded-2xl border border-dashed p-3.5 space-y-2 sm:col-span-2 xl:col-span-1" style={{ borderColor: "var(--sos-primary)", background: "var(--sos-violet-soft)" }}>
+                    className={`rounded-2xl border border-dashed p-3.5 space-y-2 ${vertical ? "" : "sm:col-span-2 xl:col-span-1"}`} style={{ borderColor: "var(--sos-primary)", background: "var(--sos-violet-soft)" }}>
                     <div className="flex items-center justify-between">
                       <p className="text-[13px] font-semibold" style={{ color: "var(--sos-primary)" }}>{editId ? "Edit MCP server" : "Add an MCP server"}</p>
                       <button type="button" onClick={closeForm} className="p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>

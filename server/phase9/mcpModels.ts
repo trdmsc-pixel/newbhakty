@@ -262,11 +262,17 @@ export async function quote(serverId: string, body: { kind: string; prompt?: str
   }
   const list: any = await mcpCall(serverId, "tools/list", {});
   const want = body.kind === "image" ? /image/ : /video/;
-  const t = (list?.tools || []).find((x: any) => /estimat|quote|cost|price/i.test(x.name) && (want.test(x.name) || !/image|video/.test(x.name)));
+  // Only a generation price tool counts: skip mini-app/template/audio quotes (PixVerse's mini_app_quote needs an app_id)
+  // and any tool that requires arguments we can't fill from a prompt's settings.
+  const fillable = /^(prompt|model|model_id|duration|seconds|resolution|quality|aspect_ratio|aspect|mode|kind|type|params|context|count)$/i;
+  const t = (list?.tools || []).find((x: any) => /estimat|quote|cost|price/i.test(x.name)
+    && !/mini_?app|template|audio|voice|music|studio|batch|gpu|asset|ads?_/i.test(x.name)
+    && (want.test(x.name) || !/image|video/.test(x.name))
+    && ((x.inputSchema?.required || []) as string[]).every((r) => fillable.test(r)));
   if (!t) {
     const acct = (list?.tools || []).find((x: any) => /^(account|balance|credits|me)$/i.test(x.name) || /get_?(account|balance|credits)/i.test(x.name));
     const balance = acct ? creditTotal(await mcpCall(serverId, acct.name, {}).catch(() => null)) : null;
-    return { credits: null, unit: "credits", exact: false, balance, note: `${srv.name} doesn't publish prices through its MCP.` };
+    return { credits: null, unit: "credits", exact: false, balance, note: `${srv.name} doesn't publish prices through its MCP` };
   }
   const out = await mcpCall(serverId, t.name, mapArgs(t, { prompt, settings: body.settings }, body.references || []));
   return { credits: out?.isError ? null : creditsIn(out), unit: "credits", exact: true };

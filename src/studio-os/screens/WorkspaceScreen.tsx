@@ -185,17 +185,88 @@ export const WorkspaceScreen: React.FC = () => {
   const done = allForProject.filter((p) => p.status === "generated" || p.status === "approved").length;
   const progress = allForProject.length ? Math.round((done / allForProject.length) * 100) : 0;
 
+  const projectPanel = current && (
+    <AnimatePresence mode="wait">
+      <motion.div key={current.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.26, ease: EASE }} className="space-y-4">
+        {/* Project */}
+        <section className="sos-card sos-aurora relative overflow-hidden p-4">
+          <span className="sos-orb" style={{ width: 180, height: 180, right: -70, top: -80, background: "rgba(124,92,255,.32)" }} />
+          <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] mb-2" style={{ color: "var(--sos-text-3)" }}>Project</p>
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-2)">{current.code}</Chip>
+            {clientName(current.client_id) && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-primary)">{clientName(current.client_id)}</Chip>}
+            {(() => { const d = dueLabel(current.promised_date || current.hard_deadline); return d ? <Chip bg={d.late ? "var(--sos-danger-bg)" : d.soon ? "var(--sos-warn-bg)" : "var(--sos-surface-2)"} fg={d.late ? "var(--sos-danger-text)" : d.soon ? "var(--sos-warn-text)" : "var(--sos-text-2)"}>Due {d.text}</Chip> : null; })()}
+          </div>
+          <h2 className="sos-display text-[19px] font-semibold leading-snug" style={{ color: "var(--sos-text-1)" }}>{current.title}</h2>
+          <div className="mt-3">
+            <div className="flex items-center justify-between text-[11.5px] font-semibold sos-tabular mb-1.5" style={{ color: "var(--sos-text-2)" }}>
+              <span>{done}/{allForProject.length} generated</span><span>{progress}%</span>
+            </div>
+            <div className="sos-bar h-2 rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
+              <span className="block h-full rounded-full" style={{ width: `${progress}%`, background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)" }} />
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => openProject(current.id)} className="sos-jelly sos-jelly-ghost inline-flex items-center justify-center gap-1.5 h-10 px-3 text-[13px]">
+              Open <ArrowUpRight className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => { setTab("prompts"); setAdding(true); }} className="sos-jelly inline-flex items-center justify-center gap-1.5 h-10 px-3 text-[13px]">
+              <Plus className="w-4 h-4" /> New prompt
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {[{ l: "Prompts", n: allForProject.length }, { l: "Video", n: counts.video }, { l: "Tasks", n: pTasks.length }].map((x) => (
+              <div key={x.l} className="rounded-xl py-2" style={{ background: "var(--sos-surface-2)" }}>
+                <p className="text-[16px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{x.n}</p>
+                <p className="text-[10.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{x.l}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Ask Claude */}
+        <section className="sos-card p-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Bot className="w-[18px] h-[18px]" /></span>
+            <p className="text-[14px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>Ask Claude to write prompts</p>
+          </div>
+          <p className="text-[12px] mt-2" style={{ color: "var(--sos-text-2)" }}>Copy the request, paste it in Claude (Studio OS connector on). New prompts land in the middle column live.</p>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>How many</span>
+            <div className="inline-flex items-center h-9 rounded-full px-1" style={{ background: "var(--sos-surface-2)" }}>
+              {[3, 6, 10].map((n) => (
+                <button key={n} type="button" onClick={() => setAskN(n)} className="relative h-8 w-9 rounded-full text-[12.5px] font-semibold sos-tabular" style={{ color: askN === n ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
+                  {askN === n && <ActivePill layoutId="ws-ask-n" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
+                  <span className="relative z-[1]">{n}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Type</span>
+            <Pills id="ws-ask-kind" value={askKind} onChange={setAskKind} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
+          </div>
+          <div className="mt-3">
+            <Btn tone="primary" className="w-full justify-center" icon={copied === "ask" ? <Check className="w-4 h-4" /> : <Wand2 className="w-4 h-4" />} onClick={() => copy("ask", claudeWrite(current, askN, askKind))}>
+              {copied === "ask" ? "Copied" : "Copy request"}
+            </Btn>
+          </div>
+        </section>
+      </motion.div>
+    </AnimatePresence>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h1 className="sos-display text-[32px] md:text-[36px] font-semibold tracking-[-0.02em]"><span className="sos-gradient-text">Workspace</span></h1>
-          <p className="text-[14px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>
-            Pick a project, work its prompts and pending tasks. Ask Claude to write prompts — they land here live — then generate through the Higgsfield / PixVerse MCP.
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="sos-display text-[28px] md:text-[32px] font-semibold tracking-[-0.02em]"><span className="sos-gradient-text">Workspace</span></h1>
+          <p className="text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>
+            Pick a project, work its prompts, generate through your MCPs. Prompts Claude writes land here live.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start">
+        <div className="flex items-center gap-2 self-start md:self-center">
           <span className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>
             <span className="sos-live-dot" /> Live with Claude
           </span>
@@ -203,11 +274,13 @@ export const WorkspaceScreen: React.FC = () => {
         </div>
       </div>
 
-      <StudiosPanel isOwner={Boolean(isOwner)} pushToast={pushToast} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-5 items-start">
-        {/* Left — clients & projects */}
-        <aside className="sos-card p-3 lg:sticky lg:top-4">
+      {/* Three columns: connectors + projects · prompts · project + Claude. Side columns stick, so long prompts never push the tools away. */}
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_310px] gap-5 items-start">
+        {/* Left */}
+        <div className="space-y-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 xl:row-span-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto sos-scroll-thin pr-0.5">
+          <StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />
+          <aside className="sos-card p-3">
+            <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
           <div className="p-2 space-y-2.5">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
@@ -221,7 +294,7 @@ export const WorkspaceScreen: React.FC = () => {
               <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--sos-text-3)" }} />
             </div>
           </div>
-          <div className="mt-1 max-h-[62vh] overflow-y-auto pr-0.5 space-y-0.5">
+          <div className="mt-1 max-h-[46vh] xl:max-h-[calc(100vh-430px)] min-h-[160px] overflow-y-auto pr-0.5 space-y-0.5">
             {list.length === 0 && <p className="px-3 py-6 text-[13px] text-center" style={{ color: "var(--sos-text-3)" }}>No live projects{clientId !== "all" ? " for this client" : ""}.</p>}
             {list.map((p, i) => {
               const active = current?.id === p.id;
@@ -252,10 +325,16 @@ export const WorkspaceScreen: React.FC = () => {
               );
             })}
           </div>
-        </aside>
+          </aside>
+        </div>
 
-        {/* Right — the work */}
-        <div className="min-w-0 space-y-5">
+        {/* Right */}
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1 xl:col-start-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto sos-scroll-thin">
+          {projectPanel}
+        </div>
+
+        {/* Center — the prompts */}
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-2 xl:row-start-1">
           {!current ? (
             <div className="sos-card p-10 text-center">
               <Sparkles className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--sos-primary)" }} />
@@ -264,62 +343,7 @@ export const WorkspaceScreen: React.FC = () => {
             </div>
           ) : (
             <AnimatePresence mode="wait">
-              <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-5">
-                {/* Project hero */}
-                <section className="sos-card sos-aurora relative overflow-hidden p-5 md:p-6">
-                  <span className="sos-orb" style={{ width: 220, height: 220, right: -60, top: -80, background: "rgba(124,92,255,.35)" }} />
-                  <span className="sos-orb" style={{ width: 160, height: 160, right: 140, bottom: -90, background: "rgba(59,130,246,.25)", animationDelay: "-4s" }} />
-                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                        <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-2)">{current.code}</Chip>
-                        {clientName(current.client_id) && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-primary)">{clientName(current.client_id)}</Chip>}
-                        {(() => { const d = dueLabel(current.promised_date || current.hard_deadline); return d ? <Chip bg={d.late ? "var(--sos-danger-bg)" : d.soon ? "var(--sos-warn-bg)" : "var(--sos-surface-2)"} fg={d.late ? "var(--sos-danger-text)" : d.soon ? "var(--sos-warn-text)" : "var(--sos-text-2)"}>Due {d.text}</Chip> : null; })()}
-                      </div>
-                      <h2 className="sos-display text-[24px] md:text-[28px] font-semibold leading-tight truncate" style={{ color: "var(--sos-text-1)" }}>{current.title}</h2>
-                      <div className="mt-3 flex items-center gap-3 max-w-md">
-                        <div className="sos-bar flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
-                          <span className="block h-full rounded-full" style={{ width: `${progress}%`, background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)" }} />
-                        </div>
-                        <span className="text-[12px] font-semibold sos-tabular whitespace-nowrap" style={{ color: "var(--sos-text-2)" }}>{done}/{allForProject.length} generated</span>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" onClick={() => openProject(current.id)} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-1.5 h-10 px-4 text-[13px]">
-                        Open project <ArrowUpRight className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => { setTab("prompts"); setAdding(true); }} className="sos-jelly inline-flex items-center gap-1.5 h-10 px-4 text-[13px]">
-                        <Plus className="w-4 h-4" /> New prompt
-                      </button>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Ask Claude */}
-                <section className="sos-card p-4 md:p-5">
-                  <div className="flex flex-col md:flex-row md:items-center gap-3">
-                    <span className="w-10 h-10 rounded-2xl grid place-items-center shrink-0" style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Bot className="w-5 h-5" /></span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Ask Claude to write prompts</p>
-                      <p className="text-[12.5px]" style={{ color: "var(--sos-text-2)" }}>Copy the request, paste it in Claude (Studio OS connector on). New prompts appear below automatically.</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex items-center h-10 rounded-full px-1" style={{ background: "var(--sos-surface-2)" }}>
-                        {[3, 6, 10].map((n) => (
-                          <button key={n} type="button" onClick={() => setAskN(n)} className="relative h-8 w-9 rounded-full text-[12.5px] font-semibold sos-tabular" style={{ color: askN === n ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
-                            {askN === n && <ActivePill layoutId="ws-ask-n" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
-                            <span className="relative z-[1]">{n}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <Pills id="ws-ask-kind" value={askKind} onChange={setAskKind} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
-                      <Btn tone="primary" icon={copied === "ask" ? <Check className="w-4 h-4" /> : <Wand2 className="w-4 h-4" />} onClick={() => copy("ask", claudeWrite(current, askN, askKind))}>
-                        {copied === "ask" ? "Copied" : "Copy request"}
-                      </Btn>
-                    </div>
-                  </div>
-                </section>
-
+              <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-4">
                 {/* Tabs */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "tasks", label: "Pending tasks", count: pTasks.length }]} />
@@ -350,7 +374,7 @@ export const WorkspaceScreen: React.FC = () => {
                       <div className="sos-card p-10 text-center">
                         <div className="w-14 h-14 rounded-2xl mx-auto grid place-items-center mb-3 sos-pop" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Sparkles className="w-6 h-6" /></div>
                         <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>No prompts for {current.code} yet</p>
-                        <p className="text-[13px] mt-1 mb-4" style={{ color: "var(--sos-text-2)" }}>Copy the request above into Claude, or write one here.</p>
+                        <p className="text-[13px] mt-1 mb-4" style={{ color: "var(--sos-text-2)" }}>Copy the request from the right panel into Claude, or write one here.</p>
                         <button type="button" onClick={() => setAdding(true)} className="sos-jelly inline-flex items-center gap-1.5 h-10 px-4 text-[13px]"><Plus className="w-4 h-4" /> Write a prompt</button>
                       </div>
                     ) : (
