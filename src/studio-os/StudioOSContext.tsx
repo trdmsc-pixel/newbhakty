@@ -90,6 +90,8 @@ export interface ProjectFocus {
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /** How long the toast (and its button) stays, in ms. Default 6.5 s. */
+  duration?: number;
 }
 interface StudioToast {
   id: string;
@@ -354,7 +356,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setToasts((prev) => [...prev.slice(-2), { id, message, tone, action: wrapped }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, action ? 6500 : 3200);
+    }, action ? action.duration || 6500 : 3200);
   }, []);
   const undoLast = useCallback(() => {
     const last = lastUndoRef.current;

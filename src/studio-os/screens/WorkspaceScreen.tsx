@@ -134,7 +134,7 @@ export const WorkspaceScreen: React.FC = () => {
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
-  const [tab, setTab] = useState<"prompts" | "media" | "tasks">("prompts");
+  const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived">("prompts");
   const [cat, setCat] = useState<Cat | "all">("all");
   const [tagF, setTagF] = useState<string>("");
   const [kind, setKind] = useState<"all" | Kind>("all");
@@ -221,10 +221,34 @@ export const WorkspaceScreen: React.FC = () => {
     const { error } = await supabase.from("studio_prompts").update(change).eq("id", id);
     if (error) { pushToast?.("Couldn't save — " + error.message, "warn"); load(true); }
   };
+  const [archived, setArchived] = useState<PromptRow[]>([]);
+  const loadArchived = useCallback(async (pid?: string | null) => {
+    if (!pid) return setArchived([]);
+    const { data } = await supabase.from("studio_prompts").select("*").eq("project_id", pid).not("archived_at", "is", null).order("archived_at", { ascending: false }).limit(200);
+    setArchived((data as PromptRow[]) || []);
+  }, []);
+  useEffect(() => { loadArchived(current?.id); }, [current?.id, loadArchived]);
+  const restore = async (row: PromptRow, quiet = false) => {
+    setArchived((a) => a.filter((x) => x.id !== row.id));
+    setPrompts((ps) => (ps.some((x) => x.id === row.id) ? ps : [...ps, { ...row, archived_at: null } as PromptRow].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))));
+    const { error } = await supabase.from("studio_prompts").update({ archived_at: null }).eq("id", row.id);
+    if (error) { pushToast?.("Couldn't restore — " + error.message, "warn"); load(true); }
+    else if (!quiet) pushToast?.(`${row.code} restored`, "success");
+  };
   const archive = async (id: string) => {
+    const row = prompts.find((p) => p.id === id);
     setPrompts((ps) => ps.filter((p) => p.id !== id));
-    const { error } = await supabase.from("studio_prompts").update({ archived_at: new Date().toISOString() }).eq("id", id);
-    if (error) { pushToast?.("Couldn't archive — " + error.message, "warn"); load(true); } else pushToast?.("Prompt archived", "info");
+    const at = new Date().toISOString();
+    const { error } = await supabase.from("studio_prompts").update({ archived_at: at }).eq("id", id);
+    if (error) { pushToast?.("Couldn't archive — " + error.message, "warn"); load(true); return; }
+    if (row) setArchived((a) => [{ ...row, archived_at: at } as PromptRow, ...a]);
+    pushToast?.(`${row?.code || "Prompt"} archived — find it under Archived`, "info", row ? { label: "Undo", duration: 10_000, onClick: () => restore(row, true) } : undefined);
+  };
+  const deleteForever = async (row: PromptRow) => {
+    if (!window.confirm(`Delete ${row.code} “${row.title}” permanently? This can't be undone.`)) return;
+    setArchived((a) => a.filter((x) => x.id !== row.id));
+    const { error } = await supabase.from("studio_prompts").delete().eq("id", row.id);
+    if (error) { pushToast?.("Couldn't delete — " + error.message, "warn"); loadArchived(row.project_id); }
   };
   const create = async (v: ComposerValue) => {
     if (!current) return;
@@ -405,7 +429,7 @@ export const WorkspaceScreen: React.FC = () => {
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-4">
                 {/* Tabs */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Pending tasks", count: pTasks.length }]} />
+                  <Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Pending tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} />
                   {tab === "prompts" && (
                     <div className="inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
                       {(["all", "video", "image"] as const).map((k) => (
@@ -435,7 +459,9 @@ export const WorkspaceScreen: React.FC = () => {
                   </div>
                 )}
 
-                {tab === "media" ? (
+                {tab === "archived" ? (
+                  <ArchivedList rows={archived} onRestore={(r) => restore(r)} onDelete={deleteForever} />
+                ) : tab === "media" ? (
                   <MediaTab items={library} onUpdate={updateResult} onRemove={removeResult} onGoToPrompt={goToPrompt} />
                 ) : tab === "prompts" ? (
                   <div className="space-y-3">
@@ -933,3 +959,23 @@ const StatusPicker: React.FC<{ value: PStatus; onChange: (s: PStatus) => void }>
   );
 };
 
+
+/* ---------- archived prompts ---------- */
+const ArchivedList: React.FC<{ rows: PromptRow[]; onRestore: (r: PromptRow) => void; onDelete: (r: PromptRow) => void }> = ({ rows, onRestore, onDelete }) =>
+  rows.length === 0 ? (
+    <div className="sos-card p-8 text-center"><p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Nothing archived</p><p className="text-[12.5px] mt-1" style={{ color: "var(--sos-text-3)" }}>Archived prompts for this project show up here, ready to restore.</p></div>
+  ) : (
+    <div className="sos-card divide-y" style={{ borderColor: "var(--sos-border)" }}>
+      {rows.map((r) => (
+        <div key={r.id} className="flex items-center gap-3 px-4 py-3" style={{ borderColor: "var(--sos-border)" }}>
+          <span className="w-8 h-8 rounded-lg grid place-items-center shrink-0" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{r.kind === "image" ? <ImageIcon className="w-4 h-4" /> : <Film className="w-4 h-4" />}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}><span className="sos-tabular opacity-60 mr-1.5">{r.code}</span>{r.title}</p>
+            <p className="text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>{(r as any).archived_at ? `Archived ${new Date((r as any).archived_at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}{r.prompt ? ` · ${r.prompt.slice(0, 90)}` : ""}</p>
+          </div>
+          <button type="button" onClick={() => onRestore(r)} className="h-8 px-3 rounded-full text-[12px] font-semibold text-white shrink-0" style={{ background: "var(--sos-primary-fill)" }}>Restore</button>
+          <button type="button" onClick={() => onDelete(r)} className="h-8 px-2.5 rounded-full text-[12px] font-semibold shrink-0" style={{ color: "var(--sos-danger-text)" }} title="Delete permanently">Delete</button>
+        </div>
+      ))}
+    </div>
+  );
