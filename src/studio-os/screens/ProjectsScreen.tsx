@@ -271,8 +271,8 @@ export const ProjectsScreen: React.FC = () => {
           );
         })}
       </div>
-        <div className="workspace-filter">
-          <input aria-label="Search projects" placeholder="Search by title, code or client" value={projectQuery} onChange={e=>{setProjectQuery(e.target.value);setSelected(new Set());setFocusIdx(-1);}}/>
+        <div className="workspace-filter flex-[1_1_22rem] min-w-0">
+          <input className="max-w-full" aria-label="Search projects by title, code or client" placeholder="Title, code, or client" value={projectQuery} onChange={e=>{setProjectQuery(e.target.value);setSelected(new Set());setFocusIdx(-1);}}/>
           <output aria-live="polite">{filtered.length} projects</output>
           {(projectQuery || clientFilter || filter !== "active") && <button type="button" onClick={()=>{setProjectQuery("");setClientFilter("");setFilter("active");setSelected(new Set());setFocusIdx(-1);}}>Reset filters</button>}
         </div>

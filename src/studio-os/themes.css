@@ -276,6 +276,11 @@
   --sos-ink-text: var(--rail-ink-text, #291945);
 }
 .studio-os-root ::selection { background: var(--sos-select); }
+/* Reference badges use the brand color itself, not the primary button fill.
+   Brand fills are dark in light mode and deliberately bright in dark mode. */
+.studio-os-root { --sos-on-reference-brand: #fff; }
+.studio-os-root.studio-os-dark { --sos-on-reference-brand: #101018; }
+
 .studio-os-root { accent-color: var(--sos-primary); caret-color: var(--sos-primary); }
 
 /* Text on accent fills always uses --sos-on-primary (black on lime/saffron, white on violet/river). */

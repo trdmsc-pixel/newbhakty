@@ -180,9 +180,9 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
   const wide = /^(21:9|16:9|2:1|3:2)$/.test(aspect || "16:9");
   return (
     <div className="mt-3">
-      <div className="flex items-center gap-2 mb-2">
-        <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Results <span className="sos-tabular" style={{ color: "var(--sos-text-3)" }}>{items.length}</span></p>
-        <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Click to view, name and download · bookmark to use as a reference</span>
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 mb-2">
+        <p className="shrink-0 whitespace-nowrap text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Results <span className="sos-tabular" style={{ color: "var(--sos-text-3)" }}>{items.length}</span></p>
+        <span className="min-w-0 flex-[1_1_13rem] text-[11px]" style={{ color: "var(--sos-text-3)" }}>Open to name or download · bookmark to use as a reference</span>
       </div>
       <div className={`grid gap-2.5 ${items.length === 1 ? "grid-cols-1" : wide ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
         {items.map((it, i) => <MediaTile key={it.url + i} it={it} aspect={aspect} onOpen={() => setOpen(i)} onToggleRef={() => onUpdate(it, { ref: !it.ref })} />)}
