@@ -456,7 +456,7 @@ export function registerPromptGenerateRoutes(app: Express) {
     const refs: PromptRef[] = Array.isArray(p.references) ? p.references : [];
     const media = refs.filter((r) => (r.type === "image" || r.type === "video") && (r.mirror_url || r.url));
     const audio = refs.filter((r) => r.type === "audio");
-    if (media.length > 6) return res.status(400).json({ error: `Kiryu takes up to 6 images or clips — this prompt has ${media.length}. Nothing was sent.` });
+    if (media.length > 12) return res.status(400).json({ error: `Kiryu takes up to 12 images or clips here (4 per message) — this prompt has ${media.length}. Nothing was sent.` });
     if (audio.length) return res.status(400).json({ error: "Kiryu's attachments are images and clips only — remove the audio references or use the direct route. Nothing was sent." });
     try {
       if (req.body?.action === "run") {
@@ -501,10 +501,28 @@ export function registerPromptGenerateRoutes(app: Express) {
         "", "Prompt:", text,
         ...(p.negative ? ["", `Avoid: ${p.negative}`] : []),
       ];
-      const out = await mcpCall(server.id, "ask_kiryu", { message: lines.join("\n"), attachments: media.map((r) => r.mirror_url || r.url), max_credits: 0 });
-      const err = findError(out);
-      if (err) return res.status(502).json({ error: err });
-      const conversationId = findKey(out, /^conversation_?id$/i);
+      // Kiryu takes at most 4 attachments per message (the schema says 6; the live server refuses a 5th). More references go in
+      // earlier messages of the same chat, each told to wait; the last message carries the brief. max_credits 0 throughout.
+      const PER = 4;
+      const urls = media.map((r) => r.mirror_url || r.url);
+      const chunks: string[][] = [];
+      for (let i = 0; i < urls.length; i += PER) chunks.push(urls.slice(i, i + PER));
+      if (!chunks.length) chunks.push([]);
+      let conversationId: string | null = null;
+      let out: any = null;
+      for (let c = 0; c < chunks.length; c++) {
+        const last = c === chunks.length - 1;
+        const from = c * PER;
+        const names = media.slice(from, from + chunks[c].length).map((r) => named.get(r.key)).join(", ");
+        const message = last
+          ? (chunks.length > 1 ? `Here are the last references (${names}). You now have all ${media.length}.\n\n` : "") + lines.join("\n")
+          : `References part ${c + 1} of ${chunks.length}: ${names}. More references and the brief follow in my next message — don't make anything yet, just keep these.`;
+        out = await mcpCall(server.id, "ask_kiryu", { message, attachments: chunks[c], max_credits: 0, ...(conversationId ? { conversationId } : {}) });
+        const err = findError(out);
+        if (err) return res.status(502).json({ error: chunks.length > 1 ? `Kiryu refused message ${c + 1} of ${chunks.length}: ${err}` : err });
+        conversationId = conversationId || findKey(out, /^conversation_?id$/i);
+        if (!conversationId && !last) return res.status(502).json({ error: "Kiryu didn't return a chat id, so the remaining references couldn't follow. Nothing was run." });
+      }
       // the plan's price: card-level credits / price / cost fields, summed
       let credits = 0, priced = 0;
       for (const pl of payloads(out)) walk(pl, (k, v) => { if (/^(credits|price|cost|estimated_?credits|credits_?cost|price_?credits|creditCost|creditsCost|estimatedCredits)$/i.test(k) && typeof v === "number" && v > 0 && v < 100000) { credits += v; priced++; } });

@@ -1217,7 +1217,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   };
   const kiryuBtn = isKf && !busy && media.length > 0 && p.kind === "video" ? (
     <Btn size="sm" tone="ghost" disabled={planning} onClick={kiryu} icon={planning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bot className="w-3.5 h-3.5" />}
-      title="Send all image/clip references through Kiryu (up to 6). Planning is free; you confirm the price before anything runs.">
+      title="Send all image/clip references through Kiryu (4 per message, sent in order). Planning is free; you confirm the price before anything runs.">
       {planning ? "Kiryu is planning…" : `Kiryu · ${media.length} ref${media.length === 1 ? "" : "s"}`}
     </Btn>
   ) : null;
