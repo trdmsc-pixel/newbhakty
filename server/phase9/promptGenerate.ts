@@ -92,9 +92,11 @@ export function mapArgs(t: any, p: { prompt: string; negative?: string | null; s
   const put = (keys: string[], v: unknown) => { const k = keys.find((x) => x in props); if (k && v != null && v !== "") args[k] = v; };
   put(["prompt", "text", "text_prompt"], p.prompt);
   put(["negative_prompt"], p.negative);
-  put(["model", "model_id", "model_version", "model_name"], s.model);
+  put(["model", "model_id", "model_version", "model_name", "slug"], s.model);
+  // Magnific's images_generate names the model "mode".
+  if (!("model" in args || "slug" in args) && /^images?_generate$/.test(String(t?.name || "")) && "mode" in props) put(["mode"], s.model);
   put(["duration", "duration_seconds", "seconds", "length"], parseInt(String(s.duration || ""), 10) || undefined);
-  put(["aspect_ratio", "aspect", "ratio"], s.aspect);
+  put(["aspect_ratio", "aspectRatio", "aspect", "ratio"], s.aspect);
   put(["resolution", "quality"], s.resolution);
   const imgs = refs.filter((r) => r.type === "image").map((r) => r.media_id || r.url).filter(Boolean);
   const imgKey = Object.keys(props).find((k) => /^(image|img)/.test(k));
@@ -230,7 +232,9 @@ export function registerPromptGenerateRoutes(app: Express) {
       // Other MCPs: find their generate tool and pass the common fields.
       const list: any = await mcpCall(server.id, "tools/list", {});
       const want = p.kind === "image" ? /image/ : /video/;
-      const t = (list?.tools || []).find((x: any) => want.test(x.name) && /generat|create|text_to/.test(x.name));
+      // Prefer the plain generator (video_generate / images_generate / create_video) over side tools like video_move_create.
+      const plain = p.kind === "image" ? /^(images?_generate|generate_images?|create_images?|text_to_image)$/ : /^(videos?_generate|generate_videos?|create_videos?|text_to_video)$/;
+      const t = (list?.tools || []).find((x: any) => plain.test(x.name)) || (list?.tools || []).find((x: any) => want.test(x.name) && /generat|create|text_to/.test(x.name));
       if (!t) return fail(`${server.name} has no ${p.kind} generation tool Studio OS recognises.`, 400);
       const args = mapArgs(t, p, refs);
       const out = await mcpCall(server.id, t.name, args);

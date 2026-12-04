@@ -78,7 +78,7 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
       const dur = ps.find((x: any) => x.name === "duration");
       if (dur && !f.duration_options) f.duration_options = dur.options.map(num).filter((n: any): n is number => !!n);
     }
-    const ar = v.aspect_ratios || v.aspect_ratio?.options || v.aspect_ratio?.enum;
+    const ar = v.aspect_ratios || v.aspectRatios || v.aspect_ratio?.options || v.aspect_ratio?.enum;
     if (Array.isArray(ar)) f.aspect_ratios = ar.map(String).slice(0, 12);
     // prices: {credits_per_second: {...}} | {credits: 5} | {pricing: {"720p": 5}} | {price_per_second: 3}
     const pr = v.credits_per_second || v.pricing || v.prices || v.price_per_second || v.credits_per_sec;
@@ -86,7 +86,7 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
     else if (num(pr) != null) f.credits_per_second = { default: num(pr)! };
     if (typeof v.supports_unlim === "boolean") f.free_mode = v.supports_unlim ? "unlimited" : null;
     else if (typeof v.supports_relax === "boolean" || typeof v.off_peak === "boolean") f.free_mode = v.supports_relax || v.off_peak ? "relax" : null;
-    const purpose = [v.purpose, v.description].find((x) => typeof x === "string");
+    const purpose = [v.purpose, v.description, v.agentRecommendation?.summary].find((x) => typeof x === "string");
     if (purpose && !f.notes) f.notes = purpose.slice(0, 200);
     out.set(id, f);
   });
@@ -160,7 +160,11 @@ export async function syncModels(serverId: string) {
     }
   }
   // 1) other catalog tools — only when capabilities gave nothing; never app/template/audio/asset catalogs
-  const catalogs = found.size ? [] : tools.filter((t) => /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import|mini_app|template|audio|voice|music|studio|banner|asset/i.test(t.name)).slice(0, 4);
+  // Main video/image catalogs first (Magnific has 300+ tools: video_models_list must not lose out to retouch/upscale lists).
+  const rank = (n: string) => (/^(videos?|images?)_models?_list$|^list_(video|image)_models$/i.test(n) ? 0 : /(video|image)/i.test(n) && /list|explore|catalog/i.test(n) ? 1 : 2);
+  const catalogs = found.size ? [] : tools
+    .filter((t) => /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import|mini_app|template|audio|voice|music|studio|banner|asset|retouch|upscale|modify|speak|models3d|_show$|_settings$|agent_/i.test(t.name))
+    .sort((a, b) => rank(a.name) - rank(b.name)).slice(0, 4);
   for (const t of catalogs) {
     for (const args of catalogCalls(t).slice(0, 2)) {
       try {
@@ -244,7 +248,7 @@ export function creditTotal(result: any): number | null {
   let total: number | null = null, sum = 0, parts = 0;
   for (const p of payloads(result)) walk(p, (k, v, parent) => {
     if (total != null) return;
-    if (/^(total|total_credits|balance|credits_total)$/i.test(k) && num(v) != null) total = num(v)!;
+    if (/^(total|total_credits|balance|credits_total|available|available_credits|remaining|remaining_credits)$/i.test(k) && num(v) != null) total = num(v)!;
     else if (/^credits?$/i.test(k) && num(v) != null) total = num(v)!;
     else if (/^credit_(daily|monthly|package|gift)/i.test(k) && num(v) != null && parent) { sum += num(v)!; parts++; }
   });
@@ -307,6 +311,19 @@ export async function quote(serverId: string, body: { kind: string; prompt?: str
     return { credits: creditsIn(out), unit: "credits", exact: true };
   }
   const list: any = await mcpCall(serverId, "tools/list", {});
+  // Magnific: simulate_cost { tool, arguments } prices any generator, read-only.
+  if ((list?.tools || []).some((x: any) => x.name === "simulate_cost")) {
+    const s = body.settings || {};
+    const dur = parseInt(String(s.duration || ""), 10);
+    const args: Record<string, unknown> = body.kind === "image"
+      ? { ...(s.model && s.model !== "auto" ? { mode: s.model } : {}), count: Number(s.count) || 1, ...(s.aspect ? { aspectRatio: s.aspect } : {}), ...(s.resolution ? { resolution: s.resolution } : {}), ...((body.references || []).length ? { pendingImageReferenceCount: Math.min(12, (body.references || []).filter((r) => r.type === "image").length) } : {}) }
+      : { ...(s.model && s.model !== "auto" ? { slug: s.model } : {}), duration: dur || 5, ...(s.resolution ? { resolution: s.resolution } : {}), ...(s.aspect ? { aspectRatio: s.aspect } : {}), ...((body.references || []).some((r) => r.type === "video") ? { hasVideoReference: true } : {}), ...((body.references || []).length ? { hasReferenceInput: true } : {}) };
+    const out = await mcpCall(serverId, "simulate_cost", { tool: body.kind === "image" ? "images_generate" : "video_generate", arguments: args });
+    let credits: number | null = null, exact = false;
+    for (const p of payloads(out)) if (p && typeof p === "object" && "credits" in p) { credits = num(p.payment?.userPayableCredits ?? p.credits) ?? null; exact = p.certainty === "exact"; }
+    const { balance } = await balanceOf(serverId);
+    return { credits, unit: "credits", exact, balance, ...(credits == null ? { note: `${srv.name} couldn't price these settings` } : {}) };
+  }
   const want = body.kind === "image" ? /image/ : /video/;
   // Only a generation price tool counts: skip mini-app/template/audio quotes (PixVerse's mini_app_quote needs an app_id)
   // and any tool that requires arguments we can't fill from a prompt's settings.
