@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
-import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
+import { Btn, CopyTextButton, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
 import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
@@ -765,7 +765,8 @@ const PromptCard: React.FC<{
           <p className="mt-3 text-[12px] rounded-xl px-3 py-2 inline-flex items-start gap-1.5" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span><b>Claude's fix:</b> {p.revision_note}</span></p>
         )}
         <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
-          <MentionText text={shown ? shown.text : p.prompt} refs={refs} className={`text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words ${!expanded && long ? "line-clamp-5" : ""}`} style={{ color: "var(--sos-text-1)" }} />
+          <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute top-2.5 right-2.5" />
+          <MentionText text={shown ? shown.text : p.prompt} refs={refs} className={`pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words ${!expanded && long ? "line-clamp-5" : ""}`} style={{ color: "var(--sos-text-1)" }} />
           {(shown ? shown.negative : p.negative) && (expanded || !long) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}
           {long && <button type="button" onClick={() => setExpanded((x) => !x)} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>

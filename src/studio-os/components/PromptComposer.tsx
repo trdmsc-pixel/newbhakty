@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, AtSign, Check, Coins, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
+import { AlertTriangle, AtSign, Check, Coins, Copy, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
 import { ReferenceShelf, isVideoUrl, type LibItem } from "./MediaLibrary";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
@@ -119,7 +119,32 @@ export const MentionText: React.FC<{ text: string; refs: PromptRef[]; className?
 };
 
 /* ---------- editor with highlight backdrop + @ autocomplete ---------- */
-const EDITOR_TEXT = "text-[14px] leading-[1.7] px-4 py-3.5 whitespace-pre-wrap break-words font-[inherit] tracking-normal";
+const EDITOR_TEXT = "text-[14px] leading-[1.7] pl-4 pr-12 py-3.5 whitespace-pre-wrap break-words font-[inherit] tracking-normal";
+
+/** One-tap copy of a whole prompt — sits in the top-right corner of a prompt box. */
+export const CopyTextButton: React.FC<{ text: string; className?: string; label?: string }> = ({ text, className = "", label = "Copy prompt" }) => {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1600); return () => clearTimeout(t); }, [done]);
+  return (
+    <button type="button" disabled={!text.trim()} onMouseDown={(e) => e.preventDefault()}
+      onClick={async (e) => {
+        e.stopPropagation();
+        try { await navigator.clipboard.writeText(text); } catch {
+          const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* blocked */ } t.remove();
+        }
+        setDone(true);
+      }}
+      className={`z-10 h-8 w-8 rounded-full grid place-items-center border transition-colors disabled:opacity-40 ${className}`}
+      style={{ background: done ? "var(--sos-primary)" : "var(--sos-surface)", borderColor: done ? "var(--sos-primary)" : "var(--sos-border)", color: done ? "#fff" : "var(--sos-text-2)" }}
+      aria-label={done ? "Copied" : label} title={done ? "Copied" : label}>
+      <AnimatePresence initial={false} mode="wait">
+        <motion.span key={done ? "y" : "n"} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.15 }}>
+          {done ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  );
+};
 
 export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => void; refs: PromptRef[]; placeholder?: string; autoFocus?: boolean; onRequestRef?: (t: RefType) => void }> = ({ value, onChange, refs, placeholder, autoFocus, onRequestRef }) => {
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -187,6 +212,7 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
           {"​"}
         </div>
         <div ref={mirror} aria-hidden className={`absolute inset-0 invisible pointer-events-none overflow-hidden ${EDITOR_TEXT}`} />
+        <CopyTextButton text={value} className="absolute top-2 right-2" />
         <textarea
           ref={ta}
           autoFocus={autoFocus}
