@@ -298,6 +298,7 @@ export type StudioRoute =
   | "clients"
   | "inquiries"
   | "invoices"
+  | "prompts"
   | "money"
   | "settings"
   | "project_detail";

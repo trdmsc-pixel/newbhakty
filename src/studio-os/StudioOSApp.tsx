@@ -24,6 +24,7 @@ import {
   Table2,
   Users,
   Wallet,
+  Sparkles as SparklesNav,
   CalendarCheck2,
   Loader2,
   Mail,
@@ -44,6 +45,7 @@ import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 const OverviewScreen = lazy(() => import("./screens/OverviewScreen").then((m) => ({ default: m.OverviewScreen })));
 const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").then((m) => ({ default: m.WeeklyReviewScreen })));
 import { useNewInquiryCount } from "./inquiries";
+const PromptsScreen = lazy(() => import("./screens/PromptsScreen").then((m) => ({ default: m.PromptsScreen })));
 const InvoicesScreen = lazy(() => import("./screens/InvoicesScreen").then((m) => ({ default: m.InvoicesScreen })));
 const InquiriesScreen = lazy(() => import("./screens/InquiriesScreen").then((m) => ({ default: m.InquiriesScreen })));
 const ClientsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.ClientsScreen })));
@@ -273,6 +275,7 @@ const StudioOSShell: React.FC<{
     // Productions — projects and clients
     { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Productions", id: "inquiries", label: "Inquiries", icon: <Inbox className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: newInquiries > 0 ? String(newInquiries) : undefined, urgent: newInquiries > 0 },
+    { group: "Productions", id: "prompts", label: "Prompts", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Productions", id: "clients", label: "Clients", icon: <Users className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Studio — big picture
     { group: "Studio", id: "overview", label: "Overview", icon: <LayoutDashboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
@@ -572,6 +575,7 @@ const StudioOSShell: React.FC<{
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
+            {route === "prompts" && <PromptsScreen />}
             {route === "invoices" && (isOwner ? <InvoicesScreen /> : <TodayScreen />)}
             {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}
             {route === "overview" && <OverviewScreen />}
