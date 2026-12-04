@@ -228,6 +228,31 @@ const TOOLS = [
     },
   },
   {
+    name: "list_revision_requests",
+    description: "Prompts the studio flagged in the Workspace as giving unwanted results, with their feedback. Work through them with get_prompt_context + revise_prompt.",
+    inputSchema: { type: "object", properties: { project_code: str("Optional project code") } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "get_prompt_context",
+    description: "Everything needed to fix one Workspace prompt: the prompt (text, negative, settings, references), the studio's feedback on what went wrong, its generated results, every earlier version, the project and client, and the project's other prompts (to keep the look consistent). Call before revise_prompt.",
+    inputSchema: { type: "object", required: ["prompt_code"], properties: { prompt_code: str("Prompt code, e.g. ABC-P3") } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "revise_prompt",
+    description: "Push a corrected version of a Workspace prompt (by code). Studio OS keeps the old text as a version, marks this one as a Claude revision with its number, and closes the revision request. Write the full new prompt (not a diff), keep @image1/@video1 reference mentions that still apply, and explain the fix in change_note.",
+    inputSchema: {
+      type: "object",
+      required: ["prompt_code", "prompt", "change_note"],
+      properties: {
+        prompt_code: str("Prompt code"), prompt: str("Full corrected prompt text"), negative: str("Negative prompt (replaces the old one; omit to keep it)"),
+        title: str("New title (optional)"), change_note: str("One or two lines: what was wrong and what changed"),
+        model: str("Studio OS model id, only if the model should change"), aspect: str("e.g. 16:9"), duration: str("e.g. 8s"), resolution: str("e.g. 1080p"),
+      },
+    },
+  },
+  {
     name: "save_prompt_result",
     description: "Save a generated image/video link (from the Higgsfield/PixVerse MCP) onto a Workspace prompt and mark it generated.",
     inputSchema: {
@@ -536,10 +561,69 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
         patch.settings = { ...((cur as any)?.settings || {}), ...set };
       }
       if (!Object.keys(patch).length) throw new Error("Nothing to update");
+      // A text change from Claude is a Claude revision (versioned by the database trigger).
+      if (patch.prompt || patch.negative) Object.assign(patch, { revised_at: new Date().toISOString(), revised_by: "claude", revision_note: "Updated by Claude" });
       const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) throw new Error(`No prompt ${a.prompt_code}`);
       return data;
+    }
+
+    case "list_revision_requests": {
+      let q = sb.from("studio_prompts").select("code, title, kind, project_id, revision, revision_request").is("archived_at", null).not("revision_request", "is", null).limit(100);
+      if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data || []).filter((r: any) => r.revision_request?.status === "open").map((r: any) => ({
+        prompt_code: r.code, title: r.title, kind: r.kind, project: ctx.projects.find((x) => x.id === r.project_id)?.code, revision: r.revision,
+        feedback: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at,
+      }));
+    }
+
+    case "get_prompt_context": {
+      const code = String(a.prompt_code || "").toUpperCase();
+      const { data: r, error } = await sb.from("studio_prompts").select("id, code, title, kind, tool, status, prompt, negative, settings, references, results, tags, project_id, revision, revised_by, revision_request").eq("code", code).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!r) throw new Error(`No prompt ${code}`);
+      const pr = ctx.projects.find((x) => x.id === r.project_id) as any;
+      const client = pr ? ctx.clients.find((c) => c.id === pr.client_id) : null;
+      const [{ data: versions }, { data: siblings }, { data: cl }] = await Promise.all([
+        sb.from("studio_prompt_versions").select("version, source, note, feedback, prompt, negative, created_at").eq("prompt_id", r.id).order("version"),
+        sb.from("studio_prompts").select("code, title, kind, status, prompt, settings").eq("project_id", r.project_id).is("archived_at", null).neq("id", r.id).order("position").limit(40),
+        client ? sb.from("studio_clients").select("notes").eq("id", client.id).maybeSingle() : Promise.resolve({ data: null } as any),
+      ]);
+      return {
+        prompt: { code: r.code, title: r.title, kind: r.kind, tool: r.tool, status: r.status, text: r.prompt, negative: r.negative, settings: r.settings, references: r.references, tags: r.tags, revision: r.revision, last_revised_by: r.revised_by },
+        feedback: r.revision_request?.status === "open" ? { what_is_wrong: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at } : null,
+        results: (r.results || []).slice(-6).map((x: any) => ({ url: x.url, kind: x.kind, note: x.note, rating: x.rating, rejected: x.rejected })),
+        versions: (versions || []).map((v: any) => ({ version: v.version, by: v.source, note: v.note, feedback: v.feedback, text: v.prompt, negative: v.negative, at: v.created_at })),
+        project: pr ? { code: pr.code, title: pr.title, type: pr.type, client: client?.name || null, client_notes: (cl as any)?.notes || null } : null,
+        other_prompts: (siblings || []).map((x: any) => ({ code: x.code, title: x.title, kind: x.kind, status: x.status, settings: x.settings, text: String(x.prompt || "").slice(0, 600) })),
+        how_to_fix: "Diagnose why the results went wrong from the feedback and results, keep the project's look consistent with the other prompts, then call revise_prompt with the full corrected text and a short change_note.",
+      };
+    }
+
+    case "revise_prompt": {
+      const code = String(a.prompt_code || "").toUpperCase();
+      const text = typeof a.prompt === "string" ? a.prompt.trim() : "";
+      if (!text) throw new Error("prompt is required");
+      const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : "Revised by Claude";
+      const { data: cur } = await sb.from("studio_prompts").select("id, project_id, settings, revision_request, prompt, negative").eq("code", code).is("archived_at", null).maybeSingle();
+      if (!cur) throw new Error(`No prompt ${code}`);
+      const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
+      const patch: Record<string, unknown> = {
+        prompt: text, status: "ready", revised_at: new Date().toISOString(), revised_by: "claude", revision_note: note,
+        ...(typeof a.negative === "string" ? { negative: a.negative.trim() || null } : {}),
+        ...(typeof a.title === "string" && a.title.trim() ? { title: a.title.trim().slice(0, 160) } : {}),
+        ...(Object.keys(set).length ? { settings: { ...((cur as any).settings || {}), ...set } } : {}),
+      };
+      if ((cur as any).prompt === text && (patch.negative === undefined || patch.negative === (cur as any).negative)) throw new Error("The new prompt is identical to the current one.");
+      const { data, error } = await sb.from("studio_prompts").update(patch).eq("id", (cur as any).id).select("code, revision").single();
+      if (error) throw new Error(error.message);
+      // Close the request after the version row has captured its feedback.
+      if ((cur as any).revision_request) await sb.from("studio_prompts").update({ revision_request: { ...(cur as any).revision_request, status: "done", done_at: new Date().toISOString(), revision: (data as any).revision } }).eq("id", (cur as any).id);
+      await log("project", (cur as any).project_id, `Revised ${code} (revision ${(data as any).revision}): ${note.slice(0, 120)}`);
+      return { revised: true, prompt_code: code, revision: (data as any).revision, note };
     }
 
     case "list_studios": {

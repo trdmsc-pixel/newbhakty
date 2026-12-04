@@ -23,6 +23,7 @@ import { StudiosPanel } from "../components/StudiosPanel";
 import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
+import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 
 /* ---------- data ---------- */
@@ -58,6 +59,7 @@ interface PromptRow {
   settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
   generation?: Generation | null;
   source: "studio" | "claude"; created_at: string; updated_at: string;
+  revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
 }
 
 const TOOLS: Record<Exclude<Tool, "any">, { label: string; href: string }> = {
@@ -144,6 +146,7 @@ export const WorkspaceScreen: React.FC = () => {
   useEffect(() => { try { localStorage.setItem("sos-workspace-view", view); } catch { /* */ } }, [view]);
   const [adding, setAdding] = useState(false);
   const [askN, setAskN] = useState(6);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [askKind, setAskKind] = useState<Kind>("video");
 
   const load = useCallback(async (quiet = false) => {
@@ -190,6 +193,14 @@ export const WorkspaceScreen: React.FC = () => {
   useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
   const allForProject = prompts.filter((p) => current && p.project_id === current.id);
+  // The prompt the right panel works on: the open page in page view, else the last one picked.
+  const focusedId = (view === "pages" ? pPrompts[page]?.id : null) || (focusId && allForProject.some((x) => x.id === focusId) ? focusId : null) || pPrompts[0]?.id || allForProject[0]?.id || null;
+  const focusPrompt = (id: string) => {
+    setFocusId(id);
+    const i = pPrompts.findIndex((x) => x.id === id);
+    if (view === "pages" && i >= 0) { setDir(i > page ? 1 : -1); setPage(i); }
+    if (i < 0) { setKind("all"); setCat("all"); setTagF(""); }
+  };
 
   const catCounts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -306,6 +317,11 @@ export const WorkspaceScreen: React.FC = () => {
             ))}
           </div>
         </section>
+
+        {allForProject.length > 0 && (
+          <FixWithClaude projectCode={current.code} prompts={allForProject} focusId={focusedId} setFocusId={focusPrompt}
+            onRequest={async (id, req) => { await patch(id, { revision_request: req }); if (req?.status === "open") pushToast?.("Saved for Claude — paste the request in a chat with the Studio OS connector on", "success"); }} />
+        )}
 
         {/* Ask Claude */}
         <section className="sos-card p-4">
@@ -490,7 +506,7 @@ export const WorkspaceScreen: React.FC = () => {
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult} />}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} onFix={() => { focusPrompt(p.id); setTimeout(() => document.getElementById("ws-fix")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult} />}
                       />
                     )}
                   </div>
@@ -644,10 +660,11 @@ const PromptPager: React.FC<{
 /* ---------- prompt card ---------- */
 const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
-  onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void;
+  onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void; onFix?: () => void;
   library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
-}> = ({ p, index, copied, copy, onPatch, onArchive, library, onUpdateResult, onRemoveResult }) => {
+}> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult }) => {
   const [editing, setEditing] = useState(false);
+  const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -706,6 +723,7 @@ const PromptCard: React.FC<{
       initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
       transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
       className="sos-card p-4 md:p-5 group"
+      style={p.revised_by === "claude" && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${CLAUDE_REV.ring}, 0 10px 30px -18px ${CLAUDE_REV.ring}` } : undefined}
     >
       <div className="flex items-start gap-3">
         <span className="w-10 h-10 rounded-xl grid place-items-center shrink-0" style={p.kind === "video" ? { background: "linear-gradient(135deg,#EEE9FF,#E1E9FF)", color: "#5B3FE4" } : { background: "linear-gradient(135deg,#FFF2E2,#FFE7EC)", color: "#C2410C" }}>
@@ -716,6 +734,7 @@ const PromptCard: React.FC<{
             <h3 className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</h3>
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {p.source === "claude" && <Chip bg="linear-gradient(135deg,#F3EEFF,#E6EEFF)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
+            <RevisionBadge p={p} />
           </div>
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
             <StatusPicker value={p.status} onChange={(s) => onPatch({ status: s })} />
@@ -725,6 +744,7 @@ const PromptCard: React.FC<{
           </div>
         </div>
         <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity">
+          {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: CLAUDE_REV.fg }} aria-label="Fix with Claude" title="Results not right? Fix with Claude"><Wand2 className="w-4 h-4" /></button>}
           <button type="button" onClick={() => setEditing(true)} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
@@ -732,11 +752,20 @@ const PromptCard: React.FC<{
 
       {refs.length > 0 && <div className="mt-3"><ReferenceTray refs={refs} model={model} /></div>}
       {(
-        <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)" }}>
-          <MentionText text={p.prompt} refs={refs} className={`text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words ${!expanded && long ? "line-clamp-5" : ""}`} style={{ color: "var(--sos-text-1)" }} />
-          {p.negative && (expanded || !long) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {p.negative}</p>}
+        <>
+        {p.revised_by === "claude" && p.revision_note && !shown && (
+          <p className="mt-3 text-[12px] rounded-xl px-3 py-2 inline-flex items-start gap-1.5" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span><b>Claude's fix:</b> {p.revision_note}</span></p>
+        )}
+        <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
+          <MentionText text={shown ? shown.text : p.prompt} refs={refs} className={`text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words ${!expanded && long ? "line-clamp-5" : ""}`} style={{ color: "var(--sos-text-1)" }} />
+          {(shown ? shown.negative : p.negative) && (expanded || !long) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}
           {long && <button type="button" onClick={() => setExpanded((x) => !x)} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>
+        {!!p.revision && (
+          <VersionBar p={p} onShow={(text, negative) => setShown(text ? { text, negative } : null)}
+            onUse={(v) => { setShown(null); onPatch({ prompt: v.prompt, negative: v.negative, revised_at: new Date().toISOString(), revised_by: "studio", revision_note: `Restored v${v.version}` }); }} />
+        )}
+        </>
       )}
 
       <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
