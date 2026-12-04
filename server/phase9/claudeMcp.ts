@@ -370,6 +370,59 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       return { created: true, task_key: row.key };
     }
 
+    case "list_prompts": {
+      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, results, project_id").is("archived_at", null).order("position").limit(300);
+      if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
+      if (a.status) q = q.eq("status", a.status);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data || []).map((r: any) => ({ ...r, project_code: ctx.projects.find((p) => p.id === r.project_id)?.code, project_id: undefined }));
+    }
+
+    case "add_prompts": {
+      const p = byCode(a.project_code);
+      if (!p) throw new Error(`No project ${a.project_code}`);
+      const list = Array.isArray(a.prompts) ? a.prompts.slice(0, 50) : [];
+      if (!list.length) throw new Error("No prompts given");
+      const { data: existing } = await sb.from("studio_prompts").select("code, position").eq("project_id", p.id);
+      let n = (existing || []).reduce((m: number, r: any) => Math.max(m, Number(String(r.code).split("-P").pop()) || 0), 0);
+      let pos = (existing || []).reduce((m: number, r: any) => Math.max(m, r.position || 0), 0);
+      const clean = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+      const rows = list.filter((x: any) => clean(x?.prompt, 8000) && clean(x?.title, 160)).map((x: any) => ({
+        code: `${p.code.toUpperCase()}-P${++n}`, project_id: p.id, title: clean(x.title, 160)!, prompt: clean(x.prompt, 8000)!,
+        kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
+        negative: clean(x.negative, 2000) || null, tags: Array.isArray(x.tags) ? x.tags.filter((t: any) => typeof t === "string").slice(0, 12) : [],
+        settings: Object.fromEntries(["model", "aspect", "duration", "resolution"].map((k) => [k, clean(x[k], 60)]).filter(([, v]) => v)),
+        position: ++pos, source: "claude", status: "ready",
+      }));
+      const { data, error } = await sb.from("studio_prompts").insert(rows).select("code, title");
+      if (error) throw new Error(error.message);
+      await log("project", p.id, `Added ${rows.length} prompt${rows.length === 1 ? "" : "s"} to the Workspace`);
+      return { added: data };
+    }
+
+    case "update_prompt": {
+      const patch: Record<string, unknown> = {};
+      for (const k of ["title", "prompt", "negative", "status"]) if (typeof a[k] === "string" && a[k].trim()) patch[k] = a[k].trim();
+      if (!Object.keys(patch).length) throw new Error("Nothing to update");
+      const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error(`No prompt ${a.prompt_code}`);
+      return data;
+    }
+
+    case "save_prompt_result": {
+      const url = String(a.url || "");
+      if (!/^https:\/\/\S+$/.test(url)) throw new Error("url must be a public https link");
+      const code = String(a.prompt_code || "").toUpperCase();
+      const { data: row } = await sb.from("studio_prompts").select("id, kind, results").eq("code", code).is("archived_at", null).maybeSingle();
+      if (!row) throw new Error(`No prompt ${a.prompt_code}`);
+      const results = [...(Array.isArray(row.results) ? row.results : []), { url, kind: a.kind === "video" || a.kind === "image" ? a.kind : row.kind, note: a.note ? String(a.note).slice(0, 200) : undefined, at: new Date().toISOString() }].slice(-24);
+      const { error } = await sb.from("studio_prompts").update({ results, status: "generated" }).eq("id", row.id);
+      if (error) throw new Error(error.message);
+      return { saved: true, prompt_code: code, results: results.length };
+    }
+
     case "update_task": {
       const { data: t } = await sb.from("studio_tasks").select("id, key, status").eq("key", String(a.task_key || "").toUpperCase()).is("archived_at", null).maybeSingle();
       if (!t) throw new Error(`No task ${a.task_key}`);

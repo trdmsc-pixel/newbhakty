@@ -200,7 +200,7 @@ const ROUTE_SLUGS: Record<Exclude<StudioRoute, "project_detail">, string> = {
   clients: "clients",
   inquiries: "inquiries",
   invoices: "invoices",
-  prompts: "prompts",
+  workspace: "workspace",
   money: "money",
   settings: "settings",
 };

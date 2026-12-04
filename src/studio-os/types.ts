@@ -298,7 +298,7 @@ export type StudioRoute =
   | "clients"
   | "inquiries"
   | "invoices"
-  | "prompts"
+  | "workspace"
   | "money"
   | "settings"
   | "project_detail";

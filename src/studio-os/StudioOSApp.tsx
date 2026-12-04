@@ -45,7 +45,7 @@ import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 const OverviewScreen = lazy(() => import("./screens/OverviewScreen").then((m) => ({ default: m.OverviewScreen })));
 const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").then((m) => ({ default: m.WeeklyReviewScreen })));
 import { useNewInquiryCount } from "./inquiries";
-const PromptsScreen = lazy(() => import("./screens/PromptsScreen").then((m) => ({ default: m.PromptsScreen })));
+const WorkspaceScreen = lazy(() => import("./screens/WorkspaceScreen").then((m) => ({ default: m.WorkspaceScreen })));
 const InvoicesScreen = lazy(() => import("./screens/InvoicesScreen").then((m) => ({ default: m.InvoicesScreen })));
 const InquiriesScreen = lazy(() => import("./screens/InquiriesScreen").then((m) => ({ default: m.InquiriesScreen })));
 const ClientsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.ClientsScreen })));
@@ -312,12 +312,12 @@ const StudioOSShell: React.FC<{
   const navItems: NavItem[] = [
     // My work — tasks and messages
     { group: "My work", id: "today", label: "Today", icon: <CalendarCheck2 className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: clientUnread > 0 ? String(clientUnread) : undefined, urgent: clientUnread > 0 },
+    { group: "My work", id: "workspace", label: "Workspace", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "table", label: "Tasks", matches: ["board", "table"], icon: <Kanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "mail", label: "Mail", icon: <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: mailCount > 0 ? String(mailCount) : undefined },
     // Productions — projects and clients
     { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Productions", id: "inquiries", label: "Inquiries", icon: <Inbox className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: newInquiries > 0 ? String(newInquiries) : undefined, urgent: newInquiries > 0 },
-    { group: "Productions", id: "prompts", label: "Prompts", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Productions", id: "clients", label: "Clients", icon: <Users className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Studio — big picture
     { group: "Studio", id: "overview", label: "Overview", icon: <LayoutDashboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
@@ -617,7 +617,7 @@ const StudioOSShell: React.FC<{
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
-            {route === "prompts" && <PromptsScreen />}
+            {route === "workspace" && <WorkspaceScreen />}
             {route === "invoices" && (isOwner ? <InvoicesScreen /> : <TodayScreen />)}
             {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}
             {route === "overview" && <OverviewScreen />}
