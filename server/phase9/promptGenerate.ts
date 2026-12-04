@@ -201,12 +201,29 @@ export function registerPromptGenerateRoutes(app: Express) {
             if (auds.length) args.audios = auds.map(ref);
           }
         } else if (usable.length) args.images = usable.filter((r) => r.type === "image").map(ref);
-        const out = await mcpCall(server.id, tool, args);
-        const err = findError(out);
-        if (err) return fail(err);
+        // PixVerse's capabilities list each option on its own, but some combinations (e.g. a very wide aspect at the
+        // top quality) are refused with 400017 "invalid param". A refused request isn't charged, so step back once to the
+        // model's default quality, then its default aspect, and say what changed.
+        let out = await mcpCall(server.id, tool, args);
+        let err = findError(out);
+        let adjusted: string | null = null;
+        const invalid = (e: string | null) => !!e && /400017|invalid param/i.test(e);
+        if (invalid(err) && args.quality) {
+          const q = args.quality; delete args.quality;
+          args.client_request_id = `${p.code}-${Date.now()}-q`;
+          out = await mcpCall(server.id, tool, args); err = findError(out);
+          adjusted = `PixVerse refused ${q}${args.aspect_ratio ? ` at ${args.aspect_ratio}` : ""} — used the model's default quality`;
+        }
+        if (invalid(err) && args.aspect_ratio) {
+          const ar = args.aspect_ratio; delete args.aspect_ratio;
+          args.client_request_id = `${p.code}-${Date.now()}-a`;
+          out = await mcpCall(server.id, tool, args); err = findError(out);
+          adjusted = `PixVerse refused aspect ${ar}${adjusted ? " and the chosen quality" : ""} — used the model's defaults`;
+        }
+        if (err) return fail(invalid(err) ? `${err}\nPixVerse refused these settings (model ${args.model || "default"}). Try another quality or aspect for this model.` : err);
         const job_ids = findJobIds(out);
         if (!job_ids.length) return fail(`Submitted to PixVerse, but no task id came back: ${textOf(out).slice(0, 240)}`);
-        await setGen({ status: "queued", tool, job_ids, previews: [], params: { ...args, client_request_id: undefined }, balance_before, balance_tool }, { status: "generating" });
+        await setGen({ status: "queued", tool, job_ids, previews: [], params: { ...args, client_request_id: undefined }, adjusted, quality: (args.quality as string) || (adjusted ? "default" : p.settings?.resolution || null), balance_before, balance_tool }, { status: "generating" });
         return res.json({ ok: true, job_ids });
       }
 

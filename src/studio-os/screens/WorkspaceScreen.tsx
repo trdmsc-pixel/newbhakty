@@ -26,7 +26,7 @@ import type { StudioProject, StudioTask } from "../types";
 
 /* ---------- data ---------- */
 type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
-interface Generation { server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number }
+interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
@@ -81,8 +81,13 @@ const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.k
 const fromComposer = (v: ComposerValue) => ({ title: v.title.trim().slice(0, 300), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.mcp ? { mcp: v.mcp } : {}), ...(v.free ? { free: true } : {}), ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
 const fullText = (p: PromptRow) => (p.negative ? `${p.prompt}\n\nNegative: ${p.negative}` : p.prompt);
+// Built-in list first; synced MCP models (e.g. PixVerse "seedream-5.5") fall back to a tidied id instead of "Any model".
+const modelName = (id: string) => {
+  const m = modelById(id);
+  return m.id === id || (m as any).hf === id ? m.label : id.replace(/[_-]+/g, " ").replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/ (\d)/g, " $1");
+};
 const settingsLine = (s: Record<string, any> = {}) =>
-  [s.model && s.model !== "any" && modelById(s.model).label, s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
+  [s.model && s.model !== "any" && modelName(String(s.model)), s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
 const claudeGenerate = (p: PromptRow) => {
   const m = modelById(p.settings?.model);
   const via = p.tool === "pixverse" ? "PixVerse" : "Higgsfield";
@@ -827,6 +832,7 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismis
           <p className="text-[12.5px] font-semibold truncate min-w-0" style={{ color: "var(--sos-ok-text)" }}>
             Generated{gen.server ? <span className="font-medium opacity-80"> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
           </p>
+          {gen.adjusted && <span className="shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} title={gen.adjusted}><AlertTriangle className="w-3 h-3" />Settings adjusted</span>}
           {gen.credits_used != null && <span className="ml-auto shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
           <span className={`${gen.credits_used != null ? "" : "ml-auto "}shrink-0 text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
           <button type="button" onClick={onDismiss} className="p-1 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>
@@ -890,6 +896,7 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismis
             ))}
           </div>
         )}
+        {gen.adjusted && !failed && <p className="mt-2 text-[11.5px] flex items-center gap-1.5" style={{ color: "var(--sos-warn-text)" }}><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{gen.adjusted}</p>}
         {live && previews.length === 0 && <p className="mt-2 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Checking {gen.server || "the MCP"} every few seconds — previews appear here as soon as they're ready. You can leave this page.</p>}
       </div>
     </motion.div>
