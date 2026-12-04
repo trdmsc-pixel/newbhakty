@@ -220,12 +220,23 @@ export const BreathingRing: React.FC<{ active: boolean }> = ({ active }) => {
 export function usePointerGlow(rootSelector = ".studio-os-root") {
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (!window.matchMedia("(pointer: fine)").matches) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const pointer = window.matchMedia("(any-pointer: fine)");
+    const primaryPointer = window.matchMedia("(pointer: fine)");
+    const contrast = window.matchMedia("(prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active)");
     let frame = 0;
     const onMove = (e: PointerEvent) => {
-      const target = (e.target as HTMLElement | null)?.closest?.(".sos-pill-btn, .sos-card") as HTMLElement | null;
-      if (!target || !target.closest(rootSelector)) return;
+      if (e.pointerType === "touch" || reduced.matches || !pointer.matches) return;
+      const node = e.target instanceof Element ? e.target : null;
+      const root = node?.closest(rootSelector);
+      if (!root) return;
+      if (root.getAttribute("data-sos-theme") !== "liquid" && !primaryPointer.matches) return;
+      // Retain existing card/pill tracking; Liquid Glass adds only chrome/controls.
+      const liquid = root.getAttribute("data-sos-theme") === "liquid" && !contrast.matches;
+      const target = node?.closest<HTMLElement>(liquid
+        ? "button, [role='button'], .sos-card, .sos-panel:not(.sos-panel-full), .sos-topbar, .sos-ws-sticky-tools"
+        : ".sos-pill-btn, .sos-card");
+      if (!target || !root.contains(target)) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const r = target.getBoundingClientRect();

@@ -81,6 +81,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 import "./themes.css";
 import "./liquid-glass.css";
+import "./theme-button-glow.css";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
