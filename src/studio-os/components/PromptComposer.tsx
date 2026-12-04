@@ -7,13 +7,13 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, AtSign, Check, ExternalLink, Film, Image as ImageIcon, Music2, Plus, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
-import { MENTION_RE, MODELS, mentionKey, modelById, nextKey, refUsage, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
+import { MENTION_RE, MODELS, mentionKey, modelById, nextKey, refUsage, roleOf, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 
 export type Kind = "image" | "video";
 export type Tool = "higgsfield" | "pixverse" | "any";
 export interface ComposerValue {
   title: string; kind: Kind; tool: Tool; prompt: string; negative: string;
-  model: string; aspect: string; duration: string; references: PromptRef[];
+  model: string; aspect: string; duration: string; resolution: string; references: PromptRef[];
 }
 
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
@@ -226,7 +226,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
   const [adding, setAdding] = useState<RefType | null>(null);
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
-  const [source, setSource] = useState("link");
+  const [source, setSource] = useState("higgsfield");
   React.useEffect(() => { if (addType) { setAdding(addType); onAddTypeHandled?.(); } }, [addType, onAddTypeHandled]);
   const u = refUsage(refs, model);
   const editable = Boolean(onChange);
@@ -236,6 +236,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
     if (!adding || !link.trim()) return;
     const r: PromptRef = { key: nextKey(refs, adding), type: adding, label: label.trim() || undefined, source };
     if (isUrl) r.url = link.trim(); else r.media_id = link.trim();
+    if (adding === "image") r.role = "image_references";
     onChange?.([...refs, r]);
     setLink(""); setLabel(""); setAdding(null);
   };
@@ -268,16 +269,16 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
         {adding && editable && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
             <div className="rounded-2xl p-3 grid gap-2 sm:grid-cols-[1fr_180px_130px_auto] items-center" style={{ background: "var(--sos-surface-2)" }}>
-              <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={`${TYPE_META[adding].label} link (https://…) or MCP media id`} className={`${inputCls} !py-2`} style={inputStyle} />
+              <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={`${TYPE_META[adding].label}: Higgsfield media id, or an https link`} className={`${inputCls} !py-2`} style={inputStyle} />
               <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Label — e.g. Hero face" className={`${inputCls} !py-2`} style={inputStyle} />
               <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} !py-2`} style={inputStyle}>
-                <option value="link">Link</option><option value="higgsfield">Higgsfield</option><option value="pixverse">PixVerse</option>
+                <option value="higgsfield">Higgsfield</option><option value="pixverse">PixVerse</option><option value="link">Link</option>
               </select>
               <div className="flex gap-1.5 justify-end">
                 <Btn size="sm" tone="primary" icon={<Plus className="w-3.5 h-3.5" />} disabled={!link.trim()} onClick={add}>Add @{nextKey(refs, adding)}</Btn>
                 <button type="button" onClick={() => setAdding(null)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Cancel"><X className="w-4 h-4" /></button>
               </div>
-              <p className="sm:col-span-4 text-[11px]" style={{ color: "var(--sos-text-3)" }}>Only the link or the generator's media id is saved — the file stays in Higgsfield / PixVerse.</p>
+              <p className="sm:col-span-4 text-[11px]" style={{ color: "var(--sos-text-3)" }}>Only the media id or link is saved — the file stays in Higgsfield / PixVerse. Links are imported into Higgsfield at generation time and their media id is saved back.</p>
             </div>
           </motion.div>
         )}
@@ -299,6 +300,18 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                   <p className="mt-1 px-0.5 text-[11.5px] font-medium truncate" style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>
                 {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="absolute right-8 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
+                {r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false && (
+                  <div className="mt-1 flex gap-0.5 p-0.5 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
+                    {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {
+                      const on = roleOf(r) === role;
+                      return (
+                        <button key={role} type="button" disabled={!editable} onClick={() => onChange?.(refs.map((x) => (x.key === r.key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x)))}
+                          className="flex-1 h-5 rounded-full text-[10px] font-semibold transition-colors" style={on ? { background: "var(--sos-surface)", color: "var(--sos-primary)", boxShadow: "0 1px 4px -1px rgba(16,24,40,.2)" } : { color: "var(--sos-text-3)" }}
+                          title={role === "image_references" ? "Reference image (@mention)" : role === "start_image" ? "First frame of the video" : "Last frame of the video"}>{lbl}</button>
+                      );
+                    })}
+                  </div>
+                )}
                 {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className="absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
               </motion.div>
             ))}
@@ -311,26 +324,29 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
 };
 
 /* ---------- duration: 1–30 s, snaps to every second ---------- */
-export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number }> = ({ value, onChange, max = 30 }) => {
+export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number; min?: number; limit?: number }> = ({ value, onChange, max = 30, min = 1, limit = 30 }) => {
+  const lo = Math.max(1, min), hi = Math.min(max, limit);
+  const clamp = (n: number) => Math.min(hi, Math.max(lo, n));
+  React.useEffect(() => { if (value !== clamp(value)) onChange(clamp(value)); }); // keep inside the model's range
   const pct = ((value - 1) / (max - 1)) * 100;
   return (
     <div className="rounded-2xl px-4 pt-3 pb-2.5" style={{ background: "var(--sos-surface-2)" }}>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Duration</span>
+        <span className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Duration <span className="font-medium" style={{ color: "var(--sos-text-3)" }}>· this model {lo}–{hi}s</span></span>
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => onChange(Math.max(1, value - 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second less">−</button>
+          <button type="button" onClick={() => onChange(clamp(value - 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second less">−</button>
           <motion.span key={value} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="min-w-[52px] text-center text-[15px] font-bold sos-tabular" style={{ color: "var(--sos-primary)" }}>{value}s</motion.span>
-          <button type="button" onClick={() => onChange(Math.min(max, value + 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second more">+</button>
+          <button type="button" onClick={() => onChange(clamp(value + 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second more">+</button>
         </div>
       </div>
       <div className="relative h-7 flex items-center">
         <div className="absolute inset-x-0 h-2 rounded-full" style={{ background: "var(--sos-border)" }} />
         <motion.div className="absolute left-0 h-2 rounded-full" animate={{ width: `${pct}%` }} transition={{ duration: 0.18, ease: EASE }} style={{ background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)", boxShadow: "0 4px 12px -4px rgba(91,63,228,.6)" }} />
-        <input type="range" min={1} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Duration in seconds" className="sos-duration relative w-full h-7 appearance-none bg-transparent cursor-pointer" />
+        <input type="range" min={1} max={max} step={1} value={value} onChange={(e) => onChange(clamp(Number(e.target.value)))} aria-label="Duration in seconds" className="sos-duration relative w-full h-7 appearance-none bg-transparent cursor-pointer" />
       </div>
       <div className="relative h-4 mt-0.5">
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-          <button key={n} type="button" onClick={() => onChange(n)} className="absolute -translate-x-1/2 flex flex-col items-center" style={{ left: `${((n - 1) / (max - 1)) * 100}%` }} aria-label={`${n} seconds`}>
+          <button key={n} type="button" disabled={n < lo || n > hi} onClick={() => onChange(n)} className="absolute -translate-x-1/2 flex flex-col items-center disabled:opacity-30" style={{ left: `${((n - 1) / (max - 1)) * 100}%` }} aria-label={`${n} seconds`}>
             <span className="w-px rounded-full" style={{ height: n % 5 === 0 || n === 1 ? 7 : 4, background: n <= value ? "var(--sos-primary)" : "var(--sos-text-3)", opacity: n <= value ? 0.8 : 0.35 }} />
             {(n === 1 || n % 5 === 0) && <span className="text-[9.5px] font-semibold sos-tabular mt-px" style={{ color: n === value ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{n}</span>}
           </button>
@@ -342,7 +358,7 @@ export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => 
 
 /* ---------- full composer ---------- */
 export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void }> = ({ initial, codeLabel, heading, saveLabel, onSave, onCancel }) => {
-  const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance-2.5", aspect: "16:9", duration: "5s", references: [], ...initial });
+  const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance-2.5", aspect: "16:9", duration: "5s", resolution: "720p", references: [], ...initial });
   const [busy, setBusy] = useState(false);
   const [askRef, setAskRef] = useState<RefType | null>(null);
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
@@ -364,16 +380,19 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k, model: modelById(x.model).kind === k || x.model === "any" ? x.model : MODELS.find((m) => m.kind === k)!.id }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
           <Pills id={`${codeLabel}-tool`} value={v.tool} onChange={(t) => set("tool", t)} options={[{ id: "any", label: "Any" }, { id: "higgsfield", label: "Higgsfield" }, { id: "pixverse", label: "PixVerse" }]} />
         </div>
-        <div className="grid sm:grid-cols-2 gap-2.5">
-          <select value={v.model} onChange={(e) => set("model", e.target.value)} className={inputCls} style={inputStyle} aria-label="Model">
+        <div className="grid sm:grid-cols-3 gap-2.5">
+          <select value={v.model} onChange={(e) => { const m = modelById(e.target.value); setV((x) => ({ ...x, model: m.id, resolution: m.resolutions && !m.resolutions.includes(x.resolution) ? m.resolutions[0] : x.resolution, duration: m.duration ? `${Math.min(m.duration.max, Math.max(m.duration.min, parseInt(x.duration, 10) || 5))}s` : x.duration })); }} className={inputCls} style={inputStyle} aria-label="Model">
             {models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.via}</option>)}
           </select>
           <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
-            {["16:9", "9:16", "1:1", "4:5", "21:9"].map((a) => <option key={a}>{a}</option>)}
+            {["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"].map((a) => <option key={a}>{a}</option>)}
+          </select>
+          <select value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
+            {(model.resolutions || ["480p", "720p", "1080p", "4k"]).map((a) => <option key={a}>{a}</option>)}
           </select>
         </div>
 
-        {v.kind === "video" && <DurationSlider value={parseInt(v.duration, 10) || 5} onChange={(n) => set("duration", `${n}s`)} />}
+        {v.kind === "video" && <DurationSlider value={parseInt(v.duration, 10) || 5} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} limit={model.duration?.max ?? 30} />}
 
         <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
 

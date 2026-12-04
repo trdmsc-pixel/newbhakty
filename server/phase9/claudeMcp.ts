@@ -15,6 +15,7 @@ import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js"
 import { createTask, loadStudioCtx, logActivity, type StudioCtx } from "../phase3/studioData.js";
 import { recomputeProjectForecast } from "../phase4/routes.js";
 import { STATUSES, TYPES, createClient, createProjectWithGates, findClient } from "./mailScan.js";
+import { higgsfieldPayload } from "../../src/studio-os/prompts/models.js";
 
 const hashToken = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
 const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -34,12 +35,13 @@ function limited(key: string, max: number, ms: number) {
 const str = (description: string, extra: Record<string, unknown> = {}) => ({ type: "string", description, ...extra });
 const REF_SCHEMA = {
   type: "array",
-  description: "References used by the prompt. key is how the prompt mentions it (image1, video2, audio1). Give a public https url or the MCP's media id — files are not stored in Studio OS.",
+  description: "References used by the prompt. key is how the prompt mentions it (image1, video2, audio1). media_id is the Higgsfield media id (from media_import_url / media_upload / show_medias) — that is what generate_video receives. A url alone is imported at generation time. Files are never stored in Studio OS.",
   items: {
     type: "object",
     required: ["key"],
     properties: {
       key: { type: "string" }, type: { type: "string", enum: ["image", "video", "audio"] }, url: { type: "string" },
+      role: { type: "string", enum: ["image_references", "start_image", "end_image", "video_references", "audio_references"], description: "Higgsfield medias role; images default to image_references" },
       media_id: { type: "string" }, source: { type: "string" }, label: { type: "string" },
     },
   },
@@ -53,7 +55,8 @@ function cleanRefs(v: unknown) {
     const url = typeof r.url === "string" && /^https:\/\/\S+$/.test(r.url) ? r.url : undefined;
     const media_id = typeof r.media_id === "string" ? r.media_id.slice(0, 200) : undefined;
     if (!url && !media_id) return [];
-    return [{ key, type: m[1], url, media_id, source: typeof r.source === "string" ? r.source.slice(0, 40) : undefined, label: typeof r.label === "string" ? r.label.slice(0, 120) : undefined }];
+    const role = m[1] === "image" && (r.role === "start_image" || r.role === "end_image") ? r.role : undefined;
+    return [{ key, type: m[1], role, url, media_id, source: typeof r.source === "string" ? r.source.slice(0, 40) : undefined, label: typeof r.label === "string" ? r.label.slice(0, 120) : undefined }];
   });
 }
 
@@ -183,8 +186,8 @@ const TOOLS = [
   },
   {
     name: "list_prompts",
-    description: "List image/video prompts in the Studio OS Workspace (optionally for one project or status), with their references and saved results.",
-    inputSchema: { type: "object", properties: { project_code: str("Project code"), status: str("Prompt status", { enum: ["draft", "ready", "generating", "generated", "approved"] }) } },
+    description: "List Workspace prompts with references and results. Each prompt includes `higgsfield`: { params, import } — params is the exact generate_video/generate_image input for the Higgsfield MCP (medias ordered so @image1 = first image_references, etc.). To generate: (1) for each item in import, call Higgsfield media_import_url with its url and type, then replace \"<import:KEY>\" in params.medias with the returned media_id and save it with update_prompt references (so it is never imported twice); (2) call generate_video (or generate_image) with params unchanged otherwise; (3) save the output link with save_prompt_result. For PixVerse, read its own tool schema and pass the same references in the same order.",
+    inputSchema: { type: "object", properties: { prompt_code: str("One prompt code, e.g. ABC-P3"), project_code: str("Project code"), status: str("Prompt status", { enum: ["draft", "ready", "generating", "generated", "approved"] }) } },
   },
   {
     name: "add_prompts",
@@ -220,6 +223,7 @@ const TOOLS = [
       properties: {
         prompt_code: str("Prompt code"), title: str("Title"), prompt: str("Prompt text"), negative: str("Negative prompt"),
         status: str("Status", { enum: ["draft", "ready", "generating", "generated", "approved"] }), references: REF_SCHEMA,
+        model: str("Studio OS model id, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 8s"), resolution: str("e.g. 1080p"),
       },
     },
   },
@@ -453,11 +457,15 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
 
     case "list_prompts": {
       let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, references, results, project_id").is("archived_at", null).order("position").limit(300);
+      if (a.prompt_code) q = q.eq("code", String(a.prompt_code).toUpperCase());
       if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
       if (a.status) q = q.eq("status", a.status);
       const { data, error } = await q;
       if (error) throw new Error(error.message);
-      return (data || []).map((r: any) => ({ ...r, project_code: ctx.projects.find((p) => p.id === r.project_id)?.code, project_id: undefined }));
+      return (data || []).map((r: any) => ({
+        ...r, project_code: ctx.projects.find((p) => p.id === r.project_id)?.code, project_id: undefined,
+        higgsfield: r.tool === "pixverse" ? undefined : higgsfieldPayload({ prompt: r.negative ? `${r.prompt}\n\nAvoid: ${r.negative}` : r.prompt, kind: r.kind, settings: r.settings, references: r.references }),
+      }));
     }
 
     case "add_prompts": {
@@ -488,6 +496,11 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const patch: Record<string, unknown> = {};
       for (const k of ["title", "prompt", "negative", "status"]) if (typeof a[k] === "string" && a[k].trim()) patch[k] = a[k].trim();
       if (Array.isArray(a.references)) patch.references = cleanRefs(a.references);
+      const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
+      if (Object.keys(set).length) {
+        const { data: cur } = await sb.from("studio_prompts").select("settings").eq("code", String(a.prompt_code || "").toUpperCase()).maybeSingle();
+        patch.settings = { ...((cur as any)?.settings || {}), ...set };
+      }
       if (!Object.keys(patch).length) throw new Error("Nothing to update");
       const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
       if (error) throw new Error(error.message);

@@ -15,7 +15,7 @@ import {
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
 import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, type ComposerValue } from "../components/PromptComposer";
-import { modelById, type PromptRef } from "../prompts/models";
+import { higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { supabase } from "../../lib/supabase";
 import type { StudioProject, StudioTask } from "../types";
@@ -49,17 +49,19 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 };
 const LIVE: StudioProject["status"][] = ["active", "on_hold", "quoted", "lead"];
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
-const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", references: p.references || [] });
-const fromComposer = (v: ComposerValue) => ({ title: v.title.trim(), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, ...(v.kind === "video" ? { duration: v.duration } : {}) } });
+const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [] });
+const fromComposer = (v: ComposerValue) => ({ title: v.title.trim(), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
 const fullText = (p: PromptRow) => (p.negative ? `${p.prompt}\n\nNegative: ${p.negative}` : p.prompt);
 const settingsLine = (s: Record<string, any> = {}) =>
   [s.model && s.model !== "any" && modelById(s.model).label, s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
 const claudeGenerate = (p: PromptRow) => {
-  const tool = p.tool === "any" ? "Higgsfield or PixVerse" : TOOLS[p.tool].label;
-  const s = settingsLine(p.settings);
-  const refs = (p.references || []).length ? ` It uses ${p.references.length} reference${p.references.length === 1 ? "" : "s"} (${p.references.map((r) => "@" + r.key).join(", ")}) — pass each one to the model as the matching reference.` : "";
-  return `Generate Studio OS prompt ${p.code} (${p.kind}) with the ${tool} MCP${s ? ` — ${s}` : ""}. Use the full prompt text and references from list_prompts.${refs} Then save each result link back with save_prompt_result.`;
+  const m = modelById(p.settings?.model);
+  const via = p.tool === "pixverse" ? "PixVerse" : "Higgsfield";
+  const refs = (p.references || []).length ? ` It has ${p.references.length} reference${p.references.length === 1 ? "" : "s"} (${p.references.map((r) => "@" + r.key).join(", ")}).` : "";
+  return via === "Higgsfield"
+    ? `Generate Studio OS prompt ${p.code} with the Higgsfield MCP (${m.label}).${refs} Call list_prompts with prompt_code ${p.code}, follow its "higgsfield" instructions exactly — import any reference links with media_import_url, save their media_id back with update_prompt, then call ${p.kind === "image" ? "generate_image" : "generate_video"} with the given params — and save the result with save_prompt_result.`
+    : `Generate Studio OS prompt ${p.code} with the PixVerse MCP.${refs} Call list_prompts with prompt_code ${p.code}, pass the prompt and its references in order (@image1 first) using PixVerse's own tool schema, then save the result with save_prompt_result.`;
 };
 const claudeWrite = (pr: StudioProject, n: number, kind: Kind) =>
   `Read Studio OS project ${pr.code} — ${pr.title} (get_studio_overview + list_prompts), then write ${n} ${kind} prompts for it and push them to the Studio OS Workspace with add_prompts. Keep the look consistent across shots and set tool/settings for Higgsfield or PixVerse.`;
@@ -597,6 +599,13 @@ const PromptCard: React.FC<{
           <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", fullText(p))}>
             {copied === p.id + ":p" ? "Copied" : "Copy prompt"}
           </Btn>
+          {p.tool !== "pixverse" && (
+            <Btn size="sm" tone="ghost" icon={copied === p.id + ":j" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              onClick={() => copy(p.id + ":j", JSON.stringify(higgsfieldPayload({ prompt: p.negative ? `${p.prompt}\n\nAvoid: ${p.negative}` : p.prompt, kind: p.kind, settings: p.settings, references: p.references }), null, 2))}
+              title="Exact generate_video input for the Higgsfield MCP">
+              {copied === p.id + ":j" ? "Copied" : "MCP payload"}
+            </Btn>
+          )}
           {(tool ? [tool] : Object.values(TOOLS)).map((t) => (
             <a key={t.label} href={t.href} target="_blank" rel="noreferrer" className="sos-pill-btn sos-shimmer h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "transparent", color: "var(--sos-text-2)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}>
               <span className="relative z-[3] inline-flex items-center gap-1">{t.label} <ExternalLink className="w-3 h-3" /></span>
