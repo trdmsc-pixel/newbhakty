@@ -47,6 +47,7 @@ export const THEMES = [
   { id: "nebula", name: "Nebula", note: "Violet · indigo · rose", dots: ["#1A1530", "#6B52E5", "#E58BD0"] },
   { id: "saffron", name: "Saffron Dusk", note: "Marigold · saffron · temple rose", dots: ["#1C0E07", "#FF8A1F", "#F45C7E"] },
   { id: "yamuna", name: "Yamuna", note: "Midnight river · moonlit cyan", dots: ["#08131F", "#0E8FBF", "#3B5BDB"] },
+  { id: "liquid", name: "Liquid Glass", note: "Frosted controls · ice blue", dots: ["#111827", "#89B9F3", "#B9B5E6"] },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]["id"];
 export const THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];

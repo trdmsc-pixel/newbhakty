@@ -80,6 +80,7 @@ import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 import "./themes.css";
+import "./liquid-glass.css";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
@@ -379,7 +380,7 @@ const StudioOSShell: React.FC<{
             <div className="flex items-center justify-between gap-2">
               {sidebarCollapsed ? null : (
                 <div className="min-w-0 flex-1">
-                  <StudioLogo surface="dark" height={22} />
+                  <StudioLogo surface={theme === "liquid" && !darkMode ? "light" : "dark"} height={22} />
                   <p className="text-[11px] mt-1 truncate" style={{ color: "var(--sos-text-3)" }}>
                     Studio OS
                   </p>
@@ -649,7 +650,7 @@ const StudioOSShell: React.FC<{
 
       {/* Mobile Frosted Bottom Tab Bar (<768px) */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 border-t flex items-center justify-around backdrop-blur-xl"
+        className="sos-mobile-dock md:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 border-t flex items-center justify-around backdrop-blur-xl"
         style={{
           background: darkMode ? "rgba(21,21,24,0.92)" : "rgba(255,255,255,0.92)",
           borderColor: "var(--sos-border)",
@@ -736,7 +737,7 @@ const StudioOSShell: React.FC<{
               role="dialog"
               aria-modal="true"
               aria-label="Menu"
-              className="absolute left-0 top-0 bottom-0 w-[84vw] max-w-[320px] flex flex-col shadow-2xl"
+              className="sos-mobile-drawer absolute left-0 top-0 bottom-0 w-[84vw] max-w-[320px] flex flex-col shadow-2xl"
               style={{ background: "var(--sos-surface)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
