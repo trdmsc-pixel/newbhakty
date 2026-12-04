@@ -563,6 +563,11 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
               </select>
             )}
           </div>
+          {!freeMode && freeModels.length === 0 && v.kind === "image" && /pixverse/i.test(server?.name || "") && (
+            <p className="flex items-center gap-1.5 text-[11.5px] px-1" style={{ color: "var(--sos-text-3)" }}>
+              <Moon className="w-3.5 h-3.5 shrink-0" /> Relax for images is only on the PixVerse website for now — PixVerse's MCP doesn't offer it to apps yet (video Relax works here).
+            </p>
+          )}
           {!freeMode && freeModels.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] px-1" style={{ color: "var(--sos-text-3)" }}>
               {freeModels[0].freeMode === "unlimited" ? <InfinityIcon className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
