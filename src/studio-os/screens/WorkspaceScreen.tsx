@@ -20,6 +20,7 @@ import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, tool
 import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
+import { DrivePanel } from "../components/DrivePanel";
 import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
@@ -338,6 +339,7 @@ export const WorkspaceScreen: React.FC = () => {
         {/* Left */}
         <div className="space-y-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 xl:row-span-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto sos-scroll-thin pr-0.5">
           <StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />
+          {isOwner && <DrivePanel currentProjectId={current?.id || null} />}
           <aside className="sos-card p-3">
             <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
           <div className="p-2 space-y-2.5">

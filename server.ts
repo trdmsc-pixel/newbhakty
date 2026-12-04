@@ -15,6 +15,7 @@ import { registerMailScanRoutes } from "./server/phase9/mailScan.js";
 import { registerClaudeMcpRoutes } from "./server/phase9/claudeMcp.js";
 import { registerMcpAuthRoutes } from "./server/phase9/mcpAuth.js";
 import { registerPromptGenerateRoutes } from "./server/phase9/promptGenerate.js";
+import { registerStudioDriveRoutes } from "./server/phase9/drive.js";
 import { registerMcpModelRoutes } from "./server/phase9/mcpModels.js";
 import { registerPortalNotifyRoutes } from "./server/phase9/portalNotify.js";
 import { registerLeadRoutes } from "./server/website/lead.js";
@@ -259,6 +260,7 @@ app.use((req, res, next) => {
   registerClaudeMcpRoutes(app);
   registerMcpAuthRoutes(app);
   registerPromptGenerateRoutes(app);
+  registerStudioDriveRoutes(app);
   registerMcpModelRoutes(app);
   registerPortalNotifyRoutes(app);
   registerLeadRoutes(app);
