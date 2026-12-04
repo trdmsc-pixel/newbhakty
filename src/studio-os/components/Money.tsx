@@ -81,7 +81,7 @@ export const GenerateInvoiceButton: React.FC<{ compact?: boolean; projectId?: st
         setRoute("invoices");
       }}
       className={`sos-pill-btn inline-flex items-center justify-center gap-1.5 ${compact ? "px-4 h-10 text-[13px]" : "px-5 h-11 text-[14px]"} font-semibold text-white`}
-      style={{ background: "var(--sos-primary)" }}
+      style={{ background: "var(--sos-primary-fill)" }}
     >
       Generate Invoice <ArrowUpRight className="w-4 h-4" />
     </button>
@@ -552,7 +552,7 @@ export const ExpensesPanel: React.FC = () => {
         <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
           Track company and personal spend with receipts for your FY balance sheet. Turn it on when you're ready.
         </p>
-        <button type="button" onClick={() => updateSettings({ expenses_enabled: true })} className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white" style={{ background: "var(--sos-primary)" }}>
+        <button type="button" onClick={() => updateSettings({ expenses_enabled: true })} className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
           Enable Expenses
         </button>
       </div>
@@ -698,7 +698,7 @@ export const ExpensesPanel: React.FC = () => {
           <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />
         </label>
         <div className="col-span-2 md:col-span-1 flex items-end">
-          <button type="submit" disabled={busy} className="sos-pill-btn w-full h-11 text-[14px] font-semibold text-white inline-flex items-center justify-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary)" }}>
+          <button type="submit" disabled={busy} className="sos-pill-btn w-full h-11 text-[14px] font-semibold text-white inline-flex items-center justify-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Add
           </button>
         </div>

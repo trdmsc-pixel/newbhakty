@@ -114,7 +114,7 @@ export const WhatsAppImportModal: React.FC = () => {
             disabled={busy || !items?.some((i) => i.checked)}
             onClick={doImport}
             className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white disabled:opacity-45 inline-flex items-center gap-2"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             {busy && items && <Loader2 className="w-4 h-4 animate-spin" />} Import selected
           </button>

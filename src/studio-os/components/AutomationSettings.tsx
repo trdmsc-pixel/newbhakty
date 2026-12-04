@@ -263,7 +263,7 @@ export const AutomationSettings: React.FC = () => {
             disabled={busy === "connect" || status?.google === false}
             onClick={() => connectGmail()}
             className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-45"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             {busy === "connect" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Connect account
           </button>
@@ -420,7 +420,7 @@ export const AutomationSettings: React.FC = () => {
             disabled={busy === "claude"}
             onClick={createClaudeLink}
             className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-60"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             {busy === "claude" ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />} Create Claude link
           </button>

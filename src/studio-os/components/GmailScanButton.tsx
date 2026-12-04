@@ -89,7 +89,7 @@ export const GmailScanButton: React.FC<{ target: Target }> = ({ target }) => {
                 </option>
               ))}
             </ThemedSelect>
-            <button type="button" disabled={busy} onClick={run} className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-60" style={{ background: "var(--sos-primary)" }}>
+            <button type="button" disabled={busy} onClick={run} className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-60" style={{ background: "var(--sos-primary-fill)" }}>
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} {busy ? "Reading mail…" : "Scan now"}
             </button>
           </div>

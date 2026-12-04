@@ -11,6 +11,7 @@ import { ReferenceShelf, isVideoUrl, type LibItem } from "./MediaLibrary";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
+import { fmtCredits, useMcpBalances } from "./mcpBalance";
 
 export type Kind = "image" | "video";
 export type Tool = "higgsfield" | "pixverse" | "any";
@@ -70,7 +71,7 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { ton
       transition={JELLY}
       {...(rest as any)}
       className={`sos-pill-btn sos-shimmer ${tone === "primary" ? "sos-glow-primary" : ""} ${size === "sm" ? "h-8 px-3 text-[12px]" : "h-10 px-4 text-[13px]"} rounded-full font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed ${className || ""}`}
-      style={tone === "primary" ? { background: "var(--sos-primary)", color: "#fff" } : tone === "ghost" ? { background: "transparent", color: "var(--sos-text-2)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
+      style={tone === "primary" ? { background: "var(--sos-primary-fill)", color: "#fff" } : tone === "ghost" ? { background: "transparent", color: "var(--sos-text-2)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
     >
       <span className="relative z-[3] inline-flex items-center gap-1.5">{icon}{children}</span>
     </motion.button>
@@ -81,7 +82,7 @@ export const Pills = <T extends string>({ id, value, options, onChange }: { id: 
   <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
     {options.map((o) => (
       <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-8 px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
-        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
         <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
       </button>
     ))}
@@ -415,6 +416,8 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   }, [servers]); // eslint-disable-line react-hooks/exhaustive-deps
   const server = servers.find((s) => s.id === v.mcp);
   const models = modelsFor(server, rows, v.kind);
+  const { balances: bals, refresh: refreshBal } = useMcpBalances([server?.id]);
+  const bal = server ? bals[server.id] : undefined;
   const model: Spec = (models.find((m) => m.id === v.model || m.hf === v.model) || (models.length ? models[0] : modelById(v.model))) as Spec;
   const synced = !!server && rows.some((r) => r.server_id === server.id && r.kind === v.kind);
   const u = refUsage(v.references, model);
@@ -541,6 +544,14 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold mr-1" style={{ color: "var(--sos-text-2)" }}><Server className="w-3.5 h-3.5" /> Run on</span>
             <Pills id={`${codeLabel}-mcp`} value={v.mcp || ""} onChange={(id) => pickServer(id)} options={[...servers.map((s) => ({ id: s.id, label: s.name })), { id: "", label: "Any" }]} />
+            {server && bal && (
+              <button type="button" onClick={() => refreshBal(server.id)} className="ml-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[12px] font-semibold sos-tabular"
+                style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}
+                title={bal.balance != null ? `Credits left on your ${server.name} account · tap to refresh` : `${server.name} doesn't report a balance through its MCP`}>
+                <Coins className="w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                {bal.balance != null ? <>{fmtCredits(bal.balance)} <span className="font-medium" style={{ color: "var(--sos-text-3)" }}>left</span></> : <span style={{ color: "var(--sos-text-3)" }}>No balance</span>}
+              </button>
+            )}
           </div>
           <div className="grid sm:grid-cols-3 gap-2.5">
             <select value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">

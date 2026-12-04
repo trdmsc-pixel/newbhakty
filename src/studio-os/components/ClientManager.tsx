@@ -60,7 +60,7 @@ const Toggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; label
 const Actions: React.FC<{ busy: boolean; label: string; onCancel: () => void }> = ({ busy, label, onCancel }) => (
   <div className="flex justify-end gap-2 pt-1">
     <button type="button" onClick={onCancel} className="sos-pill-btn h-11 px-5 text-[14px] font-medium border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>Cancel</button>
-    <button type="submit" disabled={busy} className="sos-pill-btn h-11 px-6 text-[14px] font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2" style={{ background: "var(--sos-primary)" }}>
+    <button type="submit" disabled={busy} className="sos-pill-btn h-11 px-6 text-[14px] font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
       {busy && <Loader2 className="w-4 h-4 animate-spin" />} {label}
     </button>
   </div>
@@ -409,7 +409,7 @@ export const CredentialsModal: React.FC<{ login: PortalLogin | null; name: strin
           <button type="button" onClick={() => copy("msg", message)} className="sos-pill-btn h-11 px-5 text-[14px] font-medium border inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
             {copied === "msg" ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} Copy message for client
           </button>
-          <a href={portalUrl} target="_blank" rel="noreferrer" className="sos-pill-btn h-11 px-5 text-[14px] font-semibold text-white inline-flex items-center gap-2" style={{ background: "var(--sos-primary)" }}>
+          <a href={portalUrl} target="_blank" rel="noreferrer" className="sos-pill-btn h-11 px-5 text-[14px] font-semibold text-white inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
             <RefreshCw className="w-4 h-4" /> Open portal
           </a>
         </div>

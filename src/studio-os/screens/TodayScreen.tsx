@@ -353,7 +353,7 @@ export const TodayScreen: React.FC = () => {
                               setRoute("clients");
                             }}
                             className="sos-pill-btn h-8 px-3 text-[12px] font-semibold text-white"
-                            style={{ background: "var(--sos-primary)" }}
+                            style={{ background: "var(--sos-primary-fill)" }}
                           >
                             Reply
                           </button>
@@ -394,7 +394,7 @@ export const TodayScreen: React.FC = () => {
                 <span className="px-2.5 py-0.5 rounded-full text-[12px] font-semibold sos-tabular" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
                   {nowTasks.length} / {settings.wip_limit}
                 </span>
-                <button type="button" onClick={() => setQuickAddOpen(true)} className="sos-pill-btn inline-flex items-center gap-1.5 px-3.5 h-9 text-[13px] font-semibold text-white" style={{ background: "var(--sos-primary)" }}>
+                <button type="button" onClick={() => setQuickAddOpen(true)} className="sos-pill-btn inline-flex items-center gap-1.5 px-3.5 h-9 text-[13px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
                   <Plus className="w-4 h-4" /> Add
                 </button>
               </div>
@@ -654,8 +654,8 @@ const InquiryAlert: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
       style={{ borderColor: "var(--sos-primary)", boxShadow: "0 0 0 1px var(--sos-primary)" }}
     >
       <span className="relative flex h-3 w-3 shrink-0">
-        <span className="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping" style={{ background: "var(--sos-primary)" }} />
-        <span className="relative inline-flex h-3 w-3 rounded-full" style={{ background: "var(--sos-primary)" }} />
+        <span className="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping" style={{ background: "var(--sos-primary-fill)" }} />
+        <span className="relative inline-flex h-3 w-3 rounded-full" style={{ background: "var(--sos-primary-fill)" }} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>

@@ -99,7 +99,7 @@ export const InquiriesScreen: React.FC = () => {
             type="button"
             onClick={() => setTab(t)}
             className="h-9 px-4 rounded-full text-[13px] font-semibold"
-            style={tab === t ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
+            style={tab === t ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
           >
             {t === "open" ? "New" : t === "converted" ? "Converted" : "Archived"} · {counts[t]}
           </button>
@@ -139,7 +139,7 @@ export const InquiriesScreen: React.FC = () => {
                     {r.state === "open" && (
                       <span
                         className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
-                        style={r.replied ? { background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" } : { background: "var(--sos-primary)", color: "#fff" }}
+                        style={r.replied ? { background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" } : { background: "var(--sos-primary-fill)", color: "#fff" }}
                       >
                         {r.replied ? "Replied" : "Needs reply"}
                       </span>
@@ -181,7 +181,7 @@ export const InquiriesScreen: React.FC = () => {
                       <button type="button" disabled={!live} className={btn} style={{ color: "var(--sos-text-3)" }} onClick={() => archive(r)}>
                         <Archive className="w-4 h-4" /> Archive
                       </button>
-                      <button type="button" disabled={!live} className={btn} style={{ background: "var(--sos-primary)", color: "#fff" }} onClick={() => setConverting(r)}>
+                      <button type="button" disabled={!live} className={btn} style={{ background: "var(--sos-primary-fill)", color: "#fff" }} onClick={() => setConverting(r)}>
                         <Sparkles className="w-4 h-4" /> Convert to client
                       </button>
                     </>
@@ -190,7 +190,7 @@ export const InquiriesScreen: React.FC = () => {
                       Restore
                     </button>
                   ) : (
-                    <button type="button" className={btn} style={{ background: "var(--sos-primary)", color: "#fff" }} onClick={() => openProject(r.project.id)}>
+                    <button type="button" className={btn} style={{ background: "var(--sos-primary-fill)", color: "#fff" }} onClick={() => openProject(r.project.id)}>
                       Open project <ArrowRight className="w-4 h-4" />
                     </button>
                   )}
@@ -296,7 +296,7 @@ const ConvertModal: React.FC<{
         </label>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={btn} style={{ color: "var(--sos-text-2)" }}>Cancel</button>
-          <button type="button" onClick={submit} className={btn} style={{ background: "var(--sos-primary)", color: "#fff" }}>
+          <button type="button" onClick={submit} className={btn} style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>
             <Sparkles className="w-4 h-4" /> Convert
           </button>
         </div>

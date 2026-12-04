@@ -300,7 +300,7 @@ export const NewProjectModal: React.FC = () => {
             <button
               type="submit"
               className="sos-pill-btn px-6 h-11 text-[14px] font-semibold text-white"
-              style={{ background: "var(--sos-primary)" }}
+              style={{ background: "var(--sos-primary-fill)" }}
             >
               Create Project
             </button>

@@ -20,6 +20,7 @@ import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, tool
 import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
+import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import type { StudioProject, StudioTask } from "../types";
@@ -315,7 +316,7 @@ export const WorkspaceScreen: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 sos-workspace-wide">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="min-w-0">
@@ -333,7 +334,7 @@ export const WorkspaceScreen: React.FC = () => {
       </div>
 
       {/* Three columns: connectors + projects · prompts · project + Claude. Side columns stick, so long prompts never push the tools away. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_310px] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-5 items-start">
         {/* Left */}
         <div className="space-y-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 xl:row-span-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto sos-scroll-thin pr-0.5">
           <StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />
@@ -421,7 +422,7 @@ export const WorkspaceScreen: React.FC = () => {
                   <div className="flex items-center gap-1.5 overflow-x-auto sos-scroll-thin pb-0.5 -mt-1">
                     {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
                       <button key={c.id} type="button" onClick={() => setCat(c.id)} className="shrink-0 h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
-                        style={cat === c.id ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                        style={cat === c.id ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
                         {c.label} <span className="sos-tabular opacity-70">{c.n}</span>
                       </button>
                     ))}
@@ -553,7 +554,7 @@ const PromptPager: React.FC<{
             return (
               <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={p.title}
                 className="relative shrink-0 h-9 pl-2 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors" style={{ color: active ? "#fff" : "var(--sos-text-2)" }}>
-                {active && <ActivePill layoutId="ws-page-pill" style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+                {active && <ActivePill layoutId="ws-page-pill" style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
                 <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "#fff" : STATUS[p.status].fg }} />
                 <span className="relative z-[1] sos-tabular">{p.code.split("-").pop()}</span>
                 <span className="relative z-[1] max-w-[120px] truncate font-medium opacity-90 hidden md:inline">{p.title}</span>
@@ -627,6 +628,8 @@ const PromptCard: React.FC<{
   const [gen, setGen] = useState<Generation | null>(p.generation || null);
   useEffect(() => { setGen(p.generation || null); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  // Credits move when a job finishes — re-read that MCP's balance so every chip is current.
+  useEffect(() => { if (gen?.server_id && (gen.status === "completed" || gen.status === "failed")) refreshBalance(gen.server_id); }, [gen?.status, gen?.server_id]);
   useEffect(() => {
     if (!live) return;
     let stop = false;

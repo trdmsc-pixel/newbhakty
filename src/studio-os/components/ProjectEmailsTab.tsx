@@ -16,7 +16,7 @@ export const ProjectEmailsTab: React.FC<{ projectId: string }> = ({ projectId })
   const contactEmail = client?.contacts.find((c) => c.email)?.email || "";
   const composeBar = isOwner ? (
     <div className="flex justify-end">
-      <button type="button" onClick={() => setComposeOpen(true)} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5" style={{ background: "var(--sos-primary)" }}>
+      <button type="button" onClick={() => setComposeOpen(true)} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5" style={{ background: "var(--sos-primary-fill)" }}>
         <PenSquare className="w-4 h-4" /> Compose
       </button>
       <AnimatePresence>

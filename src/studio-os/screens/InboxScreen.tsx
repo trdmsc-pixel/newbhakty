@@ -325,7 +325,7 @@ const SuggestionCard: React.FC<{ item: InboxItem }> = ({ item }) => {
                 disabled={busy || (needsProject && !projectId)}
                 onClick={saveEdit}
                 className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white disabled:opacity-45"
-                style={{ background: "var(--sos-primary)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 Save &amp; apply
               </button>
@@ -468,7 +468,7 @@ export const InboxScreen: React.FC = () => {
               setBulkBusy(false);
             }}
             className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             {bulkBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCheck className="w-4 h-4" />} Accept all high-confidence ({highCount})
           </button>

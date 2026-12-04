@@ -93,7 +93,7 @@ export const TeamSettings: React.FC = () => {
         title="Team"
         sub="Members only see projects they're assigned to — never fees, invoices, expenses or confidential work unless you grant it."
         action={
-          <button type="button" onClick={() => setAdding((a) => !a)} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5" style={{ background: "var(--sos-primary)" }}>
+          <button type="button" onClick={() => setAdding((a) => !a)} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5" style={{ background: "var(--sos-primary-fill)" }}>
             <Plus className="w-4 h-4" /> Add member
           </button>
         }
@@ -235,7 +235,7 @@ export const MoneySettings: React.FC = () => {
           <input type="checkbox" checked={settings.expenses_enabled} onChange={(e) => updateSettings({ expenses_enabled: e.target.checked })} className="w-5 h-5 accent-[#5B3FE4]" />
           Enable Expenses module (Money → Expenses)
         </label>
-        <button type="submit" className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white" style={{ background: "var(--sos-primary)" }}>
+        <button type="submit" className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
           Save money settings
         </button>
       </div>

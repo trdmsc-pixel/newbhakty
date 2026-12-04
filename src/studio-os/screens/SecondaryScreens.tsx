@@ -242,7 +242,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             onClick={applyCalibratedOverrunFactor}
             disabled={realOverrunCalibration.gateCount === 0}
             className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-9 text-[12px] font-semibold text-white shrink-0 disabled:opacity-45"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             <Sparkles className="w-3.5 h-3.5" /> Apply {realOverrunCalibration.ratio}×
           </button>
@@ -378,7 +378,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
           <button
             type="submit"
             className="sos-pill-btn px-6 h-11 text-[14px] font-semibold text-white"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             Save Settings
           </button>
@@ -520,7 +520,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
               disabled={pushBusy}
               onClick={handleEnablePush}
               className="sos-pill-btn inline-flex items-center gap-1.5 px-5 h-10 text-[13px] font-semibold text-white"
-              style={{ background: "var(--sos-primary)" }}
+              style={{ background: "var(--sos-primary-fill)" }}
             >
               <Bell className="w-3.5 h-3.5" /> {pushBusy ? "Subscribing..." : "Enable Push Alerts"}
             </button>

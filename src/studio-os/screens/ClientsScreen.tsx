@@ -232,7 +232,7 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
             <div key={m.id} className={`flex ${m.from_studio ? "justify-end" : "justify-start"}`}>
               <div
                 className={`sos-bubble max-w-[85%] px-3.5 py-2.5 rounded-[16px] text-[13px] ${m.from_studio ? "sos-bubble-me rounded-br-[6px] text-white" : "rounded-bl-[6px]"}`}
-                style={m.from_studio ? { background: "var(--sos-primary)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
+                style={m.from_studio ? { background: "var(--sos-primary-fill)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
               >
                 <p className="whitespace-pre-wrap break-words">{m.body}</p>
                 <p className={`text-[10px] mt-1 flex flex-wrap items-center gap-x-1.5 ${m.from_studio ? "justify-end text-white/70" : ""}`} style={m.from_studio ? undefined : { color: "var(--sos-text-3)" }}>
@@ -261,7 +261,7 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
             className="flex-1 px-3.5 py-2.5 rounded-[14px] border text-[14px] resize-none"
             style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
           />
-          <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary)" }} aria-label="Send reply">
+          <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary-fill)" }} aria-label="Send reply">
             <Send className="w-4 h-4" />
           </button>
         </div>
@@ -534,7 +534,7 @@ export const ClientsScreen: React.FC = () => {
         {live && (
           <div className="flex flex-wrap items-center gap-2">
           <GmailScanButton target="clients" />
-          <button type="button" onClick={() => setClientForm({ client: null })} className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white" style={{ background: "var(--sos-primary)" }}>
+          <button type="button" onClick={() => setClientForm({ client: null })} className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
             <Plus className="w-4 h-4" /> New client
           </button>
           </div>

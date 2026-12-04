@@ -324,6 +324,29 @@ export async function quote(serverId: string, body: { kind: string; prompt?: str
 }
 
 export function registerMcpModelRoutes(app: Express) {
+  // Remaining credits on each signed-in MCP (its own account/balance tool). Cached a minute; fresh:true re-reads.
+  const balances = new Map<string, { at: number; v: any }>();
+  app.post("/api/studio-os/mcp-balance", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const ids: string[] = Array.isArray(req.body?.server_ids) ? req.body.server_ids.map(String).slice(0, 12) : [];
+    const out: Record<string, { balance: number | null; tool: string | null; at: string; error?: string }> = {};
+    await Promise.all(ids.map(async (id) => {
+      const hit = balances.get(id);
+      if (hit && !req.body?.fresh && Date.now() - hit.at < 60_000) { out[id] = hit.v; return; }
+      try {
+        const r = await balanceOf(id);
+        const v = { ...r, at: new Date().toISOString() };
+        balances.set(id, { at: Date.now(), v });
+        out[id] = v;
+      } catch (e: any) {
+        out[id] = { balance: null, tool: null, at: new Date().toISOString(), error: e.message || "Couldn't read the balance" };
+      }
+    }));
+    res.json({ balances: out });
+  });
+
   app.post("/api/studio-os/mcp-models/sync", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     if (!getServiceSupabase()) return res.status(503).json({ error: "Not configured." });

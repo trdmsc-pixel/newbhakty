@@ -417,7 +417,7 @@ export const ShotsAdmin: React.FC<{ project: StudioProject; gates: StudioGate[];
                               {assets.map((a) => {
                                 const on = links.some((l) => l.shot_id === s.id && l.asset_id === a.id);
                                 return (
-                                  <button key={a.id} type="button" onClick={() => toggleAsset(s.id, a.id)} className="h-7 px-2.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1" style={on ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                                  <button key={a.id} type="button" onClick={() => toggleAsset(s.id, a.id)} className="h-7 px-2.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1" style={on ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
                                     {on && <Check className="w-3 h-3" />} {a.name}
                                   </button>
                                 );
@@ -993,7 +993,7 @@ export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; 
                 <div key={c.id} className="p-3 rounded-[14px] space-y-2" style={{ background: "var(--sos-surface-2)", opacity: c.resolved_at ? 0.65 : 1 }}>
                   <div className="flex items-start gap-2">
                     {c.timecode != null && (
-                      <button type="button" onClick={() => onSeek?.(did, Number(c.timecode))} className="sos-num shrink-0 h-6 px-2 rounded-full text-[11px] font-bold" style={{ background: "var(--sos-primary)", color: "#fff" }}>{fmtTC(Number(c.timecode))}</button>
+                      <button type="button" onClick={() => onSeek?.(did, Number(c.timecode))} className="sos-num shrink-0 h-6 px-2 rounded-full text-[11px] font-bold" style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>{fmtTC(Number(c.timecode))}</button>
                     )}
                     <p className="min-w-0 flex-1 text-[13px] whitespace-pre-wrap" style={{ color: "var(--sos-text-1)" }}>
                       <b>{c.author_name || "Client"}:</b> {c.body}

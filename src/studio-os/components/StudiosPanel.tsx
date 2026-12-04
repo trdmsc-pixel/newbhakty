@@ -5,7 +5,8 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Copy, ExternalLink, KeyRound, LogIn, LogOut, Pencil, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Coins, Copy, ExternalLink, KeyRound, LogIn, LogOut, Pause, Pencil, Play, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { fmtCredits, useMcpBalances } from "./mcpBalance";
 import { formatDistanceToNowStrict } from "date-fns";
 import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
@@ -41,6 +42,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   const [health, setHealth] = useState<Record<string, Health>>({});
   const [checking, setChecking] = useState(false);
   const [conns, setConns] = useState<Record<string, Conn>>({});
+  const { balances, refresh: refreshBal } = useMcpBalances(isOwner ? (Object.values(conns) as Conn[]).filter((c) => c.signed_in).map((c) => c.server_id) : []);
   const [signing, setSigning] = useState<string | null>(null);
   const [modelCount, setModelCount] = useState<Record<string, number>>({});
   const [syncing, setSyncing] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
   return (
     <section className={vertical ? "sos-card p-3" : "sos-card p-4 md:p-5"}>
       <div className={vertical ? "flex flex-col gap-2.5" : "flex items-center justify-between gap-3"}>
-        <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-3 text-left min-w-0 ${vertical ? "w-full px-1 pt-1" : ""}`}>
+        <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-3 text-left min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--sos-primary)] ${vertical ? "w-full px-1 pt-1" : ""}`}>
           <span className={`${vertical ? "w-9 h-9 rounded-xl" : "w-10 h-10 rounded-2xl"} grid place-items-center shrink-0`} style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Plug className={vertical ? "w-4 h-4" : "w-5 h-5"} /></span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
@@ -211,9 +213,20 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                           Signed in{c.account ? ` · ${c.account}` : ""}
                         </span>
                         {vertical && <span className="basis-full h-0" />}
-                        <button type="button" onClick={() => syncModels(s)} disabled={syncing === s.id} className={`${vertical ? "" : "ml-auto "} inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold`} style={{ background: "rgba(255,255,255,.55)", color: "var(--sos-ok-text)" }} title="Read this MCP's model list and prices">
+                        <button type="button" onClick={() => syncModels(s)} disabled={syncing === s.id} className={`${vertical ? "" : "ml-auto "} inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold`} style={{ background: "color-mix(in srgb, var(--sos-ok-text) 14%, transparent)", color: "var(--sos-ok-text)" }} title="Read this MCP's model list and prices">
                           <RefreshCw className={`w-3 h-3 ${syncing === s.id ? "animate-spin" : ""}`} /> {syncing === s.id ? "Syncing" : `${modelCount[s.id] || 0} models`}
                         </button>
+                        {(() => {
+                          const b = balances[s.id];
+                          if (!b) return <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold opacity-60" style={{ color: "var(--sos-ok-text)" }}><Coins className="w-3 h-3" />…</span>;
+                          return (
+                            <button type="button" onClick={() => refreshBal(s.id)} className="inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular"
+                              style={{ background: "color-mix(in srgb, #D97706 18%, transparent)", color: "var(--sos-warn-text)" }}
+                              title={b.balance != null ? `Credits left on your ${s.name} account · read ${new Date(b.at).toLocaleTimeString()} · tap to refresh` : `${s.name} doesn't report a balance through its MCP`}>
+                              <Coins className="w-3 h-3" />{b.balance != null ? fmtCredits(b.balance) : "—"}
+                            </button>
+                          );
+                        })()}
                         <button type="button" onClick={() => signIn(s)} className="ml-auto text-[11px] font-semibold opacity-80 hover:opacity-100" style={{ color: "var(--sos-ok-text)" }}>Switch</button>
                         <button type="button" onClick={() => signOut(s)} className="p-1 rounded-full" style={{ color: "var(--sos-ok-text)" }} aria-label={`Disconnect ${s.name}`}><LogOut className="w-3.5 h-3.5" /></button>
                       </div>
@@ -231,17 +244,17 @@ export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, 
                       </div>
                     );
                   })()}
-                  <div className="flex items-center gap-1 mt-3">
+                  <div className="flex items-center gap-1 mt-3 min-w-0">
                     <button type="button" onClick={() => copy(s.id + ":cfg", JSON.stringify({ mcpServers: { [s.name.toLowerCase().replace(/\W+/g, "-")]: { type: s.transport === "sse" ? "sse" : "streamableHttp", url: s.url } } }, null, 2))}
                       className="sos-pill-btn shrink-0 h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
                       {copied === s.id + ":cfg" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} Config
                     </button>
-                    {s.website && <a href={s.website} target="_blank" rel="noreferrer" className="sos-pill-btn h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-text-2)" }}>Open <ExternalLink className="w-3 h-3" /></a>}
+                    {s.website && <a href={s.website} target="_blank" rel="noreferrer" className="sos-pill-btn shrink-0 h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-text-1)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}>Open <ExternalLink className="w-3 h-3" /></a>}
                     {isOwner && (
-                      <span className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button type="button" onClick={() => startEdit(s)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-2)" }} aria-label={`Edit ${s.name}`}><Pencil className="w-3.5 h-3.5" /></button>
-                        <button type="button" onClick={() => toggle(s)} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold" style={{ color: "var(--sos-text-2)" }}>{s.enabled ? "Pause" : "Enable"}</button>
-                        <button type="button" onClick={() => remove(s)} className="p-1.5 rounded-full" style={{ color: "var(--sos-danger-text)" }} aria-label={`Remove ${s.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                      <span className="ml-auto flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <button type="button" onClick={() => startEdit(s)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={`Edit ${s.name}`} title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => toggle(s)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={s.enabled ? `Pause ${s.name}` : `Enable ${s.name}`} title={s.enabled ? "Pause" : "Enable"}>{s.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}</button>
+                        <button type="button" onClick={() => remove(s)} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" title="Remove" style={{ color: "var(--sos-danger-text)" }} aria-label={`Remove ${s.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
                       </span>
                     )}
                   </div>

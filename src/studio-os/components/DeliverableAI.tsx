@@ -35,7 +35,7 @@ const Time: React.FC<{ t?: string; onSeek?: (s: number) => void }> = ({ t, onSee
   const s = t ? parseTime(t) : null;
   if (s == null) return null;
   return (
-    <button type="button" onClick={() => onSeek?.(s)} className="shrink-0 px-2 h-6 rounded-full text-[11px] font-semibold sos-tabular text-white" style={{ background: "var(--sos-primary)" }} title="Jump here">
+    <button type="button" onClick={() => onSeek?.(s)} className="shrink-0 px-2 h-6 rounded-full text-[11px] font-semibold sos-tabular text-white" style={{ background: "var(--sos-primary-fill)" }} title="Jump here">
       {t}
     </button>
   );
@@ -163,7 +163,7 @@ export const DeliverableAI: React.FC<{
           <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Shown to the client under this version in the portal. Edit freely, then save.</p>
           <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={5} className="w-full px-3 py-2 rounded-[12px] border text-[13px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={busy !== null} onClick={() => publish()} className="h-8 px-3 rounded-full text-[12px] font-semibold text-white disabled:opacity-60" style={{ background: "var(--sos-primary)" }}>
+            <button type="button" disabled={busy !== null} onClick={() => publish()} className="h-8 px-3 rounded-full text-[12px] font-semibold text-white disabled:opacity-60" style={{ background: "var(--sos-primary-fill)" }}>
               {busy === "publish" ? "Saving…" : published ? "Update in portal" : "Show to client"}
             </button>
             {published && (

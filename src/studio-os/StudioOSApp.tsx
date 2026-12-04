@@ -678,7 +678,7 @@ const StudioOSShell: React.FC<{
           type="button"
           onClick={() => setQuickAddOpen(true)}
           className="w-13 h-13 -mt-5 rounded-full flex items-center justify-center text-white shadow-lg"
-          style={{ background: "var(--sos-primary)" }}
+          style={{ background: "var(--sos-primary-fill)" }}
           aria-label="Quick Add Task"
         >
           <Plus className="w-6 h-6" />
@@ -1049,7 +1049,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
               type="submit"
               disabled={isLoggingIn}
               className="sos-pill-btn w-full h-12 text-[15px] font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60"
-              style={{ background: "var(--sos-primary)" }}
+              style={{ background: "var(--sos-primary-fill)" }}
             >
               {isLoggingIn && <Loader2 className="w-4 h-4 animate-spin" />}
               {isLoggingIn ? "Signing in..." : "Enter Studio OS"}

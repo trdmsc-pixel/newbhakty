@@ -786,7 +786,7 @@ export const ProjectDetailScreen: React.FC = () => {
                       type="button"
                       onClick={() => initGenerationBlocks(project.id)}
                       className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white"
-                      style={{ background: "var(--sos-primary)" }}
+                      style={{ background: "var(--sos-primary-fill)" }}
                     >
                       <Film className="w-4 h-4" />
                       Auto-generate {Math.max(1, Math.ceil((project.runtime_seconds || 60) / (settings.block_seconds || 20)) * (project.versions || 1))} blocks

@@ -505,7 +505,7 @@ export const StudioCopilot: React.FC = () => {
                   ] as const
                 ).map((o) => (
                   <button key={o.id} type="button" role="tab" aria-selected={engine === o.id} onClick={() => setEngine(o.id)} className="relative h-10 rounded-full flex items-center justify-center gap-1.5 min-w-0 px-2" style={{ color: engine === o.id ? "#fff" : "var(--sos-text-2)" }}>
-                    {engine === o.id && <ActivePill layoutId="copilot-engine" style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.8)" }} />}
+                    {engine === o.id && <ActivePill layoutId="copilot-engine" style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.8)" }} />}
                     <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
                       {o.icon}
                       <span className="text-[13px] font-semibold">{o.label}</span>
@@ -550,7 +550,7 @@ export const StudioCopilot: React.FC = () => {
                         ))}
                       </div>
                     ) : null}
-                    <div className="max-w-[85%] px-3.5 py-2.5 rounded-[18px] rounded-br-[6px] text-white whitespace-pre-wrap" style={{ background: "var(--sos-primary)" }}>
+                    <div className="max-w-[85%] px-3.5 py-2.5 rounded-[18px] rounded-br-[6px] text-white whitespace-pre-wrap" style={{ background: "var(--sos-primary-fill)" }}>
                       {m.text}
                     </div>
                   </div>
@@ -627,7 +627,7 @@ export const StudioCopilot: React.FC = () => {
                   onClick={() => send()}
                   disabled={busy || (!input.trim() && !attachments.some((a) => a.kind !== "uploading"))}
                   className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 disabled:opacity-40"
-                  style={{ background: "var(--sos-primary)" }}
+                  style={{ background: "var(--sos-primary-fill)" }}
                   aria-label="Send"
                 >
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}
@@ -699,7 +699,7 @@ const PlanCard: React.FC<{
                   Apply selected
                 </button>
               )}
-              <button type="button" onClick={() => onApply(actions.map((a) => a.id))} className="sos-pill-btn h-9 px-4 text-[12px] font-semibold text-white" style={{ background: "var(--sos-primary)" }}>
+              <button type="button" onClick={() => onApply(actions.map((a) => a.id))} className="sos-pill-btn h-9 px-4 text-[12px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
                 Apply all
               </button>
             </>

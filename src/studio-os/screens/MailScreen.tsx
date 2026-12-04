@@ -321,7 +321,7 @@ export const MailScreen: React.FC = () => {
           <button type="button" onClick={() => load(true)} className="sos-pill-btn h-11 w-11 inline-flex items-center justify-center border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }} aria-label="Refresh">
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
-          <button type="button" onClick={() => setComposeOpen(true)} className="sos-pill-btn h-11 px-5 text-[14px] font-semibold text-white inline-flex items-center gap-2" style={{ background: "var(--sos-primary)" }}>
+          <button type="button" onClick={() => setComposeOpen(true)} className="sos-pill-btn h-11 px-5 text-[14px] font-semibold text-white inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
             <PenSquare className="w-4 h-4" /> Compose
           </button>
         </div>
@@ -658,7 +658,7 @@ const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: Mai
             title={acct && !acct.can_send ? "Reconnect this account in Settings to allow sending" : undefined}
             onClick={() => submit("send")}
             className="sos-pill-btn h-11 px-5 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50"
-            style={{ background: "var(--sos-primary)" }}
+            style={{ background: "var(--sos-primary-fill)" }}
           >
             {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send Reply
           </button>

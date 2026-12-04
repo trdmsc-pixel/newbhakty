@@ -166,7 +166,7 @@ export const EveningShutdownModal: React.FC = () => {
                 type="button"
                 onClick={() => setStep(2)}
                 className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white"
-                style={{ background: "var(--sos-primary)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 Next: Pick tomorrow&apos;s {settings.wip_limit} →
               </button>
@@ -234,7 +234,7 @@ export const EveningShutdownModal: React.FC = () => {
                 type="button"
                 onClick={() => setStep(3)}
                 className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white"
-                style={{ background: "var(--sos-primary)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 Next: Overnight queue →
               </button>

@@ -205,7 +205,7 @@ export const ProjectsScreen: React.FC = () => {
           type="button"
           onClick={() => setNewProjectOpen(true)}
           className="sos-pill-btn inline-flex items-center gap-1.5 px-5 h-11 text-[14px] font-semibold text-white"
-          style={{ background: "var(--sos-primary)" }}
+          style={{ background: "var(--sos-primary-fill)" }}
         >
           <Plus className="w-4 h-4" /> New Project
         </button>

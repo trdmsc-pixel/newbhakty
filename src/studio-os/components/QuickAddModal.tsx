@@ -393,7 +393,7 @@ export const QuickAddModal: React.FC = () => {
                 type="submit"
                 disabled={multiText === null ? !input.trim() : aiBusy || !multiText.trim() || !aiReady || (reviewItems !== null && !reviewItems.some((i) => i.checked))}
                 className="sos-pill-btn px-5 h-11 text-[14px] font-semibold text-white disabled:opacity-45 inline-flex items-center gap-2"
-                style={{ background: "var(--sos-primary)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 {aiBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                 {multiText === null ? "Add Task" : reviewItems ? `Add ${reviewItems.filter((i) => i.checked).length} selected` : "Split with AI"}

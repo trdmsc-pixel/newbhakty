@@ -131,7 +131,7 @@ export const WeeklyReviewScreen: React.FC = () => {
             realOverrunCalibration.ratio === settings.overrun_factor
           }
           className="sos-pill-btn inline-flex items-center gap-1.5 px-5 h-11 text-[13px] font-semibold text-white disabled:opacity-45 shrink-0"
-          style={{ background: "var(--sos-primary)" }}
+          style={{ background: "var(--sos-primary-fill)" }}
         >
           <Sparkles className="w-4 h-4" />
           {realOverrunCalibration.ratio === settings.overrun_factor
@@ -259,7 +259,7 @@ export const WeeklyReviewScreen: React.FC = () => {
                       type="button"
                       onClick={() => handleScheduleFollowUp(project.id, project.code, project.title)}
                       className="sos-pill-btn inline-flex items-center gap-1 px-3.5 h-8 text-[12px] font-semibold text-white shrink-0"
-                      style={{ background: "var(--sos-primary)" }}
+                      style={{ background: "var(--sos-primary-fill)" }}
                     >
                       <Plus className="w-3.5 h-3.5" /> Follow up
                     </button>

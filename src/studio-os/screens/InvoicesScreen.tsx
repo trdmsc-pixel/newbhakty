@@ -76,7 +76,7 @@ const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "pr
     className={`sos-pill-btn sos-shimmer ${tone === "primary" ? "sos-glow-primary" : ""} h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed ${className || ""}`}
     style={
       tone === "primary"
-        ? { background: "var(--sos-primary)", color: "#fff" }
+        ? { background: "var(--sos-primary-fill)", color: "#fff" }
         : tone === "danger"
           ? { background: "transparent", color: "#B42318" }
           : tone === "ghost"
@@ -123,7 +123,7 @@ const Pills = <T extends string>({ id, value, options, onChange }: { id: string;
   <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
     {options.map((o) => (
       <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-9 px-4 rounded-full text-[13px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
-        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
         <span className="relative z-[1]">{o.label}</span>
       </button>
     ))}
@@ -1797,7 +1797,7 @@ const ImportSection: React.FC = () => {
       <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
         In the old invoice app, sign in and open <b>/api/export</b> to download its data, then choose that file here. Customers are merged into your Studio OS clients (matched by email, then name); invoices keep their numbers and exact printed content. Safe to run again.
       </p>
-      <label className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer w-fit" style={{ background: "var(--sos-primary)", color: "#fff" }}>
+      <label className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer w-fit" style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />} {busy || "Choose export file"}
         <input
           type="file"

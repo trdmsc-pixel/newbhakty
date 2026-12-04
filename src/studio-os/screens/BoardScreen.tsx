@@ -388,7 +388,7 @@ export const BoardScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
               <button
                 type="submit"
                 className="sos-pill-btn px-5 h-10 text-[13px] font-semibold text-white"
-                style={{ background: "var(--sos-primary)" }}
+                style={{ background: "var(--sos-primary-fill)" }}
               >
                 Move to Waiting
               </button>

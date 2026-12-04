@@ -108,7 +108,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
               type="button"
               onClick={() => setQuickAddOpen(true)}
               className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white"
-              style={{ background: "var(--sos-primary)" }}
+              style={{ background: "var(--sos-primary-fill)" }}
             >
               <Plus className="w-4 h-4" /> Quick Add
             </button>

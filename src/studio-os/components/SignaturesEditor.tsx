@@ -89,7 +89,7 @@ export const SignaturesEditor: React.FC = () => {
             style={{ ...areaStyle, background: "var(--sos-surface)" }}
           />
           <div className="flex justify-end">
-            <button type="button" disabled={busy === r.id} onClick={() => save(r)} className="sos-pill-btn min-h-[40px] px-4 text-[12px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary)" }}>
+            <button type="button" disabled={busy === r.id} onClick={() => save(r)} className="sos-pill-btn min-h-[40px] px-4 text-[12px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}>
               {busy === r.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Save
             </button>
           </div>
@@ -99,7 +99,7 @@ export const SignaturesEditor: React.FC = () => {
         <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Studio default</span>
         <textarea aria-label="Studio default signature" value={def} onChange={(e) => setDef(e.target.value)} className={areaCls} style={{ ...areaStyle, background: "var(--sos-surface)" }} />
         <div className="flex justify-end">
-          <button type="button" disabled={busy === "default"} onClick={saveDefault} className="sos-pill-btn min-h-[40px] px-4 text-[12px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary)" }}>
+          <button type="button" disabled={busy === "default"} onClick={saveDefault} className="sos-pill-btn min-h-[40px] px-4 text-[12px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}>
             {busy === "default" && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Save default
           </button>
         </div>
