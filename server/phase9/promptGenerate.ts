@@ -228,6 +228,29 @@ export function registerPromptGenerateRoutes(app: Express) {
     }
   });
 
+  // Download a generated file through the server when the CDN blocks cross-origin reads. Streams the body.
+  app.post("/api/studio-os/media/download", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    let u: URL;
+    try { u = new URL(String(req.body?.url || "")); } catch { return res.status(400).json({ error: "Bad url." }); }
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== "https:" || /^(localhost|.*\.local|.*\.internal)$/.test(host) || /^[\d.]+$/.test(host) || host.includes(":")) return res.status(400).json({ error: "Only public https media links." });
+    try {
+      const up = await fetch(u, { redirect: "follow" });
+      const type = up.headers.get("content-type") || "";
+      if (!up.ok || !up.body) return res.status(502).json({ error: `Upstream ${up.status}` });
+      if (!/^(image|video)\//i.test(type) && !/octet-stream/i.test(type)) return res.status(415).json({ error: "Not an image or video." });
+      const name = (u.pathname.split("/").pop() || "studio-media").replace(/[^\w.\-]+/g, "_").slice(0, 100);
+      res.setHeader("Content-Type", type || "application/octet-stream");
+      res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+      const len = up.headers.get("content-length"); if (len) res.setHeader("Content-Length", len);
+      const { Readable } = await import("node:stream");
+      Readable.fromWeb(up.body as any).pipe(res);
+    } catch (e: any) {
+      if (!res.headersSent) res.status(502).json({ error: e.message || "Download failed." });
+    }
+  });
+
   app.post("/api/studio-os/prompts/poll", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();

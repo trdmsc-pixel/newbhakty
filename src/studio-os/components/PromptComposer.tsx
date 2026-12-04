@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, AtSign, Check, Coins, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
+import { ReferenceShelf, isVideoUrl, type LibItem } from "./MediaLibrary";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
@@ -397,7 +398,7 @@ export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => 
 };
 
 /* ---------- full composer ---------- */
-export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void }> = ({ initial, codeLabel, heading, saveLabel, onSave, onCancel }) => {
+export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void; library?: LibItem[] }> = ({ initial, codeLabel, heading, saveLabel, onSave, onCancel, library = [] }) => {
   const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance_2_5", aspect: "16:9", duration: "5s", resolution: "720p", references: [], mcp: "", ...initial });
   const [busy, setBusy] = useState(false);
   const [askRef, setAskRef] = useState<RefType | null>(null);
@@ -605,6 +606,13 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
           } />}
 
         <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
+        <ReferenceShelf items={library} used={v.references.map((r) => r.url || "")} onAdd={(it) => {
+          const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
+          const ref: PromptRef = { key: nextKey(v.references, type), type, url: it.url, label: it.label || `${it.promptCode} result`, source: "studio" };
+          if (type === "image") ref.role = "image_references";
+          set("references", [...v.references, ref]);
+          mention(ref.key);
+        }} />
 
         <MentionEditor value={v.prompt} onChange={(p) => set("prompt", p)} refs={v.references} autoFocus onRequestRef={(t) => setAskRef(t)}
           placeholder="Describe the shot — subject, action, camera, lens, light, mood. Mention references with @image1, @video1, @audio1…" />

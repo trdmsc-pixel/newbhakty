@@ -1,0 +1,240 @@
+/**
+ * Generated media — the results of prompt generations, shown as a gallery on each prompt card,
+ * as a project-wide Media tab, and as a reference shelf inside the composer.
+ * A result can be named and marked "reference" so it's offered first when building the next prompt.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Plus, Trash2, X } from "lucide-react";
+import { supabase } from "../../lib/supabase";
+import { EASE } from "../motion";
+
+export interface MediaResult { url: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
+export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; aspect?: string }
+
+export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
+export const aspectCss = (a?: string) => {
+  const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(a || "");
+  return m ? `${m[1]} / ${m[2]}` : "16 / 9";
+};
+const fileName = (it: { label?: string; url: string }, fallback: string) => {
+  const ext = (/\.([a-z0-9]{3,4})(\?|$)/i.exec(it.url)?.[1] || (isVideoUrl(it.url) ? "mp4" : "png")).toLowerCase();
+  return `${(it.label || fallback).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 80) || "studio-media"}.${ext}`;
+};
+
+/** Save a generated file. Tries the CDN directly; if it blocks cross-origin reads, goes through the Studio OS proxy. */
+export async function downloadMedia(url: string, name: string) {
+  const save = (blob: Blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  try {
+    const r = await fetch(url, { mode: "cors" });
+    if (r.ok) return save(await r.blob());
+  } catch { /* CORS — use the proxy */ }
+  try {
+    const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : "";
+    const r = await fetch("/api/studio-os/media/download", { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ url }) });
+    if (r.ok) return save(await r.blob());
+  } catch { /* fall through */ }
+  window.open(url, "_blank", "noopener");
+}
+
+const Media: React.FC<{ it: MediaResult; className?: string; controls?: boolean; fit?: "cover" | "contain" }> = ({ it, className = "", controls, fit = "cover" }) =>
+  isVideoUrl(it.url, it.kind) ? (
+    <video src={it.url} poster={it.thumb} muted={!controls} controls={controls} autoPlay={controls} loop playsInline preload="metadata" className={`w-full h-full object-${fit} ${className}`} />
+  ) : (
+    <img src={it.thumb && !controls ? it.thumb : it.url} alt={it.label || ""} loading="lazy" className={`w-full h-full object-${fit} ${className}`} />
+  );
+
+const IconBtn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; active?: boolean }> = ({ label, active, children, className = "", ...rest }) => (
+  <button type="button" aria-label={label} title={label} {...rest}
+    className={`w-8 h-8 rounded-full grid place-items-center backdrop-blur-md transition-transform hover:scale-105 active:scale-95 ${className}`}
+    style={{ background: active ? "rgba(16,185,129,.92)" : "rgba(15,15,25,.62)", color: "#fff" }}>{children}</button>
+);
+
+/** One tile: click opens the viewer; hover shows download / reference / open. */
+export const MediaTile: React.FC<{ it: LibItem; onOpen: () => void; onToggleRef: () => void; caption?: React.ReactNode; aspect?: string }> = ({ it, onOpen, onToggleRef, caption, aspect }) => {
+  const [busy, setBusy] = useState(false);
+  return (
+    <motion.figure layout initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}
+      className="group/tile relative rounded-2xl overflow-hidden border cursor-zoom-in" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface-2)", aspectRatio: aspectCss(aspect || it.aspect), boxShadow: it.ref ? "0 0 0 2px rgba(16,185,129,.25)" : undefined }}
+      onClick={onOpen}>
+      <Media it={it} />
+      <span className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30 opacity-0 group-hover/tile:opacity-100 transition-opacity" />
+      <div className="absolute top-2 left-2 flex items-center gap-1">
+        {isVideoUrl(it.url, it.kind) && <span className="h-6 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 bg-black/55 text-white"><Film className="w-3 h-3" /> Video</span>}
+        {it.ref && <span className="h-6 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(16,185,129,.92)" }}><BookmarkCheck className="w-3 h-3" /> Reference</span>}
+      </div>
+      <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover/tile:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+        <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={onToggleRef}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
+        <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`)); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>
+        <IconBtn label="View" onClick={onOpen}><Maximize2 className="w-4 h-4" /></IconBtn>
+      </div>
+      {(caption || it.label) && (
+        <figcaption className="absolute left-0 right-0 bottom-0 px-2.5 py-2 text-[11.5px] font-semibold text-white truncate bg-gradient-to-t from-black/70 to-transparent">
+          {it.label || caption}
+        </figcaption>
+      )}
+    </motion.figure>
+  );
+};
+
+/** Full-screen viewer: name it, mark as reference, download, step through. */
+export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex: (i: number) => void; onClose: () => void; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove?: (it: LibItem) => void; onGoToPrompt?: (it: LibItem) => void }> = ({ items, index, onIndex, onClose, onUpdate, onRemove, onGoToPrompt }) => {
+  const it = items[index];
+  const [name, setName] = useState(it?.label || "");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setName(it?.label || ""); }, [it?.url, it?.label]);
+  const go = useCallback((d: number) => onIndex((index + d + items.length) % items.length), [index, items.length, onIndex]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") { if (e.key === "Escape") (e.target as HTMLElement).blur(); return; }
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") go(1);
+      if (e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, onClose]);
+  if (!it) return null;
+  const saveName = () => { const n = name.trim(); if (n !== (it.label || "")) onUpdate(it, { label: n || undefined }); };
+  return createPortal(
+    <motion.div className="fixed inset-0 z-[80] flex flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
+      style={{ background: "rgba(8,8,14,.88)", backdropFilter: "blur(10px)" }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Generated media">
+      <div className="flex items-center gap-3 px-4 md:px-6 py-3" onClick={(e) => e.stopPropagation()}>
+        <span className="text-[12px] font-semibold text-white/70 sos-tabular whitespace-nowrap">{index + 1} / {items.length}</span>
+        <span className="text-[12px] text-white/60 truncate">{it.promptCode} · {it.promptTitle}</span>
+        <button type="button" onClick={onClose} className="ml-auto w-9 h-9 rounded-full grid place-items-center text-white hover:bg-white/10" aria-label="Close"><X className="w-5 h-5" /></button>
+      </div>
+      <div className="relative flex-1 min-h-0 flex items-center justify-center px-4 md:px-16">
+        {items.length > 1 && <button type="button" onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute left-3 md:left-5 w-11 h-11 rounded-full grid place-items-center text-white bg-white/10 hover:bg-white/20" aria-label="Previous"><ChevronLeft className="w-5 h-5" /></button>}
+        <AnimatePresence mode="wait">
+          <motion.div key={it.url} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: EASE }}
+            className="max-w-full max-h-full h-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            {isVideoUrl(it.url, it.kind)
+              ? <video src={it.url} controls autoPlay loop playsInline className="max-w-full max-h-[calc(100vh-190px)] rounded-xl" />
+              : <img src={it.url} alt={it.label || ""} className="max-w-full max-h-[calc(100vh-190px)] rounded-xl object-contain shadow-2xl" />}
+          </motion.div>
+        </AnimatePresence>
+        {items.length > 1 && <button type="button" onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute right-3 md:right-5 w-11 h-11 rounded-full grid place-items-center text-white bg-white/10 hover:bg-white/20" aria-label="Next"><ChevronRight className="w-5 h-5" /></button>}
+      </div>
+      <div className="px-4 md:px-6 py-4" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto max-w-3xl flex flex-wrap items-center gap-2 rounded-2xl p-2.5" style={{ background: "rgba(255,255,255,.08)" }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === "Enter") { saveName(); (e.target as HTMLInputElement).blur(); } }}
+            placeholder="Name this — e.g. Madhai Ghat, dawn" className="flex-1 min-w-[180px] h-10 px-3.5 rounded-xl text-[13.5px] outline-none text-white placeholder:text-white/40" style={{ background: "rgba(255,255,255,.08)" }} aria-label="Name" />
+          <button type="button" onClick={() => { saveName(); onUpdate(it, { ref: !it.ref, label: name.trim() || it.label }); }}
+            className="h-10 px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5 text-white transition-colors" style={{ background: it.ref ? "rgba(16,185,129,.95)" : "rgba(255,255,255,.14)" }}>
+            {it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />} {it.ref ? "Reference" : "Use as reference"}
+          </button>
+          <button type="button" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName({ ...it, label: name.trim() || it.label }, `${it.promptCode}-${it.index + 1}`)); setBusy(false); }}
+            className="h-10 px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "#fff", color: "#14121f" }}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Download
+          </button>
+          <a href={it.url} target="_blank" rel="noreferrer" className="h-10 w-10 rounded-xl grid place-items-center text-white" style={{ background: "rgba(255,255,255,.1)" }} title="Open original"><ExternalLink className="w-4 h-4" /></a>
+          {onGoToPrompt && <button type="button" onClick={() => onGoToPrompt(it)} className="h-10 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(255,255,255,.1)" }}>{it.promptCode} <ArrowUpRight className="w-3.5 h-3.5" /></button>}
+          {onRemove && <button type="button" onClick={() => { if (window.confirm("Remove this result from the prompt? (The file stays on the MCP.)")) onRemove(it); }} className="h-10 w-10 rounded-xl grid place-items-center" style={{ background: "rgba(255,255,255,.1)", color: "#fca5a5" }} title="Remove result"><Trash2 className="w-4 h-4" /></button>}
+        </div>
+        <p className="text-center text-[11px] text-white/45 mt-2">References are offered first in the composer's “From generations” shelf · ← → to browse · Esc to close</p>
+      </div>
+    </motion.div>
+  , document.body);
+};
+
+/** Results on a prompt card. */
+export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void }> = ({ items, aspect, onUpdate, onRemove }) => {
+  const [open, setOpen] = useState<number | null>(null);
+  if (!items.length) return null;
+  const wide = /^(21:9|16:9|2:1|3:2)$/.test(aspect || "16:9");
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2 mb-2">
+        <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Results <span className="sos-tabular" style={{ color: "var(--sos-text-3)" }}>{items.length}</span></p>
+        <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Click to view, name and download · bookmark to use as a reference</span>
+      </div>
+      <div className={`grid gap-2.5 ${items.length === 1 ? "grid-cols-1" : wide ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+        {items.map((it, i) => <MediaTile key={it.url + i} it={it} aspect={aspect} onOpen={() => setOpen(i)} onToggleRef={() => onUpdate(it, { ref: !it.ref })} />)}
+      </div>
+      <AnimatePresence>{open != null && <MediaLightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onUpdate={onUpdate} onRemove={(it) => { onRemove(it); setOpen(null); }} />}</AnimatePresence>
+    </div>
+  );
+};
+
+/** Project-wide Media tab with filters. */
+export const MediaTab: React.FC<{ items: LibItem[]; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; onGoToPrompt: (it: LibItem) => void }> = ({ items, onUpdate, onRemove, onGoToPrompt }) => {
+  const [filter, setFilter] = useState<"all" | "image" | "video" | "ref">("all");
+  const [open, setOpen] = useState<number | null>(null);
+  const shown = useMemo(() => items.filter((it) => filter === "all" ? true : filter === "ref" ? it.ref : filter === "video" ? isVideoUrl(it.url, it.kind) : !isVideoUrl(it.url, it.kind)), [items, filter]);
+  const count = (f: typeof filter) => items.filter((it) => f === "all" ? true : f === "ref" ? it.ref : f === "video" ? isVideoUrl(it.url, it.kind) : !isVideoUrl(it.url, it.kind)).length;
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
+          {([["all", "All", null], ["image", "Images", <ImageIcon key="i" className="w-3.5 h-3.5" />], ["video", "Videos", <Film key="v" className="w-3.5 h-3.5" />], ["ref", "References", <BookmarkCheck key="r" className="w-3.5 h-3.5" />]] as const).map(([id, label, icon]) => (
+            <button key={id} type="button" onClick={() => setFilter(id)} className="relative h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1" style={{ color: filter === id ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
+              {filter === id && <motion.span layoutId="media-filter" className="absolute inset-0 rounded-full" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+              <span className="relative z-[1] inline-flex items-center gap-1">{icon}{label} <span className="sos-tabular opacity-70">{count(id)}</span></span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {shown.length === 0 ? (
+        <div className="sos-card p-10 text-center">
+          <ImageIcon className="w-7 h-7 mx-auto mb-2" style={{ color: "var(--sos-text-3)" }} />
+          <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{filter === "ref" ? "No references yet" : "Nothing generated yet"}</p>
+          <p className="text-[12.5px] mt-1" style={{ color: "var(--sos-text-2)" }}>{filter === "ref" ? "Open any result and press “Use as reference”." : "Generate a prompt and its results collect here."}</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-2.5">
+          {shown.map((it, i) => (
+            <div key={it.url + it.promptId} className="space-y-1">
+              <MediaTile it={it} aspect={it.aspect && /^(9:16|3:4|2:3|4:5)$/.test(it.aspect) ? "4:5" : "16:10"} onOpen={() => setOpen(i)} onToggleRef={() => onUpdate(it, { ref: !it.ref })} />
+              <button type="button" onClick={() => onGoToPrompt(it)} className="w-full text-left text-[11px] truncate px-0.5 hover:underline" style={{ color: "var(--sos-text-3)" }} title={it.promptTitle}>{it.promptCode} · {it.promptTitle}</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <AnimatePresence>{open != null && shown[open] && <MediaLightbox items={shown} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onUpdate={onUpdate} onRemove={(it) => { onRemove(it); setOpen(null); }} onGoToPrompt={(it) => { setOpen(null); onGoToPrompt(it); }} />}</AnimatePresence>
+    </section>
+  );
+};
+
+/** Composer shelf: add generated media (references first) to the prompt as @image / @video. */
+export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd: (it: LibItem) => void }> = ({ items, used, onAdd }) => {
+  const [all, setAll] = useState(false);
+  if (!items.length) return null;
+  const sorted = [...items].sort((a, b) => Number(!!b.ref) - Number(!!a.ref));
+  const refs = sorted.filter((i) => i.ref);
+  const list = all || !refs.length ? sorted : refs;
+  return (
+    <div className="rounded-2xl p-3" style={{ background: "var(--sos-surface-2)" }}>
+      <div className="flex items-center gap-2 mb-2">
+        <BookmarkCheck className="w-3.5 h-3.5" style={{ color: "var(--sos-ok-text)" }} />
+        <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>From generations</p>
+        <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{refs.length ? `${refs.length} marked reference${refs.length === 1 ? "" : "s"}` : "tap to add as a reference"}</span>
+        {refs.length > 0 && refs.length < sorted.length && (
+          <button type="button" onClick={() => setAll((x) => !x)} className="ml-auto text-[11.5px] font-semibold" style={{ color: "var(--sos-primary)" }}>{all ? "References only" : `All ${sorted.length}`}</button>
+        )}
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1 sos-scroll-thin">
+        {list.map((it) => {
+          const on = used.includes(it.url);
+          return (
+            <button key={it.url + it.promptId} type="button" disabled={on} onClick={() => onAdd(it)} title={on ? "Already attached" : `Add ${it.label || it.promptCode} as a reference`}
+              className="relative shrink-0 w-24 rounded-xl overflow-hidden border text-left disabled:opacity-50 transition-transform hover:-translate-y-0.5" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
+              <span className="block w-full h-16"><Media it={it} /></span>
+              <span className="block px-1.5 py-1 text-[10.5px] font-semibold truncate" style={{ color: "var(--sos-text-2)" }}>{it.label || it.promptCode}</span>
+              {!on && <span className="absolute top-1 right-1 w-5 h-5 rounded-full grid place-items-center text-white" style={{ background: "rgba(91,63,228,.9)" }}><Plus className="w-3 h-3" /></span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

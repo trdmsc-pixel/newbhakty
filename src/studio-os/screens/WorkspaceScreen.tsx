@@ -20,6 +20,7 @@ import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, tool
 import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
+import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import type { StudioProject, StudioTask } from "../types";
 
@@ -29,7 +30,28 @@ interface Generation { server_id: string; server: string; status: GenStatus; job
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
-interface PromptResult { url: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string }
+interface PromptResult { url: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
+
+/* Prompt categories, worked out from the title, code, tags and the prompt text. */
+type Cat = "location" | "character" | "charsheet" | "refsheet" | "props" | "video" | "misc";
+const CATS: { id: Cat; label: string }[] = [
+  { id: "character", label: "Character" }, { id: "charsheet", label: "Character sheet" }, { id: "location", label: "Location" },
+  { id: "props", label: "Props" }, { id: "refsheet", label: "Reference sheet" }, { id: "video", label: "Video" }, { id: "misc", label: "Misc" },
+];
+const catsOf = (p: { title: string; tags?: string[]; kind: string; prompt?: string }): Cat[] => {
+  const tags = (p.tags || []).map((t) => t.toLowerCase());
+  const hay = `${p.title} ${tags.join(" ")}`.toLowerCase();
+  const has = (re: RegExp) => re.test(hay) || tags.some((t) => re.test(t));
+  const out: Cat[] = [];
+  if (has(/character[\s_-]*sheet|turn[\s_-]*around|model[\s_-]*sheet|expression[\s_-]*sheet/)) out.push("charsheet");
+  if (has(/ref(erence)?[\s_-]*sheet|style[\s_-]*sheet|mood[\s_-]*board|color[\s_-]*script/)) out.push("refsheet");
+  if (has(/@char_|\bchar(acter)?s?\b|\bhero\b|\bportrait\b/) && !out.includes("charsheet")) out.push("character");
+  if (has(/@loc_|\blocation|\benv(ironment)?s?\b|\bset\b|\bbackground|\bscene|\blandscape|\binterior|\bexterior/)) out.push("location");
+  if (has(/@prop_|\bprops?\b|\bobject|\bitem/)) out.push("props");
+  if (p.kind === "video") out.push("video");
+  if (!out.length) out.push("misc");
+  return out;
+};
 interface PromptRow {
   id: string; code: string; project_id: string; title: string; kind: Kind; tool: Tool; prompt: string; negative: string | null;
   settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
@@ -104,7 +126,9 @@ export const WorkspaceScreen: React.FC = () => {
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
-  const [tab, setTab] = useState<"prompts" | "tasks">("prompts");
+  const [tab, setTab] = useState<"prompts" | "media" | "tasks">("prompts");
+  const [cat, setCat] = useState<Cat | "all">("all");
+  const [tagF, setTagF] = useState<string>("");
   const [kind, setKind] = useState<"all" | Kind>("all");
   const [view, setView] = useState<"pages" | "list">(() => { try { return (localStorage.getItem("sos-workspace-view") as "pages" | "list") || "pages"; } catch { return "pages"; } });
   const [page, setPage] = useState(0);
@@ -152,11 +176,37 @@ export const WorkspaceScreen: React.FC = () => {
 
   const current = allProjects.find((p) => p.id === projectId) || list[0] || null;
   useEffect(() => { if (current) try { localStorage.setItem("sos-workspace-project", current.id); } catch { /* */ } }, [current]);
-  const pPrompts = prompts.filter((p) => current && p.project_id === current.id && (kind === "all" || p.kind === kind));
-  useEffect(() => { setPage(0); }, [current?.id, kind]);
+  const pPrompts = prompts.filter((p) => current && p.project_id === current.id && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
+  useEffect(() => { setPage(0); }, [current?.id, kind, cat, tagF]);
+  useEffect(() => { setCat("all"); setTagF(""); }, [current?.id]);
   useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
   const allForProject = prompts.filter((p) => current && p.project_id === current.id);
+
+  const catCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const p of allForProject) if (kind === "all" || p.kind === kind) for (const k of catsOf(p)) c[k] = (c[k] || 0) + 1;
+    return c;
+  }, [allForProject, kind]);
+  const allTags = useMemo(() => Array.from(new Set(allForProject.flatMap((p) => p.tags || []))).sort(), [allForProject]);
+  const library: LibItem[] = useMemo(() => allForProject.flatMap((p) => (p.results || []).map((r, i) => ({
+    ...r, kind: r.kind || (p.kind === "video" ? "video" : undefined), promptId: p.id, promptCode: p.code, promptTitle: p.title, index: i, aspect: p.settings?.aspect,
+  }))).sort((a, b) => (b.at || "").localeCompare(a.at || "")), [allForProject]);
+  const updateResult = (it: LibItem, change: Partial<MediaResult>) => {
+    const p = prompts.find((x) => x.id === it.promptId); if (!p) return;
+    const results = (p.results || []).map((r, i) => (i === it.index && r.url === it.url ? { ...r, ...change } : r));
+    patch(p.id, { results });
+    if (change.ref !== undefined) pushToast?.(change.ref ? "Marked as reference — pick it from any prompt's references" : "Removed from references", "info");
+  };
+  const removeResult = (it: LibItem) => {
+    const p = prompts.find((x) => x.id === it.promptId); if (!p) return;
+    patch(p.id, { results: (p.results || []).filter((r, i) => !(i === it.index && r.url === it.url)) });
+  };
+  const goToPrompt = (it: LibItem) => {
+    setTab("prompts"); setKind("all"); setCat("all"); setTagF("");
+    const i = allForProject.findIndex((p) => p.id === it.promptId);
+    if (i >= 0) setTimeout(() => { setDir(1); setPage(i); }, 0);
+  };
 
   const patch = async (id: string, change: Partial<PromptRow>) => {
     setPrompts((ps) => ps.map((p) => (p.id === id ? { ...p, ...change } : p)));
@@ -347,7 +397,7 @@ export const WorkspaceScreen: React.FC = () => {
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-4">
                 {/* Tabs */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "tasks", label: "Pending tasks", count: pTasks.length }]} />
+                  <Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Pending tasks", count: pTasks.length }]} />
                   {tab === "prompts" && (
                     <div className="inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
                       {(["all", "video", "image"] as const).map((k) => (
@@ -360,17 +410,41 @@ export const WorkspaceScreen: React.FC = () => {
                   )}
                 </div>
 
-                {tab === "prompts" ? (
+                {tab === "prompts" && allForProject.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto sos-scroll-thin pb-0.5 -mt-1">
+                    {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
+                      <button key={c.id} type="button" onClick={() => setCat(c.id)} className="shrink-0 h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
+                        style={cat === c.id ? { background: "var(--sos-primary)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                        {c.label} <span className="sos-tabular opacity-70">{c.n}</span>
+                      </button>
+                    ))}
+                    {allTags.length > 0 && (
+                      <select value={tagF} onChange={(e) => setTagF(e.target.value)} className="shrink-0 ml-auto h-7 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold outline-none" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
+                        <option value="">All tags</option>
+                        {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
+                      </select>
+                    )}
+                  </div>
+                )}
+
+                {tab === "media" ? (
+                  <MediaTab items={library} onUpdate={updateResult} onRemove={removeResult} onGoToPrompt={goToPrompt} />
+                ) : tab === "prompts" ? (
                   <div className="space-y-3">
                     <AnimatePresence initial={false}>
                       {adding && (
                         <motion.section key="new" initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} />
+                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={library} />
                         </motion.section>
                       )}
                     </AnimatePresence>
                     {loading && !prompts.length ? (
                       <div className="grid gap-3">{[0, 1, 2].map((i) => <div key={i} className="sos-card h-36 animate-pulse" style={{ opacity: 0.6 }} />)}</div>
+                    ) : pPrompts.length === 0 && !adding && allForProject.length > 0 ? (
+                      <div className="sos-card p-8 text-center">
+                        <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>No prompts match these filters</p>
+                        <button type="button" onClick={() => { setKind("all"); setCat("all"); setTagF(""); }} className="mt-2 text-[12.5px] font-semibold" style={{ color: "var(--sos-primary)" }}>Clear filters</button>
+                      </div>
                     ) : pPrompts.length === 0 && !adding ? (
                       <div className="sos-card p-10 text-center">
                         <div className="w-14 h-14 rounded-2xl mx-auto grid place-items-center mb-3 sos-pop" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Sparkles className="w-6 h-6" /></div>
@@ -382,7 +456,7 @@ export const WorkspaceScreen: React.FC = () => {
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} />}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult} />}
                       />
                     )}
                   </div>
@@ -537,7 +611,8 @@ const PromptPager: React.FC<{
 const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
   onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void;
-}> = ({ p, index, copied, copy, onPatch, onArchive }) => {
+  library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
+}> = ({ p, index, copied, copy, onPatch, onArchive, library, onUpdateResult, onRemoveResult }) => {
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [addUrl, setAddUrl] = useState("");
@@ -581,7 +656,7 @@ const PromptCard: React.FC<{
   if (editing) {
     return (
       <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
-        <PromptComposer heading="Edit prompt" saveLabel="Save" codeLabel={p.code} initial={toComposer(p)} onCancel={() => setEditing(false)}
+        <PromptComposer heading="Edit prompt" saveLabel="Save" codeLabel={p.code} initial={toComposer(p)} onCancel={() => setEditing(false)} library={library.filter((it) => it.promptId !== p.id || it.ref)}
           onSave={(v) => { onPatch({ ...fromComposer(v), title: v.title.trim() || p.code } as Partial<PromptRow>); setEditing(false); }} />
       </motion.div>
     );
@@ -631,21 +706,11 @@ const PromptCard: React.FC<{
       <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onDismiss={() => setGen(null)} />}</AnimatePresence>
 
       {results.length > 0 && (
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          {results.slice().reverse().map((r, i) => (
-            <a key={r.url + i} href={r.url} target="_blank" rel="noreferrer" className="sos-row-thumb relative shrink-0 w-28 h-20 rounded-xl overflow-hidden border hover:-translate-y-0.5" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }} title={r.note || r.url}>
-              {/\.(mp4|webm|mov)(\?|$)/i.test(r.url) && !r.thumb ? (
-                <video src={r.url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
-              ) : (
-                <>
-                  <span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span>
-                  <img src={r.thumb || r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-                </>
-              )}
-              {r.tool && <span className="absolute left-1 bottom-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-black/55 text-white">{r.tool}</span>}
-            </a>
-          ))}
-        </div>
+        <ResultsGallery
+          items={library.filter((it) => it.promptId === p.id)}
+          aspect={p.settings?.aspect}
+          onUpdate={onUpdateResult} onRemove={onRemoveResult}
+        />
       )}
 
       {!editing && (
@@ -737,6 +802,21 @@ const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismis
   const idx = GEN_STEPS.findIndex((s) => s.id === gen.status);
   const failed = gen.status === "failed";
   const previews = gen.previews || [];
+  if (gen.status === "completed") {
+    return (
+      <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
+        <div className="mt-3 flex items-center gap-2 h-9 px-2.5 rounded-xl" style={{ background: "var(--sos-ok-bg)" }}>
+          <Check className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-ok-text)" }} />
+          <p className="text-[12.5px] font-semibold truncate min-w-0" style={{ color: "var(--sos-ok-text)" }}>
+            Generated{gen.server ? <span className="font-medium opacity-80"> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
+          </p>
+          {gen.credits_used != null && <span className="ml-auto shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-semibold sos-tabular" style={{ background: "rgba(217,119,6,.14)", color: "#9A4A00" }} title="Measured from your balance before and after"><Coins className="w-3 h-3" />{gen.credits_used} used</span>}
+          <span className={`${gen.credits_used != null ? "" : "ml-auto "}shrink-0 text-[11.5px] sos-tabular`} style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
+          <button type="button" onClick={onDismiss} className="p-1 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>
+        </div>
+      </motion.div>
+    );
+  }
   return (
     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
       <div className={`mt-3 rounded-2xl p-3.5 relative overflow-hidden ${live ? "sos-aurora" : ""}`} style={{ background: failed ? "var(--sos-danger-bg)" : "var(--sos-surface-2)" }}>
