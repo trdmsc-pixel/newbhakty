@@ -1,0 +1,197 @@
+/**
+ * Direct generation from Studio OS → the prompt's MCP, on the account signed in under MCP Connectors.
+ *
+ *   POST /api/studio-os/prompts/generate  { prompt_id }  → imports link references into the MCP
+ *        (media_import_url), saves their media ids back, submits generate_video / generate_image,
+ *        stores job ids in studio_prompts.generation and sets status "generating".
+ *   POST /api/studio-os/prompts/poll      { prompt_id }  → asks the MCP for the jobs' status
+ *        (jobs_wait, timeout 0), keeps previews, and on completion appends results + "generated".
+ *
+ * Responses from MCP tools are parsed defensively (structuredContent first, then JSON in text).
+ */
+import type { Express, Request, Response } from "express";
+import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { mcpCall } from "./mcpAuth.js";
+import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const MEDIA_URL = /https:\/\/[^\s"'<>)]+?\.(?:mp4|mov|webm|m3u8|png|jpe?g|webp|gif)(?:\?[^\s"'<>)]*)?/gi;
+
+/** Every JSON object an MCP tool result carries. */
+function payloads(result: any): any[] {
+  const out: any[] = [];
+  if (result?.structuredContent) out.push(result.structuredContent);
+  for (const c of result?.content || []) {
+    if (c?.type !== "text" || typeof c.text !== "string") continue;
+    try { out.push(JSON.parse(c.text)); } catch {
+      const m = c.text.match(/\{[\s\S]*\}/);
+      if (m) try { out.push(JSON.parse(m[0])); } catch { out.push({ _text: c.text }); }
+      else out.push({ _text: c.text });
+    }
+  }
+  return out;
+}
+function walk(o: any, fn: (k: string, v: any, parent: any) => void, depth = 0) {
+  if (!o || typeof o !== "object" || depth > 8) return;
+  for (const [k, v] of Object.entries(o)) { fn(k, v, o); walk(v, fn, depth + 1); }
+}
+function textOf(result: any) {
+  return (result?.content || []).map((c: any) => (typeof c?.text === "string" ? c.text : "")).join("\n");
+}
+function findMediaId(result: any): string | null {
+  let id: string | null = null;
+  for (const p of payloads(result)) walk(p, (k, v) => { if (!id && /^(media_id|id)$/.test(k) && typeof v === "string" && UUID.test(v)) id = v; });
+  return id || (textOf(result).match(/media_id["':\s]+([0-9a-f-]{36})/i)?.[1] ?? null);
+}
+function findJobIds(result: any): string[] {
+  const ids = new Set<string>();
+  for (const p of payloads(result)) walk(p, (k, v) => {
+    if (/job_?id$|^id$/i.test(k) && typeof v === "string" && UUID.test(v)) ids.add(v);
+    if (/job_?ids$/i.test(k) && Array.isArray(v)) v.forEach((x) => typeof x === "string" && UUID.test(x) && ids.add(x));
+  });
+  if (!ids.size) for (const m of textOf(result).matchAll(/job[_ ]?id["':\s]+([0-9a-f-]{36})/gi)) ids.add(m[1]);
+  return [...ids].slice(0, 4);
+}
+function findError(result: any): string | null {
+  if (result?.isError) return textOf(result).slice(0, 400) || "The MCP refused the request.";
+  for (const p of payloads(result)) if (p?.unlim_choice) return "Higgsfield asks whether to use free unlimited generations — choose in Higgsfield, or generate again.";
+  return null;
+}
+type Job = { job_id: string; status: string; urls: string[]; error?: string };
+function parseJobs(result: any, ids: string[]): Job[] {
+  const jobs = new Map<string, Job>();
+  for (const p of payloads(result)) walk(p, (_k, v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return;
+    const id = [v.job_id, v.id].find((x) => typeof x === "string" && ids.includes(x));
+    if (!id) return;
+    const urls = new Set<string>();
+    for (const m of JSON.stringify(v).matchAll(MEDIA_URL)) urls.add(m[0]);
+    const prev = jobs.get(id);
+    jobs.set(id, { job_id: id, status: String(v.status || v.state || prev?.status || "processing").toLowerCase(), urls: [...new Set([...(prev?.urls || []), ...urls])], error: v.error ? String(v.error) : prev?.error });
+  });
+  if (!jobs.size && ids.length === 1) {
+    const t = textOf(result);
+    const status = /\b(completed|succeeded|done|finished)\b/i.test(t) ? "completed" : /\b(failed|nsfw|ip_detected|error)\b/i.test(t) ? "failed" : /\bqueued|pending\b/i.test(t) ? "queued" : "processing";
+    jobs.set(ids[0], { job_id: ids[0], status, urls: [...new Set([...t.matchAll(MEDIA_URL)].map((m) => m[0]))] });
+  }
+  return [...jobs.values()];
+}
+const DONE = /^(completed|succeeded|success|done|finished)$/;
+const FAIL = /^(failed|error|nsfw|ip_detected|cancel+ed|rejected)$/;
+
+async function findServer(sb: any, p: any) {
+  const { data: servers } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true).order("position");
+  const list = servers || [];
+  return list.find((s: any) => s.id === p.settings?.mcp) || list.find((s: any) => p.tool !== "any" && s.name.toLowerCase().includes(p.tool)) || list[0] || null;
+}
+
+export function registerPromptGenerateRoutes(app: Express) {
+  app.post("/api/studio-os/prompts/generate", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const { data: p } = await sb.from("studio_prompts").select("*").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
+    if (!p) return res.status(404).json({ error: "Prompt not found." });
+    if (p.generation && /^(queued|processing|submitting)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000)
+      return res.status(409).json({ error: "Already generating." });
+    const server = await findServer(sb, p);
+    if (!server) return res.status(400).json({ error: "Pick an MCP for this prompt first." });
+    const stamp = () => new Date().toISOString();
+    const setGen = (g: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, started_at: p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
+    const fail = async (msg: string, status = 502) => { await setGen({ status: "failed", error: msg }); return res.status(status).json({ error: msg }); };
+
+    try {
+      const isHf = /higgsfield/i.test(server.name + server.url);
+      let refs: PromptRef[] = Array.isArray(p.references) ? p.references : [];
+      await setGen({ status: "submitting", started_at: stamp(), job_ids: [], previews: [] });
+
+      if (isHf) {
+        // 1) Push link references into Higgsfield storage; keep the media ids so they're reused next time.
+        const missing = refs.filter((r) => !r.media_id && r.url);
+        if (missing.length) {
+          const imported = await Promise.all(missing.map(async (r) => {
+            const out = await mcpCall(server.id, "media_import_url", { url: r.url, type: r.type });
+            const id = findMediaId(out);
+            if (!id) throw new Error(`Couldn't import @${r.key} into Higgsfield${out?.isError ? ` — ${textOf(out).slice(0, 200)}` : ""}`);
+            return [r.key, id] as const;
+          }));
+          const map = new Map(imported);
+          refs = refs.map((r) => (map.has(r.key) ? { ...r, media_id: map.get(r.key), source: "higgsfield" } : r));
+          await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id);
+        }
+        // 2) Submit exactly the payload the composer shows (medias ordered @image1, @image2, …).
+        const { params } = higgsfieldPayload({ prompt: p.prompt, kind: p.kind, settings: p.settings, references: refs });
+        if (p.negative) params.negative_prompt = p.negative;
+        const tool = p.kind === "image" ? "generate_image" : "generate_video";
+        const out = await mcpCall(server.id, tool, { params: { ...params, use_unlim: false }, context: "Studio OS prompt generation" });
+        const err = findError(out);
+        if (err) return fail(err);
+        const job_ids = findJobIds(out);
+        if (!job_ids.length) return fail(`Submitted, but no job id came back: ${textOf(out).slice(0, 240)}`);
+        await setGen({ status: "queued", tool, job_ids, previews: [], params }, { status: "generating" });
+        return res.json({ ok: true, job_ids });
+      }
+
+      // Other MCPs (PixVerse, …): find their generate tool and pass the common fields.
+      const list: any = await mcpCall(server.id, "tools/list", {});
+      const want = p.kind === "image" ? /image/ : /video/;
+      const t = (list?.tools || []).find((x: any) => want.test(x.name) && /generat|create|text_to/.test(x.name));
+      if (!t) return fail(`${server.name} has no ${p.kind} generation tool Studio OS recognises.`, 400);
+      const props = t.inputSchema?.properties || {};
+      const s = p.settings || {};
+      const args: Record<string, unknown> = {};
+      const put = (keys: string[], v: unknown) => { const k = keys.find((x) => x in props); if (k && v != null && v !== "") args[k] = v; };
+      put(["prompt", "text", "text_prompt"], p.prompt);
+      put(["negative_prompt"], p.negative);
+      put(["model", "model_id", "model_version"], s.model);
+      put(["duration", "duration_seconds"], parseInt(String(s.duration || ""), 10) || undefined);
+      put(["aspect_ratio", "aspect"], s.aspect);
+      put(["resolution", "quality"], s.resolution);
+      const imgs = refs.filter((r) => r.type === "image").map((r) => r.media_id || r.url).filter(Boolean);
+      if (imgs.length) put(["image_urls", "images", "image_url", "image"], /s$/.test(Object.keys(props).find((k) => /^image/.test(k)) || "") ? imgs : imgs[0]);
+      const out = await mcpCall(server.id, t.name, args);
+      const err = findError(out);
+      if (err) return fail(err);
+      const job_ids = findJobIds(out);
+      if (!job_ids.length) return fail(`Submitted to ${server.name}, but no job id came back: ${textOf(out).slice(0, 240)}`);
+      await setGen({ status: "queued", tool: t.name, job_ids, previews: [], params: args }, { status: "generating" });
+      return res.json({ ok: true, job_ids });
+    } catch (e: any) {
+      return fail(e.message || "Generation failed.", e.status || 502);
+    }
+  });
+
+  app.post("/api/studio-os/prompts/poll", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const { data: p } = await sb.from("studio_prompts").select("id,kind,status,results,generation").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
+    const g = p?.generation;
+    if (!p || !g?.job_ids?.length) return res.json({ generation: g || null });
+    if (!/^(queued|processing|submitting)$/.test(g.status)) return res.json({ generation: g });
+    try {
+      const isHf = /higgsfield/i.test(g.server || "");
+      const out = isHf
+        ? await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: 0 })
+        : await mcpCall(g.server_id, ((await mcpCall(g.server_id, "tools/list", {}))?.tools || []).map((t: any) => t.name).find((n: string) => /status|get_?task|get_?job|get_?generation|query/.test(n)) || "get_status", { job_id: g.job_ids[0], task_id: g.job_ids[0], id: g.job_ids[0] });
+      const jobs = parseJobs(out, g.job_ids);
+      const previews = [...new Set([...(g.previews || []), ...jobs.flatMap((j) => j.urls)])].slice(0, 12);
+      const allDone = jobs.length > 0 && jobs.every((j) => DONE.test(j.status) || FAIL.test(j.status));
+      const anyOk = jobs.some((j) => DONE.test(j.status));
+      const status = allDone ? (anyOk ? "completed" : "failed") : jobs.some((j) => /process|running|generat|progress/.test(j.status)) ? "processing" : g.status === "submitting" ? "queued" : g.status;
+      const next = { ...g, status, previews, jobs, error: allDone && !anyOk ? jobs.map((j) => j.error).filter(Boolean).join("; ") || "Generation failed." : null, updated_at: new Date().toISOString() };
+      const update: Record<string, unknown> = { generation: next };
+      if (status === "completed") {
+        const have = new Set((p.results || []).map((r: any) => r.url));
+        const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
+        update.results = [...(p.results || []), ...add].slice(-24);
+        update.status = "generated";
+      } else if (status === "failed") update.status = "ready";
+      await sb.from("studio_prompts").update(update).eq("id", p.id);
+      res.json({ generation: next });
+    } catch (e: any) {
+      res.status(e.status || 502).json({ error: e.message || "Couldn't read status.", generation: g });
+    }
+  });
+}

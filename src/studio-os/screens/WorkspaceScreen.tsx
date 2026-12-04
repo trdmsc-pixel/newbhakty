@@ -2,8 +2,8 @@
  * Workspace — where the actual production work happens.
  * Left: clients → projects (with prompt + open-task counts).
  * Right: the selected project — its prompts (pushed by Claude through the Studio OS connector,
- * or written here) and its pending tasks. Generation runs in Claude via the Higgsfield / PixVerse
- * MCPs; results are saved back onto the prompt with save_prompt_result.
+ * or written here) and its pending tasks. Generate sends the prompt straight to its MCP on the
+ * account signed in under MCP Connectors; status and previews are read back from the MCP.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -11,16 +11,20 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
+  AlertTriangle, Coins, Loader2, Play, RotateCcw,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
-import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, type ComposerValue } from "../components/PromptComposer";
-import { higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
+import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
+import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
+import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { supabase } from "../../lib/supabase";
 import type { StudioProject, StudioTask } from "../types";
 
 /* ---------- data ---------- */
+type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
+interface Generation { server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any> }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
@@ -28,6 +32,7 @@ interface PromptResult { url: string; thumb?: string; tool?: string; model?: str
 interface PromptRow {
   id: string; code: string; project_id: string; title: string; kind: Kind; tool: Tool; prompt: string; negative: string | null;
   settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
+  generation?: Generation | null;
   source: "studio" | "claude"; created_at: string; updated_at: string;
 }
 
@@ -512,6 +517,31 @@ const PromptCard: React.FC<{
   const [expanded, setExpanded] = useState(false);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [gen, setGen] = useState<Generation | null>(p.generation || null);
+  useEffect(() => { setGen(p.generation || null); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  useEffect(() => {
+    if (!live) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await studioApi<{ generation: Generation | null }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
+        if (!stop && r.generation) setGen(r.generation);
+      } catch { /* keep polling */ }
+    };
+    const t = setInterval(tick, 5000);
+    tick();
+    return () => { stop = true; clearInterval(t); };
+  }, [live, p.id]);
+  const start = async () => {
+    setGen({ server_id: "", server: gen?.server || "", status: "submitting", started_at: new Date().toISOString(), previews: [] });
+    try {
+      await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
+      setGen((g) => (g ? { ...g, status: "queued" } : g));
+    } catch (e: any) {
+      setGen((g) => ({ ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
+    }
+  };
   const long = p.prompt.length > 320;
   const tool = p.tool !== "any" ? TOOLS[p.tool] : null;
   const results = p.results || [];
@@ -573,6 +603,8 @@ const PromptCard: React.FC<{
         </div>
       )}
 
+      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} onRetry={start} onDismiss={() => setGen(null)} />}</AnimatePresence>
+
       {results.length > 0 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {results.slice().reverse().map((r, i) => (
@@ -593,8 +625,9 @@ const PromptCard: React.FC<{
 
       {!editing && (
         <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <Btn tone="primary" size="sm" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":c", claudeGenerate(p))}>
-            {copied === p.id + ":c" ? "Copied" : "Generate with Claude"}
+          <GenerateButton p={p} gen={gen} onStart={start} />
+          <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":c", claudeGenerate(p))}>
+            {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
           <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", fullText(p))}>
             {copied === p.id + ":p" ? "Copied" : "Copy prompt"}
@@ -629,6 +662,95 @@ const PromptCard: React.FC<{
         </div>
       )}
     </motion.article>
+  );
+};
+
+/* ---------- direct MCP generation ---------- */
+const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: () => void }> = ({ p, gen, onStart }) => {
+  const { servers, rows } = useMcpCatalog();
+  const server = servers.find((s) => s.id === p.settings?.mcp) || servers.find((s) => p.tool !== "any" && toolFor(s.name) === p.tool) || servers[0];
+  const models = modelsFor(server, rows, p.kind);
+  const m = models.find((x) => x.id === p.settings?.model || x.hf === p.settings?.model);
+  const secs = parseInt(String(p.settings?.duration || ""), 10) || 5;
+  const cost = p.kind === "video" && m ? creditsFor(m.cps, p.settings?.resolution, secs) : null;
+  const busy = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const go = () => {
+    if (!server) return;
+    const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
+    if (!window.confirm(`Generate ${p.code} on ${server.name}?\n\n${what}${cost ? `\nAbout ${cost.total} ${m?.unit || "credits"} from your ${server.name} account.` : ""}\n\nReferences are sent to ${server.name} first.`)) return;
+    onStart();
+  };
+  return (
+    <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+      title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
+      {busy ? "Generating…" : `Generate${server ? ` on ${server.name}` : ""}`}
+      {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90"><Coins className="w-3 h-3" />{cost.total}</span>}
+    </Btn>
+  );
+};
+
+const GEN_STEPS: { id: GenStatus; label: string }[] = [
+  { id: "submitting", label: "Sending" }, { id: "queued", label: "Queued" }, { id: "processing", label: "Processing" }, { id: "completed", label: "Generated" },
+];
+const GenerationPanel: React.FC<{ gen: Generation; onRetry: () => void; onDismiss: () => void }> = ({ gen, onRetry, onDismiss }) => {
+  const [now, setNow] = useState(Date.now());
+  const live = ["submitting", "queued", "processing"].includes(gen.status);
+  useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
+  const secs = gen.started_at ? Math.max(0, Math.round(((live ? now : new Date(gen.updated_at || now).getTime()) - new Date(gen.started_at).getTime()) / 1000)) : 0;
+  const idx = GEN_STEPS.findIndex((s) => s.id === gen.status);
+  const failed = gen.status === "failed";
+  const previews = gen.previews || [];
+  return (
+    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
+      <div className={`mt-3 rounded-2xl p-3.5 relative overflow-hidden ${live ? "sos-aurora" : ""}`} style={{ background: failed ? "var(--sos-danger-bg)" : "var(--sos-surface-2)" }}>
+        <div className="flex items-center gap-2">
+          <span className="w-7 h-7 rounded-full grid place-items-center shrink-0" style={{ background: failed ? "rgba(220,38,38,.14)" : gen.status === "completed" ? "var(--sos-ok-bg)" : "rgba(91,63,228,.14)", color: failed ? "var(--sos-danger-text)" : gen.status === "completed" ? "var(--sos-ok-text)" : "var(--sos-primary)" }}>
+            {failed ? <AlertTriangle className="w-3.5 h-3.5" /> : gen.status === "completed" ? <Check className="w-3.5 h-3.5" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          </span>
+          <p className="text-[13px] font-semibold" style={{ color: failed ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>
+            {failed ? "Generation failed" : gen.status === "completed" ? "Generated" : GEN_STEPS[idx]?.label || "Working"}{gen.server ? <span className="font-medium" style={{ color: "var(--sos-text-3)" }}> · {gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""}</span> : null}
+          </p>
+          <span className="ml-auto text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
+          {!live && <button type="button" onClick={onDismiss} className="p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Hide"><X className="w-3.5 h-3.5" /></button>}
+        </div>
+        {!failed && (
+          <div className="mt-3 grid grid-cols-4 gap-1.5">
+            {GEN_STEPS.map((s, i) => {
+              const done = i < idx || gen.status === "completed";
+              const on = i === idx && live;
+              return (
+                <div key={s.id}>
+                  <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--sos-border)" }}>
+                    <motion.div className="h-full rounded-full" initial={false} animate={{ width: done ? "100%" : on ? ["15%", "85%", "15%"] : "0%" }}
+                      transition={on ? { duration: 2.4, repeat: Infinity, ease: "easeInOut" } : { duration: 0.4, ease: EASE }}
+                      style={{ background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)" }} />
+                  </div>
+                  <p className="mt-1 text-[10.5px] font-semibold" style={{ color: done || on ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{s.label}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {failed && (
+          <div className="mt-2 flex items-start gap-2">
+            <p className="text-[12px] flex-1 break-words" style={{ color: "var(--sos-danger-text)" }}>{gen.error || "The MCP didn't finish this job."}</p>
+            <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onRetry}>Try again</Btn>
+          </div>
+        )}
+        {previews.length > 0 && (
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {previews.map((u) => (
+              <motion.a key={u} href={u} target="_blank" rel="noreferrer" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}
+                className="relative shrink-0 w-40 h-24 rounded-xl overflow-hidden border" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
+                {/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u) ? <video src={u} muted autoPlay loop playsInline className="w-full h-full object-cover" /> : <><span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span><img src={u} alt="" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></>}
+                {live && <span className="absolute left-1.5 top-1.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-black/55 text-white">Preview</span>}
+              </motion.a>
+            ))}
+          </div>
+        )}
+        {live && previews.length === 0 && <p className="mt-2 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Checking {gen.server || "the MCP"} every few seconds — previews appear here as soon as they're ready. You can leave this page.</p>}
+      </div>
+    </motion.div>
   );
 };
 
