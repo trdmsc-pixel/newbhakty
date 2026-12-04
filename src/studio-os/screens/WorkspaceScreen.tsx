@@ -11,7 +11,7 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
-  AlertTriangle, Coins, Loader2, Play, RotateCcw,
+  AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload,
   Infinity as InfinityIcon, Moon,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
@@ -668,6 +668,9 @@ const PromptCard: React.FC<{
   const [expanded, setExpanded] = useState(false);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null); // what's happening while a result is added
+  const [addErr, setAddErr] = useState<string | null>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
   const [gen, setGen] = useState<Generation | null>(p.generation || null);
   useEffect(() => { setGen(p.generation || null); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
@@ -707,11 +710,40 @@ const PromptCard: React.FC<{
   const tool = p.tool !== "any" ? TOOLS[p.tool] : null;
   const results = p.results || [];
 
-  const saveUrl = () => {
+  const addResult = (url: string, note?: string) => {
+    onPatch({ results: [...results, { url, at: new Date().toISOString(), ...(note ? { note } : {}) }].slice(-24), status: p.status === "approved" ? "approved" : "generated" });
+    setAddUrl(""); setShowAdd(false); setAddErr(null);
+  };
+  // Direct file links are kept as they are; share pages (Google Flow, viewers…) are opened on the server,
+  // their image or video is found and copied into Studio OS storage so it shows and keeps working.
+  const saveUrl = async () => {
     const u = addUrl.trim();
-    if (!/^https:\/\//i.test(u)) return;
-    onPatch({ results: [...results, { url: u, at: new Date().toISOString() }].slice(-24), status: p.status === "approved" ? "approved" : "generated" });
-    setAddUrl(""); setShowAdd(false);
+    if (!/^https:\/\//i.test(u) || adding) return;
+    const direct = /\.(png|jpe?g|webp|gif|avif|mp4|mov|webm)(\?|#|$)/i.test(new URL(u).pathname) && !/(^|\.)flow\.google\.com$/i.test(new URL(u).hostname);
+    if (direct) return addResult(u);
+    setAdding("Fetching the image from that link…"); setAddErr(null);
+    try {
+      const r = await studioApi<{ url: string; kind: string; from_page: boolean }>("/api/studio-os/media/resolve", { body: { url: u, project_id: p.project_id } });
+      addResult(r.url, /flow\.google\.com/i.test(u) ? "Google Flow" : undefined);
+    } catch (e: any) {
+      setAddErr(e.message || "Couldn't read that link.");
+    } finally { setAdding(null); }
+  };
+  const uploadFile = async (file: File | undefined) => {
+    if (!file || !supabase) return;
+    const video = file.type.startsWith("video/");
+    if (!video && !file.type.startsWith("image/")) return setAddErr("Pick an image or video file.");
+    setAdding(`Uploading ${file.name}…`); setAddErr(null);
+    try {
+      const ext = (file.name.split(".").pop() || (video ? "mp4" : "png")).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5);
+      const path = `studio-results/${p.project_id}/${crypto.randomUUID()}.${ext}`;
+      const bucket = video ? "videos" : "images";
+      const { error } = await supabase.storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw error;
+      addResult(supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl, file.name.slice(0, 60));
+    } catch (e: any) {
+      setAddErr("Upload failed — " + (e.message || "try again"));
+    } finally { setAdding(null); if (fileRef.current) fileRef.current.value = ""; }
   };
 
   if (editing) {
@@ -812,14 +844,22 @@ const PromptCard: React.FC<{
             <AnimatePresence mode="wait" initial={false}>
               {showAdd ? (
                 <motion.div key="f" initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: "auto" }} exit={{ opacity: 0, width: 0 }} transition={{ duration: 0.22, ease: EASE }} className="flex items-center gap-1.5 overflow-hidden">
-                  <input autoFocus value={addUrl} onChange={(e) => setAddUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveUrl(); if (e.key === "Escape") setShowAdd(false); }} placeholder="https://… result link" className={`${inputCls} !py-1.5 !rounded-full w-56`} style={inputStyle} />
-                  <Btn tone="primary" size="sm" disabled={!/^https:\/\//i.test(addUrl.trim())} onClick={saveUrl}>Add</Btn>
+                  <input autoFocus value={addUrl} disabled={!!adding} onChange={(e) => { setAddUrl(e.target.value); setAddErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") saveUrl(); if (e.key === "Escape") setShowAdd(false); }} placeholder="Paste any link — file, Flow share…" className={`${inputCls} !py-1.5 !rounded-full w-64`} style={inputStyle} />
+                  <Btn tone="primary" size="sm" disabled={!/^https:\/\//i.test(addUrl.trim()) || !!adding} icon={adding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined} onClick={saveUrl}>{adding ? "Adding" : "Add"}</Btn>
+                  <Btn tone="ghost" size="sm" disabled={!!adding} icon={<Upload className="w-3.5 h-3.5" />} onClick={() => fileRef.current?.click()}>Upload</Btn>
                   <button type="button" onClick={() => setShowAdd(false)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Cancel"><X className="w-4 h-4" /></button>
                 </motion.div>
               ) : (
                 <motion.div key="b" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <Btn tone="ghost" size="sm" icon={<Link2 className="w-3.5 h-3.5" />} onClick={() => setShowAdd(true)}>Add result</Btn>
                 </motion.div>
+              )}
+            </AnimatePresence>
+            <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => uploadFile(e.target.files?.[0])} />
+            <AnimatePresence initial={false}>
+              {(adding || addErr) && (
+                <motion.p key="st" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="mt-1.5 text-[11.5px] text-right max-w-[420px] ml-auto" role="status"
+                  style={{ color: addErr ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>{addErr || adding}</motion.p>
               )}
             </AnimatePresence>
           </div>

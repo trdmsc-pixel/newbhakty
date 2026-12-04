@@ -10,6 +10,7 @@
  * Responses from MCP tools are parsed defensively (structuredContent first, then JSON in text).
  */
 import type { Express, Request, Response } from "express";
+import { randomUUID } from "node:crypto";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
 import { balanceOf, creditTotal } from "./mcpModels.js";
@@ -258,6 +259,62 @@ export function registerPromptGenerateRoutes(app: Express) {
       return res.json({ ok: true, job_ids });
     } catch (e: any) {
       return fail(e.message || "Generation failed.", e.status || 502);
+    }
+  });
+
+  // Turn any result link into a lasting image/video file in Studio OS storage. Direct media links are copied;
+  // share pages (Google Flow "shared/image/…", Drive-style viewers, etc.) are opened and their preview media
+  // (og:image / og:video / twitter:image) is copied instead.
+  app.post("/api/studio-os/media/resolve", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const publicHttps = (raw: string): URL | null => {
+      try {
+        const u = new URL(raw);
+        const host = u.hostname.toLowerCase();
+        if (u.protocol !== "https:" || /^(localhost|.*\.local|.*\.internal)$/.test(host) || /^[\d.]+$/.test(host) || host.includes(":")) return null;
+        return u;
+      } catch { return null; }
+    };
+    const start = publicHttps(String(req.body?.url || "").trim());
+    if (!start) return res.status(400).json({ error: "Paste a public https link." });
+    const UA = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36", accept: "text/html,image/*,video/*;q=0.9,*/*;q=0.8" };
+    const MAX = 48 * 1024 * 1024;
+    const isMedia = (t: string) => /^(image|video)\//i.test(t);
+    try {
+      let mediaUrl: URL = start;
+      let r = await fetch(start, { redirect: "follow", headers: UA, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) return res.status(422).json({ error: `That link answered ${r.status}. If it needs a sign-in, download the file and use Upload instead.` });
+      let type = (r.headers.get("content-type") || "").split(";")[0].trim();
+      if (!isMedia(type)) {
+        const html = (await r.text()).slice(0, 600_000);
+        const meta = (prop: string) =>
+          html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=["']([^"']+)["']`, "i"))?.[1] ||
+          html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${prop}["']`, "i"))?.[1];
+        const found = meta("og:video:secure_url") || meta("og:video:url") || meta("og:video") || meta("og:image:secure_url") || meta("og:image") || meta("twitter:image") || meta("twitter:image:src")
+          || html.match(/<link[^>]+rel=["']image_src["'][^>]*href=["']([^"']+)["']/i)?.[1];
+        const next = found ? publicHttps(new URL(found.replace(/&amp;/g, "&"), r.url || start).toString()) : null;
+        if (!next) return res.status(422).json({ error: "That page doesn't share its image publicly (it may need a sign-in). Download the file from it and use Upload instead." });
+        mediaUrl = next;
+        r = await fetch(next, { redirect: "follow", headers: UA, signal: AbortSignal.timeout(30000) });
+        type = (r.headers.get("content-type") || "").split(";")[0].trim();
+        if (!r.ok || !isMedia(type)) return res.status(422).json({ error: "Found the page, but its image couldn't be read. Download it and use Upload instead." });
+      }
+      const len = Number(r.headers.get("content-length") || 0);
+      if (len > MAX) return res.status(413).json({ error: "That file is over 48 MB — upload a smaller copy." });
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > MAX) return res.status(413).json({ error: "That file is over 48 MB — upload a smaller copy." });
+      const video = /^video\//i.test(type);
+      const ext = (type.split("/")[1] || (video ? "mp4" : "png")).replace("jpeg", "jpg").replace("quicktime", "mov").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "bin";
+      const bucket = video ? "videos" : "images";
+      const path = `studio-results/${String(req.body?.project_id || "misc").replace(/[^\w-]/g, "").slice(0, 40) || "misc"}/${randomUUID()}.${ext}`;
+      const { error } = await sb.storage.from(bucket).upload(path, buf, { contentType: type, upsert: false });
+      if (error) return res.status(502).json({ error: `Couldn't store it: ${error.message}` });
+      const url = sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+      res.json({ url, kind: video ? "video" : "image", source: mediaUrl.toString(), from_page: mediaUrl.toString() !== start.toString() });
+    } catch (e: any) {
+      res.status(502).json({ error: e?.name === "TimeoutError" ? "That link took too long to answer." : e.message || "Couldn't read that link." });
     }
   });
 
