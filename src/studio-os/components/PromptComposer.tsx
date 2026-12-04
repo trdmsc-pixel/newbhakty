@@ -1,0 +1,393 @@
+/**
+ * Prompt composer: unlimited-length editor with live @image1 / @video1 / @audio1 highlighting and
+ * @-autocomplete from the prompt's references, a reference tray that counts against the chosen
+ * model's limits, and the shot settings. References are links or MCP media ids — never stored files.
+ */
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AlertTriangle, AtSign, Check, ExternalLink, Film, Image as ImageIcon, Music2, Plus, X } from "lucide-react";
+import { ActivePill, EASE } from "../motion";
+import { MENTION_RE, MODELS, mentionKey, modelById, nextKey, refUsage, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
+
+export type Kind = "image" | "video";
+export type Tool = "higgsfield" | "pixverse" | "any";
+export interface ComposerValue {
+  title: string; kind: Kind; tool: Tool; prompt: string; negative: string;
+  model: string; aspect: string; duration: string; references: PromptRef[];
+}
+
+const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
+const TYPE_META: Record<RefType, { label: string; icon: React.ReactNode; bg: string; fg: string }> = {
+  image: { label: "Image", icon: <ImageIcon className="w-3.5 h-3.5" />, bg: "rgba(91,63,228,.14)", fg: "#5B3FE4" },
+  video: { label: "Video", icon: <Film className="w-3.5 h-3.5" />, bg: "rgba(37,99,235,.14)", fg: "#1D4FD8" },
+  audio: { label: "Audio", icon: <Music2 className="w-3.5 h-3.5" />, bg: "rgba(217,119,6,.16)", fg: "#9A4A00" },
+};
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]";
+const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
+
+export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost"; icon?: React.ReactNode; size?: "sm" | "md" }> = ({ tone = "soft", icon, size = "md", children, className, ...rest }) => {
+  const reduce = useReducedMotion();
+  return (
+    <motion.button
+      type="button"
+      whileHover={reduce || rest.disabled ? undefined : { scale: 1.035, y: -1 }}
+      whileTap={reduce || rest.disabled ? undefined : { scale: 0.92 }}
+      transition={JELLY}
+      {...(rest as any)}
+      className={`sos-pill-btn sos-shimmer ${tone === "primary" ? "sos-glow-primary" : ""} ${size === "sm" ? "h-8 px-3 text-[12px]" : "h-10 px-4 text-[13px]"} rounded-full font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed ${className || ""}`}
+      style={tone === "primary" ? { background: "var(--sos-primary)", color: "#fff" } : tone === "ghost" ? { background: "transparent", color: "var(--sos-text-2)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
+    >
+      <span className="relative z-[3] inline-flex items-center gap-1.5">{icon}{children}</span>
+    </motion.button>
+  );
+};
+
+export const Pills = <T extends string>({ id, value, options, onChange }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void }) => (
+  <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
+    {options.map((o) => (
+      <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-8 px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
+        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+        <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
+      </button>
+    ))}
+  </div>
+);
+
+/* ---------- highlighted text (read-only) ---------- */
+function splitMentions(text: string) {
+  const out: { t: string; key?: string }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(MENTION_RE)) {
+    const i = m.index ?? 0;
+    if (i > last) out.push({ t: text.slice(last, i) });
+    out.push({ t: m[0], key: mentionKey(m[1], m[2]) });
+    last = i + m[0].length;
+  }
+  if (last < text.length) out.push({ t: text.slice(last) });
+  return out;
+}
+const mentionStyle = (known: boolean, type?: string): React.CSSProperties => {
+  const meta = TYPE_META[(type as RefType) || "image"];
+  return known
+    ? { background: meta.bg, color: meta.fg, borderRadius: 6, boxShadow: `0 0 0 2px ${meta.bg}`, fontWeight: 600 }
+    : { background: "var(--sos-danger-bg)", color: "var(--sos-danger-text)", borderRadius: 6, boxShadow: "0 0 0 2px var(--sos-danger-bg)", fontWeight: 600 };
+};
+
+export const MentionText: React.FC<{ text: string; refs: PromptRef[]; className?: string; style?: React.CSSProperties }> = ({ text, refs, className, style }) => {
+  const keys = new Set(refs.map((r) => r.key));
+  return (
+    <p className={className} style={style}>
+      {splitMentions(text).map((p, i) => (p.key ? <span key={i} style={mentionStyle(keys.has(p.key), p.key.replace(/\d+$/, ""))} title={keys.has(p.key) ? refs.find((r) => r.key === p.key)?.label || p.key : `${p.key} isn't attached`}>{p.t}</span> : <React.Fragment key={i}>{p.t}</React.Fragment>))}
+    </p>
+  );
+};
+
+/* ---------- editor with highlight backdrop + @ autocomplete ---------- */
+const EDITOR_TEXT = "text-[14px] leading-[1.7] px-4 py-3.5 whitespace-pre-wrap break-words font-[inherit] tracking-normal";
+
+export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => void; refs: PromptRef[]; placeholder?: string; autoFocus?: boolean; onRequestRef?: (t: RefType) => void }> = ({ value, onChange, refs, placeholder, autoFocus, onRequestRef }) => {
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const [menu, setMenu] = useState<{ start: number; query: string; x: number; y: number } | null>(null);
+  const mirror = useRef<HTMLDivElement>(null);
+  const [hi, setHi] = useState(0);
+  const keys = new Set(refs.map((r) => r.key));
+
+  useLayoutEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 168)}px`;
+  }, [value]);
+
+  const options = useMemo(() => {
+    if (!menu) return [];
+    const q = menu.query.toLowerCase().replace(/\s/g, "");
+    return refs.filter((r) => !q || r.key.startsWith(q) || (r.label || "").toLowerCase().includes(q));
+  }, [menu, refs]);
+
+  const detect = () => {
+    const el = ta.current;
+    if (!el) return;
+    const upto = el.value.slice(0, el.selectionStart);
+    const m = /@([a-z]*\s?\d*)$/i.exec(upto);
+    if (m && (m.index === 0 || /\s|[(\[,]/.test(upto[m.index - 1]))) {
+      // Measure where the "@" sits by laying the text out in an invisible mirror with the same metrics.
+      let x = 16, y = 40;
+      const mr = mirror.current;
+      if (mr) {
+        mr.textContent = el.value.slice(0, m.index);
+        const mark = document.createElement("span");
+        mark.textContent = "@";
+        mr.appendChild(mark);
+        x = mark.offsetLeft;
+        y = mark.offsetTop + mark.offsetHeight + 6;
+      }
+      const maxX = Math.max(8, el.clientWidth - 300);
+      setMenu({ start: m.index, query: m[1], x: Math.min(Math.max(8, x - 8), maxX), y });
+      setHi(0);
+    } else setMenu(null);
+  };
+  const insert = (key: string) => {
+    const el = ta.current;
+    if (!el || !menu) return;
+    const before = value.slice(0, menu.start);
+    const after = value.slice(el.selectionStart);
+    const next = `${before}@${key}${after.startsWith(" ") ? "" : " "}${after}`;
+    onChange(next);
+    setMenu(null);
+    const pos = before.length + key.length + 2;
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(pos, pos); });
+  };
+
+  const chars = value.length;
+  const words = value.trim() ? value.trim().split(/\s+/).length : 0;
+  const missing = Array.from(new Set(splitMentions(value).filter((p) => p.key && !keys.has(p.key)).map((p) => p.key!)));
+
+  return (
+    <div className="relative">
+      <div className="relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+        <div aria-hidden className={`absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`} style={{ color: "var(--sos-text-1)" }}>
+          {value ? splitMentions(value).map((p, i) => (p.key ? <span key={i} style={mentionStyle(keys.has(p.key), p.key.replace(/\d+$/, ""))}>{p.t}</span> : <React.Fragment key={i}>{p.t}</React.Fragment>)) : <span style={{ color: "var(--sos-text-3)" }}>{placeholder}</span>}
+          {"​"}
+        </div>
+        <div ref={mirror} aria-hidden className={`absolute inset-0 invisible pointer-events-none overflow-hidden ${EDITOR_TEXT}`} />
+        <textarea
+          ref={ta}
+          autoFocus={autoFocus}
+          value={value}
+          spellCheck
+          onChange={(e) => { onChange(e.target.value); requestAnimationFrame(detect); }}
+          onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) detect(); }}
+          onClick={detect}
+          onBlur={() => setTimeout(() => setMenu(null), 150)}
+          onKeyDown={(e) => {
+            if (!menu) return;
+            if (e.key === "Escape") { setMenu(null); return; }
+            if (!options.length) return;
+            if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => (h + 1) % options.length); }
+            if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => (h - 1 + options.length) % options.length); }
+            if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insert(options[hi].key); }
+          }}
+          className={`relative block w-full bg-transparent outline-none resize-none overflow-hidden ${EDITOR_TEXT}`}
+          style={{ color: "transparent", caretColor: "var(--sos-text-1)" }}
+        />
+      </div>
+
+      <AnimatePresence>
+        {menu && (
+          <motion.div initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.16, ease: EASE }}
+            className="absolute z-30 w-[min(300px,calc(100%-16px))] p-1.5 rounded-2xl border max-h-[280px] overflow-y-auto" style={{ left: menu.x, top: menu.y, background: "var(--sos-surface)", borderColor: "var(--sos-border)", boxShadow: "var(--sos-shadow-hover)" }}>
+            <p className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--sos-text-3)" }}>References</p>
+            {options.length === 0 && (
+              <div className="px-2 pb-1.5 text-[12.5px]" style={{ color: "var(--sos-text-2)" }}>
+                No matching reference.
+                {onRequestRef && <span className="inline-flex gap-1 ml-1">{(["image", "video", "audio"] as RefType[]).map((t) => <button key={t} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setMenu(null); onRequestRef(t); }} className="font-semibold underline" style={{ color: "var(--sos-primary)" }}>+{t}</button>)}</span>}
+              </div>
+            )}
+            {options.map((r, i) => (
+              <button key={r.key} type="button" onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => insert(r.key)}
+                className="relative w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-left">
+                {hi === i && <motion.span layoutId="mention-hi" className="absolute inset-0 rounded-xl" style={{ background: "var(--sos-surface-2)" }} transition={{ duration: 0.15, ease: EASE }} />}
+                <RefThumb r={r} size={32} />
+                <span className="relative min-w-0 flex-1">
+                  <span className="block text-[13px] font-semibold" style={{ color: TYPE_META[r.type].fg }}>@{r.key}</span>
+                  <span className="block text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>{r.label || r.url || r.media_id}</span>
+                </span>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 px-1 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
+        <span className="inline-flex items-center gap-1"><AtSign className="w-3 h-3" /> Type @ to mention a reference</span>
+        <span className="sos-tabular">{words} words · {chars.toLocaleString()} characters · no limit</span>
+        {missing.length > 0 && <span className="inline-flex items-center gap-1 font-semibold" style={{ color: "var(--sos-danger-text)" }}><AlertTriangle className="w-3 h-3" /> Not attached: {missing.map((k) => `@${k}`).join(", ")}</span>}
+      </div>
+    </div>
+  );
+};
+
+/* ---------- references ---------- */
+export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 56 }) => {
+  const meta = TYPE_META[r.type];
+  const s = { width: size, height: size };
+  if (r.url && r.type === "image") return (
+    <span className="relative rounded-xl overflow-hidden shrink-0 grid place-items-center" style={{ ...s, background: meta.bg, color: meta.fg }}>
+      {meta.icon}
+      <img src={r.url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+    </span>
+  );
+  if (r.url && r.type === "video") return <video src={r.url} muted playsInline preload="metadata" className="relative rounded-xl object-cover shrink-0" style={s} />;
+  return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
+};
+
+export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled }) => {
+  const [adding, setAdding] = useState<RefType | null>(null);
+  const [link, setLink] = useState("");
+  const [label, setLabel] = useState("");
+  const [source, setSource] = useState("link");
+  React.useEffect(() => { if (addType) { setAdding(addType); onAddTypeHandled?.(); } }, [addType, onAddTypeHandled]);
+  const u = refUsage(refs, model);
+  const editable = Boolean(onChange);
+  const isUrl = /^https:\/\/\S+$/.test(link.trim());
+
+  const add = () => {
+    if (!adding || !link.trim()) return;
+    const r: PromptRef = { key: nextKey(refs, adding), type: adding, label: label.trim() || undefined, source };
+    if (isUrl) r.url = link.trim(); else r.media_id = link.trim();
+    onChange?.([...refs, r]);
+    setLink(""); setLabel(""); setAdding(null);
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {(["image", "video", "audio"] as RefType[]).map((t) => {
+          const lim = model.limits[t];
+          if (lim === 0 && !u.count[t]) return null;
+          const over = u.count[t] > lim;
+          const pct = Math.min(100, lim >= 99 ? (u.count[t] ? 20 : 0) : (u.count[t] / Math.max(lim, 1)) * 100);
+          return (
+            <button key={t} type="button" disabled={!editable || u.count[t] >= lim} onClick={() => setAdding(adding === t ? null : t)}
+              className="sos-pill-btn relative h-9 pl-2.5 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 overflow-hidden disabled:cursor-default"
+              style={{ background: over ? "var(--sos-danger-bg)" : "var(--sos-surface-2)", color: over ? "var(--sos-danger-text)" : "var(--sos-text-1)", boxShadow: adding === t ? `inset 0 0 0 1.5px ${TYPE_META[t].fg}` : undefined }}>
+              <span className="absolute left-0 bottom-0 h-[3px] transition-all duration-500" style={{ width: `${pct}%`, background: TYPE_META[t].fg, opacity: 0.6 }} />
+              <span className="w-5 h-5 rounded-full grid place-items-center" style={{ background: TYPE_META[t].bg, color: TYPE_META[t].fg }}>{TYPE_META[t].icon}</span>
+              {TYPE_META[t].label}s <span className="sos-tabular" style={{ color: over ? "inherit" : "var(--sos-text-3)" }}>{u.count[t]}{lim < 99 ? `/${lim}` : ""}</span>
+              {editable && u.count[t] < lim && <Plus className="w-3.5 h-3.5 opacity-60" />}
+            </button>
+          );
+        })}
+        <span className="text-[11.5px] sos-tabular" style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
+          {model.total != null ? `${u.total}/${model.total} total · ` : ""}{model.label}{!model.verified ? " (check limits)" : ""}
+        </span>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {adding && editable && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
+            <div className="rounded-2xl p-3 grid gap-2 sm:grid-cols-[1fr_180px_130px_auto] items-center" style={{ background: "var(--sos-surface-2)" }}>
+              <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={`${TYPE_META[adding].label} link (https://…) or MCP media id`} className={`${inputCls} !py-2`} style={inputStyle} />
+              <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Label — e.g. Hero face" className={`${inputCls} !py-2`} style={inputStyle} />
+              <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} !py-2`} style={inputStyle}>
+                <option value="link">Link</option><option value="higgsfield">Higgsfield</option><option value="pixverse">PixVerse</option>
+              </select>
+              <div className="flex gap-1.5 justify-end">
+                <Btn size="sm" tone="primary" icon={<Plus className="w-3.5 h-3.5" />} disabled={!link.trim()} onClick={add}>Add @{nextKey(refs, adding)}</Btn>
+                <button type="button" onClick={() => setAdding(null)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Cancel"><X className="w-4 h-4" /></button>
+              </div>
+              <p className="sm:col-span-4 text-[11px]" style={{ color: "var(--sos-text-3)" }}>Only the link or the generator's media id is saved — the file stays in Higgsfield / PixVerse.</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {refs.length > 0 && (
+        <motion.div layout className="flex gap-2 overflow-x-auto pb-1">
+          <AnimatePresence initial={false}>
+            {refs.map((r) => (
+              <motion.div key={r.key} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
+                className="group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+                <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
+                  <div className="relative w-full h-[76px] rounded-xl overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
+                    {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
+                      r.url && r.type === "video" ? <video src={r.url} muted playsInline preload="metadata" className="w-full h-full object-cover" /> :
+                        <span className="w-full h-full grid place-items-center" style={{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
+                    <span className="absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center text-white" style={{ background: TYPE_META[r.type].fg }}>@{r.key}</span>
+                  </div>
+                  <p className="mt-1 px-0.5 text-[11.5px] font-medium truncate" style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
+                </button>
+                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="absolute right-8 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
+                {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className="absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </motion.div>
+      )}
+      {model.note && editable && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{model.note}</p>}
+    </div>
+  );
+};
+
+/* ---------- duration: 1–30 s, snaps to every second ---------- */
+export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number }> = ({ value, onChange, max = 30 }) => {
+  const pct = ((value - 1) / (max - 1)) * 100;
+  return (
+    <div className="rounded-2xl px-4 pt-3 pb-2.5" style={{ background: "var(--sos-surface-2)" }}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Duration</span>
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => onChange(Math.max(1, value - 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second less">−</button>
+          <motion.span key={value} initial={{ scale: 0.85, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={JELLY} className="min-w-[52px] text-center text-[15px] font-bold sos-tabular" style={{ color: "var(--sos-primary)" }}>{value}s</motion.span>
+          <button type="button" onClick={() => onChange(Math.min(max, value + 1))} className="w-7 h-7 rounded-full grid place-items-center text-[15px] font-semibold active:scale-90 transition-transform" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }} aria-label="One second more">+</button>
+        </div>
+      </div>
+      <div className="relative h-7 flex items-center">
+        <div className="absolute inset-x-0 h-2 rounded-full" style={{ background: "var(--sos-border)" }} />
+        <motion.div className="absolute left-0 h-2 rounded-full" animate={{ width: `${pct}%` }} transition={{ duration: 0.18, ease: EASE }} style={{ background: "linear-gradient(90deg,#8B6CFF,#5B3FE4)", boxShadow: "0 4px 12px -4px rgba(91,63,228,.6)" }} />
+        <input type="range" min={1} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Duration in seconds" className="sos-duration relative w-full h-7 appearance-none bg-transparent cursor-pointer" />
+      </div>
+      <div className="relative h-4 mt-0.5">
+        {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+          <button key={n} type="button" onClick={() => onChange(n)} className="absolute -translate-x-1/2 flex flex-col items-center" style={{ left: `${((n - 1) / (max - 1)) * 100}%` }} aria-label={`${n} seconds`}>
+            <span className="w-px rounded-full" style={{ height: n % 5 === 0 || n === 1 ? 7 : 4, background: n <= value ? "var(--sos-primary)" : "var(--sos-text-3)", opacity: n <= value ? 0.8 : 0.35 }} />
+            {(n === 1 || n % 5 === 0) && <span className="text-[9.5px] font-semibold sos-tabular mt-px" style={{ color: n === value ? "var(--sos-primary)" : "var(--sos-text-3)" }}>{n}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ---------- full composer ---------- */
+export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void }> = ({ initial, codeLabel, heading, saveLabel, onSave, onCancel }) => {
+  const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance-2.5", aspect: "16:9", duration: "5s", references: [], ...initial });
+  const [busy, setBusy] = useState(false);
+  const [askRef, setAskRef] = useState<RefType | null>(null);
+  const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
+  const model = modelById(v.model);
+  const u = refUsage(v.references, model);
+  const models = MODELS.filter((m) => m.kind === v.kind || m.id === "any");
+  const mention = (key: string) => set("prompt", `${v.prompt}${v.prompt && !/\s$/.test(v.prompt) ? " " : ""}@${key} `);
+
+  return (
+    <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
+      <span className="sos-orb" style={{ width: 200, height: 200, right: -70, top: -90, background: "rgba(124,92,255,.25)" }} />
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{heading} <span className="text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{codeLabel}</span></h3>
+        <button type="button" onClick={onCancel} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
+      </div>
+      <div className="grid gap-3">
+        <div className="grid lg:grid-cols-[1fr_auto_auto] gap-2.5 items-center">
+          <input value={v.title} onChange={(e) => set("title", e.target.value)} placeholder="Title — e.g. Opening wide shot" className={inputCls} style={inputStyle} />
+          <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k, model: modelById(x.model).kind === k || x.model === "any" ? x.model : MODELS.find((m) => m.kind === k)!.id }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
+          <Pills id={`${codeLabel}-tool`} value={v.tool} onChange={(t) => set("tool", t)} options={[{ id: "any", label: "Any" }, { id: "higgsfield", label: "Higgsfield" }, { id: "pixverse", label: "PixVerse" }]} />
+        </div>
+        <div className="grid sm:grid-cols-2 gap-2.5">
+          <select value={v.model} onChange={(e) => set("model", e.target.value)} className={inputCls} style={inputStyle} aria-label="Model">
+            {models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.via}</option>)}
+          </select>
+          <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
+            {["16:9", "9:16", "1:1", "4:5", "21:9"].map((a) => <option key={a}>{a}</option>)}
+          </select>
+        </div>
+
+        {v.kind === "video" && <DurationSlider value={parseInt(v.duration, 10) || 5} onChange={(n) => set("duration", `${n}s`)} />}
+
+        <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
+
+        <MentionEditor value={v.prompt} onChange={(p) => set("prompt", p)} refs={v.references} autoFocus onRequestRef={(t) => setAskRef(t)}
+          placeholder="Describe the shot — subject, action, camera, lens, light, mood. Mention references with @image1, @video1, @audio1…" />
+        <input value={v.negative} onChange={(e) => set("negative", e.target.value)} placeholder="Negative prompt (optional)" className={inputCls} style={inputStyle} />
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          {(u.over.length > 0 || u.overTotal) && <span className="mr-auto text-[12px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-danger-text)" }}><AlertTriangle className="w-3.5 h-3.5" /> More references than {model.label} takes</span>}
+          <Btn tone="ghost" onClick={onCancel}>Cancel</Btn>
+          <Btn tone="primary" icon={busy ? undefined : <Check className="w-4 h-4" />} disabled={!v.prompt.trim() || busy} onClick={async () => { setBusy(true); try { await onSave(v); } finally { setBusy(false); } }}>{busy ? "Saving…" : saveLabel}</Btn>
+        </div>
+      </div>
+    </div>
+  );
+};
+

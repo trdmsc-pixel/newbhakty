@@ -11,7 +11,7 @@
 import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import { getServiceSupabase } from "../studioOsRoutes.js";
+import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { createTask, loadStudioCtx, logActivity, type StudioCtx } from "../phase3/studioData.js";
 import { recomputeProjectForecast } from "../phase4/routes.js";
 import { STATUSES, TYPES, createClient, createProjectWithGates, findClient } from "./mailScan.js";
@@ -32,6 +32,31 @@ function limited(key: string, max: number, ms: number) {
 }
 
 const str = (description: string, extra: Record<string, unknown> = {}) => ({ type: "string", description, ...extra });
+const REF_SCHEMA = {
+  type: "array",
+  description: "References used by the prompt. key is how the prompt mentions it (image1, video2, audio1). Give a public https url or the MCP's media id — files are not stored in Studio OS.",
+  items: {
+    type: "object",
+    required: ["key"],
+    properties: {
+      key: { type: "string" }, type: { type: "string", enum: ["image", "video", "audio"] }, url: { type: "string" },
+      media_id: { type: "string" }, source: { type: "string" }, label: { type: "string" },
+    },
+  },
+};
+function cleanRefs(v: unknown) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 60).flatMap((r: any) => {
+    const key = String(r?.key || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+    const m = /^(image|video|audio)\d+$/.exec(key);
+    if (!m) return [];
+    const url = typeof r.url === "string" && /^https:\/\/\S+$/.test(r.url) ? r.url : undefined;
+    const media_id = typeof r.media_id === "string" ? r.media_id.slice(0, 200) : undefined;
+    if (!url && !media_id) return [];
+    return [{ key, type: m[1], url, media_id, source: typeof r.source === "string" ? r.source.slice(0, 40) : undefined, label: typeof r.label === "string" ? r.label.slice(0, 120) : undefined }];
+  });
+}
+
 const TOOLS = [
   {
     name: "get_studio_overview",
@@ -155,6 +180,62 @@ const TOOLS = [
         title: str("New title"),
       },
     },
+  },
+  {
+    name: "list_prompts",
+    description: "List image/video prompts in the Studio OS Workspace (optionally for one project or status), with their references and saved results.",
+    inputSchema: { type: "object", properties: { project_code: str("Project code"), status: str("Prompt status", { enum: ["draft", "ready", "generating", "generated", "approved"] }) } },
+  },
+  {
+    name: "add_prompts",
+    description: "Push prompts into a project's Workspace in Studio OS (max 50 per call). Prompt text has no length limit. Mention references inside the prompt as @image1, @video1, @audio1 and pass them in references.",
+    inputSchema: {
+      type: "object",
+      required: ["project_code", "prompts"],
+      properties: {
+        project_code: str("Project code from get_studio_overview"),
+        prompts: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["title", "prompt"],
+            properties: {
+              title: str("Short shot title"), prompt: str("Full prompt text"), negative: str("Negative prompt"),
+              kind: str("image or video", { enum: ["image", "video"] }), tool: str("Generator", { enum: ["higgsfield", "pixverse", "any"] }),
+              model: str("Model, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 5s"), resolution: str("e.g. 1080p"),
+              tags: { type: "array", items: { type: "string" } },
+              references: REF_SCHEMA,
+            },
+          },
+        },
+      },
+    },
+  },
+  {
+    name: "update_prompt",
+    description: "Update a Workspace prompt by code (e.g. ABC-P3): title, prompt, negative, status or references (replaces the list).",
+    inputSchema: {
+      type: "object",
+      required: ["prompt_code"],
+      properties: {
+        prompt_code: str("Prompt code"), title: str("Title"), prompt: str("Prompt text"), negative: str("Negative prompt"),
+        status: str("Status", { enum: ["draft", "ready", "generating", "generated", "approved"] }), references: REF_SCHEMA,
+      },
+    },
+  },
+  {
+    name: "save_prompt_result",
+    description: "Save a generated image/video link (from the Higgsfield/PixVerse MCP) onto a Workspace prompt and mark it generated.",
+    inputSchema: {
+      type: "object",
+      required: ["prompt_code", "url"],
+      properties: { prompt_code: str("Prompt code"), url: str("Public https link to the result"), kind: str("image or video", { enum: ["image", "video"] }), note: str("Short note, e.g. model + seed") },
+    },
+  },
+  {
+    name: "list_studios",
+    description: "List the generation MCP servers (studios) registered in Studio OS, e.g. PixVerse, with their URLs.",
+    inputSchema: { type: "object", properties: {} },
   },
 ];
 
@@ -371,7 +452,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
     }
 
     case "list_prompts": {
-      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, results, project_id").is("archived_at", null).order("position").limit(300);
+      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, references, results, project_id").is("archived_at", null).order("position").limit(300);
       if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
       if (a.status) q = q.eq("status", a.status);
       const { data, error } = await q;
@@ -388,8 +469,10 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       let n = (existing || []).reduce((m: number, r: any) => Math.max(m, Number(String(r.code).split("-P").pop()) || 0), 0);
       let pos = (existing || []).reduce((m: number, r: any) => Math.max(m, r.position || 0), 0);
       const clean = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
-      const rows = list.filter((x: any) => clean(x?.prompt, 8000) && clean(x?.title, 160)).map((x: any) => ({
-        code: `${p.code.toUpperCase()}-P${++n}`, project_id: p.id, title: clean(x.title, 160)!, prompt: clean(x.prompt, 8000)!,
+      const full = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined); // prompts have no length limit
+      const rows = list.filter((x: any) => full(x?.prompt) && clean(x?.title, 160)).map((x: any) => ({
+        code: `${p.code.toUpperCase()}-P${++n}`, project_id: p.id, title: clean(x.title, 160)!, prompt: full(x.prompt)!,
+        references: cleanRefs(x.references),
         kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
         negative: clean(x.negative, 2000) || null, tags: Array.isArray(x.tags) ? x.tags.filter((t: any) => typeof t === "string").slice(0, 12) : [],
         settings: Object.fromEntries(["model", "aspect", "duration", "resolution"].map((k) => [k, clean(x[k], 60)]).filter(([, v]) => v)),
@@ -404,11 +487,18 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
     case "update_prompt": {
       const patch: Record<string, unknown> = {};
       for (const k of ["title", "prompt", "negative", "status"]) if (typeof a[k] === "string" && a[k].trim()) patch[k] = a[k].trim();
+      if (Array.isArray(a.references)) patch.references = cleanRefs(a.references);
       if (!Object.keys(patch).length) throw new Error("Nothing to update");
       const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) throw new Error(`No prompt ${a.prompt_code}`);
       return data;
+    }
+
+    case "list_studios": {
+      const { data, error } = await sb.from("studio_mcp_servers").select("name, url, transport, auth, capabilities, enabled").order("position");
+      if (error) throw new Error(error.message);
+      return data || [];
     }
 
     case "save_prompt_result": {
@@ -449,7 +539,42 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
 const INSTRUCTIONS =
   "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told.";
 
+/** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
+async function probeMcp(url: string) {
+  const started = Date.now();
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(7000),
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "studio-os-status", version: "1.0.0" } } }),
+    });
+    const ms = Date.now() - started;
+    const oauth = r.status === 401 && /bearer|resource_metadata/i.test(r.headers.get("www-authenticate") || "");
+    let state: "online" | "auth" | "degraded" | "down" = "degraded";
+    if (r.ok) state = "online";
+    else if (oauth || r.status === 401 || r.status === 403) state = "auth";
+    else if (r.status >= 500) state = "down";
+    r.body?.cancel().catch(() => {});
+    return { state, http: r.status, ms, oauth };
+  } catch (e: any) {
+    return { state: "down" as const, http: 0, ms: Date.now() - started, error: e?.name === "TimeoutError" ? "Timed out" : "Unreachable" };
+  }
+}
+
 export function registerClaudeMcpRoutes(app: Express) {
+  // Status of the registered generation MCPs (Studios). Only probes URLs saved in studio_mcp_servers.
+  app.get("/api/studio-os/mcp-status", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const { data } = await sb.from("studio_mcp_servers").select("id, url").eq("enabled", true).limit(20);
+    const rows = (data || []).filter((r: any) => /^https:\/\//.test(r.url));
+    const results = await Promise.all(rows.map(async (r: any) => ({ id: r.id, ...(await probeMcp(r.url)), checked_at: new Date().toISOString() })));
+    res.json({ results });
+  });
+
   app.get("/api/mcp/:token", (_req, res) => res.status(405).set("Allow", "POST").json({ error: "Use POST (MCP Streamable HTTP)." }));
   app.delete("/api/mcp/:token", (_req, res) => res.status(405).json({ error: "Stateless server." }));
 

@@ -1,0 +1,191 @@
+/**
+ * Studios — the generation MCP servers the studio works with (PixVerse, Higgsfield, …).
+ * Each is connected once in Claude as a custom connector (OAuth); Studio OS keeps the list so the
+ * team and Claude (list_studios) know which generators are available. Owners can add more.
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Check, ChevronDown, Copy, ExternalLink, Pencil, Plug, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { formatDistanceToNowStrict } from "date-fns";
+import { studioApi } from "../api";
+import { supabase } from "../../lib/supabase";
+import { EASE } from "../motion";
+import { Btn } from "./PromptComposer";
+
+interface Studio { id: string; name: string; url: string; transport: "streamable_http" | "sse"; auth: "oauth" | "none" | "api_key"; capabilities: string[]; website: string | null; notes: string | null; enabled: boolean; position: number }
+
+const GRADIENTS = ["linear-gradient(135deg,#8B6CFF,#5B3FE4 55%,#4338CA)", "linear-gradient(135deg,#34D399,#0EA5E9)", "linear-gradient(135deg,#FBBF24,#F97316)", "linear-gradient(135deg,#F472B6,#8B5CF6)", "linear-gradient(135deg,#60A5FA,#2563EB)"];
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_rgba(91,63,228,0.12)]";
+const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
+const TRANSPORT = { streamable_http: "Streamable HTTP", sse: "SSE" };
+const AUTH = { oauth: "OAuth", none: "No auth", api_key: "API key" };
+type Health = { state: "online" | "auth" | "degraded" | "down"; http: number; ms: number; error?: string; checked_at: string };
+const HEALTH: Record<Health["state"] | "checking" | "unknown", { label: string; bg: string; fg: string; hint: string }> = {
+  online: { label: "Online", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", hint: "Server answered." },
+  auth: { label: "Online · sign-in", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", hint: "Server is up and asks for OAuth — normal. Claude uses your signed-in connector." },
+  degraded: { label: "Unexpected reply", bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)", hint: "Reachable, but the reply wasn't MCP-like. Check the URL." },
+  down: { label: "Down", bg: "var(--sos-danger-bg)", fg: "var(--sos-danger-text)", hint: "Couldn't reach the server." },
+  checking: { label: "Checking…", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)", hint: "" },
+  unknown: { label: "Not checked", bg: "var(--sos-surface-2)", fg: "var(--sos-text-3)", hint: "" },
+};
+const EMPTY = { name: "", url: "", transport: "streamable_http" as Studio["transport"], auth: "oauth" as Studio["auth"], caps: "video, image", website: "" };
+
+export const StudiosPanel: React.FC<{ isOwner: boolean; pushToast?: (m: string, t?: "success" | "info" | "warn") => void }> = ({ isOwner, pushToast }) => {
+  const [list, setList] = useState<Studio[]>([]);
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("sos-studios-open") !== "0"; } catch { return true; } });
+  const [adding, setAdding] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [health, setHealth] = useState<Record<string, Health>>({});
+  const [checking, setChecking] = useState(false);
+
+  const check = useCallback(async () => {
+    setChecking(true);
+    try {
+      const r = await studioApi<{ results: (Health & { id: string })[] }>("/api/studio-os/mcp-status");
+      setHealth(Object.fromEntries(r.results.map((x) => [x.id, x])));
+    } catch { /* offline or not owner */ }
+    setChecking(false);
+  }, []);
+  useEffect(() => { if (isOwner) check(); }, [isOwner, check]);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from("studio_mcp_servers").select("*").order("position").order("created_at");
+    if (data) setList(data as Studio[]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { try { localStorage.setItem("sos-studios-open", open ? "1" : "0"); } catch { /* */ } }, [open]);
+
+  const copy = async (k: string, t: string) => { try { await navigator.clipboard.writeText(t); setCopied(k); setTimeout(() => setCopied(null), 1400); } catch { /* */ } };
+  const startEdit = (st: Studio) => { setEditId(st.id); setAdding(true); setOpen(true); setForm({ name: st.name, url: st.url, transport: st.transport, auth: st.auth, caps: st.capabilities.join(", "), website: st.website || "" }); };
+  const closeForm = () => { setAdding(false); setEditId(null); setForm(EMPTY); };
+  const add = async () => {
+    const url = form.url.trim();
+    if (!form.name.trim() || !/^https:\/\/\S+$/.test(url)) { pushToast?.("Name and an https URL are needed", "warn"); return; }
+    const row = {
+      name: form.name.trim(), url, transport: form.transport, auth: form.auth, website: /^https:\/\/\S+$/.test(form.website.trim()) ? form.website.trim() : null,
+      capabilities: form.caps.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean).slice(0, 8),
+    };
+    const q = editId ? supabase.from("studio_mcp_servers").update(row).eq("id", editId) : supabase.from("studio_mcp_servers").insert({ ...row, position: list.length + 1 });
+    const { data, error } = await q.select("*").single();
+    if (error) { pushToast?.(error.message.includes("duplicate") ? "That server is already listed" : "Couldn't save — " + error.message, "warn"); return; }
+    setList((l) => (editId ? l.map((x) => (x.id === editId ? (data as Studio) : x)) : [...l, data as Studio]));
+    pushToast?.(editId ? `${row.name} updated` : `${row.name} added — now connect it in Claude`, "success");
+    closeForm();
+    check();
+  };
+  const toggle = async (s: Studio) => {
+    setList((l) => l.map((x) => (x.id === s.id ? { ...x, enabled: !x.enabled } : x)));
+    await supabase.from("studio_mcp_servers").update({ enabled: !s.enabled }).eq("id", s.id);
+  };
+  const remove = async (s: Studio) => {
+    if (!window.confirm(`Remove ${s.name} from Studios? (It stays connected in Claude until you remove it there.)`)) return;
+    setList((l) => l.filter((x) => x.id !== s.id));
+    await supabase.from("studio_mcp_servers").delete().eq("id", s.id);
+  };
+
+  return (
+    <section className="sos-card p-4 md:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-3 text-left min-w-0">
+          <span className="w-10 h-10 rounded-2xl grid place-items-center shrink-0" style={{ background: "linear-gradient(135deg,#F3EEFF,#E6EEFF)", color: "var(--sos-primary)" }}><Plug className="w-5 h-5" /></span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
+              MCP Connectors <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full sos-tabular" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{list.filter((s) => s.enabled).length}</span>
+            </span>
+            <span className="block text-[12.5px] truncate" style={{ color: "var(--sos-text-2)" }}>Generation MCPs Claude uses for your prompts · live status</span>
+          </span>
+          <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.25, ease: EASE }} style={{ color: "var(--sos-text-3)" }}><ChevronDown className="w-4 h-4" /></motion.span>
+        </button>
+        {isOwner && (
+          <div className="flex items-center gap-2 shrink-0">
+            <Btn size="sm" icon={<RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />} disabled={checking} onClick={() => { setOpen(true); check(); }}>{checking ? "Checking" : "Check status"}</Btn>
+            <button type="button" onClick={() => { setOpen(true); if (adding && !editId) closeForm(); else { setEditId(null); setForm(EMPTY); setAdding(true); } }} className="sos-jelly inline-flex items-center gap-1.5 h-9 px-3.5 text-[12.5px]"><Plus className="w-4 h-4" /> Add MCP</button>
+          </div>
+        )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: EASE }} className="overflow-hidden">
+            <div className="pt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 sos-stagger">
+              {list.map((s, i) => (
+                <div key={s.id} className="sos-row group relative rounded-2xl border p-3.5" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)", opacity: s.enabled ? 1 : 0.55 }}>
+                  <div className="flex items-start gap-3">
+                    <span className="sos-row-thumb w-11 h-11 rounded-xl grid place-items-center text-white text-[16px] font-bold shrink-0" style={{ background: GRADIENTS[i % GRADIENTS.length], boxShadow: "0 8px 18px -10px rgba(91,63,228,.7)" }}>{s.name.slice(0, 1).toUpperCase()}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{s.name}</p>
+                        {(() => {
+                          const h = health[s.id];
+                          const key = !s.enabled ? "unknown" : checking && !h ? "checking" : h ? h.state : "unknown";
+                          const m = HEALTH[key];
+                          return (
+                            <span className="ml-auto inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[10.5px] font-semibold whitespace-nowrap" style={{ background: m.bg, color: m.fg }}
+                              title={h ? `${m.hint} HTTP ${h.http || "—"} · ${h.ms} ms · ${formatDistanceToNowStrict(new Date(h.checked_at))} ago` : !s.enabled ? "Paused" : m.hint}>
+                              {(key === "online" || key === "auth") && <span className="sos-live-dot" />}
+                              {!s.enabled ? "Paused" : m.label}{h && (key === "online" || key === "auth") ? <span className="sos-tabular opacity-70">{h.ms}ms</span> : null}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                      <button type="button" onClick={() => copy(s.id, s.url)} className="mt-0.5 max-w-full inline-flex items-center gap-1 text-[11.5px] font-mono truncate hover:underline" style={{ color: "var(--sos-text-3)" }} title="Copy server URL">
+                        <span className="truncate">{s.url.replace(/^https:\/\//, "")}</span>{copied === s.id ? <Check className="w-3 h-3 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
+                      </button>
+                      <div className="flex flex-wrap gap-1 mt-2">
+                        {[TRANSPORT[s.transport], AUTH[s.auth], ...s.capabilities].map((c) => (
+                          <span key={c} className="h-5 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center capitalize" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{c}</span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 mt-3">
+                    <button type="button" onClick={() => copy(s.id + ":cfg", JSON.stringify({ mcpServers: { [s.name.toLowerCase().replace(/\W+/g, "-")]: { type: s.transport === "sse" ? "sse" : "streamableHttp", url: s.url } } }, null, 2))}
+                      className="sos-pill-btn h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
+                      {copied === s.id + ":cfg" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} Config
+                    </button>
+                    {s.website && <a href={s.website} target="_blank" rel="noreferrer" className="sos-pill-btn h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-text-2)" }}>Open <ExternalLink className="w-3 h-3" /></a>}
+                    {isOwner && (
+                      <span className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button type="button" onClick={() => startEdit(s)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-2)" }} aria-label={`Edit ${s.name}`}><Pencil className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => toggle(s)} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold" style={{ color: "var(--sos-text-2)" }}>{s.enabled ? "Pause" : "Enable"}</button>
+                        <button type="button" onClick={() => remove(s)} className="p-1.5 rounded-full" style={{ color: "var(--sos-danger-text)" }} aria-label={`Remove ${s.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              <AnimatePresence>
+                {adding && isOwner && (
+                  <motion.div key="add" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.22, ease: EASE }}
+                    className="rounded-2xl border border-dashed p-3.5 space-y-2 sm:col-span-2 xl:col-span-1" style={{ borderColor: "var(--sos-primary)", background: "var(--sos-violet-soft)" }}>
+                    <div className="flex items-center justify-between">
+                      <p className="text-[13px] font-semibold" style={{ color: "var(--sos-primary)" }}>{editId ? "Edit MCP server" : "Add an MCP server"}</p>
+                      <button type="button" onClick={closeForm} className="p-1 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
+                    </div>
+                    <input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name — e.g. Higgsfield" className={`${inputCls} !py-2`} style={inputStyle} />
+                    <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…/mcp" className={`${inputCls} !py-2 font-mono text-[12.5px]`} style={inputStyle} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select value={form.transport} onChange={(e) => setForm({ ...form, transport: e.target.value as Studio["transport"] })} className={`${inputCls} !py-2`} style={inputStyle}>
+                        <option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option>
+                      </select>
+                      <select value={form.auth} onChange={(e) => setForm({ ...form, auth: e.target.value as Studio["auth"] })} className={`${inputCls} !py-2`} style={inputStyle}>
+                        <option value="oauth">OAuth</option><option value="none">No auth</option><option value="api_key">API key</option>
+                      </select>
+                    </div>
+                    <input value={form.caps} onChange={(e) => setForm({ ...form, caps: e.target.value })} placeholder="Capabilities — video, image, audio" className={`${inputCls} !py-2`} style={inputStyle} />
+                    <input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="Website (optional) — https://…" className={`${inputCls} !py-2`} style={inputStyle} />
+                    <div className="flex justify-end gap-2"><Btn tone="ghost" size="sm" onClick={closeForm}>Cancel</Btn><Btn tone="primary" size="sm" icon={editId ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />} onClick={add}>{editId ? "Save changes" : "Add connector"}</Btn></div>
+                    <p className="text-[11px]" style={{ color: "var(--sos-text-2)" }}>Then connect it in Claude: Settings → Connectors → Add custom connector, paste the URL, sign in.</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+};

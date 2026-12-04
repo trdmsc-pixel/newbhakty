@@ -10,10 +10,13 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
-  Link2, Pencil, Plus, RefreshCw, Search, Sparkles, Wand2, X,
+  ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
-import { ActivePill, EASE } from "../motion";
+import { ActivePill, EASE, useCoarsePointer } from "../motion";
+import { Btn, MentionText, Pills, PromptComposer, ReferenceTray, type ComposerValue } from "../components/PromptComposer";
+import { modelById, type PromptRef } from "../prompts/models";
+import { StudiosPanel } from "../components/StudiosPanel";
 import { supabase } from "../../lib/supabase";
 import type { StudioProject, StudioTask } from "../types";
 
@@ -24,7 +27,7 @@ type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
 interface PromptResult { url: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string }
 interface PromptRow {
   id: string; code: string; project_id: string; title: string; kind: Kind; tool: Tool; prompt: string; negative: string | null;
-  settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number;
+  settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
   source: "studio" | "claude"; created_at: string; updated_at: string;
 }
 
@@ -46,14 +49,17 @@ const PRIORITY: Record<string, { label: string; color: string }> = {
 };
 const LIVE: StudioProject["status"][] = ["active", "on_hold", "quoted", "lead"];
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
+const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", references: p.references || [] });
+const fromComposer = (v: ComposerValue) => ({ title: v.title.trim(), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
 const fullText = (p: PromptRow) => (p.negative ? `${p.prompt}\n\nNegative: ${p.negative}` : p.prompt);
 const settingsLine = (s: Record<string, any> = {}) =>
-  [s.model && `model ${s.model}`, s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
+  [s.model && s.model !== "any" && modelById(s.model).label, s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
 const claudeGenerate = (p: PromptRow) => {
   const tool = p.tool === "any" ? "Higgsfield or PixVerse" : TOOLS[p.tool].label;
   const s = settingsLine(p.settings);
-  return `Generate Studio OS prompt ${p.code} (${p.kind}) with the ${tool} MCP${s ? ` — ${s}` : ""}. Use the prompt text from list_prompts, then save each result link back with save_prompt_result.`;
+  const refs = (p.references || []).length ? ` It uses ${p.references.length} reference${p.references.length === 1 ? "" : "s"} (${p.references.map((r) => "@" + r.key).join(", ")}) — pass each one to the model as the matching reference.` : "";
+  return `Generate Studio OS prompt ${p.code} (${p.kind}) with the ${tool} MCP${s ? ` — ${s}` : ""}. Use the full prompt text and references from list_prompts.${refs} Then save each result link back with save_prompt_result.`;
 };
 const claudeWrite = (pr: StudioProject, n: number, kind: Kind) =>
   `Read Studio OS project ${pr.code} — ${pr.title} (get_studio_overview + list_prompts), then write ${n} ${kind} prompts for it and push them to the Studio OS Workspace with add_prompts. Keep the look consistent across shots and set tool/settings for Higgsfield or PixVerse.`;
@@ -65,24 +71,7 @@ const dueLabel = (d?: string) => {
   } catch { return null; }
 };
 
-/* ---------- building blocks (same hierarchy as the rest of Studio OS) ---------- */
-const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost"; icon?: React.ReactNode; size?: "sm" | "md" }> = ({ tone = "soft", icon, size = "md", children, className, ...rest }) => {
-  const reduce = useReducedMotion();
-  return (
-    <motion.button
-      type="button"
-      whileHover={reduce || rest.disabled ? undefined : { scale: 1.035, y: -1 }}
-      whileTap={reduce || rest.disabled ? undefined : { scale: 0.92 }}
-      transition={JELLY}
-      {...(rest as any)}
-      className={`sos-pill-btn sos-shimmer ${tone === "primary" ? "sos-glow-primary" : ""} ${size === "sm" ? "h-8 px-3 text-[12px]" : "h-10 px-4 text-[13px]"} rounded-full font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed ${className || ""}`}
-      style={tone === "primary" ? { background: "var(--sos-primary)", color: "#fff" } : tone === "ghost" ? { background: "transparent", color: "var(--sos-text-2)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
-    >
-      <span className="relative z-[3] inline-flex items-center gap-1.5">{icon}{children}</span>
-    </motion.button>
-  );
-};
-
+/* ---------- building blocks (shared with the composer) ---------- */
 function useCopy() {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = useCallback(async (key: string, text: string) => {
@@ -90,17 +79,6 @@ function useCopy() {
   }, []);
   return { copied, copy };
 }
-
-const Pills = <T extends string>({ id, value, options, onChange }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void }) => (
-  <div className="inline-flex flex-wrap p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }}>
-    {options.map((o) => (
-      <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative h-8 px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "#fff" : "var(--sos-text-2)" }}>
-        {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
-        <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
-      </button>
-    ))}
-  </div>
-);
 
 const Chip: React.FC<{ bg: string; fg: string; children: React.ReactNode }> = ({ bg, fg, children }) => (
   <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: bg, color: fg }}>{children}</span>
@@ -120,6 +98,10 @@ export const WorkspaceScreen: React.FC = () => {
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
   const [tab, setTab] = useState<"prompts" | "tasks">("prompts");
   const [kind, setKind] = useState<"all" | Kind>("all");
+  const [view, setView] = useState<"pages" | "list">(() => { try { return (localStorage.getItem("sos-workspace-view") as "pages" | "list") || "pages"; } catch { return "pages"; } });
+  const [page, setPage] = useState(0);
+  const [dir, setDir] = useState(1);
+  useEffect(() => { try { localStorage.setItem("sos-workspace-view", view); } catch { /* */ } }, [view]);
   const [adding, setAdding] = useState(false);
   const [askN, setAskN] = useState(6);
   const [askKind, setAskKind] = useState<Kind>("video");
@@ -163,6 +145,8 @@ export const WorkspaceScreen: React.FC = () => {
   const current = allProjects.find((p) => p.id === projectId) || list[0] || null;
   useEffect(() => { if (current) try { localStorage.setItem("sos-workspace-project", current.id); } catch { /* */ } }, [current]);
   const pPrompts = prompts.filter((p) => current && p.project_id === current.id && (kind === "all" || p.kind === kind));
+  useEffect(() => { setPage(0); }, [current?.id, kind]);
+  useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
   const allForProject = prompts.filter((p) => current && p.project_id === current.id);
 
@@ -176,20 +160,17 @@ export const WorkspaceScreen: React.FC = () => {
     const { error } = await supabase.from("studio_prompts").update({ archived_at: new Date().toISOString() }).eq("id", id);
     if (error) { pushToast?.("Couldn't archive — " + error.message, "warn"); load(true); } else pushToast?.("Prompt archived", "info");
   };
-  const create = async (draft: { title: string; kind: Kind; tool: Tool; prompt: string; negative: string; aspect: string; duration: string }) => {
+  const create = async (v: ComposerValue) => {
     if (!current) return;
     const nums = allForProject.map((p) => Number(p.code.split("-P").pop()) || 0);
     const code = `${current.code}-P${(nums.length ? Math.max(...nums) : 0) + 1}`;
-    const settings: Record<string, string> = {};
-    if (draft.aspect) settings.aspect = draft.aspect;
-    if (draft.duration && draft.kind === "video") settings.duration = draft.duration;
     const { data, error } = await supabase.from("studio_prompts").insert({
-      code, project_id: current.id, title: draft.title || code, kind: draft.kind, tool: draft.tool, prompt: draft.prompt,
-      negative: draft.negative || null, settings, status: "ready", source: "studio", position: allForProject.length,
+      ...fromComposer(v), code, project_id: current.id, title: v.title.trim() || code, status: "ready", source: "studio", position: allForProject.length,
     }).select("*").single();
     if (error) { pushToast?.("Couldn't add — " + error.message, "warn"); return; }
     setPrompts((ps) => [...ps, data as PromptRow]);
     setAdding(false);
+    setKind("all"); setDir(1); setTimeout(() => setPage(allForProject.length), 0);
     pushToast?.(`${code} added`, "success");
   };
 
@@ -214,6 +195,8 @@ export const WorkspaceScreen: React.FC = () => {
           <Btn icon={<RefreshCw className="w-4 h-4" />} onClick={() => load()} aria-label="Refresh">Refresh</Btn>
         </div>
       </div>
+
+      <StudiosPanel isOwner={Boolean(isOwner)} pushToast={pushToast} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-5 items-start">
         {/* Left — clients & projects */}
@@ -348,7 +331,11 @@ export const WorkspaceScreen: React.FC = () => {
                 {tab === "prompts" ? (
                   <div className="space-y-3">
                     <AnimatePresence initial={false}>
-                      {adding && <NewPromptCard key="new" code={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} />}
+                      {adding && (
+                        <motion.section key="new" initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
+                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} />
+                        </motion.section>
+                      )}
                     </AnimatePresence>
                     {loading && !prompts.length ? (
                       <div className="grid gap-3">{[0, 1, 2].map((i) => <div key={i} className="sos-card h-36 animate-pulse" style={{ opacity: 0.6 }} />)}</div>
@@ -360,13 +347,11 @@ export const WorkspaceScreen: React.FC = () => {
                         <button type="button" onClick={() => setAdding(true)} className="sos-jelly inline-flex items-center gap-1.5 h-10 px-4 text-[13px]"><Plus className="w-4 h-4" /> Write a prompt</button>
                       </div>
                     ) : (
-                      <motion.div layout className="grid gap-3">
-                        <AnimatePresence initial={false}>
-                          {pPrompts.map((p, i) => (
-                            <PromptCard key={p.id} p={p} index={i} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} />
-                          ))}
-                        </AnimatePresence>
-                      </motion.div>
+                      <PromptPager
+                        prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
+                        go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} />}
+                      />
                     )}
                   </div>
                 ) : (
@@ -411,20 +396,120 @@ export const WorkspaceScreen: React.FC = () => {
   );
 };
 
+/* ---------- pager: one prompt per page, or a compact list ---------- */
+const PromptPager: React.FC<{
+  prompts: PromptRow[]; view: "pages" | "list"; setView: (v: "pages" | "list") => void; page: number; dir: number;
+  go: (n: number, d?: number) => void; render: (p: PromptRow) => React.ReactNode;
+}> = ({ prompts, view, setView, page, dir, go, render }) => {
+  const reduce = useReducedMotion();
+  const touch = useCoarsePointer();
+  const strip = React.useRef<HTMLDivElement>(null);
+  const n = prompts.length;
+  const cur = prompts[Math.min(page, n - 1)];
+  useEffect(() => {
+    if (view !== "pages") return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "ArrowRight" && page < n - 1) go(page + 1, 1);
+      if (e.key === "ArrowLeft" && page > 0) go(page - 1, -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, page, n, go]);
+  useEffect(() => { strip.current?.querySelector<HTMLElement>(`[data-i="${page}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: reduce ? "auto" : "smooth" }); }, [page, reduce]);
+
+  const Arrow: React.FC<{ d: -1 | 1 }> = ({ d }) => {
+    const disabled = d < 0 ? page <= 0 : page >= n - 1;
+    return (
+      <motion.button type="button" disabled={disabled} whileTap={disabled ? undefined : { scale: 0.88 }} transition={JELLY} onClick={() => go(page + d, d)}
+        className={`w-10 h-10 rounded-full grid place-items-center shrink-0 transition-opacity disabled:opacity-30 ${disabled ? "" : "sos-jelly sos-jelly-ghost"}`}
+        style={disabled ? { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" } : undefined} aria-label={d < 0 ? "Previous prompt" : "Next prompt"}>
+        {d < 0 ? <ChevronLeft className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+      </motion.button>
+    );
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="sos-card p-2 flex items-center gap-2">
+        {view === "pages" && <Arrow d={-1} />}
+        <div ref={strip} className="flex-1 min-w-0 flex gap-1 overflow-x-auto scroll-smooth px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
+          {prompts.map((p, i) => {
+            const active = view === "pages" && i === page;
+            return (
+              <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={p.title}
+                className="relative shrink-0 h-9 pl-2 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors" style={{ color: active ? "#fff" : "var(--sos-text-2)" }}>
+                {active && <ActivePill layoutId="ws-page-pill" style={{ background: "var(--sos-primary)", boxShadow: "0 6px 16px -8px rgba(91,63,228,.7)" }} />}
+                <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "#fff" : STATUS[p.status].fg }} />
+                <span className="relative z-[1] sos-tabular">{p.code.split("-").pop()}</span>
+                <span className="relative z-[1] max-w-[120px] truncate font-medium opacity-90 hidden md:inline">{p.title}</span>
+              </button>
+            );
+          })}
+        </div>
+        {view === "pages" && <span className="text-[12px] font-semibold sos-tabular whitespace-nowrap px-1" style={{ color: "var(--sos-text-3)" }}>{Math.min(page + 1, n)} / {n}</span>}
+        {view === "pages" && <Arrow d={1} />}
+        <div className="inline-flex p-1 rounded-full gap-0.5 shrink-0" style={{ background: "var(--sos-surface-2)" }}>
+          {([["pages", <SquareStack key="p" className="w-4 h-4" />, "One per page"], ["list", <LayoutList key="l" className="w-4 h-4" />, "Compact list"]] as const).map(([id, icon, label]) => (
+            <button key={id} type="button" onClick={() => setView(id)} className="relative w-8 h-8 rounded-full grid place-items-center" style={{ color: view === id ? "var(--sos-text-1)" : "var(--sos-text-3)" }} aria-label={label} title={label}>
+              {view === id && <ActivePill layoutId="ws-view-pill" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
+              <span className="relative z-[1]">{icon}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view === "pages" && cur ? (
+        <div className="relative">
+          <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+            <motion.div key={cur.id} custom={dir}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, x: dir * 48, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, x: dir * -48, scale: 0.985 }}
+              transition={{ duration: 0.32, ease: EASE }}
+              drag={reduce || !touch ? false : "x"} dragConstraints={{ left: 0, right: 0 }} dragElastic={0.12} dragSnapToOrigin
+              onDragEnd={(_, info) => { if (info.offset.x < -90 && page < n - 1) go(page + 1, 1); else if (info.offset.x > 90 && page > 0) go(page - 1, -1); }}>
+              {render(cur)}
+            </motion.div>
+          </AnimatePresence>
+          {n > 1 && <p className="mt-2 text-center text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>← → keys or swipe to move between prompts</p>}
+        </div>
+      ) : (
+        <div className="sos-card overflow-hidden">
+          <ul className="divide-y max-h-[62vh] overflow-y-auto" style={{ borderColor: "var(--sos-border)" }}>
+            {prompts.map((p, i) => (
+              <li key={p.id} style={{ borderColor: "var(--sos-border)" }}>
+                <button type="button" onClick={() => { setView("pages"); go(i); }} className="sos-row w-full text-left flex items-center gap-3 px-4 py-3">
+                  <span className="w-8 h-8 rounded-lg grid place-items-center shrink-0" style={p.kind === "video" ? { background: "var(--sos-violet-soft)", color: "var(--sos-primary)" } : { background: "#FFF2E2", color: "#C2410C" }}>
+                    {p.kind === "video" ? <Film className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2"><span className="text-[13.5px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span><span className="text-[11px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span></span>
+                    <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{p.prompt}</span>
+                  </span>
+                  {(p.references || []).length > 0 && <span className="text-[11px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.references.length} refs</span>}
+                  <Chip bg={STATUS[p.status].bg} fg={STATUS[p.status].fg}>{STATUS[p.status].label}</Chip>
+                  <ChevronRight className="sos-row-chevron w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+};
+
 /* ---------- prompt card ---------- */
 const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
   onPatch: (c: Partial<PromptRow>) => void; onArchive: () => void;
 }> = ({ p, index, copied, copy, onPatch, onArchive }) => {
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(p.prompt);
-  const [neg, setNeg] = useState(p.negative || "");
-  const [title, setTitle] = useState(p.title);
   const [expanded, setExpanded] = useState(false);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
-  useEffect(() => { if (!editing) { setText(p.prompt); setNeg(p.negative || ""); setTitle(p.title); } }, [p, editing]);
-  const st = STATUS[p.status];
   const long = p.prompt.length > 320;
   const tool = p.tool !== "any" ? TOOLS[p.tool] : null;
   const results = p.results || [];
@@ -435,6 +520,17 @@ const PromptCard: React.FC<{
     onPatch({ results: [...results, { url: u, at: new Date().toISOString() }].slice(-24), status: p.status === "approved" ? "approved" : "generated" });
     setAddUrl(""); setShowAdd(false);
   };
+
+  if (editing) {
+    return (
+      <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
+        <PromptComposer heading="Edit prompt" saveLabel="Save" codeLabel={p.code} initial={toComposer(p)} onCancel={() => setEditing(false)}
+          onSave={(v) => { onPatch({ ...fromComposer(v), title: v.title.trim() || p.code } as Partial<PromptRow>); setEditing(false); }} />
+      </motion.div>
+    );
+  }
+  const model = modelById(p.settings?.model);
+  const refs = p.references || [];
 
   return (
     <motion.article
@@ -449,11 +545,7 @@ const PromptCard: React.FC<{
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {editing ? (
-              <input value={title} onChange={(e) => setTitle(e.target.value)} className={`${inputCls} !py-1.5 max-w-sm font-semibold`} style={inputStyle} />
-            ) : (
-              <h3 className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</h3>
-            )}
+            <h3 className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</h3>
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {p.source === "claude" && <Chip bg="linear-gradient(135deg,#F3EEFF,#E6EEFF)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
           </div>
@@ -465,23 +557,15 @@ const PromptCard: React.FC<{
           </div>
         </div>
         <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity">
-          <button type="button" onClick={() => setEditing((e) => !e)} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
+          <button type="button" onClick={() => setEditing(true)} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
       </div>
 
-      {editing ? (
-        <div className="mt-3 space-y-2">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} className={`${inputCls} leading-relaxed resize-y`} style={inputStyle} />
-          <input value={neg} onChange={(e) => setNeg(e.target.value)} placeholder="Negative prompt (optional)" className={inputCls} style={inputStyle} />
-          <div className="flex justify-end gap-2">
-            <Btn tone="ghost" size="sm" onClick={() => setEditing(false)}>Cancel</Btn>
-            <Btn tone="primary" size="sm" icon={<Check className="w-3.5 h-3.5" />} disabled={!text.trim()} onClick={() => { onPatch({ prompt: text.trim(), negative: neg.trim() || null, title: title.trim() || p.code }); setEditing(false); }}>Save</Btn>
-          </div>
-        </div>
-      ) : (
+      {refs.length > 0 && <div className="mt-3"><ReferenceTray refs={refs} model={model} /></div>}
+      {(
         <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)" }}>
-          <p className={`text-[13.5px] leading-relaxed whitespace-pre-wrap ${!expanded && long ? "line-clamp-4" : ""}`} style={{ color: "var(--sos-text-1)" }}>{p.prompt}</p>
+          <MentionText text={p.prompt} refs={refs} className={`text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words ${!expanded && long ? "line-clamp-5" : ""}`} style={{ color: "var(--sos-text-1)" }} />
           {p.negative && (expanded || !long) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {p.negative}</p>}
           {long && <button type="button" onClick={() => setExpanded((x) => !x)} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>
@@ -491,12 +575,13 @@ const PromptCard: React.FC<{
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {results.slice().reverse().map((r, i) => (
             <a key={r.url + i} href={r.url} target="_blank" rel="noreferrer" className="sos-row-thumb relative shrink-0 w-28 h-20 rounded-xl overflow-hidden border hover:-translate-y-0.5" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }} title={r.note || r.url}>
-              {r.thumb || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(r.url) ? (
-                <img src={r.thumb || r.url} alt="" loading="lazy" className="w-full h-full object-cover" />
-              ) : /\.(mp4|webm|mov)(\?|$)/i.test(r.url) ? (
+              {/\.(mp4|webm|mov)(\?|$)/i.test(r.url) && !r.thumb ? (
                 <video src={r.url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
               ) : (
-                <span className="w-full h-full grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span>
+                <>
+                  <span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span>
+                  <img src={r.thumb || r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                </>
               )}
               {r.tool && <span className="absolute left-1 bottom-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-black/55 text-white">{r.tool}</span>}
             </a>
@@ -565,40 +650,3 @@ const StatusPicker: React.FC<{ value: PStatus; onChange: (s: PStatus) => void }>
   );
 };
 
-/* ---------- new prompt ---------- */
-const NewPromptCard: React.FC<{ code: string; onCancel: () => void; onSave: (d: { title: string; kind: Kind; tool: Tool; prompt: string; negative: string; aspect: string; duration: string }) => Promise<void> }> = ({ code, onCancel, onSave }) => {
-  const [d, setD] = useState({ title: "", kind: "video" as Kind, tool: "any" as Tool, prompt: "", negative: "", aspect: "16:9", duration: "5s" });
-  const [busy, setBusy] = useState(false);
-  const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
-  return (
-    <motion.section initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-      <div className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>New prompt <span className="text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{code}</span></h3>
-          <button type="button" onClick={onCancel} className="p-1.5 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
-        </div>
-        <div className="grid gap-2.5">
-          <div className="grid sm:grid-cols-[1fr_auto_auto] gap-2.5 items-center">
-            <input value={d.title} onChange={(e) => set("title", e.target.value)} placeholder="Title — e.g. Opening wide shot" className={inputCls} style={inputStyle} />
-            <Pills id="ws-new-kind" value={d.kind} onChange={(v) => set("kind", v)} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
-            <Pills id="ws-new-tool" value={d.tool} onChange={(v) => set("tool", v)} options={[{ id: "any", label: "Any" }, { id: "higgsfield", label: "Higgsfield" }, { id: "pixverse", label: "PixVerse" }]} />
-          </div>
-          <textarea autoFocus value={d.prompt} onChange={(e) => set("prompt", e.target.value)} rows={5} placeholder="Describe the shot: subject, action, camera, lens, light, mood, style…" className={`${inputCls} leading-relaxed resize-y`} style={inputStyle} />
-          <div className="grid sm:grid-cols-[1fr_140px_120px] gap-2.5">
-            <input value={d.negative} onChange={(e) => set("negative", e.target.value)} placeholder="Negative prompt (optional)" className={inputCls} style={inputStyle} />
-            <select value={d.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle}>
-              {["16:9", "9:16", "1:1", "4:5", "21:9"].map((a) => <option key={a}>{a}</option>)}
-            </select>
-            <select value={d.duration} onChange={(e) => set("duration", e.target.value)} disabled={d.kind !== "video"} className={`${inputCls} disabled:opacity-50`} style={inputStyle}>
-              {["5s", "8s", "10s"].map((a) => <option key={a}>{a}</option>)}
-            </select>
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Btn tone="ghost" onClick={onCancel}>Cancel</Btn>
-            <Btn tone="primary" icon={<Plus className="w-4 h-4" />} disabled={!d.prompt.trim() || busy} onClick={async () => { setBusy(true); await onSave(d); setBusy(false); }}>{busy ? "Saving…" : "Add prompt"}</Btn>
-          </div>
-        </div>
-      </div>
-    </motion.section>
-  );
-};
