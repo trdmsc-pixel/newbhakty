@@ -423,6 +423,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
   const isImg = v.kind === "image";
   // Free mode only exists where the MCP says this model has it; otherwise it's hidden and never sent.
   const freeMode = model.freeMode || null;
+  const freeModels = models.filter((m) => m.freeMode);
   const freeOn = !!v.free && !!freeMode;
   const FREE_LABEL = freeMode === "unlimited" ? "Unlimited" : "Relax mode";
   useEffect(() => { if (v.free && !freeMode && models.length) setV((x) => ({ ...x, free: false })); }, [freeMode, models.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -545,7 +546,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
             <select value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">
               {models.map((m) => {
                 const c = creditsFor(m.cps, m.resolutions?.includes(v.resolution) ? v.resolution : m.resolutions?.[0], 1);
-                return <option key={m.id} value={m.id}>{m.label}{c ? ` · from ${c.rate}${per}` : server ? "" : ` · ${m.via}`}</option>;
+                return <option key={m.id} value={m.id}>{m.label}{m.freeMode ? (m.freeMode === "unlimited" ? " · ∞ Unlimited" : " · ☾ Relax") : ""}{c ? ` · from ${c.rate}${per}` : server ? "" : ` · ${m.via}`}</option>;
               })}
             </select>
             <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
@@ -562,6 +563,15 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
               </select>
             )}
           </div>
+          {!freeMode && freeModels.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] px-1" style={{ color: "var(--sos-text-3)" }}>
+              {freeModels[0].freeMode === "unlimited" ? <InfinityIcon className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              <span>{freeModels[0].freeMode === "unlimited" ? "Unlimited" : "Relax mode"} on {server?.name} works with</span>
+              {freeModels.slice(0, 6).map((m) => (
+                <button key={m.id} type="button" onClick={() => setV((x) => ({ ...x, ...fit(m as Spec, x), free: true }))} className="h-6 px-2 rounded-full font-semibold hover:opacity-80" style={{ background: "var(--sos-surface-2)", color: "var(--sos-primary)" }}>{m.label}</button>
+              ))}
+            </div>
+          )}
           <AnimatePresence initial={false}>
             {freeMode && (
               <motion.button key="free" type="button" role="switch" aria-checked={freeOn} onClick={() => set("free", !freeOn)}
