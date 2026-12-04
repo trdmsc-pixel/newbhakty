@@ -755,6 +755,14 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                               </div>
                             </div>
                           ) : <span />}
+                          <div className="flex gap-2 flex-wrap">
+                          <label className="space-y-0.5 min-w-[170px]" title="Characters & assets show in the portal's Characters section; briefs, storyboards and concepts in its Creative Hub">
+                            <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Section</span>
+                            <select className={`${input} w-full h-9`} style={fieldStyle} value={a.kind} onChange={(e) => { patch(a.id, { kind: e.target.value }); setKind(e.target.value); }}>
+                              <optgroup label="Characters & assets">{BIBLE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
+                              <optgroup label="Creative Hub">{CREATIVE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
+                            </select>
+                          </label>
                           <label className="space-y-0.5 min-w-[200px]">
                             <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Milestone</span>
                             <select className={`${input} w-full h-9`} style={fieldStyle} value={a.gate_id || ""} onChange={(e) => patch(a.id, { gate_id: e.target.value || null })}>
@@ -762,6 +770,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                               {gates.map((g) => <option key={g.id} value={g.id}>{g.episode ? `Ep ${g.episode} · ` : ""}{g.name}</option>)}
                             </select>
                           </label>
+                          </div>
                         </div>
                         {fieldsFor.length > 0 && (
                           <div className="grid grid-cols-2 gap-2">

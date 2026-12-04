@@ -119,10 +119,23 @@ export const HUB_KINDS: { id: string; label: string }[] = [
   { id: "vehicle", label: "Vehicle" }, { id: "background", label: "Background" }, { id: "palette", label: "Colour palette" }, { id: "brand", label: "Brand asset" },
   { id: "cinematography", label: "Cinematography ref" }, { id: "storyboard", label: "Storyboard" }, { id: "moodboard", label: "Moodboard" }, { id: "concept", label: "Concept" }, { id: "art_direction", label: "Art direction" },
 ];
-export function kindFor(p: { tags?: string[]; title: string; prompt?: string }): string {
+/** Strong phrases in the prompt text itself (when tags/title say nothing) — decides Characters vs Creative Hub in the portal. */
+const KIND_FROM_PROMPT: [RegExp, string][] = [
+  [/\b(character|costume|wardrobe)\s+(reference\s+)?(sheet|turnaround|model sheet)|\bturnaround\b|\bexpression sheet\b|\b(head[- ]and[- ]shoulders|full[- ]body|head to (feet|toe))\b/i, "character"],
+  [/\b(storyboard|story board|panel(s)? \d|shot \d+ of)\b/i, "storyboard"],
+  [/\b(mood ?board)\b/i, "moodboard"],
+  [/\b(prop (reference )?sheet|product shot|isolated (object|prop))\b/i, "prop"],
+  [/\b(wide (cinematic )?(film )?still|establishing shot|location|environment|landscape|interior of|exterior of)\b/i, "environment"],
+  [/\b(colou?r palette|swatch(es)?)\b/i, "palette"],
+];
+export function kindFor(p: { tags?: string[]; title: string; prompt?: string; milestone?: string | null }): string {
   for (const t of p.tags || []) for (const [re, k] of KIND_FROM_TAG) if (re.test(t)) return k;
   for (const [re, k] of KIND_FROM_TAG) if (re.test(p.title)) return k;
-  return /\b(sheet|portrait|face)\b/i.test(p.title) ? "character" : "concept";
+  if (/\b(sheet|portrait|face)\b/i.test(p.title)) return "character";
+  const head = String(p.prompt || "").slice(0, 400);
+  for (const [re, k] of KIND_FROM_PROMPT) if (re.test(head)) return k;
+  if (p.milestone) for (const [re, k] of KIND_FROM_TAG) if (re.test(p.milestone)) return k;
+  return "concept";
 }
 /** "Ep5 · @MADHAI character sheet" → "Madhai"; "Opening — diya lit at dusk" stays. */
 export function nameFor(title: string): string {
@@ -163,9 +176,11 @@ export const ApproveToHub: React.FC<{
     if (!open) return;
     if (match?.gate_id) return setGate(match.gate_id);
     const e = eps[0];
-    const g = gates.find((x) => (e ? x.episode === e : true) && x.needs_client_approval && x.status !== "approved") || gates.find((x) => (e ? x.episode === e : true) && x.status !== "approved");
+    const open_ = gates.filter((x) => (e ? x.episode === e : true) && x.status !== "approved");
+    const fits = (x: Gate) => kindFor({ title: x.name }) === kind || (kind === "environment" && /character|location/i.test(x.name)) || (kind === "character" && /character/i.test(x.name));
+    const g = open_.find((x) => x.needs_client_approval && fits(x)) || open_.find(fits) || open_.find((x) => x.needs_client_approval) || open_[0];
     setGate(g?.id || "");
-  }, [open, match?.id, eps.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, match?.id, eps.join(","), kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const gateOpts = useMemo(() => {
     const scoped = gates.filter((g) => !eps.length || g.episode == null || eps.includes(g.episode));
     return scoped.length ? scoped : gates;
