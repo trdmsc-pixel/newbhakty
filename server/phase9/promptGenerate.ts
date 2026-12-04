@@ -116,18 +116,24 @@ function findMediaId(result: any): string | null {
   return id || (textOf(result).match(/media_id["':\s]+([0-9a-f-]{36})/i)?.[1] ?? null);
 }
 const CREATION_ID = /^[A-Za-z0-9_-]{6,40}$/;
-/** Magnific replies in prose: "...with these newly-created identifiers: `w4QdFsx7El`, `abc123XYZ0` ..." */
-function idsFromText(t: string): string[] {
+/** An opaque job id under an explicit jobId/job_id key: letters, digits and - _ : . (no spaces, no URLs). */
+const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9_:.-]{5,127}$/;
+/** Ids in prose: a quoted JSON "jobId", or Magnific's "...newly-created identifiers: `w4QdFsx7El`, `abc123XYZ0` ..." */
+export function idsFromText(t: string): string[] {
+  // A JSON payload quoted in the text: "jobId": "<id>" / "job_id": "<id>".
+  const quoted = [...t.matchAll(/"job_?id"\s*:\s*"([^"\s]{6,128})"/gi)].map((m) => m[1]).filter((x) => JOB_ID.test(x));
+  if (quoted.length) return [...new Set(quoted)].slice(0, 4);
   // Only the backticked list right after "identifiers:" (not later words like `webUrl`).
   const list = t.match(/identifiers?\s*:\s*((?:`[A-Za-z0-9_-]{6,40}`(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)/i)?.[1] || "";
   return [...list.matchAll(/`([A-Za-z0-9_-]{6,40})`/g)].map((m) => m[1]);
 }
-function findJobIds(result: any): string[] {
+export function findJobIds(result: any): string[] {
   const ids = new Set<string>();
   for (const p of payloads(result)) walk(p, (k, v) => {
     if (/job_?id$|^id$/i.test(k) && typeof v === "string" && UUID.test(v)) ids.add(v);
     // KreatorFlow: { jobId: "<id>" } — any opaque id under an explicit job-id key
-    if (/^job_?id$/i.test(k) && typeof v === "string" && /^[A-Za-z0-9_-]{6,64}$/.test(v)) ids.add(v);
+    // (Kling 4.0 jobs come back namespaced, e.g. "kfv:z200a48147468:957949740552571507").
+    if (/^job_?id$/i.test(k) && typeof v === "string" && JOB_ID.test(v)) ids.add(v);
     if (/job_?ids$/i.test(k) && Array.isArray(v)) v.forEach((x) => typeof x === "string" && UUID.test(x) && ids.add(x));
     // PixVerse-style: video_ids / image_ids / task_id as exact decimal strings
     if (/^(video|image|task)_?ids?$/i.test(k)) (Array.isArray(v) ? v : [v]).forEach((x) => (typeof x === "string" || typeof x === "number") && /^\d{3,}$/.test(String(x)) && ids.add(String(x)));
@@ -165,9 +171,10 @@ function pctIn(v: any): number | undefined {
 }
 /** "Rendering… 63%" in an MCP's prose. */
 const pctInText = (t: string) => { const m = t.match(/(\d{1,3}(?:\.\d+)?)\s?%/); return m ? toPct(m[1]) : undefined; };
-function parseJobs(result: any, ids: string[]): Job[] {
+export function parseJobs(result: any, ids: string[]): Job[] {
   const jobs = new Map<string, Job>();
-  for (const p of payloads(result)) walk(p, (_k, v) => {
+  // Visit each payload itself as well as everything inside it: KreatorFlow's get_job puts jobId/status/outputUrl at the top.
+  for (const p of payloads(result)) walk({ _: p }, (_k, v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return;
     const id = [v.job_id, v.jobId, v.id, v.creationIdentifier, v.identifier].find((x) => typeof x === "string" && ids.includes(x));
     if (!id) return;

@@ -1420,7 +1420,7 @@ const GEN_STEPS: { id: GenStatus; label: string }[] = [
   { id: "submitting", label: "Sending" }, { id: "queued", label: "Queued" }, { id: "processing", label: "Processing" }, { id: "completed", label: "Generated" },
 ];
 /** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
-const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:/i.test(g.error || "");
+const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:|"job_?id"\s*:/i.test(g.error || "");
 const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onRetry: () => void; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, kind = "video", onRetry, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
   const live = ["submitting", "queued", "processing"].includes(gen.status);
   const { pct, real, secs } = useGenPercent(gen, kind === "image" ? "image" : "video");
