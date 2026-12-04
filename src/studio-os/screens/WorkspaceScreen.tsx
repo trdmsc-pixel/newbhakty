@@ -25,6 +25,7 @@ import { refreshBalance } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
+import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptHandle, ScriptPanel, useScript } from "../components/ScriptPanel";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
@@ -66,6 +67,7 @@ interface PromptRow {
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
   episode?: number | null;
   script_beat?: string | null; script_version?: number | null;
+  ref_needs?: RefNeed[] | null;
 }
 
 const TOOLS: Record<Exclude<Tool, "any">, { label: string; href: string }> = {
@@ -929,6 +931,7 @@ const PromptCard: React.FC<{
         </div>
       </div>
 
+      {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       {refs.length > 0 && <div className="mt-3"><ReferenceTray refs={refs} model={model} /></div>}
       {(
         <>

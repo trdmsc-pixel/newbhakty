@@ -46,6 +46,32 @@ const REF_SCHEMA = {
     },
   },
 };
+const NEEDS_SCHEMA = {
+  type: "array",
+  description: "Which references the studio must attach to this prompt before generating — character sheets, locations/environments, props, costumes, style frames. One item per reference, named the way it is named in the project's Media / Creative Hub (e.g. 'Nityananda — character sheet', 'LOC_BAZAAR morning'), with the @key the prompt uses for it. Shown on the prompt in the Workspace and matched to Media so it can be attached in one click.",
+  items: {
+    type: "object",
+    required: ["name"],
+    properties: {
+      key: { type: "string", description: "How the prompt mentions it: image1, image2, video1…" },
+      name: { type: "string", description: "Reference name, e.g. 'Madhai — character sheet'" },
+      kind: { type: "string", enum: ["character", "location", "environment", "prop", "costume", "style", "other"] },
+      type: { type: "string", enum: ["image", "video", "audio"] },
+      note: { type: "string", description: "Which version / why, e.g. 'bandaged-forehead version from B08 on'" },
+    },
+  },
+};
+function cleanNeeds(v: unknown) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 30).flatMap((n: any) => {
+    const name = typeof n?.name === "string" ? n.name.trim().slice(0, 160) : "";
+    if (!name) return [];
+    const key = typeof n.key === "string" ? n.key.replace(/^@/, "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20) : "";
+    const kind = ["character", "location", "environment", "prop", "costume", "style", "other"].includes(n.kind) ? n.kind : "other";
+    const type = ["image", "video", "audio"].includes(n.type) ? n.type : (/^(image|video|audio)/.exec(key)?.[1] || "image");
+    return [{ ...(key ? { key } : {}), name, kind, type, ...(typeof n.note === "string" && n.note.trim() ? { note: n.note.trim().slice(0, 300) } : {}) }];
+  });
+}
 const BEAT_SCHEMA = {
   type: "array",
   description: "Script beats in order. One beat = one visual (what we see) + the narration/V.O. over it. Skip nothing: include the client's on-camera parts with treatment skip.",
@@ -232,7 +258,7 @@ const TOOLS = [
   },
   {
     name: "add_prompts",
-    description: "Push prompts into a project's Workspace in Studio OS (max 50 per call). Prompt text has no length limit. Mention references inside the prompt as @image1, @video1, @audio1 and pass them in references. For a series (project has episode_count), ALWAYS set episode — the Workspace shows one tab per episode. Tag each prompt with what it makes (Character, Location, Costume, Prop, Vehicle, Background…) so approved results land in the right Creative Hub section.",
+    description: "Push prompts into a project's Workspace in Studio OS (max 50 per call). Prompt text has no length limit. Mention references inside the prompt as @image1, @video1, @audio1 and pass them in references. For a series (project has episode_count), ALWAYS set episode — the Workspace shows one tab per episode. Tag each prompt with what it makes (Character, Location, Costume, Prop, Vehicle, Background…) so approved results land in the right Creative Hub section. For every prompt that uses references, ALWAYS fill attach: the list of references to attach (character sheets, locations, props, costumes…) with the @key each one fills — the Workspace shows it on the prompt. When the episode has a script (get_script), set beat on every prompt.",
     inputSchema: {
       type: "object",
       required: ["project_code", "prompts"],
@@ -252,6 +278,7 @@ const TOOLS = [
               episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: episode for this prompt" },
               beat: str("Script beat this prompt makes, e.g. B06 (from get_script). Always set it when the episode has a script."),
               references: REF_SCHEMA,
+              attach: NEEDS_SCHEMA,
             },
           },
         },
@@ -271,6 +298,7 @@ const TOOLS = [
         episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: move the prompt to this episode" },
         tags: { type: "array", items: { type: "string" }, description: "Replaces the tags" },
         beat: str("Script beat id (e.g. B06), or empty to unlink"),
+        attach: NEEDS_SCHEMA,
       },
     },
   },
@@ -586,7 +614,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
     }
 
     case "list_prompts": {
-      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, references, results, project_id, episode, tags").is("archived_at", null).order("position").limit(300);
+      let q = sb.from("studio_prompts").select("code, title, kind, tool, status, prompt, negative, settings, references, results, project_id, episode, tags, script_beat, ref_needs").is("archived_at", null).order("position").limit(300);
       if (Number.isInteger(a.episode)) q = q.eq("episode", a.episode);
       if (a.prompt_code) q = q.eq("code", String(a.prompt_code).toUpperCase());
       if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
@@ -630,6 +658,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
         script_version: typeof x.beat === "string" && x.beat.trim() ? x._sv ?? null : null,
         code: `${p.code.toUpperCase()}-P${++n}`, project_id: p.id, title: clean(x.title, 160)!, prompt: full(x.prompt)!,
         references: cleanRefs(x.references),
+        ref_needs: cleanNeeds(x.attach),
         kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
         negative: clean(x.negative, 2000) || null, tags: Array.isArray(x.tags) ? x.tags.filter((t: any) => typeof t === "string").slice(0, 12) : [],
         settings: Object.fromEntries(["model", "aspect", "duration", "resolution"].map((k) => [k, clean(x[k], 60)]).filter(([, v]) => v)),
@@ -645,6 +674,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       const patch: Record<string, unknown> = {};
       for (const k of ["title", "prompt", "negative", "status"]) if (typeof a[k] === "string" && a[k].trim()) patch[k] = a[k].trim();
       if (Array.isArray(a.references)) patch.references = cleanRefs(a.references);
+      if (Array.isArray(a.attach)) patch.ref_needs = cleanNeeds(a.attach);
       if (Number.isInteger(a.episode) && a.episode >= 1 && a.episode <= 500) patch.episode = a.episode;
       if (Array.isArray(a.tags)) patch.tags = a.tags.filter((t: any) => typeof t === "string").slice(0, 12);
       if (typeof a.beat === "string") {
@@ -751,7 +781,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
 
     case "get_prompt_context": {
       const code = String(a.prompt_code || "").toUpperCase();
-      const { data: r, error } = await sb.from("studio_prompts").select("id, code, title, kind, tool, status, prompt, negative, settings, references, results, tags, project_id, revision, revised_by, revision_request, episode, script_beat, script_version").eq("code", code).maybeSingle();
+      const { data: r, error } = await sb.from("studio_prompts").select("id, code, title, kind, tool, status, prompt, negative, settings, references, results, tags, project_id, revision, revised_by, revision_request, episode, script_beat, script_version, ref_needs").eq("code", code).maybeSingle();
       if (error) throw new Error(error.message);
       if (!r) throw new Error(`No prompt ${code}`);
       const pr = ctx.projects.find((x) => x.id === r.project_id) as any;
@@ -781,7 +811,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
       }
       return {
         script,
-        prompt: { code: r.code, title: r.title, kind: r.kind, tool: r.tool, status: r.status, text: r.prompt, negative: r.negative, settings: r.settings, references: r.references, tags: r.tags, revision: r.revision, last_revised_by: r.revised_by },
+        prompt: { code: r.code, title: r.title, kind: r.kind, tool: r.tool, status: r.status, text: r.prompt, negative: r.negative, settings: r.settings, references: r.references, attach: (r as any).ref_needs || [], tags: r.tags, revision: r.revision, last_revised_by: r.revised_by },
         feedback: r.revision_request?.status === "open" ? { what_is_wrong: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at } : null,
         results: (r.results || []).slice(-6).map((x: any) => ({ url: x.url, kind: x.kind, note: x.note, rating: x.rating, rejected: x.rejected })),
         versions: (versions || []).map((v: any) => ({ version: v.version, by: v.source, note: v.note, feedback: v.feedback, text: v.prompt, negative: v.negative, at: v.created_at })),

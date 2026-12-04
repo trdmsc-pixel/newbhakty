@@ -43,7 +43,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ReviewMedia, type ReviewMediaHandle, type NoteRef, fmtTime, parseTime, noteLine, parseMedia } from "../review/ReviewMedia";
 import { SketchOverlay, VoiceNoteButton } from "./PortalReviewTools";
 import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../review/ProjectThumb";
-import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ProductionPanel, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
+import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
@@ -1995,7 +1995,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
 
   const [invoices, setInvoices] = useState<PortalInvoice[]>([]);
   const [selected, setSelectedRaw] = useState<string | null>(() => new URLSearchParams(window.location.search).get("project"));
-  const [section, setSection] = useState<ProjectSection>(() => (new URLSearchParams(window.location.search).get("section") as ProjectSection) || "overview");
+  const [section, setSection] = useState<ProjectSection>(() => { const v = new URLSearchParams(window.location.search).get("section") as ProjectSection; return v && v !== "production" ? v : "overview"; });
   const [refreshKey, setRefreshKey] = useState(0);
   const openMessages = () => {
     setTab("messages");
@@ -2313,8 +2313,6 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   <AssetLibrary projectId={project.id} mode="creative" onChanged={load} />
                 ) : section === "assets" ? (
                   <AssetLibrary projectId={project.id} mode="bible" onChanged={load} />
-                ) : section === "production" ? (
-                  <ProductionPanel projectId={project.id} onChanged={load} />
                 ) : section === "reviews" ? (
                   <>
                     <Handoffs key={project.id} db={supabase} projectId={project.id} clientId={project.client_id}/>

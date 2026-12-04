@@ -196,7 +196,6 @@ export type ProjectSection = "overview" | "creative" | "production" | "assets" |
 export const SECTIONS: Array<{ id: ProjectSection; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "creative", label: "Creative Hub" },
-  { id: "production", label: "Production" },
   { id: "assets", label: "Characters & Assets" },
   { id: "reviews", label: "Reviews & Approvals" },
   { id: "activity", label: "Activity" },
@@ -357,7 +356,8 @@ export const AttentionRequired: React.FC<{
             </Row>
           );
         })}
-        {shotsByProject.map(([pid, n]) => (
+        {/* Production tracker removed from the portal (shot reviews happen in Reviews & Approvals) */}
+        {([] as Array<[string, number]>).map(([pid, n]) => (
           <Row key={`shots-${pid}`} icon={<Clapperboard className="w-4 h-4" />} color="#0EA5E9" title={`${n} shot${n > 1 ? "s" : ""} ready for your review`} sub={title(pid)}>
             <button type="button" onClick={() => onOpen(pid, "production")} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5">Review <ArrowRight className="w-3.5 h-3.5" /></button>
           </Row>
