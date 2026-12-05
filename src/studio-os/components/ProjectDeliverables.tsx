@@ -541,6 +541,26 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [drivePick, setDrivePick] = useState(false);
+  const [driveName, setDriveName] = useState<string | null>(null);
+  const defaultTitle = `${gate.name} ${nextVersion}`;
+  const pickFromDrive = async (p: DrivePick) => {
+    setDrivePick(false);
+    setBusy(true);
+    try {
+      // The client opens this from the portal without a Google login, so give it an "anyone with the link" view.
+      const f = await makeDrivePublic(p);
+      setUrl(f.webViewLink || p.file.webViewLink || "");
+      setDriveName(f.name);
+      setReuse(false);
+      if (!title.trim() || title === defaultTitle) setTitle(f.name.replace(/\.[a-z0-9]{2,5}$/i, ""));
+      pushToast("Drive file attached — anyone with the link can view it", "success");
+    } catch (err: any) {
+      pushToast(err?.message || "Couldn't use that Drive file", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (latest && !url) {
@@ -628,7 +648,7 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
               <input
                 value={url.startsWith("storage://") ? "🖼 Image uploaded" : url}
                 readOnly={url.startsWith("storage://")}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => { setUrl(e.target.value); setDriveName(null); }}
                 placeholder="YouTube, Vimeo or Google Drive link"
                 className="flex-1 min-w-0 h-11 px-3.5 rounded-[14px] border text-[14px]"
                 style={inputStyle}
@@ -642,6 +662,18 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
               >
                 {url.startsWith("storage://") ? <X className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />} {url.startsWith("storage://") ? "Remove" : "Image"}
               </button>
+              {!url.startsWith("storage://") && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDrivePick(true)}
+                  className="shrink-0 h-11 px-3.5 rounded-[14px] border text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  style={inputStyle}
+                  title="Attach a file from Google Drive"
+                >
+                  <HardDrive className="w-4 h-4" /> Drive
+                </button>
+              )}
               <input
                 ref={fileRef}
                 type="file"
@@ -662,6 +694,11 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
                 }}
               />
             </div>
+            {driveName && url && (
+              <p className="text-[12px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-2)" }}>
+                <HardDrive className="w-3.5 h-3.5" /> From Google Drive: <b className="font-semibold">{driveName}</b>
+              </p>
+            )}
             {url && parseMedia(url) && parseMedia(url)!.kind !== "link" && (
               <ReviewMedia url={url} resolveUrl={resolveStudioReviewUrl} />
             )}
@@ -692,6 +729,7 @@ export const SendForApprovalModal: React.FC<{ project: StudioProject; gate: Stud
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send to client
           </button>
         </div>
+        {drivePick && <DrivePickerModal title={`Google Drive → send ${gate.name} to the client`} onPick={pickFromDrive} onClose={() => setDrivePick(false)} />}
       </div>
     </div>
   );
