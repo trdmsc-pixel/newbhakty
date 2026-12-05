@@ -798,13 +798,12 @@ async function execute(sb: SupabaseClient, tool: ToolName, a: any): Promise<{ me
         .select("id")
         .single();
       if (error) throw new Error(error.message);
-      const { data: all } = await sb.from("studio_invoice_payments").select("amount").eq("invoice_id", inv.id);
-      const paid = Math.round((all || []).reduce((t: number, x: any) => t + Number(x.amount), 0) * 100) / 100;
-      const dueNow = Math.max(0, Number(inv.total) - Number(inv.doc?.tdsAmount || 0));
-      const status = paid >= dueNow - 0.5 ? "paid" : paid > 0 ? "partly_paid" : "issued";
+      // Money derives the invoice's paid amount and status from allocations: the insert above becomes a
+      // "recorded" allocation (to be confirmed by a bank receipt in Money → Reconcile).
       const prev = { amount_paid: inv.amount_paid, amount_payable: inv.amount_payable, status: inv.status, doc: inv.doc };
-      await sb.from("studio_invoices").update({ amount_paid: paid, amount_payable: Math.max(0, dueNow - paid), status, doc: { ...inv.doc, amountPaid: paid }, updated_at: new Date().toISOString() }).eq("id", inv.id);
-      if (inv.payment_id) await sb.from("studio_payments").update({ received_amount: paid, status: status === "issued" ? "sent" : status, received_at: status === "paid" ? new Date().toISOString() : null }).eq("id", inv.payment_id);
+      const { data: now } = await sb.from("studio_invoices").select("amount_paid, status").eq("id", inv.id).single();
+      const paid = Number(now?.amount_paid || 0);
+      const status = String(now?.status || inv.status);
       undo.push({ op: "delete_invoice_payment", id: pay.id, invoice_id: inv.id, prev, payment_id: inv.payment_id });
       return { message: `${inv.number}: ${paid.toLocaleString("en-IN")} received — ${status === "paid" ? "paid in full" : status === "partly_paid" ? "advance received" : "outstanding"}`, undo };
     }

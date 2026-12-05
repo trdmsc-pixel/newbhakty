@@ -563,6 +563,13 @@ export function registerStudioOSRoutes(app: Express) {
         });
       }
 
+      try {
+        const { pushPendingMoneyNotifications } = await import("./money/notify.js");
+        await pushPendingMoneyNotifications(sb);
+      } catch {
+        /* best-effort */
+      }
+
       let notificationsSent = 0;
       for (const alert of pendingAlerts) {
         const dedup = `${alert.kind}::${alert.title}::${alert.body}`;
@@ -621,6 +628,17 @@ export function registerStudioOSRoutes(app: Express) {
         holidays: state.holidays,
         today: new Date(),
       });
+
+      // Money: invoices more than 30 days overdue with nothing received (one notification per invoice per week).
+      let moneyOverdue = 0;
+      try {
+        const { data } = await sb.rpc("studio_money_flag_overdue");
+        moneyOverdue = Number(data) || 0;
+        const { pushPendingMoneyNotifications } = await import("./money/notify.js");
+        await pushPendingMoneyNotifications(sb);
+      } catch (e: any) {
+        console.warn("Money overdue check skipped:", e?.message);
+      }
 
       // Fallback: email any client notifications still waiting.
       try {
@@ -682,6 +700,7 @@ export function registerStudioOSRoutes(app: Express) {
         resendId,
         emailWarning,
         briefText: brief.briefText,
+        moneyOverdue,
       });
     } catch (err: any) {
       console.error("Morning Brief Cron Error:", err);

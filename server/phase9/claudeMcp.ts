@@ -6,7 +6,8 @@
  * The secret is a Studio OS token with scope "claude" (Settings → Automation → Connect Claude);
  * revoke it there to cut access instantly. Claude can then read clients/projects/tasks and
  * create or update them from what you discuss in chat (or what it remembers).
- * Nothing is ever deleted through this connector. Fees are never exposed.
+ * Nothing is ever deleted through this connector. Project fees are never exposed; the money_* tools
+ * (server/money/mcpTools.ts) read and log bank receipts for the owner, and never touch expenses.
  */
 import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -17,6 +18,8 @@ import { recomputeProjectForecast } from "../phase4/routes.js";
 import { STATUSES, TYPES, createClient, createProjectWithGates, findClient } from "./mailScan.js";
 import { higgsfieldPayload } from "../../src/studio-os/prompts/models.js";
 import { autoMatch } from "../../src/studio-os/scripts/parseScript.js";
+import { pushPendingMoneyNotifications } from "../money/notify.js";
+import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
 
 /** Link an episode's unlinked shot prompts to its current script's beats (story order + content). */
 async function autoLinkScript(sb: SupabaseClient, projectId: string, episode: number | null): Promise<string[]> {
@@ -943,7 +946,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
 }
 
 const INSTRUCTIONS =
-  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told.";
+  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
 
 /** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
 async function probeMcp(url: string) {
@@ -1010,12 +1013,13 @@ export function registerClaudeMcpRoutes(app: Express) {
         case "ping":
           return reply({});
         case "tools/list":
-          return reply({ tools: TOOLS });
+          return reply({ tools: [...TOOLS, ...MONEY_TOOLS] });
         case "tools/call": {
           const name = String(msg.params?.name || "");
-          if (!TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
+          if (!TOOLS.some((t) => t.name === name) && !MONEY_TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
           try {
-            const out = await callTool(sb, name, msg.params?.arguments || {});
+            const out = isMoneyTool(name) ? await callMoneyTool(sb, name, msg.params?.arguments || {}) : await callTool(sb, name, msg.params?.arguments || {});
+            if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
             return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
           } catch (err: any) {
             return reply({ content: [{ type: "text", text: `Error: ${err?.message || "failed"}` }], isError: true });
