@@ -14,7 +14,8 @@ import { BookImage, Check, ChevronLeft, ChevronRight, Flag, Layers, Loader2, Mai
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
 import { ActivePill, EASE } from "../motion";
-import { VideoPoster } from "./MediaLibrary";
+import { StudioVideoPlayer, VideoPoster } from "./MediaLibrary";
+import { studioVideoPreview } from "./studioVideoPreview";
 
 /* ---------- episodes ---------- */
 export type EpisodeSel = "all" | number; // 0 = prompts with no episode yet
@@ -262,14 +263,14 @@ export const ApproveToHub: React.FC<{
             {/* preview */}
             <div className="relative p-4 flex flex-col gap-3" style={{ background: "var(--sos-surface-2)" }}>
               <div className="relative flex-1 min-h-[260px] rounded-2xl overflow-hidden grid place-items-center" style={{ background: "#0B0D14" }}>
-                {r ? (isVid(r.url, r.kind) ? <video src={r.url} className="max-h-[52vh] w-full object-contain" controls muted playsInline preload="none" /> : <img src={r.thumb || r.url} alt="" className="max-h-[52vh] w-full object-contain" />) : <p className="text-[13px] text-white/60">No results yet</p>}
+                {r ? (isVid(r.url, r.kind) ? <StudioVideoPlayer original={r.url} className="max-h-[52vh] w-full object-contain" controls muted playsInline preload="none" /> : <img src={r.thumb || r.url} alt="" className="max-h-[52vh] w-full object-contain" />) : <p className="text-[13px] text-white/60">No results yet</p>}
                 {r && <span className="absolute top-3 left-3 h-6 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(6px)" }}>{p.code} · result {pick + 1}/{results.length}</span>}
               </div>
               {results.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto no-scrollbar">
                   {results.map((x, i) => (
                     <button key={x.url + i} type="button" onClick={() => setPick(i)} className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden" style={{ boxShadow: i === pick ? "0 0 0 2.5px var(--sos-primary)" : "0 0 0 1px var(--sos-border)" }} aria-label={`Result ${i + 1}`}>
-                      {isVid(x.url, x.kind) ? <VideoPoster thumb={x.thumb === x.url ? undefined : x.thumb} /> : <img src={x.thumb || x.url} alt="" className="w-full h-full object-cover" loading="lazy" />}
+                      {isVid(x.url, x.kind) ? <VideoPoster thumb={studioVideoPreview(x.url)?.poster || (x.thumb === x.url ? undefined : x.thumb)} /> : <img src={x.thumb || x.url} alt="" className="w-full h-full object-cover" loading="lazy" />}
                       {i === pick && <span className="absolute inset-0 grid place-items-center" style={{ background: "color-mix(in srgb, var(--sos-primary-fill) 25%, transparent)" }}><Check className="w-4 h-4 text-white" /></span>}
                     </button>
                   ))}
