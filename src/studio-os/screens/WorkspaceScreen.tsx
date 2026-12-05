@@ -22,8 +22,9 @@ import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../pro
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { refreshBalance } from "../components/mcpBalance";
-import { MediaTab, ResultsGallery, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { MediaTab, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
+import { studioVideoPreview } from "../components/studioVideoPreview";
 import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
@@ -1490,11 +1491,11 @@ const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onR
         {previews.length > 0 && (
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
             {previews.map((u) => (
-              <motion.a key={u} href={u} target="_blank" rel="noreferrer" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}
+              <StudioPreviewLink key={u} original={u} target="_blank" rel="noreferrer" aria-label="Open generation preview"
                 className="relative shrink-0 w-40 h-24 rounded-xl overflow-hidden border" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
-                {/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u) ? <video src={u} muted autoPlay loop playsInline className="w-full h-full object-cover" /> : <><span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span><img src={u} alt="" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></>}
+                {/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u) ? <VideoPoster thumb={studioVideoPreview(u)?.poster} /> : <><span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span><img src={u} alt="" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></>}
                 {live && <span className="absolute left-1.5 top-1.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-black/55 text-white">Preview</span>}
-              </motion.a>
+              </StudioPreviewLink>
             ))}
           </div>
         )}

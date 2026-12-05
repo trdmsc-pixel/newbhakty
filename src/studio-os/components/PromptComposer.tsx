@@ -7,7 +7,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, AtSign, Check, Coins, Copy, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
-import { ReferenceShelf, isVideoUrl, type LibItem } from "./MediaLibrary";
+import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, type LibItem } from "./MediaLibrary";
+import { studioVideoPreview } from "./studioVideoPreview";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
@@ -350,7 +351,7 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
       <img src={r.url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
     </span>
   );
-  if (r.url && r.type === "video") return <video src={r.url} muted playsInline preload="metadata" className="relative rounded-xl object-cover shrink-0" style={s} />;
+  if (r.url && r.type === "video") return <span className="relative rounded-xl overflow-hidden shrink-0" style={s}><VideoPoster thumb={studioVideoPreview(r.url)?.poster} /></span>;
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
@@ -426,13 +427,13 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                 <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
                   <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
-                      r.url && r.type === "video" ? <video src={r.url} muted playsInline preload="metadata" className="w-full h-full object-cover" /> :
+                      r.url && r.type === "video" ? <VideoPoster thumb={studioVideoPreview(r.url)?.poster} /> :
                         <span className="w-full h-full grid place-items-center" style={{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
                     <span className={`absolute h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center ${compact ? "sos-ws-ref-tag bottom-1 left-1" : "left-1.5 top-1.5"}`} style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
                   </div>
                   <p className={`mt-1 px-0.5 text-[11.5px] font-medium truncate ${compact ? "sos-ws-ref-caption" : ""}`} style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>
-                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
+                {r.url && <StudioPreviewLink original={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></StudioPreviewLink>}
                 {showFrameRoles && (
                   <div className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {
