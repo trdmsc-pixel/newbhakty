@@ -47,22 +47,23 @@ export async function downloadMedia(url: string, name: string) {
   window.open(url, "_blank", "noopener");
 }
 
-/** First-frame hint so a video tile paints a picture immediately (Safari shows nothing without it). */
-const withFrame = (u: string) => (/#t=/.test(u) || /\.m3u8/i.test(u) ? u : `${u}#t=0.05`);
+/** A video tile must not request the original merely to paint a thumbnail. */
+export const VideoPoster: React.FC<{ thumb?: string; className?: string; fit?: "cover" | "contain" }> = ({ thumb, className = "", fit = "cover" }) => {
+  const poster = thumb && !isVideoUrl(thumb) ? thumb : undefined;
+  return (
+    <span aria-hidden="true" className={`relative grid w-full h-full place-items-center text-white/65 ${className}`} style={{ background: "#171822" }}>
+      <Film className="w-5 h-5" />
+      {poster && <img key={poster} src={poster} alt="" loading="lazy" decoding="async" className={`absolute inset-0 w-full h-full object-${fit}`} onError={(e) => { e.currentTarget.hidden = true; }} />}
+    </span>
+  );
+};
 
-const Media: React.FC<{ it: MediaResult; className?: string; controls?: boolean; fit?: "cover" | "contain"; reveal?: boolean; hoverPlay?: boolean }> = ({ it, className = "", controls, fit = "cover", reveal, hoverPlay }) => {
+const Media: React.FC<{ it: MediaResult; className?: string; fit?: "cover" | "contain"; reveal?: boolean }> = ({ it, className = "", fit = "cover", reveal }) => {
   const [ready, setReady] = useState(false);
   const [settled, setSettled] = useState(false);
-  const ref = React.useRef<HTMLVideoElement>(null);
-  const video = isVideoUrl(it.url, it.kind);
-  const el = video ? (
-    <video ref={ref} src={controls ? it.url : withFrame(it.url)} poster={it.thumb} muted={!controls} controls={controls} autoPlay={controls} loop playsInline preload={controls ? "auto" : "metadata"}
-      onLoadedData={() => setReady(true)} onError={() => setReady(true)}
-      onMouseEnter={hoverPlay ? () => { ref.current?.play().catch(() => {}); } : undefined}
-      onMouseLeave={hoverPlay ? () => { const v = ref.current; if (v) { v.pause(); } } : undefined}
-      className={`w-full h-full object-${fit} ${className}`} />
-  ) : (
-    <img src={it.thumb && !controls ? it.thumb : it.url} alt={it.label || ""} loading={reveal ? "eager" : "lazy"} decoding="async" onLoad={() => setReady(true)} onError={() => setReady(true)} className={`w-full h-full object-${fit} ${className}`} />
+  if (isVideoUrl(it.url, it.kind)) return <VideoPoster thumb={it.thumb === it.url ? undefined : it.thumb} className={className} fit={fit} />;
+  const el = (
+    <img src={it.thumb || it.url} alt={it.label || ""} loading={reveal ? "eager" : "lazy"} decoding="async" onLoad={() => setReady(true)} onError={() => setReady(true)} className={`w-full h-full object-${fit} ${className}`} />
   );
   if (!reveal) return el;
   return (
@@ -92,7 +93,7 @@ export const MediaTile: React.FC<{ it: LibItem; onOpen: () => void; onToggleRef:
     <motion.figure layout initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}
       className="group/tile relative rounded-2xl overflow-hidden border cursor-zoom-in" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface-2)", aspectRatio: aspectCss(aspect || it.aspect), boxShadow: it.ref ? "0 0 0 2px rgba(16,185,129,.25)" : undefined }}
       onClick={onOpen}>
-      <Media it={it} reveal hoverPlay />
+      <Media it={it} reveal />
       <span className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30 opacity-0 group-hover/tile:opacity-100 transition-opacity" />
       <div className="absolute top-2 left-2 flex items-center gap-1">
         {isVideoUrl(it.url, it.kind) && <span className="h-6 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 bg-black/55 text-white"><Film className="w-3 h-3" /> Video</span>}
