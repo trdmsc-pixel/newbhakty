@@ -24,11 +24,11 @@ import {
 } from "./data";
 import { Btn, ClientName, Empty, Field, Pill, Segmented, StatusPill, inputCls, inputStyle, payerText } from "./ui";
 
-type Props = { data: MoneyData; reload: () => Promise<void>; focus?: string | null };
+type Props = { data: MoneyData; reload: () => Promise<void>; focus?: string | null; invoiceFocus?: string | null };
 
-export const ReconcileTab: React.FC<Props> = ({ data, reload, focus }) => {
+export const ReconcileTab: React.FC<Props> = ({ data, reload, focus, invoiceFocus }) => {
   useMoneyHidden();
-  const [mode, setMode] = useState<"receipts" | "invoices">("receipts");
+  const [mode, setMode] = useState<"receipts" | "invoices">(invoiceFocus && !focus ? "invoices" : "receipts");
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -45,7 +45,7 @@ export const ReconcileTab: React.FC<Props> = ({ data, reload, focus }) => {
           <Keyboard className="w-3.5 h-3.5" /> J / K to move · Enter accepts the top suggestion
         </span>
       </div>
-      {mode === "receipts" ? <ReceiptFirst data={data} reload={reload} focus={focus} /> : <InvoiceFirst data={data} reload={reload} />}
+      {mode === "receipts" ? <ReceiptFirst data={data} reload={reload} focus={focus} /> : <InvoiceFirst data={data} reload={reload} focus={invoiceFocus} />}
     </div>
   );
 };
@@ -199,7 +199,7 @@ const ReceiptFirst: React.FC<Props> = ({ data, reload, focus }) => {
                         <div className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
                           {s.invoices.map((x) => x.number).join(" + ")}{" "}
                           <span className="font-normal sos-tabular" style={{ color: "var(--sos-text-2)" }}>
-                            · {s.invoices.map((x) => ccy(x.amount_invoice_ccy, x.currency || r.fx_currency || "INR")).join(" + ")}
+                            · {s.invoices.map((x) => ccy(x.amount_invoice_ccy, x.currency || data.invoices.find((i) => i.id === x.invoice_id)?.currency || r.fx_currency || "INR")).join(" + ")}
                           </span>
                         </div>
                         <div className="text-[12px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>
@@ -429,7 +429,7 @@ const ManualMatch: React.FC<{ r: Receipt; data: MoneyData; reload: () => Promise
 };
 
 /** Reverse: start from an invoice and find the receipt(s) that paid it. */
-const InvoiceFirst: React.FC<{ data: MoneyData; reload: () => Promise<void> }> = ({ data, reload }) => {
+const InvoiceFirst: React.FC<{ data: MoneyData; reload: () => Promise<void>; focus?: string | null }> = ({ data, reload, focus }) => {
   const { pushToast } = useStudioOS();
   const clients = useMemo(() => new Map<string, MoneyClient>(data.clients.map((c) => [c.id, c])), [data.clients]);
   const legacyBy = useMemo(() => {
@@ -444,7 +444,7 @@ const InvoiceFirst: React.FC<{ data: MoneyData; reload: () => Promise<void> }> =
         .sort((a, b) => (a.issue_date || "").localeCompare(b.issue_date || "")),
     [data.invoices, legacyBy]
   );
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(focus || null);
   useEffect(() => {
     if (!sel || !list.some((i) => i.id === sel)) setSel(list[0]?.id || null);
   }, [list, sel]);

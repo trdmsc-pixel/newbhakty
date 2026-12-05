@@ -12,18 +12,18 @@ import {
 } from "recharts";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
-import { outstandingOf, toINR, fmtMoneyRaw } from "../components/Money";
+import { outstandingOf, realPayments, toINR, fmtMoneyRaw } from "../components/Money";
 import { privateMoney, useMoneyHidden, MoneyEye } from "../privacy";
 
 export const OverviewScreen: React.FC = () => {
-  const { tasks, projects, payments, gates, timeEntries, openProject, setRoute, settings, isOwner } = useStudioOS();
+  const { tasks, projects, payments, clients, gates, timeEntries, openProject, setRoute, settings, isOwner } = useStudioOS();
 
   const openCount = tasks.filter((t) => t.status !== "done").length;
   const doneCount = tasks.filter((t) => t.status === "done").length;
 
   useMoneyHidden(); // re-render when the eye is toggled
   // Everything still owed to the studio, all currencies converted to ₹ (same rule as Money).
-  const outstandingInr = payments.reduce((s, p) => s + toINR(outstandingOf(p), p.currency, settings), 0);
+  const outstandingInr = realPayments(payments, projects, clients).reduce((s, p) => s + toINR(outstandingOf(p), p.currency, settings), 0);
 
   // % of planned delivery gates approved across active & delivered projects
   const gateStats = useMemo(() => {

@@ -30,6 +30,10 @@ export interface InvoiceRow {
   viewed_at: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
+  /** "external": raised outside Studio OS, registered in Money so receipts can be matched to it. */
+  origin?: "studio_os" | "external";
+  /** TDS the client actually deducted; overrides the TDS printed on the invoice. */
+  tds_withheld?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -117,6 +121,95 @@ export async function removePayment(id: string) {
   ok(await sb().from("studio_invoice_payments").delete().eq("id", id).select("id"));
 }
 
+// ─────────────────────────────────────────────── payments = Money allocations
+// An invoice's paid amount and status are derived in the database from its live allocations
+// (bank receipts matched in Money, plus "recorded, not bank-matched" rows). Never write them here.
+export type InvoiceAllocation = {
+  id: string;
+  receipt_id: string | null;
+  amount_invoice_ccy: number;
+  amount_inr: number;
+  method: string;
+  matched_at: string;
+  note: string | null;
+  legacy_payment_id: string | null;
+  receipt: { txn_date: string; bank_ref: string | null; payer_label: string | null; fx_currency: string | null } | null;
+  payment: { paid_on: string; method: string | null; reference: string | null } | null;
+};
+
+export async function getInvoice(id: string): Promise<InvoiceRow> {
+  return ok(await sb().from("studio_invoices").select("*").eq("id", id).single()) as any;
+}
+
+export async function listInvoiceAllocations(invoiceId: string): Promise<InvoiceAllocation[]> {
+  const rows = ok(
+    await sb()
+      .from("studio_receipt_allocations")
+      .select("id, receipt_id, amount_invoice_ccy, amount_inr, method, matched_at, note, legacy_payment_id, receipt:studio_money_receipts(txn_date, bank_ref, payer_label, fx_currency), payment:studio_invoice_payments(paid_on, method, reference)")
+      .eq("invoice_id", invoiceId)
+      .is("archived_at", null)
+      .order("matched_at"),
+  ) as any[];
+  return (rows || []).map((r) => ({ ...r, amount_invoice_ccy: Number(r.amount_invoice_ccy), amount_inr: Number(r.amount_inr) }));
+}
+
+/** Per invoice: how much is matched to bank receipts vs only recorded on the invoice. */
+export async function listAllocationSummary(): Promise<Record<string, { bank: number; recorded: number }>> {
+  const rows = ok(await sb().from("studio_receipt_allocations").select("invoice_id, method, amount_invoice_ccy").is("archived_at", null)) as any[];
+  const out: Record<string, { bank: number; recorded: number }> = {};
+  for (const r of rows || []) {
+    const o = (out[r.invoice_id] ||= { bank: 0, recorded: 0 });
+    if (r.method === "legacy_migrated") o.recorded += Number(r.amount_invoice_ccy);
+    else o.bank += Number(r.amount_invoice_ccy);
+  }
+  return out;
+}
+
+async function moneyCall(fn: string, args: Record<string, unknown>) {
+  const { data, error } = await sb().rpc(fn, args);
+  if (error) throw new Error(error.message.replace(/^.*?ERROR:\s*/, ""));
+  return data;
+}
+
+/** Records money received against an invoice. It counts at once but shows as "recorded, not
+ *  bank-matched" until it is matched to a bank receipt in Money → Reconcile. Returns the fresh invoice. */
+export async function recordInvoicePayment(inv: InvoiceRow, p: { amount: number; paid_on: string; method?: string; reference?: string; note?: string | null }): Promise<InvoiceRow> {
+  if (!(p.amount > 0)) throw new Error("Enter an amount above zero.");
+  await addPayment({
+    invoice_id: inv.id,
+    amount: Math.round(p.amount * 100) / 100,
+    currency: inv.currency,
+    amount_in_base: Math.round(p.amount * (Number(inv.fx_rate) || 1) * 100) / 100,
+    paid_on: p.paid_on,
+    method: p.method || "bank",
+    reference: p.reference || "",
+    note: p.note ?? null,
+  } as any);
+  return getInvoice(inv.id);
+}
+
+/** Undoes one payment on an invoice (kept on record with the reason, never deleted). */
+export async function removeInvoiceAllocation(allocationId: string, reason: string) {
+  await moneyCall("studio_money_unallocate", { p_allocation: allocationId, p_reason: reason, p_actor: "manual" });
+}
+
+/** Takes every payment off an invoice (bank matches and recorded ones), with a reason. */
+export async function clearInvoicePayments(invoiceId: string, reason: string): Promise<InvoiceRow> {
+  // Undoing a bank match can bring back the recorded payment it had confirmed, so repeat.
+  for (let pass = 0; pass < 4; pass++) {
+    const list = await listInvoiceAllocations(invoiceId);
+    if (!list.length) break;
+    for (const a of list) await removeInvoiceAllocation(a.id, reason);
+  }
+  return getInvoice(invoiceId);
+}
+
+/** TDS the client deducted (null clears it, falling back to the TDS printed on the invoice). */
+export async function setInvoiceTds(invoiceId: string, tds: number | null): Promise<InvoiceRow> {
+  await moneyCall("studio_money_set_tds", { p_invoice: invoiceId, p_tds: tds, p_actor: "manual" });
+  return getInvoice(invoiceId);
+}
+
 export async function listServices(): Promise<ServiceRow[]> {
   return ok(await sb().from("studio_services").select("*").order("name")) as any;
 }
@@ -137,7 +230,7 @@ export const shareUrl = (token: string) => `${window.location.origin}/i/${token}
  * invoice's primary project. The client portal only shows it once the invoice is shared.
  */
 export async function syncToPayments(inv: InvoiceRow): Promise<string | null> {
-  if (!inv.project_id || !inv.number) return inv.payment_id;
+  if (!inv.project_id || !inv.number || inv.origin === "external") return inv.payment_id;
   const status = inv.status === "paid" ? "paid" : inv.status === "partly_paid" ? "partly_paid" : "sent";
   const row: any = {
     project_id: inv.project_id,
@@ -191,7 +284,7 @@ export async function syncAllToMoney(): Promise<{ synced: number; unlinked: numb
   const rows = await listInvoices();
   let synced = 0, unlinked = 0;
   for (const r of rows) {
-    if (!r.number) continue;
+    if (!r.number || r.origin === "external") continue;
     if (!r.project_id) {
       unlinked++;
       continue;

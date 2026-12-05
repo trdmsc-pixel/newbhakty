@@ -349,9 +349,23 @@ export async function applyItem(sb: SupabaseClient, ctx: StudioCtx, item: any, e
       const { data: payments } = await q.order("sent_at", { ascending: false, nullsFirst: false }).limit(1);
       const pay = payments?.[0];
       if (!pay) throw new Error("No open invoice found for this project.");
-      await sb.from("studio_payments").update({ status: "paid", received_at: new Date().toISOString() }).eq("id", pay.id);
+      // A Studio OS invoice behind this row: record the balance on the invoice (Money derives status and shows
+      // it as "recorded, not bank-matched" until a bank receipt confirms it). Otherwise mark the row as before.
+      const { data: inv } = await sb.from("studio_invoices").select("id, currency, fx_rate, amount_payable, status").eq("payment_id", pay.id).neq("status", "cancelled").maybeSingle();
+      let recordedId: string | null = null;
+      if (inv && Number(inv.amount_payable) > 0) {
+        const amt = Number(inv.amount_payable);
+        const { data: rec, error } = await sb.from("studio_invoice_payments").insert({
+          invoice_id: inv.id, amount: amt, currency: inv.currency, amount_in_base: Math.round(amt * (Number(inv.fx_rate) || 1) * 100) / 100,
+          paid_on: new Date().toISOString().slice(0, 10), method: "bank", reference: "", note: "Marked paid from the inbox",
+        }).select("id").single();
+        if (error) throw new Error(error.message);
+        recordedId = rec?.id || null;
+      } else if (!inv) {
+        await sb.from("studio_payments").update({ status: "paid", received_at: new Date().toISOString() }).eq("id", pay.id);
+      }
       await logActivity(sb, { entityType: "payment", entityId: pay.id, action: "marked invoice paid from inbox" });
-      return { entityRef: `payment:${pay.id}`, undo: { op: "restore_payment", payment_id: pay.id, prev: { status: pay.status, received_at: pay.received_at } } };
+      return { entityRef: `payment:${pay.id}`, undo: { op: "restore_payment", payment_id: pay.id, recorded_payment_id: recordedId, prev: { status: pay.status, received_at: pay.received_at } } };
     }
 
     case "approve_gate": {
@@ -448,6 +462,12 @@ export async function undoItem(sb: SupabaseClient, item: any): Promise<void> {
       if (u.activity_id) await sb.from("studio_activity_log").delete().eq("id", u.activity_id);
       break;
     case "restore_payment":
+      if (u.recorded_payment_id) {
+        // Archive (never delete) the recorded allocation the inbox action created.
+        const { data: al } = await sb.from("studio_receipt_allocations").select("id").eq("legacy_payment_id", u.recorded_payment_id).is("archived_at", null);
+        for (const a of al || []) await sb.rpc("studio_money_unallocate", { p_allocation: a.id, p_reason: "Inbox action undone", p_actor: "inbox" });
+        break;
+      }
       await sb.from("studio_payments").update(u.prev).eq("id", u.payment_id);
       break;
     case "restore_gate":

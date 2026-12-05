@@ -143,7 +143,7 @@ export const ClientName: React.FC<{ client: MoneyClient | null | undefined; fall
   if (!client) return <span className={className}>{fallback}</span>;
   const hidden = client.is_confidential && !show;
   return (
-    <span className={`inline-flex items-center gap-1.5 min-w-0 ${className}`}>
+    <span className={`inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 max-w-full ${className}`}>
       {hidden ? (
         <button
           type="button"

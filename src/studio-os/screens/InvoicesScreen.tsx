@@ -14,7 +14,14 @@ import { INVOICE_THEMES, themeById } from "../../invoicing/InvoicePdf";
 import type { StudioClient, StudioProject } from "../types";
 import { CURRENCIES, TAX_MODES, buildDoc, computeTotals, fetchFxRate, financialYear, lineAmount, money, previewNumber, resolveTaxMode, type TaxMode } from "../../invoicing/engine";
 import {
-  addPayment,
+  clearInvoicePayments,
+  getInvoice,
+  listInvoiceAllocations,
+  listAllocationSummary,
+  recordInvoicePayment,
+  removeInvoiceAllocation,
+  setInvoiceTds,
+  type InvoiceAllocation,
   listLinks,
   setInvoiceProjects,
   shareInvoice,
@@ -27,17 +34,14 @@ import {
   deleteService,
   issueInvoice,
   listInvoices,
-  listPayments,
   listServices,
   loadSettings,
-  removePayment,
   saveInvoice,
   saveService,
   saveSettings,
   shareUrl,
   syncToPayments,
   type EditorMeta,
-  type InvoicePaymentRow,
   type InvoiceRow,
   type ServiceRow,
 } from "../../invoicing/api";
@@ -157,45 +161,63 @@ const Chip: React.FC<{ s: string; row?: InvoiceRow }> = ({ s, row }) => {
   const label = s === "partly_paid" && row ? `${c.label} · ${paidPct(row)}%` : c.label;
   return <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: c.bg, color: c.text, boxShadow: late ? "inset 0 0 0 1px #F59E0B" : undefined }} title={late ? "Part-paid — balance overdue" : undefined}>{label}</span>;
 };
-/** Change an invoice's status by hand (from the list or the invoice). Returns the saved row, or null if cancelled. */
+/** What the client still has to pay in total: total less the TDS they deduct. */
+const invoiceDueAll = (r: InvoiceRow) => Math.max(0, Number(r.total || 0) - Number(r.tds_withheld ?? (r.doc as any)?.tdsAmount ?? 0));
+
+/** Change an invoice's status by hand (from the list or the invoice). Returns the saved row, or null if cancelled.
+ *  Paid amounts and status are derived from payments in the database, so "paid" / "part-paid" record a payment
+ *  (shown as "recorded, not bank-matched" until it is matched to a bank receipt in Money). */
 async function changeInvoiceStatus(r: InvoiceRow): Promise<InvoiceRow | null> {
-  const due = Math.max(0, Number(r.total || 0) - Number((r.doc as any)?.tdsAmount || 0));
+  const due = invoiceDueAll(r);
   const fmt = (n: number) => money(n, r.currency);
   const now = statusOf(r);
   const isDraft = !r.number;
+  const paidNow = Number(r.amount_paid || 0);
   const choices = isDraft
     ? [
         { id: "issued", label: "Issue — unpaid", hint: "Gives it the next invoice number", tone: "primary" as const },
-        { id: "partly_paid", label: "Issue & mark part-paid", hint: "Enter how much was received" },
-        { id: "paid", label: "Issue & mark paid", hint: `Fully received · ${fmt(due)}` },
+        { id: "partly_paid", label: "Issue & record part payment", hint: "Enter how much was received" },
+        { id: "paid", label: "Issue & record full payment", hint: `Received ${fmt(due)}` },
       ]
     : r.status === "cancelled"
     ? [{ id: "issued", label: "Restore — unpaid", hint: "Brings the invoice back as issued", tone: "primary" as const }]
     : [
-        ...(r.status !== "issued" ? [{ id: "issued", label: "Unpaid (issued)", hint: "No payment received yet" }] : []),
-        { id: "partly_paid", label: r.status === "partly_paid" ? "Part-paid — change amount" : "Part-paid / advance", hint: "Enter how much was received" },
-        ...(r.status !== "paid" ? [{ id: "paid", label: "Paid in full", hint: `Received ${fmt(due)}`, tone: "primary" as const }] : []),
+        ...(paidNow > 0 ? [{ id: "issued", label: "Unpaid (issued)", hint: "Takes the payments off, kept on record" }] : []),
+        ...(r.status !== "paid" ? [{ id: "partly_paid", label: "Record a part payment", hint: "Enter how much more was received" }] : []),
+        ...(r.status !== "paid" ? [{ id: "paid", label: "Paid in full", hint: `Records the balance ${fmt(Math.max(0, due - paidNow))}`, tone: "primary" as const }] : []),
+        { id: "tds", label: "TDS deducted by client", hint: r.tds_withheld != null ? `Now ${fmt(Number(r.tds_withheld))}` : "Set what the client withheld" },
         { id: "cancelled", label: "Cancelled", hint: "Keeps the number on record", tone: "danger" as const },
       ];
-  const pick = await askChoice({ title: `Change status · ${r.number || "Draft"}`, message: `Now: ${(STATUS[now] || STATUS.draft).label}${r.amount_paid ? ` · ${fmt(Number(r.amount_paid))} received` : ""}`, choices });
+  const pick = await askChoice({ title: `Change status · ${r.number || "Draft"}`, message: `Now: ${(STATUS[now] || STATUS.draft).label}${paidNow ? ` · ${fmt(paidNow)} received` : ""}`, choices });
   if (!pick) return null;
   let cur = r;
   if (isDraft) {
     if (!(await askConfirm("Issue this invoice?\nIt gets the next invoice number and is then locked."))) return null;
     cur = await issueInvoice(r.id);
   }
-  const doc = { ...(cur.doc as any) };
+  const today = todayStr();
   if (pick === "paid") {
-    cur = await saveInvoice({ id: cur.id, status: "paid", amount_paid: due, amount_payable: 0, doc: { ...doc, amountPaid: due } as any });
+    const rest = Math.round((invoiceDueAll(cur) - Number(cur.amount_paid || 0)) * 100) / 100;
+    if (rest > 0) cur = await recordInvoicePayment(cur, { amount: rest, paid_on: today, method: "bank", note: "Marked paid from the invoice" });
   } else if (pick === "partly_paid") {
-    const v = await askPrompt(`How much has been received?\nAmount due ${fmt(due)}`, String(Number(cur.amount_paid) > 0 && Number(cur.amount_paid) < due ? cur.amount_paid : Math.round(due / 2)));
+    const left = Math.max(0, invoiceDueAll(cur) - Number(cur.amount_paid || 0));
+    const v = await askPrompt(`How much more was received?\nStill due ${fmt(left)}`, String(Math.round(left / 2)));
     if (v == null) return isDraft ? cur : null;
     const n = Math.round(Number(String(v).replace(/[^\d.]/g, "")) * 100) / 100;
     if (!(n > 0)) throw new Error("Enter an amount above zero.");
-    if (n >= due - 0.5) cur = await saveInvoice({ id: cur.id, status: "paid", amount_paid: due, amount_payable: 0, doc: { ...doc, amountPaid: due } as any });
-    else cur = await saveInvoice({ id: cur.id, status: "partly_paid", amount_paid: n, amount_payable: Math.round((due - n) * 100) / 100, doc: { ...doc, amountPaid: n } as any });
+    cur = await recordInvoicePayment(cur, { amount: Math.min(n, left || n), paid_on: today, method: "bank", note: "Recorded from the invoice" });
+  } else if (pick === "tds") {
+    const v = await askPrompt(`How much TDS did the client deduct?\nLeave empty to use the TDS on the invoice${(cur.doc as any)?.tdsAmount ? ` (${fmt(Number((cur.doc as any).tdsAmount))})` : ""}.`, cur.tds_withheld != null ? String(cur.tds_withheld) : "");
+    if (v == null) return null;
+    const t = String(v).trim() === "" ? null : Math.round(Number(String(v).replace(/[^\d.]/g, "")) * 100) / 100;
+    if (t != null && !(t >= 0)) throw new Error("Enter a valid TDS amount.");
+    cur = await setInvoiceTds(cur.id, t);
   } else if (pick === "issued") {
-    if (!isDraft) cur = await saveInvoice({ id: cur.id, status: "issued", amount_paid: 0, amount_payable: due, cancelled_at: null as any, cancel_reason: null as any, doc: { ...doc, amountPaid: 0 } as any });
+    if (r.status === "cancelled") cur = await saveInvoice({ id: cur.id, status: "issued", cancelled_at: null as any, cancel_reason: null as any });
+    else if (!isDraft && paidNow > 0) {
+      if (!(await askConfirm(`Take all payments off ${cur.number}?\nBank receipts matched to it go back to “to match” in Money. Nothing is deleted.`))) return null;
+      cur = await clearInvoicePayments(cur.id, "Marked unpaid from the invoice");
+    }
   } else if (pick === "cancelled") {
     const reason = await askPrompt("Reason for cancelling this invoice? (kept on record)");
     if (!reason) return null;
@@ -426,11 +448,13 @@ export const InvoicesScreen: React.FC = () => {
   const [savingSettings, setSavingSettings] = useState(false);
   const [billing, setBilling] = useState<Record<string, ClientBilling>>({});
   const [links, setLinks] = useState<Record<string, string[]>>({});
+  const [allocSum, setAllocSum] = useState<Record<string, { bank: number; recorded: number }>>({});
   const [autoOpen, setAutoOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [inv, st, sv, bl, lk] = await Promise.all([listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({})), listLinks().catch(() => ({}))]);
+      const [inv, st, sv, bl, lk, al] = await Promise.all([listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({})), listLinks().catch(() => ({})), listAllocationSummary().catch(() => ({}))]);
+      setAllocSum(al);
       setBilling(bl);
       setLinks(lk);
       setRows(inv);
@@ -757,7 +781,15 @@ export const InvoicesScreen: React.FC = () => {
                       style={{ ["--i" as any]: Math.min(ri, 14) }}
                       className="sos-row group w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 cursor-pointer"
                     >
-                      <span className="w-[120px] font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{r.number || "Draft"}</span>
+                      <span className="w-[120px]">
+                        <span className="block font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{r.number || "Draft"}</span>
+                        <span className="flex flex-wrap gap-1 mt-0.5">
+                          {r.origin === "external" && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#E8F0FF", color: "#1D4FD8" }} title="Raised outside Studio OS; registered in Money">External</span>}
+                          {(allocSum[r.id]?.bank || 0) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#E7F7EE", color: "#17663F" }} title="Money matched from a bank receipt">Bank ✓</span>}
+                          {(allocSum[r.id]?.recorded || 0) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#FFF1E6", color: "#9A3412" }} title="Recorded on the invoice, not matched to a bank receipt yet">To confirm</span>}
+                          {r.tds_withheld != null && Number(r.tds_withheld) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} title="Client deducted TDS">TDS</span>}
+                        </span>
+                      </span>
                       <span className="flex-1 min-w-[180px]">
                         <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{c.companyName || c.displayName || clientName(r.client_id) || "—"}</span>
                         <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{proj ? `${linked.map((p) => p.code).join(" + ")} · ${linked.length > 1 ? `${linked.length} projects` : proj.title}` : `Not linked · ${r.doc?.lines?.[0]?.name || ""}`}</span>
@@ -829,7 +861,7 @@ const InvoiceEditor: React.FC<{
   const [busy, setBusy] = useState("");
   const [dirty, setDirty] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
-  const [payments, setPayments] = useState<InvoicePaymentRow[]>([]);
+  const [allocs, setAllocs] = useState<InvoiceAllocation[]>([]);
   const [payOpen, setPayOpen] = useState(false);
   const issued = !!row?.number;
   const [unlocked, setUnlocked] = useState(!!startEditing && issued);
@@ -867,7 +899,7 @@ const InvoiceEditor: React.FC<{
   }, [d.currency, locked]);
 
   useEffect(() => {
-    if (row?.id && row.number) listPayments(row.id).then(setPayments).catch(() => {});
+    if (row?.id && row.number) listInvoiceAllocations(row.id).then(setAllocs).catch(() => {});
   }, [row?.id, row?.number]);
 
   const { doc, t } = useMemo(() => toDoc(d, settings, row), [d, settings, row]);
@@ -1062,27 +1094,23 @@ const InvoiceEditor: React.FC<{
     if (!row) return;
     setBusy("Recording…");
     try {
-      await addPayment({ invoice_id: row.id, amount: p.amount, currency: row.currency, amount_in_base: Math.round(p.amount * (Number(row.fx_rate) || 1) * 100) / 100, paid_on: p.paid_on, method: p.method, reference: p.reference, note: null });
+      await recordInvoicePayment(row, p);
       await afterPayments();
-      pushToast("Payment recorded.", "success");
+      pushToast("Payment recorded. Match it to the bank receipt in Money when it arrives.", "success");
     } catch (e: any) {
       pushToast(e?.message || "Failed.", "warn");
     } finally {
       setBusy("");
     }
   };
+  /** Re-reads the invoice and its payments; paid amount and status are worked out by the database. */
   const afterPayments = async () => {
     if (!row) return;
-    const list = await listPayments(row.id);
-    setPayments(list);
-    const paid = Math.round(list.reduce((s, x) => s + Number(x.amount), 0) * 100) / 100;
-    const dueNow = Math.max(0, row.total - (row.doc?.tdsAmount || 0));
-    const status = paid >= dueNow - 0.5 ? "paid" : paid > 0 ? "partly_paid" : "issued";
-    const newDoc = { ...row.doc, amountPaid: paid };
-    const saved = await saveInvoice({ id: row.id, amount_paid: paid, amount_payable: Math.max(0, dueNow - paid), status, doc: newDoc as any });
-    await syncToPayments(saved).catch(() => {});
-    setD((p) => ({ ...p, amountPaid: paid }));
-    onSaved(saved);
+    const [list, fresh] = await Promise.all([listInvoiceAllocations(row.id), getInvoice(row.id)]);
+    setAllocs(list);
+    await syncToPayments(fresh).catch(() => {});
+    setD((p) => ({ ...p, amountPaid: Number(fresh.amount_paid || 0) }));
+    onSaved(fresh);
   };
 
   const download = async () => {
@@ -1215,60 +1243,106 @@ const InvoiceEditor: React.FC<{
       )}
 
       {issued && row && !cancelled && (() => {
-        const dueAll = Math.max(0, (row.total || 0) - (row.doc?.tdsAmount || 0));
+        const dueAll = invoiceDueAll(row);
         const got = Number(row.amount_paid || 0);
         const pct = dueAll > 0 ? Math.min(100, Math.round((got / dueAll) * 100)) : 0;
+        const recorded = allocs.filter((a) => a.method === "legacy_migrated");
+        const tdsShown = Number(row.tds_withheld ?? row.doc?.tdsAmount ?? 0);
         return (
-          <div className="sos-card p-4 md:p-5 flex flex-col lg:flex-row lg:items-center gap-4">
-            <div className="lg:w-[300px] shrink-0">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>Payments</span>
-                <span className="text-[12px] font-semibold sos-tabular" style={{ color: pct >= 100 ? "var(--sos-green)" : "var(--sos-primary)" }}>{pct}%</span>
+          <div className="sos-card p-4 md:p-5 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+              <div className="lg:w-[300px] shrink-0">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>Payments</span>
+                  <span className="text-[12px] font-semibold sos-tabular" style={{ color: pct >= 100 ? "var(--sos-green)" : "var(--sos-primary)" }}>{pct}%</span>
+                </div>
+                <p className="text-[18px] font-semibold sos-tabular mt-0.5" style={{ color: "var(--sos-text-1)" }}>
+                  {money(got, d.currency)} <span className="text-[13px] font-medium" style={{ color: "var(--sos-text-3)" }}>of {money(dueAll, d.currency)}</span>
+                </p>
+                <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: "var(--sos-surface-2)" }}>
+                  <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: pct >= 100 ? "linear-gradient(90deg,#22C55E,#16A34A)" : "var(--sos-grad-x)" }} />
+                </div>
+                <p className="text-[12px] mt-1.5 sos-tabular" style={{ color: "var(--sos-text-3)" }}>
+                  {pct < 100 ? `${money(Math.max(0, dueAll - got), d.currency)} outstanding` : "Fully received"}
+                  {tdsShown > 0 ? ` · TDS ${money(tdsShown, d.currency)}${row.tds_withheld != null ? " deducted" : " on invoice"}` : ""}
+                </p>
               </div>
-              <p className="text-[18px] font-semibold sos-tabular mt-0.5" style={{ color: "var(--sos-text-1)" }}>
-                {money(got, d.currency)} <span className="text-[13px] font-medium" style={{ color: "var(--sos-text-3)" }}>of {money(dueAll, d.currency)}</span>
-              </p>
-              <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: "var(--sos-surface-2)" }}>
-                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: pct >= 100 ? "linear-gradient(90deg,#22C55E,#16A34A)" : "var(--sos-grad-x)" }} />
+              <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
+                {allocs.length === 0 ? (
+                  <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Nothing received yet. When the money lands, match the bank receipt to this invoice.</p>
+                ) : (
+                  allocs.map((a) => {
+                    const bank = a.method !== "legacy_migrated";
+                    const when = bank ? a.receipt?.txn_date : a.payment?.paid_on || a.matched_at.slice(0, 10);
+                    const ref = bank ? a.receipt?.bank_ref : a.payment?.reference;
+                    return (
+                      <span key={a.id} className="inline-flex items-center gap-2 h-10 pl-3.5 pr-1.5 rounded-full border text-[13px]" style={{ borderColor: bank ? "#BBE5CC" : "var(--sos-border)", background: bank ? "#F0FAF4" : "var(--sos-surface-2)" }} title={bank ? "Matched to a bank receipt" : "Recorded on the invoice, not matched to a bank receipt yet"}>
+                        {bank ? <Check className="w-3.5 h-3.5" style={{ color: "var(--sos-green)" }} /> : <Wallet className="w-3.5 h-3.5" style={{ color: "var(--sos-text-3)" }} />}
+                        <span className="font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{money(a.amount_invoice_ccy, d.currency)}</span>
+                        <span className="whitespace-nowrap" style={{ color: "var(--sos-text-3)" }}>
+                          {fmtDate(when)}{ref ? ` · ${ref}` : ""}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold whitespace-nowrap" style={bank ? { background: "#E7F7EE", color: "#17663F" } : { background: "#FFF1E6", color: "#9A3412" }}>
+                          {bank ? "Bank received" : "Recorded · not bank-matched"}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={bank ? "Unmatch this bank receipt" : "Remove this payment"}
+                          title={bank ? "Unmatch this bank receipt" : "Remove this payment"}
+                          className="w-7 h-7 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--sos-danger-bg)]"
+                          style={{ color: "var(--sos-danger-text)" }}
+                          onClick={async () => {
+                            const reason = await askPrompt(bank ? `Unmatch ${money(a.amount_invoice_ccy, d.currency)} from this invoice?\nThe bank receipt goes back to “to match”. Why?` : `Remove this payment of ${money(a.amount_invoice_ccy, d.currency)}?\nIt stays on record. Why?`, bank ? "Matched to the wrong invoice" : "Entered by mistake");
+                            if (!reason) return;
+                            try {
+                              await removeInvoiceAllocation(a.id, reason);
+                              await afterPayments();
+                              pushToast(bank ? "Unmatched." : "Payment removed.", "success");
+                            } catch (e: any) {
+                              pushToast(e?.message || "Couldn't remove the payment.", "warn");
+                            }
+                          }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    );
+                  })
+                )}
               </div>
-              {pct < 100 && <p className="text-[12px] mt-1.5 sos-tabular" style={{ color: "var(--sos-text-3)" }}>{money(Math.max(0, dueAll - got), d.currency)} outstanding</p>}
+              <div className="shrink-0 flex flex-wrap gap-2">
+                {pct < 100 && (
+                  <Btn icon={<Search className="w-4 h-4" />} onClick={() => (window.location.href = `/studio-os/money?tab=reconcile&invoice=${row.id}`)} disabled={!!busy}>
+                    Find payment
+                  </Btn>
+                )}
+                <Btn tone="primary" icon={<Wallet className="w-4 h-4" />} onClick={() => setPayOpen(true)} disabled={!!busy || pct >= 100}>
+                  {pct >= 100 ? "Fully paid" : "Record payment"}
+                </Btn>
+              </div>
             </div>
-            <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
-              {payments.length === 0 ? (
-                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No payments recorded yet{got > 0 ? " — the amount above was set by hand from the status" : ""}.</p>
-              ) : (
-                payments.map((p) => (
-                  <span key={p.id} className="group/pay inline-flex items-center gap-2 h-10 pl-3.5 pr-1.5 rounded-full border text-[13px]" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
-                    <Check className="w-3.5 h-3.5" style={{ color: "var(--sos-green)" }} />
-                    <span className="font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{money(p.amount, p.currency)}</span>
-                    <span style={{ color: "var(--sos-text-3)" }}>{fmtDate(p.paid_on)}{p.method ? ` · ${p.method}` : ""}{p.reference ? ` · ${p.reference}` : ""}</span>
-                    <button
-                      type="button"
-                      aria-label="Remove payment"
-                      title="Remove payment"
-                      className="w-7 h-7 rounded-full flex items-center justify-center transition-colors hover:bg-[var(--sos-danger-bg)]"
-                      style={{ color: "var(--sos-danger-text)" }}
-                      onClick={async () => {
-                        if (!(await askConfirm(`Remove this payment of ${money(p.amount, p.currency)}?\nThe invoice's paid amount and status update automatically.`))) return;
-                        try {
-                          await removePayment(p.id);
-                          await afterPayments();
-                          pushToast("Payment removed.", "success");
-                        } catch (e: any) {
-                          pushToast(e?.message || "Couldn't remove the payment.", "warn");
-                        }
-                      }}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </span>
-                ))
-              )}
-            </div>
-            <div className="shrink-0">
-              <Btn tone="primary" icon={<Wallet className="w-4 h-4" />} onClick={() => setPayOpen(true)} disabled={!!busy || pct >= 100}>
-                {pct >= 100 ? "Fully paid" : "Record payment"}
-              </Btn>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-[12px]" style={{ color: "var(--sos-text-3)" }}>
+              {recorded.length > 0 && <span>{recorded.length} recorded payment{recorded.length === 1 ? "" : "s"} still to confirm against the bank.</span>}
+              <button
+                type="button"
+                className="font-semibold underline-offset-2 hover:underline"
+                style={{ color: "var(--sos-primary)" }}
+                onClick={async () => {
+                  const v = await askPrompt(`How much TDS did the client deduct from ${row.number}?\nLeave empty to use the TDS printed on the invoice${row.doc?.tdsAmount ? ` (${money(Number(row.doc.tdsAmount), d.currency)})` : ""}.`, row.tds_withheld != null ? String(row.tds_withheld) : "");
+                  if (v == null) return;
+                  const t = String(v).trim() === "" ? null : Math.round(Number(String(v).replace(/[^\d.]/g, "")) * 100) / 100;
+                  if (t != null && !(t >= 0)) return pushToast("Enter a valid TDS amount.", "warn");
+                  try {
+                    await setInvoiceTds(row.id, t);
+                    await afterPayments();
+                    pushToast(t == null ? "TDS set back to the invoice amount." : "TDS deduction saved.", "success");
+                  } catch (e: any) {
+                    pushToast(e?.message || "Couldn't save TDS.", "warn");
+                  }
+                }}
+              >
+                {row.tds_withheld != null ? `TDS deducted: ${money(Number(row.tds_withheld), d.currency)} · change` : "Client deducted TDS?"}
+              </button>
             </div>
           </div>
         );

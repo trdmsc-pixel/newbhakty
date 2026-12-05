@@ -78,7 +78,7 @@ export const MoneyEye: React.FC<{ className?: string; size?: number; label?: boo
         e.stopPropagation();
         setMoneyHidden(!h);
       }}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-full transition-colors hover:bg-[var(--sos-surface-2)] ${label ? "h-11 px-4 border text-[14px] font-semibold" : "w-7 h-7"} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full transition-colors hover:bg-[var(--sos-surface-2)] ${label ? "h-11 px-4 border text-[14px] font-semibold whitespace-nowrap shrink-0" : "w-7 h-7"} ${className}`}
       style={{ color: color || "var(--sos-text-2)", borderColor: "var(--sos-border)", background: label ? "var(--sos-surface)" : undefined }}
       aria-label={h ? "Show amounts" : "Hide amounts"}
       aria-pressed={!h}

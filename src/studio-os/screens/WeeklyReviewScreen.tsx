@@ -3,7 +3,7 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { AlertCircle, CheckCircle2, Plus, Sparkles, Wallet } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
-import { effectiveStatus, outstandingOf, PayChip, toINR, fmtMoneyRaw } from "../components/Money";
+import { effectiveStatus, outstandingOf, PayChip, realPayments, toINR, fmtMoneyRaw } from "../components/Money";
 import { MoneyEye, privateMoney, useMoneyHidden } from "../privacy";
 
 export const WeeklyReviewScreen: React.FC = () => {
@@ -11,6 +11,7 @@ export const WeeklyReviewScreen: React.FC = () => {
     projects,
     gates,
     payments,
+    clients,
     settings,
     realOverrunCalibration,
     applyCalibratedOverrunFactor,
@@ -61,8 +62,8 @@ export const WeeklyReviewScreen: React.FC = () => {
 
   const outstandingInvoices = useMemo(() => {
     // Same rule as Invoices and Money: drafts, paid and cancelled aren't outstanding; "sent" past its due date shows as Overdue.
-    return payments.filter((pay) => outstandingOf(pay) > 0);
-  }, [payments]);
+    return realPayments(payments, projects, clients).filter((pay) => outstandingOf(pay) > 0);
+  }, [payments, projects, clients]);
   const outstandingTotalInr = outstandingInvoices.reduce((s, p) => s + toINR(outstandingOf(p), p.currency, settings), 0);
 
   const handleScheduleFollowUp = (projectId: string, code: string, title: string) => {

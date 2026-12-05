@@ -31,6 +31,7 @@ export const MoneyTabs: React.FC = () => {
     return saved && TABS.some((t) => t.v === saved) ? saved : "overview";
   });
   const [focus, setFocus] = useState<string | null>(() => new URLSearchParams(window.location.search).get("receipt"));
+  const [invoiceFocus] = useState<string | null>(() => new URLSearchParams(window.location.search).get("invoice"));
   const [fyStart, setFyStart] = useState(currentFyStart());
   useEffect(() => {
     try {
@@ -94,7 +95,7 @@ export const MoneyTabs: React.FC = () => {
       ) : tab === "receipts" ? (
         <ReceiptsTab data={data} reload={refresh} fyStart={fyStart} goto={goto} />
       ) : tab === "reconcile" ? (
-        <ReconcileTab data={data} reload={refresh} focus={focus} />
+        <ReconcileTab data={data} reload={refresh} focus={focus} invoiceFocus={invoiceFocus} />
       ) : tab === "invoices" ? (
         <InvoicesTrackerTab data={data} reload={refresh} />
       ) : tab === "clients" ? (

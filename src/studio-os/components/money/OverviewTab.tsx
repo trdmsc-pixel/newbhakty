@@ -28,7 +28,7 @@ export const OverviewTab: React.FC<{ data: MoneyData; fyStart: number; version: 
   const bank = s.bank;
   const attention: { icon: React.ReactNode; text: string; sub: string; tab: MoneyTab; tone: string }[] = [];
   if (rec.unmatched_count > 0)
-    attention.push({ icon: <Link2 className="w-4 h-4" />, text: `${rec.unmatched_count} receipt${rec.unmatched_count === 1 ? "" : "s"} to match`, sub: `${inrRaw(rec.unmatched_inr)} not linked to an invoice yet`, tab: "reconcile", tone: "#9A3412" });
+    attention.push({ icon: <Link2 className="w-4 h-4" />, text: `${rec.unmatched_count} receipt${rec.unmatched_count === 1 ? "" : "s"} to match`, sub: `${inr(rec.unmatched_inr)} not linked to an invoice yet`, tab: "reconcile", tone: "#9A3412" });
   if (rec.unidentified_count > 0)
     attention.push({ icon: <CircleHelp className="w-4 h-4" />, text: `${rec.unidentified_count} payer${rec.unidentified_count === 1 ? "" : "s"} not recognised`, sub: "Tell Money who paid, once, and it remembers", tab: "reconcile", tone: "#9A3412" });
   if (out.over_30_count > 0)

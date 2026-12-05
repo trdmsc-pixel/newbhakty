@@ -110,6 +110,8 @@ export interface StudioClient {
   currency: CurrencyCode;
   avg_approval_latency_days: number;
   is_confidential: boolean;
+  /** Demo / test account: usable for trying things, never counted as real money. */
+  is_demo?: boolean;
   notes?: string;
   color: string;
   contacts: ClientContact[];

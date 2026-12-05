@@ -29,6 +29,14 @@ export function outstandingOf(p: StudioPayment): number {
   return Math.max(0, p.amount - receivedOf(p) - (p.tds_amount || 0));
 }
 
+/** Payments that count as real money: leaves out projects of demo clients. */
+export function realPayments(payments: StudioPayment[], projects: { id: string; client_id: string }[], clients: { id: string; is_demo?: boolean }[]): StudioPayment[] {
+  const demo = new Set(clients.filter((c) => c.is_demo).map((c) => c.id));
+  if (!demo.size) return payments;
+  const demoProjects = new Set(projects.filter((p) => demo.has(p.client_id)).map((p) => p.id));
+  return payments.filter((p) => !demoProjects.has(p.project_id));
+}
+
 export function toINR(amount: number, currency: CurrencyCode | string, s: StudioSettings): number {
   if (currency === "USD") return amount * (s.usd_to_inr || 0);
   if (currency === "EUR") return amount * (s.eur_to_inr || 0);
