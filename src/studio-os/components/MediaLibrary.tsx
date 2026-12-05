@@ -12,7 +12,7 @@ import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
 
-export interface MediaResult { url: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
+export interface MediaResult { url: string; original_drive_url?: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
 export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; aspect?: string }
 
 export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
@@ -25,8 +25,21 @@ const fileName = (it: { label?: string; url: string }, fallback: string) => {
   return `${(it.label || fallback).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 80) || "studio-media"}.${ext}`;
 };
 
+/** User-authenticated Drive handoff, not a Vercel/Supabase media proxy. */
+export function originalDriveDownload(raw?: string): string | undefined {
+  if (!raw) return;
+  try {
+    const url = new URL(raw);
+    if (url.origin !== "https://drive.google.com") return;
+    const match = /^\/file\/d\/([A-Za-z0-9_-]{10,100})\/view\/?$/.exec(url.pathname);
+    if (match) return `https://drive.google.com/uc?export=download&id=${match[1]}`;
+  } catch { /* leave unmapped/bad data on the normal download path */ }
+}
+
 /** Save a generated file. Tries the CDN directly; if it blocks cross-origin reads, goes through the Studio OS proxy. */
-export async function downloadMedia(url: string, name: string) {
+export async function downloadMedia(url: string, name: string, originalDriveUrl?: string) {
+  const drive = originalDriveDownload(originalDriveUrl);
+  if (drive) { window.open(drive, "_blank", "noopener,noreferrer"); return; }
   const save = (blob: Blob) => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -131,7 +144,7 @@ export const MediaTile: React.FC<{ it: LibItem; onOpen: () => void; onToggleRef:
       </div>
       <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover/tile:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
         <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={onToggleRef}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
-        <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`)); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>
+        <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`), it.original_drive_url); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>
         <IconBtn label="View" onClick={onOpen}><Maximize2 className="w-4 h-4" /></IconBtn>
       </div>
       {(caption || it.label) && (
@@ -190,11 +203,11 @@ export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex:
             className="h-10 px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5 text-white transition-colors" style={{ background: it.ref ? "rgba(16,185,129,.95)" : "rgba(255,255,255,.14)" }}>
             {it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />} {it.ref ? "Reference" : "Use as reference"}
           </button>
-          <button type="button" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName({ ...it, label: name.trim() || it.label }, `${it.promptCode}-${it.index + 1}`)); setBusy(false); }}
+          <button type="button" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName({ ...it, label: name.trim() || it.label }, `${it.promptCode}-${it.index + 1}`), it.original_drive_url); setBusy(false); }}
             className="h-10 px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "#fff", color: "#14121f" }}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Download
           </button>
-          <a href={it.url} target="_blank" rel="noreferrer" className="h-10 w-10 rounded-xl grid place-items-center text-white" style={{ background: "rgba(255,255,255,.1)" }} title="Open original"><ExternalLink className="w-4 h-4" /></a>
+          <a href={originalDriveDownload(it.original_drive_url) ? it.original_drive_url : it.url} target="_blank" rel="noreferrer" className="h-10 w-10 rounded-xl grid place-items-center text-white" style={{ background: "rgba(255,255,255,.1)" }} title="Open original"><ExternalLink className="w-4 h-4" /></a>
           {onGoToPrompt && <button type="button" onClick={() => onGoToPrompt(it)} className="h-10 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(255,255,255,.1)" }}>{it.promptCode} <ArrowUpRight className="w-3.5 h-3.5" /></button>}
           {onRemove && <button type="button" onClick={async () => { if (await askConfirm("Remove this result from the prompt? (The file stays on the MCP.)")) onRemove(it); }} className="h-10 w-10 rounded-xl grid place-items-center" style={{ background: "rgba(255,255,255,.1)", color: "#fca5a5" }} title="Remove result"><Trash2 className="w-4 h-4" /></button>}
         </div>
