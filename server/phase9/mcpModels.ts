@@ -15,6 +15,7 @@ import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js"
 import { mcpCall } from "./mcpAuth.js";
 import { mapArgs, payloads, refPlan, textOf, walk } from "./promptGenerate.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
+import { isRunway, runwayCatalog, runwayRefWarnings } from "./runway.js";
 
 type Found = {
   model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean;
@@ -367,9 +368,17 @@ export async function syncModels(serverId: string) {
     found.set(f.model_id, prev ? { ...f, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))) } : f);
   };
   const report: Record<string, any> = { tools: tools.length, catalog_tools: [] as string[], generate_tools: [] as string[], errors: [] as string[] };
+  // Runway: its own model tables + whoami availability — never parameter names or other tools' prose.
+  const rw = isRunway(srv);
+  if (rw) {
+    const who = payloads(await mcpCall(serverId, "whoami", {}).catch((e: any) => { report.errors.push(`whoami: ${e.message}`); return null; })).find((x: any) => x && typeof x === "object" && !x._text) || null;
+    for (const m of runwayCatalog(tools, who)) add({ ...(m as any), via });
+    report.catalog_tools.push(`generate_video + generate_image model tables${who ? " (whoami availability)" : ""} → ${found.size}`);
+    report.generate_tools.push("generate_video", "generate_image");
+  }
 
   // 0) capabilities tools (PixVerse style): models map per mode, with reference limits
-  const caps = tools.find((t) => /^capabilit/i.test(t.name) || /_capabilities$/i.test(t.name));
+  const caps = rw ? null : tools.find((t) => /^capabilit/i.test(t.name) || /_capabilities$/i.test(t.name));
   if (caps) {
     const modes: string[] = String(caps.inputSchema?.properties?.mode?.description || "video, image, reference").split(/[\s,]+|\bor\b/).filter((m: string) => ["video", "image", "reference"].includes(m));
     for (const mode of [...new Set(modes.length ? modes : ["video", "image", "reference"])]) {
@@ -406,7 +415,7 @@ export async function syncModels(serverId: string) {
     }
   }
   // 2) + 3) generate tools' schemas
-  for (const t of tools) {
+  for (const t of rw ? [] : tools) {
     const name = String(t.name || "").toLowerCase();
     if (!isGenTool(name)) continue;
     const k = kindOf(name, t.description || "");
@@ -444,7 +453,7 @@ export async function syncModels(serverId: string) {
 
   // 4) "Available models:" lists inside any tool option's description (Descript's Agent Underlord: `- claude-opus-5.5 (cost: high)`).
   //    These are AI-agent models, not image/video generators — stored as kind "agent" so the composer never offers them for generation.
-  for (const t of tools) {
+  for (const t of rw ? [] : tools) {
     const props = { ...(t.inputSchema?.properties || {}), ...(t.inputSchema?.properties?.params?.properties || {}) };
     for (const [key, p] of Object.entries<any>(props)) {
       const d = typeof p?.description === "string" ? p.description : "";
@@ -552,7 +561,9 @@ export async function balanceTool(serverId: string): Promise<string | null> {
   const list: any = await mcpCall(serverId, "tools/list", {}).catch(() => null);
   const tools: any[] = list?.tools || [];
   const t = tools.find((x) => /^(account|balance|credits|me|get_balance|get_credits|get_account|account_info|credit_balance)$/i.test(x.name))
-    || tools.find((x) => /(^|_)(balance|credits)($|_)/i.test(x.name) && !/workspace|transaction|history|usage|plans/i.test(x.name) && !(x.inputSchema?.required || []).length);
+    || tools.find((x) => /(^|_)(balance|credits)($|_)/i.test(x.name) && !/workspace|transaction|history|usage|plans/i.test(x.name) && !(x.inputSchema?.required || []).length)
+    // Runway: whoami carries credits { plan, purchased, total } (show_plans_and_credits is a UI card)
+    || (tools.some((x) => x.name === "show_plans_and_credits") ? tools.find((x) => x.name === "whoami") : undefined);
   const name = t?.name || null;
   if (list) balanceTools.set(serverId, { at: Date.now(), name });
   return name;
@@ -640,7 +651,10 @@ export async function estimate(serverId: string, srv: { name: string; url: strin
 export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: string; url: string }; tools: any[]; acc: any; rows: any[]; body: { kind: string; settings?: Record<string, any>; references?: PromptRef[] } }): Estimate {
   const s = body.settings || {};
   const kind = body.kind === "image" ? "image" : "video";
-  const gen = tools.filter((x) => isGenTool(String(x.name).toLowerCase()) && kindOf(String(x.name).toLowerCase(), x.description || "") === kind);
+  const PLAIN = /^(videos?_generate|generate_videos?|create_videos?|text_to_video|images?_generate|generate_images?|create_images?|text_to_image)$/;
+  // the plain generator first — never a side tool such as generate_product_marketing_video
+  const gen = tools.filter((x) => isGenTool(String(x.name).toLowerCase()) && kindOf(String(x.name).toLowerCase(), x.description || "") === kind)
+    .sort((a, b) => (PLAIN.test(a.name) ? 0 : 1) - (PLAIN.test(b.name) ? 0 : 1));
   const balance = acc ? creditTotal(acc) : null;
   let mult = 1;
   if (acc) for (const p of payloads(acc)) walk(p, (k, v) => { if (/^(credit_?multiplier|price_?multiplier)$/i.test(k) && num(v)) mult = num(v)!; });
@@ -656,6 +670,21 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
   const others = [...(rows || []).filter((r: any) => r !== row).flatMap((r: any) => [r.model_id, String(r.label || "").replace(/\(default\)/i, "")]),
     ...named.filter((f) => f.model_id !== String(s.model || "")).flatMap((f) => [f.model_id, f.label || ""])].filter((x) => normId(x) !== normId(name));
   const m = { id: String(s.model || ""), label, others, kind, resolution: res, seconds: secs };
+  if (isRunway(srv)) {
+    const cat = runwayCatalog(tools).find((x) => x.model_id === String(s.model || "")) || null;
+    const rwWarn = runwayRefWarnings(cat, body.references || [], kind);
+    const rates = cat?.credits_per_second || {};
+    const k = kind === "image" ? String(s.resolution || "").toUpperCase() : String(res || "").toLowerCase().replace(/^2160p$/, "4k");
+    const per = num(rates[k] ?? rates.default ?? (!k ? (kind === "video" ? rates["720p"] : Object.values(rates)[0]) : undefined));
+    const n = kind === "image" ? Math.max(1, Number(s.count) || 1) : (parseInt(String(s.duration || ""), 10) || 10);
+    const rname = cat?.label || name;
+    const at2 = `${kind === "image" ? `${n} image${n > 1 ? "s" : ""}` : `${n}s`}${k ? ` at ${k}` : ""}`;
+    const o = (credits: number | null, basis?: string, note?: string): Estimate => ({ credits, unit: "credits", exact: false, estimate: true, basis, note, balance, ...(rwWarn.length ? { warnings: rwWarn } : {}) });
+    if (per != null) return o(Math.ceil(per * n - 1e-9), `Runway's published ${rname} rate · ${per} credits/${kind === "image" ? "image" : "s"} · ${at2}`);
+    const meas = row?.credits_per_second && /measured/i.test(row?.notes || "") ? num(row.credits_per_second[String(s.resolution || "")] ?? row.credits_per_second.default) : undefined;
+    if (meas != null) return o(Math.round(meas * n), `measured from your last ${rname} run · ${at2}`);
+    return o(null, undefined, `Estimate unavailable — Runway publishes no rate for ${rname}${k ? ` at ${k}` : ""}. Studio OS measures it from your first run.`);
+  }
   const warnings = refWarnings(gen[0], body.references || [], srv.name);
   const out = (credits: number | null, basis?: string, note?: string): Estimate => ({ credits, unit: "credits", exact: false, estimate: true, basis, note, balance, ...(warnings.length ? { warnings } : {}) });
   const at = `${kind === "image" ? "1 image" : `${secs}s`}${res ? ` at ${res}` : ""}`;

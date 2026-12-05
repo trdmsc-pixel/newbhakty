@@ -9,6 +9,7 @@
  *
  * Responses from MCP tools are parsed defensively (structuredContent first, then JSON in text).
  */
+import { isRunway, runwayArgs, runwayCatalog, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
 import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
@@ -420,6 +421,30 @@ export function registerPromptGenerateRoutes(app: Express) {
         return res.json({ ok: true, job_ids: [jobId] });
       }
 
+      // Runway: generate_video / generate_image only, Runway-shaped inputs, references refused rather than dropped.
+      if (isRunway(server)) {
+        const kind = p.kind === "image" ? "image" : "video";
+        const rl: any = await mcpCall(server.id, "tools/list", {});
+        const cat = runwayCatalog(rl?.tools || []).find((m) => m.model_id === String(p.settings?.model || "")) || null;
+        const problems = runwayRefWarnings(cat, refs, kind);
+        if (problems.length) return fail(`${problems.join(" ")} Nothing was sent or charged.`, 400);
+        for (const r of refs) {
+          if (!r.url || (r.mirror_url && OWN_STORAGE.test(r.mirror_url))) continue;
+          try { r.mirror_url = await mirrorRef(sb, r.url, p.project_id, r.type); }
+          catch (e: any) { return fail(`Couldn't prepare @${r.key} for Runway: ${e.message}. Nothing was sent or charged.`, 400); }
+        }
+        await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id);
+        const args = runwayArgs(kind, { code: p.code, prompt: p.prompt, negative: p.negative, settings: p.settings, regenerate: !!(p.generation?.job_ids?.length || (p.results || []).length) }, refs, cat);
+        const tool = RUNWAY_TOOL[kind];
+        const out = await mcpCall(server.id, tool, args);
+        const err = findError(out);
+        if (err) return fail(err);
+        const job_ids = runwayTaskIds(out, payloads, textOf);
+        if (!job_ids.length) return fail(`Submitted to Runway, but no task id came back: ${textOf(out).slice(0, 240)}`);
+        await setGen({ status: "queued", tool, job_ids, previews: [], params: args, balance_before, balance_tool }, { status: "generating" });
+        return res.json({ ok: true, job_ids });
+      }
+
       // Other MCPs: find their generate tool and pass the common fields.
       const list: any = await mcpCall(server.id, "tools/list", {});
       const want = p.kind === "image" ? /image/ : /video/;
@@ -726,7 +751,10 @@ export function registerPromptGenerateRoutes(app: Express) {
       const isHf = /higgsfield/i.test(g.server || "");
       const isPv = /pixverse/i.test(g.server || "");
       let jobs: Job[];
-      if (isPv) {
+      if (isRunway({ name: g.server })) {
+        // get_task takes only { id } (additionalProperties: false)
+        jobs = await Promise.all(g.job_ids.map(async (id: string) => runwayTask(await mcpCall(g.server_id, "get_task", { id }), id, payloads, textOf, MEDIA_URL) as Job));
+      } else if (isPv) {
         const type = g.tool === "create_image" ? "image" : "video";
         jobs = await Promise.all(g.job_ids.map(async (id: string) => {
           const out = await mcpCall(g.server_id, "generation_status", { type, id, wait_seconds: 0 });
@@ -754,7 +782,7 @@ export function registerPromptGenerateRoutes(app: Express) {
       const percent = status === "completed" ? 100 : live ? Math.max(g.percent || 0, Math.round(known.reduce((a, b) => a + b, 0) / jobs.length)) : g.percent ?? null;
       const next = { ...g, status, previews, jobs, percent, percent_live: live || !!g.percent_live, error: allDone && !anyOk ? jobs.map((j) => j.error).filter(Boolean).join("; ") || "Generation failed." : null, updated_at: new Date().toISOString() };
       const update: Record<string, unknown> = { generation: next };
-      if (status === "completed" && /kreator/i.test(g.server || "")) {
+      if (status === "completed" && /kreator|runway/i.test(g.server || "")) {
         const kept = await Promise.all(previews.map((u) => mirrorRef(sb, u, p.project_id, p.kind === "image" ? "image" : "video").catch(() => u)));
         previews.splice(0, previews.length, ...kept);
         next.previews = previews;
