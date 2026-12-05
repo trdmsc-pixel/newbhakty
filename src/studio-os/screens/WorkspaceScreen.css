@@ -121,10 +121,32 @@
 }
 .sos-ws-prompt-actions { grid-area: actions; }
 .sos-ws-prompt-meta { min-width: 0; }
-.sos-ws-ref-preview .sos-ws-ref-card { width: 100px; padding: 4px; border-radius: 12px; }
-.sos-ws-ref-preview .sos-ws-ref-thumb { height: 58px; border-radius: 9px; }
-.sos-ws-ref-preview .sos-ws-ref-tag { height: 16px; font-size: 9px; }
-.sos-ws-ref-preview .sos-ws-ref-open { width: 24px; height: 24px; }
+/* Tight asset rails in both the prompt card and the generation editor. */
+.sos-ws-ref-preview .sos-ws-ref-toolbar { gap: 4px 7px; }
+.sos-ws-ref-preview .sos-ws-ref-toolbar > button { height: 30px; }
+.sos-ws-ref-preview [data-no-swipe] { gap: 5px; }
+.sos-ws-ref-preview .sos-ws-ref-card { width: 80px; padding: 3px; border-radius: 9px; }
+.sos-ws-ref-preview .sos-ws-ref-card--frames { width: 98px; }
+.sos-ws-ref-preview .sos-ws-ref-thumb { height: 45px; border-radius: 6px; }
+.sos-ws-ref-preview .sos-ws-ref-caption { margin-top: 2px; font-size: 10px; line-height: 15px; }
+.sos-ws-ref-preview .sos-ws-ref-tag { height: 15px; font-size: 9px; }
+.sos-ws-ref-preview .sos-ws-ref-open,
+.sos-ws-ref-preview .sos-ws-ref-remove { width: 23px; height: 23px; top: 5px; right: 5px; }
+.sos-ws-ref-preview .sos-ws-ref-open--editable { left: 5px; right: auto; }
+.sos-ws-ref-frame-roles > button { min-width: 0; }
+.sos-ws-gen-shelf { padding: 4px 7px 3px; }
+.sos-ws-gen-head { margin-bottom: 3px; }
+.sos-ws-gen-row {
+  gap: 4px;
+  padding: 1px 0 3px;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+.sos-ws-gen-tile { width: 50px; border-radius: 6px; }
+.sos-ws-gen-tile > span[aria-hidden] { width: 13px; height: 13px; top: 2px; right: 2px; }
+.sos-ws-gen-thumb { height: 27px; }
+.sos-ws-gen-caption { padding: 0 3px; font-size: 9px; line-height: 14px; }
 @container sos-prompt-card (min-width: 580px) {
   .sos-ws-prompt-icon { display: grid; }
   .sos-ws-prompt-heading {
@@ -148,5 +170,10 @@
 @media (pointer: coarse) {
   .sos-ws-page-chip, .sos-ws-filter-touch, .sos-ws-prompt-actions > button { min-height: 44px; }
   .sos-ws-prompt-actions > button { min-width: 40px; }
-  .sos-ws-ref-preview .sos-ws-ref-open { width: 34px; height: 34px; }
+  .sos-ws-ref-preview .sos-ws-ref-toolbar > button { min-height: 44px; }
+  .sos-ws-ref-preview .sos-ws-ref-open,
+  .sos-ws-ref-preview .sos-ws-ref-remove { width: 30px; height: 28px; }
+  .sos-ws-ref-preview .sos-ws-ref-card--frames { width: 114px; }
+  .sos-ws-ref-frame-roles > button { min-height: 32px; }
+  .sos-ws-gen-tile { width: 52px; min-height: 44px; }
 }
