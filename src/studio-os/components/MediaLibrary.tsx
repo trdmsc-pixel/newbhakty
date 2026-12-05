@@ -239,8 +239,8 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
   const refs = sorted.filter((i) => i.ref);
   const list = all || !refs.length ? sorted : refs;
   return (
-    <div className="rounded-2xl p-3" style={{ background: "var(--sos-surface-2)" }}>
-      <div className="flex items-center gap-2 mb-2">
+    <div className="sos-ws-gen-shelf min-w-0 max-w-full rounded-xl" style={{ background: "var(--sos-surface-2)" }}>
+      <div className="sos-ws-gen-head flex flex-wrap items-center gap-x-2 gap-y-1">
         <BookmarkCheck className="w-3.5 h-3.5" style={{ color: "var(--sos-ok-text)" }} />
         <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>From generations</p>
         <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{refs.length ? `${refs.length} marked reference${refs.length === 1 ? "" : "s"}` : "tap to add as a reference"}</span>
@@ -248,15 +248,15 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
           <button type="button" onClick={() => setAll((x) => !x)} className="ml-auto text-[11.5px] font-semibold" style={{ color: "var(--sos-primary)" }}>{all ? "References only" : `All ${sorted.length}`}</button>
         )}
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1 sos-scroll-thin">
+      <div data-no-swipe className="sos-ws-gen-row flex overflow-x-auto sos-scroll-thin">
         {list.map((it) => {
           const on = used.includes(it.url);
           return (
             <button key={it.url + it.promptId} type="button" disabled={on} onClick={() => onAdd(it)} title={on ? "Already attached" : `Add ${it.label || it.promptCode} as a reference`}
-              className="relative shrink-0 w-24 rounded-xl overflow-hidden border text-left disabled:opacity-50 transition-transform hover:-translate-y-0.5" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
-              <span className="block w-full h-16"><Media it={it} /></span>
-              <span className="block px-1.5 py-1 text-[10.5px] font-semibold truncate" style={{ color: "var(--sos-text-2)" }}>{it.label || it.promptCode}</span>
-              {!on && <span className="absolute top-1 right-1 w-5 h-5 rounded-full grid place-items-center text-white" style={{ background: "color-mix(in srgb, var(--sos-primary-fill) 90%, transparent)" }}><Plus className="w-3 h-3" /></span>}
+              className="sos-ws-gen-tile relative shrink-0 rounded-lg overflow-hidden border text-left disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
+              <span className="sos-ws-gen-thumb block w-full"><Media it={it} /></span>
+              <span className="sos-ws-gen-caption block font-semibold truncate" style={{ color: "var(--sos-text-2)" }}>{it.label || it.promptCode}</span>
+              {!on && <span aria-hidden="true" className="absolute top-1 right-1 w-4 h-4 rounded-full grid place-items-center" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" }}><Plus className="w-2.5 h-2.5" /></span>}
             </button>
           );
         })}

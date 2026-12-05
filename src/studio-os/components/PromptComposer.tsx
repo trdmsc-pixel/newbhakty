@@ -375,7 +375,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
 
   return (
     <div className={compact ? "sos-ws-ref-preview space-y-1.5" : "space-y-2.5"}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={`flex flex-wrap items-center gap-2 ${compact ? "sos-ws-ref-toolbar" : ""}`}>
         {(["image", "video", "audio"] as RefType[]).map((t) => {
           const lim = model.limits[t];
           if (lim === 0 && !u.count[t]) return null;
@@ -419,9 +419,10 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
       {refs.length > 0 && (
         <HScrollRow count={refs.length}>
           <AnimatePresence initial={false}>
-            {refs.map((r) => (
-              <motion.div key={r.key} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
-                className={`group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start] ${compact ? "sos-ws-ref-card" : ""}`} style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+            {refs.map((r) => {
+              const showFrameRoles = r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false;
+              return <motion.div key={r.key} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
+                className={`group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start] ${compact ? `sos-ws-ref-card${showFrameRoles ? " sos-ws-ref-card--frames" : ""}` : ""}`} style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
                 <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
                   <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
@@ -429,11 +430,11 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                         <span className="w-full h-full grid place-items-center" style={{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
                     <span className={`absolute h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center ${compact ? "sos-ws-ref-tag bottom-1 left-1" : "left-1.5 top-1.5"}`} style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
                   </div>
-                  <p className="mt-1 px-0.5 text-[11.5px] font-medium truncate" style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
+                  <p className={`mt-1 px-0.5 text-[11.5px] font-medium truncate ${compact ? "sos-ws-ref-caption" : ""}`} style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>
-                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? "sos-ws-ref-open right-2 top-2" : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
-                {r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false && (
-                  <div className="mt-1 flex gap-0.5 p-0.5 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
+                {r.url && <a href={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></a>}
+                {showFrameRoles && (
+                  <div className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {
                       const on = roleOf(r) === role;
                       return (
@@ -444,9 +445,9 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                     })}
                   </div>
                 )}
-                {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className="sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity" aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
-              </motion.div>
-            ))}
+                {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className={`sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity ${compact ? "sos-ws-ref-remove" : ""}`} aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
+              </motion.div>;
+            })}
           </AnimatePresence>
         </HScrollRow>
       )}
@@ -756,7 +757,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
             <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}{refAlerts}</div>
           } />}
 
-        <ReferenceTray refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
+        <ReferenceTray compact refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
         <ReferenceShelf items={library} used={v.references.map((r) => r.url || "")} onAdd={(it) => {
           const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
           const ref: PromptRef = { key: nextKey(v.references, type), type, url: it.url, label: it.label || `${it.promptCode} result`, source: "studio" };
