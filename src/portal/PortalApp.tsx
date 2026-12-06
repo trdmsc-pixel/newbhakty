@@ -2036,7 +2036,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
   const isLarge = useIsLarge();
   const studioInfo = useStudioInfo();
   const portalReady = signedIn && Boolean(contact?.ok) && !contact?.must_set_password;
-  const { messages, unread, reload: reloadMessages } = usePortalMessages(portalReady);
+  const { messages, unread, reload: reloadMessages, clientId: chatClientId, chat } = usePortalMessages(portalReady);
 
   useEffect(() => {
     document.title = "Client portal — The Chanting Studio";
@@ -2162,7 +2162,8 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
       messages={messages as any}
       reload={reloadMessages}
       projects={projects.map((p) => ({ id: p.id, title: p.title }))}
-      clientId={projects[0]?.client_id}
+      clientId={chatClientId || projects[0]?.client_id}
+      chat={chat}
       initialProject={selected}
     />
   );

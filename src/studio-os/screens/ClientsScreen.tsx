@@ -3,8 +3,9 @@
  *  - Cards (collapsible), List (compact rows that expand), Directory (search +
  *    full client file with portal messages). Search and filters apply to all.
  */
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Receipt } from "../../review/Receipt";
+import { chatDay, usePortalChatSignal, useVisibleChatReads } from "../../review/portalChat";
 import { GmailScanButton } from "../components/GmailScanButton";
 import { AnimatePresence, motion } from "motion/react";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
@@ -21,7 +22,9 @@ import {
   MessageSquare,
   PanelsTopLeft,
   Pencil,
+  Paperclip,
   Plus,
+  Reply,
   Search,
   Send,
   Trash2,
@@ -56,6 +59,9 @@ interface PortalMessage {
   read_by_client_at: string | null;
   delivered_to_client_at?: string | null;
   delivered_to_studio_at?: string | null;
+  parent_id?: string | null;
+  subject?: string | null;
+  attachments?: Array<{path: string; name: string}>;
 }
 
 // ---------------------------------------------------------------------------
@@ -224,79 +230,117 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
 // Messages with a client (Directory view)
 // ---------------------------------------------------------------------------
 const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]; onSent: () => void }> = ({ client, messages, onSent }) => {
-  const { pushToast, projects } = useStudioOS();
+  const { pushToast, projects, isOwner } = useStudioOS();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
-  const thread = messages.filter((m) => m.client_id === client.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const [replyId, setReplyId] = useState<string | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const stayAtBottom = useRef(true);
+  const thread = useMemo(() => messages.filter((m) => m.client_id === client.id).sort((a, b) => a.created_at.localeCompare(b.created_at)), [messages, client.id]);
   const hasPortal = client.contacts.some((c) => c.is_portal_user);
+  const reply = thread.find((m) => m.id === replyId) || null;
+  const unread = thread.filter((m) => !m.from_studio && !m.read_by_studio_at).map((m) => m.id).join(",");
+  const chat = usePortalChatSignal(supabase, isOwner && hasPortal ? client.id : undefined, "studio", onSent);
 
+  useVisibleChatReads(pane, isOwner ? unread : "", async (ids) => {
+    if (!supabase || !isOwner) return false;
+    const { error } = await supabase.rpc("studio_chat_receipts",{p_ids:ids,p_client:client.id,p_read:true});
+    if (!error) onSent();
+    return !error;
+  }, client.id);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
-    const unread = thread.filter((m) => !m.from_studio && !m.read_by_studio_at).map((m) => m.id);
-    if (unread.length && supabase) {
-      const now = new Date().toISOString();
-      supabase.from("studio_portal_messages").update({ read_by_studio_at: now, delivered_to_studio_at: now }).in("id", unread).then(() => onSent());
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client.id, thread.length]);
+    if (pane.current && stayAtBottom.current) pane.current.scrollTop = pane.current.scrollHeight;
+  }, [client.id, thread.at(-1)?.id]);
+
+  const chooseReply = (m: PortalMessage) => {
+    chat.stopTyping();
+    setReplyId((m.parent_id && thread.find((row) => row.id === m.parent_id)?.id) || m.id);
+    input.current?.focus();
+  };
+  const openAttachment = async (path: string) => {
+    if (!supabase || !path.startsWith(`${client.id}/`)) return;
+    const { data, error } = await supabase.storage.from("client-uploads").createSignedUrl(path, 600);
+    if (error || !data?.signedUrl) return pushToast("Could not open this attachment.", "warn");
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  };
 
   const send = async () => {
-    if (!supabase || !text.trim()) return;
+    if (!supabase || !text.trim() || busy || !isOwner || !hasPortal) return;
+    if (replyId && !reply) return pushToast("That conversation changed. Pick a message to reply to again.", "warn");
+    chat.stopTyping();
     setBusy(true);
-    const { error } = await supabase.from("studio_portal_messages").insert({ client_id: client.id, body: text.trim(), from_studio: true, author_name: "The Chanting Studio" });
+    const { error } = await supabase.from("studio_portal_messages").insert({
+      client_id: client.id, body: text.trim(), from_studio: true, author_name: "The Chanting Studio",
+      parent_id: reply?.id ?? null, project_id: reply?.project_id ?? null, subject: reply?.subject ?? null,
+    });
     setBusy(false);
     if (error) return pushToast(error.message, "warn");
     setText("");
+    stayAtBottom.current = true;
     onSent();
   };
 
   return (
-    <div className="space-y-3">
-      <div className="max-h-[340px] overflow-y-auto space-y-2 pr-1">
+    <div className="sos-chat-readable space-y-3">
+      <div ref={pane} onScroll={(e) => {const p=e.currentTarget;stayAtBottom.current=p.scrollHeight-p.scrollTop-p.clientHeight<90;}} className="max-h-[51vh] min-h-32 overflow-y-auto overscroll-contain space-y-2.5 px-1">
         {thread.length === 0 && (
           <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
             {hasPortal ? "No messages yet. Clients can write to you from the portal; your replies show there." : "Give a contact a portal login to start messaging."}
           </p>
         )}
-        {thread.map((m) => {
+        {thread.map((m, index) => {
           const proj = projects.find((p) => p.id === m.project_id);
+          const day = chatDay(m.created_at);
+          const splitDay = index === 0 || day !== chatDay(thread[index-1].created_at);
+          const parent = m.parent_id && thread.find((row) => row.id === m.parent_id);
           return (
-            <div key={m.id} className={`flex ${m.from_studio ? "justify-end" : "justify-start"}`}>
+            <React.Fragment key={m.id}>{splitDay && <p className="w-fit mx-auto rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background:"var(--sos-chat-in)", color:"var(--sos-chat-meta)" }}>{day}</p>}
+            <div data-chat-message={m.id} className={`flex items-center gap-1.5 ${m.from_studio ? "justify-end" : "justify-start"}`}>
               <div
-                className={`sos-bubble max-w-[85%] px-3.5 py-2.5 rounded-[16px] text-[13px] ${m.from_studio ? "sos-bubble-me rounded-br-[6px] text-white" : "rounded-bl-[6px]"}`}
-                style={m.from_studio ? { background: "var(--sos-primary-fill)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
+                className={`max-w-[85%] min-w-0 px-3.5 py-2.5 rounded-[16px] text-[13px] ${m.from_studio ? "rounded-br-[5px]" : "rounded-bl-[5px]"}`}
+                style={{ background: m.from_studio ? "var(--sos-chat-out)" : "var(--sos-chat-in)", color:"var(--sos-text-1)" }}
               >
+                {!m.from_studio && <p className="text-[11px] font-semibold mb-0.5" style={{ color:"var(--sos-chat-meta)" }}>{m.author_name || "Client"}</p>}
+                {(parent || m.subject) && <p className="text-[11px] font-semibold truncate mb-0.5" style={{ color:"var(--sos-primary)" }}>{parent ? `Reply · ${parent.subject || parent.body}` : m.subject}</p>}
                 <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                <p className={`text-[10px] mt-1 flex flex-wrap items-center gap-x-1.5 ${m.from_studio ? "justify-end text-white/70" : ""}`} style={m.from_studio ? undefined : { color: "var(--sos-text-3)" }}>
+                {!!m.attachments?.length && <div className="flex flex-wrap gap-1.5 mt-1">{m.attachments.map((attachment) => <button type="button" key={attachment.path} onClick={() => void openAttachment(attachment.path)} className="inline-flex items-center gap-1.5 rounded-full px-2.5 h-8 text-[11px] max-w-full" style={{ background:"var(--sos-surface)", color:"var(--sos-primary)" }}><Paperclip className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{attachment.name}</span></button>)}</div>}
+                <p className="text-[10px] mt-1 flex justify-end flex-wrap items-center gap-x-1.5" style={{ color:"var(--sos-chat-meta)" }}>
                   <span>
-                    {m.from_studio ? "You" : m.author_name || "Client"}
-                    {proj ? ` · ${proj.code}` : ""} · {formatDistanceToNowStrict(parseISO(m.created_at), { addSuffix: true })}
+                    {proj ? `${proj.code} · ` : ""}{new Date(m.created_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}
                   </span>
-                  {m.from_studio && <Receipt read={m.read_by_client_at} delivered={m.delivered_to_client_at} light />}
+                  {m.from_studio && <Receipt read={m.read_by_client_at} delivered={m.delivered_to_client_at} />}
                 </p>
               </div>
-            </div>
+              {isOwner && hasPortal && <button type="button" onClick={() => chooseReply(m)} className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center" style={{ color:"var(--sos-chat-meta)" }} aria-label="Reply in this conversation"><Reply className="w-3.5 h-3.5" /></button>}
+            </div></React.Fragment>
           );
         })}
-        <div ref={endRef} />
       </div>
-      {hasPortal && (
-        <div className="flex items-end gap-2">
+      {hasPortal && isOwner && (
+        <div className="space-y-1.5">
+          {chat.remoteTyping && <p role="status" className="sos-chat-typing text-[11px]">Client is typing…</p>}
+          {reply && <div className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-[11px]" style={{ background:"var(--sos-surface-2)",color:"var(--sos-text-2)" }}><span className="flex-1 truncate">Replying in: {reply.subject || reply.body}</span><button type="button" onClick={() => {chat.stopTyping();setReplyId(null);}} aria-label="Cancel reply"><X className="w-4 h-4" /></button></div>}
+          <div className="flex items-end gap-2">
           <textarea
+            ref={input}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            aria-label="Message"
+            maxLength={8000}
+            onChange={(e) => {setText(e.target.value);chat.signalTyping(reply?.id || null,Boolean(e.target.value.trim()));}}
+            onBlur={chat.stopTyping}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
+              if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {e.preventDefault();void send();}
             }}
             rows={2}
-            placeholder={`Reply to ${client.name}… (⌘↵ to send)`}
+            placeholder={reply ? "Write a reply…" : `Message ${client.name}…`}
             className="flex-1 px-3.5 py-2.5 rounded-[14px] border text-[14px] resize-none"
             style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
           />
-          <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary-fill)" }} aria-label="Send reply">
+          <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }} aria-label="Send reply">
             <Send className="w-4 h-4" />
           </button>
+          </div>
         </div>
       )}
     </div>
@@ -353,11 +397,11 @@ export const ClientsScreen: React.FC = () => {
     }
   }, []);
 
-  const loadMessages = async () => {
-    if (!supabase || !live) return;
+  const loadMessages = useCallback(async () => {
+    if (!supabase || !live || !isOwner) return;
     const { data } = await supabase
       .from("studio_portal_messages")
-      .select("id, client_id, project_id, body, from_studio, author_name, created_at, read_by_studio_at, read_by_client_at, delivered_to_client_at, delivered_to_studio_at")
+      .select("id, client_id, project_id, body, from_studio, author_name, created_at, read_by_studio_at, read_by_client_at, delivered_to_client_at, delivered_to_studio_at, parent_id, subject, attachments")
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .limit(500);
@@ -365,17 +409,16 @@ export const ClientsScreen: React.FC = () => {
     setMessages(list);
     // Client messages have reached the studio → "Delivered" on the client's side.
     const undelivered = list.filter((m) => !m.from_studio && !m.delivered_to_studio_at).map((m) => m.id);
-    if (undelivered.length) supabase.from("studio_portal_messages").update({ delivered_to_studio_at: new Date().toISOString() }).in("id", undelivered).then(() => {});
-  };
+    if (undelivered.length) void supabase.rpc("studio_chat_receipts",{p_ids:undelivered,p_client:null,p_read:false}).then(() => {});
+  }, [live,isOwner]);
   useEffect(() => {
     loadMessages();
-    if (!supabase || !live) return;
+    if (!supabase || !live || !isOwner) return;
     const ch = supabase.channel("clients-messages").on("postgres_changes", { event: "*", schema: "public", table: "studio_portal_messages" }, () => loadMessages()).subscribe();
     return () => {
       supabase?.removeChannel(ch);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live]);
+  }, [loadMessages,live,isOwner]);
 
   const stats = useMemo(() => {
     const m = new Map<string, { active: number; waiting: number; portal: boolean; unread: number; lastMsg?: string }>();
@@ -570,6 +613,10 @@ export const ClientsScreen: React.FC = () => {
     { id: "directory", label: "Directory", icon: <PanelsTopLeft className="w-3.5 h-3.5" /> },
   ];
   const selectedClient = clients.find((c) => c.id === selected) || null;
+  const linkedConversations = isOwner && selectedClient
+    ? sourceClients.filter((source) => source.id !== selectedClient.id &&
+      selectedClient.contacts.some((contact) => contact.is_portal_user && contact.client_id === source.id))
+    : [];
 
   return (
     <div className="space-y-5">
@@ -833,6 +880,12 @@ export const ClientsScreen: React.FC = () => {
                   <h3 className="sos-display text-[18px] font-semibold mb-3 flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
                     <MessageSquare className="w-4 h-4" /> Messages
                   </h3>
+                  {linkedConversations.length > 0 && <div className="flex items-center flex-wrap gap-2 mb-3 text-[12px]" style={{ color:"var(--sos-text-3)" }}>
+                    Existing conversations for moved portal logins:
+                    {linkedConversations.map((source) => <button key={source.id} type="button" onClick={() => {
+                      setQuery("");setFilter(source.directory_archived_at ? "hidden" : "all");setSelected(source.id);
+                    }} className="rounded-full px-2.5 py-1.5 font-semibold" style={{ background:"var(--sos-violet-soft)",color:"var(--sos-primary)" }}>Open {source.name} chat</button>)}
+                  </div>}
                   <ClientMessages client={sourceClients.find((c) => c.id === selectedClient.id) || selectedClient} messages={messages} onSent={loadMessages} />
                 </div>
               </motion.div>

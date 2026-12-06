@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clapperboard, FolderOpen, Receipt as ReceiptIcon, KeyRound, Loader2, LogOut, MessageSquare, Send, UserRound } from "lucide-react";
 import { supabase } from "./portalSupabase";
+import { usePortalChatSignal } from "../review/portalChat";
 
 export type PortalTab = "projects" | "calendar" | "messages" | "files" | "invoices" | "account";
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -346,6 +347,8 @@ interface Msg {
   read_by_studio_at?: string | null;
   delivered_to_studio_at?: string | null;
   delivered_to_client_at?: string | null;
+  client_id?: string;
+  sent_by_me?: boolean;
 }
 
 import { Receipt } from "../review/Receipt";
@@ -355,32 +358,42 @@ export { Receipt };
 
 export function usePortalMessages(enabled: boolean) {
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [clientId, setClientId] = useState<string>();
+  const version = useRef(0);
   const load = useCallback(async () => {
     if (!supabase || !enabled) return;
+    const generation = ++version.current;
     const list: Msg[] = [];
     for(let start=0;;start+=300){
       const {data,error}=await supabase.from("portal_personal_messages").select("*").order("created_at",{ascending:false}).order("id",{ascending:false}).range(start,start+299);
-      if(error)return;
+      if(error || generation !== version.current)return;
       list.push(...(data || []));
       if((data?.length || 0)<300)break;
     }
     list.reverse();
+    if (generation !== version.current) return;
     setMessages(list);
     // Tell the studio its messages reached this client.
     if (list.some((m) => m.from_studio && !m.delivered_to_client_at)) supabase.rpc("portal_mark_messages_delivered").then(() => {}, () => {});
   }, [enabled]);
+  const chat = usePortalChatSignal(supabase, enabled ? clientId : undefined, "client", load);
   useEffect(() => {
+    if (!enabled) { version.current++; setMessages([]); setClientId(undefined); return; }
+    let active = true;
+    void supabase?.rpc("portal_chat_context").then(({data}) => { if (active && typeof data === "string") setClientId(data); });
     load();
-    const t = setInterval(load, 30_000);
-    const onFocus = () => load();
-    window.addEventListener("focus", onFocus);
     return () => {
-      clearInterval(t);
-      window.removeEventListener("focus", onFocus);
+      active = false;
+      version.current++;
     };
-  }, [load]);
+  }, [enabled, load]);
+  useEffect(() => {
+    if (!enabled || clientId) return;
+    const poll = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000);
+    return () => window.clearInterval(poll);
+  }, [enabled, clientId, load]);
   const unread = messages.filter((m) => m.from_studio && !m.read_by_client_at).length;
-  return { messages, unread, reload: load };
+  return { messages, unread, reload: load, clientId, chat };
 }
 
 export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projects: Array<{ id: string; title: string }>; info: StudioInfo }> = ({ messages, reload, projects, info }) => {
@@ -517,7 +530,7 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
 
 // ---- Account -------------------------------------------------------------------
 const PREFS: Array<{ id: "instant" | "digest" | "portal"; title: string; desc: string }> = [
-  { id: "instant", title: "Instant emails", desc: "An email whenever the studio sends you a file, a note or something to review." },
+  { id: "instant", title: "Instant emails", desc: "An email for selected file and review updates. Ordinary chat alerts stay in the portal." },
   { id: "digest", title: "Daily digest", desc: "One email each morning with everything from the day before." },
   { id: "portal", title: "Portal only", desc: "No emails — you'll see everything here, with the bell." },
 ];

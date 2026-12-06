@@ -24,6 +24,8 @@ import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { PreviewImg } from "../../components/PreviewImg";
 import { fullUrl } from "../../lib/imagePreview";
+import { Receipt } from "../../review/Receipt";
+import { usePortalChatSignal, useVisibleChatReads } from "../../review/portalChat";
 
 // ───────────────────────────────────────────────────────────── shared bits
 const card = "sos-card p-5 md:p-6 space-y-4";
@@ -1131,30 +1133,41 @@ interface PortalMsg {
   created_at: string;
   read_by_client_at: string | null;
   read_by_studio_at: string | null;
+  delivered_to_client_at?: string | null;
+  delivered_to_studio_at?: string | null;
 }
 const KIND_LABEL: Record<string, string> = { message: "Message", announcement: "Announcement", meeting_note: "Meeting notes" };
 
 export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ project }) => {
-  const { pushToast } = useStudioOS();
+  const { pushToast, isOwner } = useStudioOS();
   const { rows, reload } = useLive<PortalMsg>("studio_portal_messages", project.id);
   const [kind, setKind] = useState<"message" | "announcement" | "meeting_note">("message");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<PortalMsg | null>(null);
   const [busy, setBusy] = useState(false);
+  const pane = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const chat = usePortalChatSignal(supabase, isOwner ? project.client_id || undefined : undefined, "studio", reload);
+  const unread = rows.filter((m) => !m.from_studio && !m.read_by_studio_at).map((m) => m.id).join(",");
+  useVisibleChatReads(pane, isOwner ? unread : "", async (ids) => {
+    if (!supabase || !isOwner || !project.client_id) return false;
+    const { error } = await supabase.rpc("studio_chat_receipts",{p_ids:ids,p_client:project.client_id,p_read:true});
+    if (!error) reload();
+    return !error;
+  }, project.id);
   useEffect(() => {
-    const unread = rows.filter((m) => !m.from_studio && !m.read_by_studio_at).map((m) => m.id);
-    if (unread.length && supabase) {
-      const now = new Date().toISOString();
-      supabase.from("studio_portal_messages").update({ read_by_studio_at: now, delivered_to_studio_at: now }).in("id", unread).then(() => null);
-    }
-  }, [rows]);
+    if (!supabase || !isOwner || !project.client_id) return;
+    const received = rows.filter((m) => !m.from_studio && !m.delivered_to_studio_at).map((m) => m.id);
+    if (received.length) void supabase.rpc("studio_chat_receipts",{p_ids:received.slice(0,500),p_client:project.client_id,p_read:false}).then(() => {});
+  }, [rows, isOwner, project.client_id]);
   const openAttachment = async (path: string) => {
     const { data } = (await supabase?.storage.from("client-uploads").createSignedUrl(path, 600)) || { data: null };
     if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
   };
   const send = async () => {
-    if (!supabase || !body.trim() || !project.client_id) return;
+    if (!supabase || !body.trim() || !project.client_id || !isOwner || busy) return;
+    chat.stopTyping();
     setBusy(true);
     const { error } = await supabase.from("studio_portal_messages").insert({
       client_id: project.client_id,
@@ -1172,22 +1185,23 @@ export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ pro
     setBody("");
     setSubject("");
     setReplyTo(null);
-    pushToast(kind === "message" || replyTo ? "Sent — the client gets a ring and an email" : `${KIND_LABEL[kind]} posted to the portal`, "success");
+    pushToast(kind === "message" || replyTo ? "Message sent in the portal" : `${KIND_LABEL[kind]} posted to the portal`, "success");
     reload();
   };
   const threads = useMemo(() => {
-    const roots = rows.filter((m) => !m.parent_id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const ids = new Set(rows.map((m) => m.id));
+    const roots = rows.filter((m) => !m.parent_id || !ids.has(m.parent_id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
     return roots.map((r) => ({ root: r, replies: rows.filter((m) => m.parent_id === r.id) }));
   }, [rows]);
   if (!project.client_id) return null;
   return (
-    <div className={card}>
-      <H2 sub="Portal messages for this project, threaded like email. Post announcements and meeting notes with decisions for the client.">Messages & notes</H2>
+    <div className={`${card} sos-chat-readable`}>
+      <H2 sub="Private portal conversations, announcements and meeting notes for this project.">Messages & notes</H2>
       <div className="space-y-2 p-3 rounded-[16px]" style={{ background: "var(--sos-surface-2)" }}>
         {replyTo ? (
           <p className="text-[12px] flex items-center gap-2" style={{ color: "var(--sos-text-2)" }}>
             <Reply className="w-3.5 h-3.5" /> Replying to {replyTo.from_studio ? "your" : `${replyTo.author_name || "client"}'s`} {replyTo.subject ? `“${replyTo.subject}”` : "message"}
-            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><X className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => {chat.stopTyping();setReplyTo(null);}} aria-label="Cancel reply"><X className="w-3.5 h-3.5" /></button>
           </p>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -1199,24 +1213,29 @@ export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ pro
             <input className={`${input} flex-1 min-w-[180px] h-8`} style={fieldStyle} placeholder={kind === "meeting_note" ? "Meeting title, e.g. Kick-off call 28 Nov" : "Subject"} value={subject} onChange={(e) => setSubject(e.target.value)} />
           </div>
         )}
-        <textarea rows={kind === "meeting_note" && !replyTo ? 5 : 3} className={area} style={fieldStyle} placeholder={kind === "meeting_note" && !replyTo ? "Summary\n\nDecisions:\n• …\n\nNext steps:\n• …" : "Write to the client…"} value={body} onChange={(e) => setBody(e.target.value)} />
-        <button type="button" disabled={busy || !body.trim()} onClick={send} className="sos-jelly inline-flex items-center gap-1.5 h-9 px-4 text-[12px]">
+        {(chat.remoteTyping?.thread === null || rows.some((m) => m.id === chat.remoteTyping?.thread)) && <p role="status" className="sos-chat-typing text-[11px]">Client is typing…</p>}
+        <textarea ref={composer} disabled={!isOwner} aria-label="Project message" rows={kind === "meeting_note" && !replyTo ? 5 : 3} className={area} style={fieldStyle} placeholder={kind === "meeting_note" && !replyTo ? "Summary\n\nDecisions:\n• …\n\nNext steps:\n• …" : "Write to the client…"} value={body}
+          onChange={(e) => {setBody(e.target.value); if (replyTo || kind === "message") chat.signalTyping(replyTo ? replyTo.parent_id || replyTo.id : null,Boolean(e.target.value.trim()));}}
+          onBlur={chat.stopTyping}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && ((replyTo || kind === "message") ? !e.shiftKey && !e.altKey : e.metaKey || e.ctrlKey)) {e.preventDefault();void send();} }} />
+        <button type="button" disabled={!isOwner || busy || !body.trim()} onClick={send} className="sos-jelly inline-flex items-center gap-1.5 h-9 px-4 text-[12px]">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} {replyTo ? "Send reply" : kind === "message" ? "Send" : "Post"}
         </button>
       </div>
       {!threads.length && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No messages on this project yet.</p>}
-      <div className="space-y-2.5">
+      <div ref={pane} className="space-y-2.5">
         {threads.slice(0, 30).map(({ root, replies }) => (
           <div key={root.id} className="p-3 rounded-[16px] border space-y-2" style={{ borderColor: "var(--sos-border)", background: root.kind !== "message" ? "var(--sos-violet-soft)" : undefined }}>
             {[root, ...replies].map((m, i) => (
-              <div key={m.id} className={i ? "ml-5 pt-2 border-t" : ""} style={{ borderColor: "var(--sos-border)" }}>
+              <div key={m.id} data-chat-message={m.id} className={`rounded-2xl max-w-[90%] px-3 py-2 ${m.from_studio ? "ml-auto rounded-br-[5px]" : "mr-auto rounded-bl-[5px]"}`} style={{ background:m.from_studio ? "var(--sos-chat-out)" : "var(--sos-chat-in)" }}>
                 <div className="flex flex-wrap items-center gap-2">
                   {i === 0 && m.kind !== "message" && <Chip tone={TONES.violet}>{m.kind === "meeting_note" ? <Sparkles className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />} {KIND_LABEL[m.kind]}</Chip>}
                   <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{m.from_studio ? "Studio" : m.author_name || "Client"}</span>
                   {i === 0 && m.subject && <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>· {m.subject}</span>}
-                  <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>{format(parseISO(m.created_at), "d MMM, HH:mm")}{m.from_studio ? (m.read_by_client_at ? " · read" : " · not read yet") : ""}</span>
+                  <span className="text-[11px]" style={{ color: "var(--sos-chat-meta)" }}>{format(parseISO(m.created_at), "d MMM, HH:mm")}</span>
+                  {m.from_studio && <Receipt read={m.read_by_client_at} delivered={m.delivered_to_client_at} />}
                 </div>
-                <p className="text-[13px] whitespace-pre-wrap mt-0.5" style={{ color: "var(--sos-text-2)" }}>{m.body}</p>
+                <p className="text-[14px] whitespace-pre-wrap mt-0.5 leading-relaxed" style={{ color: "var(--sos-text-1)" }}>{m.body}</p>
                 {m.attachments?.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-1.5">
                     {m.attachments.map((a) => (
@@ -1228,7 +1247,7 @@ export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ pro
                 )}
               </div>
             ))}
-            <button type="button" onClick={() => setReplyTo(root)} className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>
+            <button type="button" disabled={!isOwner} onClick={() => {chat.stopTyping();setReplyTo(root);composer.current?.focus();}} className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>
               <Reply className="w-3.5 h-3.5" /> Reply
             </button>
           </div>

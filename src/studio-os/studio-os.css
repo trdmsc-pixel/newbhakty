@@ -720,3 +720,27 @@
 /* Version diff: on touch screens let the whole diff flow in the page (one scroller — the page) instead of a nested
    340px box that fights the page for vertical swipes and can hide the last lines. Desktop keeps the box. */
 @media (hover: none) { .studio-os-root .sos-diff-box { max-height: none !important; overflow: visible !important; } }
+
+/* Opaque message surfaces keep glow / wallpaper from changing text contrast. */
+.sos-chat-readable {
+  --sos-chat-in: var(--sos-canvas);
+  --sos-chat-out: var(--sos-canvas);
+  --sos-chat-meta: var(--sos-text-1);
+  --sos-chat-read: #005689;
+}
+.studio-os-dark .sos-chat-readable { --sos-chat-read: #8bd6ff; }
+@supports (color: color-mix(in srgb, black, white)) {
+  .sos-chat-readable {
+    --sos-chat-meta: color-mix(in srgb, var(--sos-text-2) 78%, var(--sos-text-1));
+    --sos-chat-in: color-mix(in srgb, var(--sos-canvas) 96%, var(--sos-text-1));
+    --sos-chat-out: color-mix(in srgb, var(--sos-canvas) 86%, var(--sos-primary));
+  }
+}
+.sos-chat-readable .sos-chat-typing {
+  width: fit-content;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: var(--sos-chat-in);
+  color: var(--sos-chat-read);
+  font-weight: 650;
+}
