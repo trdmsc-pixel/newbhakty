@@ -12,6 +12,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { isInvoiceId } from "../mcpInvoiceIntent";
 import { ActivePill, EASE, ScreenTransition } from "../motion";
 import { INVOICE_THEMES, themeById } from "../../invoicing/InvoicePdf";
+import { resolvePrintedTemplates, type PrintedTemplateKey, type PrintedTemplateOverrides } from "../../invoicing/printedTemplates";
 import type { StudioClient, StudioProject } from "../types";
 import { CURRENCIES, TAX_MODES, buildDoc, computeTotals, fetchFxRate, financialYear, lineAmount, money, previewNumber, resolveTaxMode, type TaxMode } from "../../invoicing/engine";
 import {
@@ -288,6 +289,7 @@ interface Draft {
   theme: string;
   amountPaid: number;
   internalNotes: string;
+  printedTemplateOverrides?: PrintedTemplateOverrides;
 }
 
 const blankLine = (s: Partial<SettingsData>): InvoiceLineData => ({
@@ -371,6 +373,7 @@ function draftFromRow(r: InvoiceRow, links: Record<string, string[]> = {}): Draf
     theme: (d as any).theme || (r.number ? "classic" : ""),
     amountPaid: Number(r.amount_paid) || 0,
     internalNotes: d.internalNotes || "",
+    printedTemplateOverrides: m.printedTemplateOverrides,
   };
 }
 
@@ -386,6 +389,7 @@ function toDoc(d: Draft, s: Partial<SettingsData>, frozen?: InvoiceRow | null) {
     roundOff: d.roundOff,
     amountPaid: d.amountPaid,
   });
+  const printed = resolvePrintedTemplates(d, s, !frozen?.number && d.status === "draft");
   const doc = buildDoc(
     {
       id: d.id,
@@ -407,16 +411,16 @@ function toDoc(d: Draft, s: Partial<SettingsData>, frozen?: InvoiceRow | null) {
       discountType: d.discountType || null,
       discountValue: d.discountValue || null,
       taxMode: d.taxMode,
-      notes: d.notes || null,
-      terms: d.terms || null,
-      declaration: d.taxMode === "EXPORT_LUT" ? d.declaration || (s.exportDeclaration as string) || null : null,
+      notes: printed.notes || null,
+      terms: printed.terms || null,
+      declaration: printed.declaration || null,
       lines: d.lines,
     },
     t
   );
   (doc as any).internalNotes = d.internalNotes || null;
   (doc as any).theme = d.theme || (s as any).invoiceTheme || "classic";
-  (doc as any).meta = { gstRate: d.gstRate, tdsPct: d.tdsPct, roundOff: d.roundOff, taxModeAuto: d.taxModeAuto } satisfies EditorMeta;
+  (doc as any).meta = { gstRate: d.gstRate, tdsPct: d.tdsPct, roundOff: d.roundOff, taxModeAuto: d.taxModeAuto, printedTemplateOverrides: d.printedTemplateOverrides } satisfies EditorMeta;
   return { doc, t };
 }
 
@@ -887,6 +891,10 @@ const InvoiceEditor: React.FC<{
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setD((p) => ({ ...p, [k]: v }));
+    setDirty(true);
+  };
+  const setPrintedTemplate = (key: PrintedTemplateKey, value: string) => {
+    setD((p) => ({ ...p, [key]: value, printedTemplateOverrides: { ...p.printedTemplateOverrides, [key]: true } }));
     setDirty(true);
   };
   const setCustomer = (k: string, v: string) => {
@@ -1536,9 +1544,9 @@ const InvoiceEditor: React.FC<{
           </Section>
 
           <Section title="Notes & terms">
-            <Field label="Notes (printed)"><textarea rows={3} className={areaCls} style={inputStyle} value={d.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
-            <Field label="Terms (printed)"><textarea rows={6} className={areaCls} style={inputStyle} value={d.terms} onChange={(e) => set("terms", e.target.value)} /></Field>
-            {d.taxMode === "EXPORT_LUT" && <Field label="Export declaration (printed)" hint="Add your LUT ARN in Settings."><textarea rows={2} className={areaCls} style={inputStyle} value={d.declaration} onChange={(e) => set("declaration", e.target.value)} /></Field>}
+            <Field label="Notes (printed)"><textarea rows={3} className={areaCls} style={inputStyle} value={doc.notes || ""} onChange={(e) => setPrintedTemplate("notes", e.target.value)} /></Field>
+            <Field label="Terms (printed)"><textarea rows={6} className={areaCls} style={inputStyle} value={doc.terms || ""} onChange={(e) => setPrintedTemplate("terms", e.target.value)} /></Field>
+            {d.taxMode === "EXPORT_LUT" && <Field label="Export declaration (printed)" hint="Add your LUT ARN in Settings."><textarea rows={2} className={areaCls} style={inputStyle} value={doc.declaration || ""} onChange={(e) => setPrintedTemplate("declaration", e.target.value)} /></Field>}
             <Field label="Internal note (never printed)"><textarea rows={2} className={areaCls} style={inputStyle} value={d.internalNotes} onChange={(e) => set("internalNotes", e.target.value)} /></Field>
           </Section>
 

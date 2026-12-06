@@ -398,6 +398,13 @@ export const INVOICE_THEMES: InvoiceTheme[] = [
 
 export const themeById = (id?: string | null) => INVOICE_THEMES.find((t) => t.id === id) || INVOICE_THEMES[0];
 
+// Separate paragraphs rather than handing react-pdf whitespace-only runs.
+function PrintedParagraphs({ text }: { text: string }) {
+  return <>{text.replace(/\r\n?/g, "\n").split("\n").map((line, index) =>
+    line.trim() ? <Text key={index}>{line}</Text> : <View key={index} style={{ height: 5 }} />
+  )}</>;
+}
+
 export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
   const theme = themeById((invoice as any).theme || (settings as any)?.invoiceTheme);
   const o = theme.over;
@@ -456,11 +463,9 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
   const showShipping = Boolean(invoice.showShipping && shippingAddress);
   const placeOfSupply = invoice.placeOfSupply || customerSnapshot.placeOfSupply || "Delhi";
 
-  const isExport =
-    currency !== "INR" ||
-    (placeOfSupply &&
-      !placeOfSupply.toLowerCase().includes("india") &&
-      !placeOfSupply.toLowerCase().includes("delhi"));
+  // An overseas address or foreign currency alone does not mean LUT applies.
+  // Read the declaration from the saved/preview document, not live settings.
+  const lutDeclaration = invoice.taxMode === "EXPORT_LUT" ? invoice.declaration?.trim() : "";
 
   const hasSacCodes = invoice.lines?.some((l) => Boolean(l.sacCode));
 
@@ -831,35 +836,28 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
         </View>
 
         {/* LUT Export Declaration if applicable */}
-        {isExport && (
-          <View style={S.exportDeclaration} wrap={false}>
-            <Text>
-              <Text style={{ fontWeight: 700 }}>Export Declaration: </Text>
-              <Text>
-                {invoice.declaration ||
-                  settings?.exportDeclaration ||
-                  "Supply meant for export of services under LUT without payment of Integrated Tax. LUT ARN: ____"}
-              </Text>
-            </Text>
+        {lutDeclaration ? (
+          <View style={S.exportDeclaration}>
+            <Text style={{ fontWeight: 700 }} minPresenceAhead={12}>Export Declaration:</Text>
+            <PrintedParagraphs text={lutDeclaration} />
           </View>
-        )}
+        ) : null}
 
-        {/* Band 9: Notes & Terms */}
-        <View style={S.notesTerms} wrap={false}>
-          {invoice.notes && (
+        {/* Leave these sections breakable so long saved terms can flow onto later pages. */}
+        {invoice.notes || invoice.terms ? <View style={S.notesTerms}>
+          {invoice.notes ? (
             <View style={{ marginBottom: 6 }}>
-              <Text style={S.heading700}>Notes:</Text>
-              <Text>{invoice.notes}</Text>
+              <Text style={S.heading700} minPresenceAhead={14}>Notes:</Text>
+              <PrintedParagraphs text={invoice.notes} />
             </View>
-          )}
-
-          {invoice.terms && (
+          ) : null}
+          {invoice.terms ? (
             <View>
-              <Text style={S.heading700}>Terms and Conditions:</Text>
-              <Text>{invoice.terms}</Text>
+              <Text style={S.heading700} minPresenceAhead={14}>Terms and Conditions:</Text>
+              <PrintedParagraphs text={invoice.terms} />
             </View>
-          )}
-        </View>
+          ) : null}
+        </View> : null}
 
         {/* Repeating Multi-Page Footer */}
         <View style={S.footer} fixed>

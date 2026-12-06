@@ -1,6 +1,7 @@
 /** Supabase data layer for Studio OS invoicing (owner session; RLS is owner-only). */
 import { supabase } from "../lib/supabase";
 import type { InvoiceData, SettingsData } from "./types";
+import type { PrintedTemplateOverrides } from "./printedTemplates";
 
 export type InvoiceStatus = "draft" | "issued" | "partly_paid" | "paid" | "cancelled";
 export type InvoiceKind = "tax_invoice" | "proforma" | "credit_note";
@@ -44,6 +45,7 @@ export interface EditorMeta {
   tdsPct: number;
   roundOff: boolean;
   taxModeAuto: boolean;
+  printedTemplateOverrides?: PrintedTemplateOverrides;
 }
 
 export interface ServiceRow {
