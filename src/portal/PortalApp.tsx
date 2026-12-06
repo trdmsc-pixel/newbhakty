@@ -47,6 +47,7 @@ import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../re
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
 import "../studio-os/themes.css";
+import "../studio-os/liquid-glass.css";
 import "../studio-os/theme-fx.css";
 import "./portal-appearance.css";
 import { ThemedSelect } from "../components/ThemedSelect";

@@ -28,3 +28,9 @@
     transition: none !important;
   }
 }
+
+/* Volt's lime accent needs dark ink. Use the selected palette's contrast
+   colour on accent fills rather than the old portal's fixed white text. */
+.client-workspace .text-white:is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"]) {
+  color: var(--sos-on-primary);
+}
