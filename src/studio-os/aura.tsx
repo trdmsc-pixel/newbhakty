@@ -7,11 +7,12 @@ import { createPortal, flushSync } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Moon, Palette, Sparkles, Sun } from "lucide-react";
 
-const read = (key: string) => {
+const read = (key: string, fallback: boolean) => {
   try {
-    return localStorage.getItem(key) === "true";
+    const value = localStorage.getItem(key);
+    return value === "true" ? true : value === "false" ? false : fallback;
   } catch {
-    return false;
+    return fallback;
   }
 };
 const write = (key: string, v: boolean) => {
@@ -23,8 +24,8 @@ const write = (key: string, v: boolean) => {
 };
 
 /** A boolean preference remembered in localStorage. */
-export function useStoredFlag(key: string): [boolean, () => void] {
-  const [on, setOn] = useState(() => read(key));
+export function useStoredFlag(key: string, fallback = false): [boolean, () => void] {
+  const [on, setOn] = useState(() => read(key, fallback));
   useEffect(() => write(key, on), [key, on]);
   const toggle = useCallback(() => setOn((v) => !v), []);
   return [on, toggle];
@@ -259,7 +260,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
 };
 
 /** Sun · Moon · Palette pill. The palette opens the theme menu (or toggles aura where there are no themes). */
-export const ThemeSwitch: React.FC<{ size?: "sm" | "md"; className?: string }> = ({ size = "sm", className = "" }) => {
+export const ThemeSwitch: React.FC<{ size?: "sm" | "md"; className?: string; compact?: boolean }> = ({ size = "sm", className = "", compact = false }) => {
   const { dark, aura, toggleDark, toggleAura, setTheme } = useTheme();
   const [menu, setMenu] = useState(false);
   const palRef = useRef<HTMLButtonElement>(null);
@@ -286,9 +287,11 @@ export const ThemeSwitch: React.FC<{ size?: "sm" | "md"; className?: string }> =
   const root = () => palRef.current?.closest(".studio-os-root") || null;
   return (
     <div className={`inline-flex items-center p-1 rounded-full sos-theme-pill ${className}`} style={{ background: "var(--sos-surface-2)" }}>
+      {!compact && <>
       {btn(!dark, () => dark && themeChange(toggleDark, root()), "Light mode", <Sun className={ico} />)}
       {btn(dark, () => !dark && themeChange(toggleDark, root()), "Dark mode", <Moon className={ico} />)}
       <span className="w-px h-4 mx-0.5" style={{ background: "var(--sos-border)" }} />
+      </>}
       {setTheme
         ? btn(menu, () => setMenu((v) => !v), "Theme & aura", <Palette className={ico} style={{ color: menu ? undefined : "var(--sos-primary)" }} />, palRef)
         : btn(aura, () => themeChange(toggleAura, root()), aura ? "Aura background: on" : "Aura background: off", <Sparkles className={ico} />, palRef)}

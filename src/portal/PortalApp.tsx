@@ -6,7 +6,8 @@ import { EpisodeTracker, currentEpisode, episodeStates } from "../review/Episode
 import { NotificationBell, NotificationToast, usePortalNotifications, type PortalNotification } from "./PortalNotifications";
 import { SegToggle } from "../review/SegToggle";
 import { StudioLogo } from "../brand/StudioLogo";
-import { AuraBackdrop, ThemeCtx, ThemeSwitch, useStoredFlag, useTheme } from "../studio-os/aura";
+import { ThemeSwitch, useTheme } from "../studio-os/aura";
+import { PortalAppearance } from "./PortalAppearance";
 import { format, parseISO } from "date-fns";
 import {
   ArrowLeft,
@@ -46,6 +47,8 @@ import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../re
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
 import "../studio-os/studio-os.css";
 import "../studio-os/themes.css";
+import "../studio-os/theme-fx.css";
+import "./portal-appearance.css";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
 
@@ -222,25 +225,24 @@ const Brand: React.FC<{ onSignOut?: () => void; who?: string; extra?: React.Reac
         Client portal
       </p>
     </div>
-    {onSignOut && (
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         {who && (
           <span className="hidden sm:inline text-[12px]" style={{ color: "var(--sos-text-3)" }}>
             {who}
           </span>
         )}
-        <ThemeSwitch className="hidden sm:inline-flex" />
+        <ThemeSwitch compact size="md" />
         {extra}
-        <button
+        {onSignOut && <button
           type="button"
           onClick={onSignOut}
           className="sos-pill-btn h-9 px-3.5 text-[13px] font-medium border inline-flex items-center gap-1.5"
           style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }}
         >
-          <LogOut className="w-4 h-4" /> Sign out
-        </button>
+          <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign out</span>
+          <span className="sr-only sm:hidden">Sign out</span>
+        </button>}
       </div>
-    )}
   </header>
 );
 
@@ -1638,12 +1640,13 @@ const PortalSidebar: React.FC<{
     },
     { group: "You", items: [{ id: "account", label: "Account", icon: <UserRound className="w-5 h-5" strokeWidth={1.75} /> }] },
   ];
+  const { dark } = useTheme();
   const initials = (name || who || "C").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   return (
     <aside className="hidden lg:flex flex-col justify-between w-[244px] fixed inset-y-0 left-0 z-40 border-r" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
       <div className="px-5 pt-7 pb-5 space-y-8 overflow-y-auto flex-1 min-h-0 overscroll-contain">
         <div className="px-2">
-          <StudioLogo surface="dark" height={34} />
+          <StudioLogo surface={dark ? "dark" : "light"} height={34} />
           <p className="text-[13px] mt-2 font-medium truncate" style={{ color: "var(--sos-text-3)" }}>Client portal{who ? ` · ${who}` : ""}</p>
         </div>
         <nav className="space-y-1" aria-label="Portal">
@@ -2111,8 +2114,6 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     if (window.location.pathname + window.location.search !== url) window.history.replaceState({}, "", url);
   }, [selected, tab, section]);
 
-  const [pDark, togglePDark] = useStoredFlag("tcs_portal_dark");
-  const [pAura, togglePAura] = useStoredFlag("tcs_portal_aura");
   const signOut = async () => {
     ++loadNumber.current;
     setProjects([]);setGates([]);setDeliverables([]);setPortalTasks([]);setInvoices([]);setRevisions([]);setLoadError("");
@@ -2166,9 +2167,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
   );
 
   return (
-    <ThemeCtx.Provider value={{ dark: pDark, aura: pAura, toggleDark: togglePDark, toggleAura: togglePAura }}>
-    <div className={`studio-os-root client-workspace ${pDark ? "studio-os-dark" : ""} ${pAura ? "studio-os-aura" : ""}`}>
-      <AuraBackdrop on={pAura} />
+    <PortalAppearance>
       {signedIn && loadError && <div role="alert" className="sticky top-0 z-50 sos-card p-3 text-center">{loadError} <button className="underline" onClick={load}>Retry</button></div>}
       {checking ? (
         <div className="min-h-screen flex items-center justify-center">
@@ -2446,7 +2445,6 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
           <UpdateBanner />
         </div>
       )}
-    </div>
-    </ThemeCtx.Provider>
+    </PortalAppearance>
   );
 }

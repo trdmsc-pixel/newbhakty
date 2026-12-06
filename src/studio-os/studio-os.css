@@ -590,8 +590,7 @@
 .studio-os-root .sos-panel-full > div > main:has(.sos-workspace-wide) { max-width: 1960px; }
 .studio-os-root .sos-panel-full > div > main h1,
 .client-workspace .portal-content h1 { font-size: clamp(1.8rem, 2.25vw, 2.65rem); line-height: 1.06; }
-.studio-os-root .sos-panel-full > aside,
-.client-workspace .portal-frame > aside {
+.studio-os-root .sos-panel-full > aside {
   background: var(--workspace-rail) !important;
   --sos-surface: #1e1d30;
   --sos-surface-2: #2e2c44;

@@ -1,0 +1,30 @@
+/* Keep the portal frame on the same palette tokens as its cards and controls. */
+.client-workspace .portal-frame > aside {
+  background: color-mix(in srgb, var(--sos-surface) 96%, var(--sos-primary)) !important;
+}
+.client-workspace .portal-intro {
+  background: linear-gradient(115deg, var(--sos-surface), color-mix(in srgb, var(--sos-surface) 86%, var(--sos-primary)));
+  border: 1px solid var(--sos-border);
+  color: var(--sos-text-1);
+}
+.client-workspace .portal-intro p { color: var(--sos-text-2); }
+.client-workspace .portal-quick-links button {
+  background: var(--sos-surface);
+  border-color: var(--sos-border);
+  color: var(--sos-text-1);
+}
+.client-workspace .portal-quick-links button:hover { background: var(--sos-surface-2); }
+.client-workspace .portal-quick-links button:focus-visible {
+  outline: 2px solid var(--sos-primary);
+  outline-offset: 2px;
+}
+
+.client-workspace:is([data-sos-fx="lite"], [data-sos-fx="off"]) .portal-topbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .client-workspace.sos-theme-fade, .client-workspace.sos-theme-fade * {
+    transition: none !important;
+  }
+}

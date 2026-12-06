@@ -75,7 +75,8 @@
   :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
   :is(button, a, [role="button"])[style*="background: var(--sos-grad"],
   .sos-jelly:not(.sos-jelly-ghost),
-  .sos-panel-full > aside button[aria-current="page"]
+  .sos-panel-full > aside button[aria-current="page"],
+  .portal-frame > aside button[aria-current="page"]
 ):not(:disabled) {
   box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-off);
   transition: transform 160ms var(--fx-ease), box-shadow var(--fx-out) var(--fx-ease), filter 220ms ease, background-color 160ms ease, color 160ms ease, opacity 160ms ease, border-color 200ms ease;
@@ -94,7 +95,8 @@
     :is(button, a, [role="button"])[style*="background: var(--sos-primary-fill"],
     :is(button, a, [role="button"])[style*="background: var(--sos-grad"],
     .sos-jelly:not(.sos-jelly-ghost),
-    .sos-panel-full > aside button[aria-current="page"]
+    .sos-panel-full > aside button[aria-current="page"],
+  .portal-frame > aside button[aria-current="page"]
   ):not(:disabled):hover {
     box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-on);
     transition-duration: 160ms, var(--fx-in), 220ms, 160ms, 160ms, 160ms, 200ms;
