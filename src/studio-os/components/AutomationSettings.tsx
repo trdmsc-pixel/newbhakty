@@ -201,9 +201,19 @@ export const AutomationSettings: React.FC = () => {
   };
 
   const revokeToken = async (id: string) => {
-    if (!await askConfirm("Revoke this token? Shortcuts using it will stop working.")) return;
-    await studioApi(`/api/studio-os/ingest-tokens/${id}`, { method: "DELETE" }).catch(() => {});
-    load();
+    const legacyClaude = tokens.find((token) => token.id === id)?.scope === "claude";
+    if (!await askConfirm(legacyClaude ? "Disconnect this legacy Claude link? It will stop working in Claude." : "Revoke this token? Shortcuts using it will stop working.")) return;
+    setBusy(id);
+    try {
+      await studioApi(`/api/studio-os/ingest-tokens/${id}`, { method: "DELETE" });
+      if (legacyClaude) setClaudeUrl("");
+      pushToast(legacyClaude ? "Legacy Claude link disconnected" : "Token revoked", "success");
+      await load();
+    } catch {
+      pushToast("Could not revoke this token", "warn");
+    } finally {
+      setBusy(null);
+    }
   };
 
   const missingNewScopes = (a: GmailAccount) => Boolean(a.granted_scopes) && !/gmail\.modify/.test(a.granted_scopes || "");
@@ -411,10 +421,11 @@ export const AutomationSettings: React.FC = () => {
         {accounts.length > 0 && <SignaturesEditor />}
       </section>
 
-      {/* Claude connector (MCP) */}
-      <section className="sos-card p-6 space-y-4">
+      {/* Older Claude links are left valid for clients that already use them. */}
+      <details className="sos-card p-6 space-y-4">
+        <summary className="cursor-pointer text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Legacy Claude connector</summary>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          {sectionTitle(<Bot className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />, "Connect Claude", "Let Claude (claude.ai) read and update your clients, projects and tasks from your chats.")}
+          {sectionTitle(<Bot className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />, "Legacy link setup", "Existing links stay active until revoked. For new connections, use the scoped OAuth setup above.")}
           <button
             type="button"
             disabled={busy === "claude"}
@@ -422,7 +433,7 @@ export const AutomationSettings: React.FC = () => {
             className="sos-pill-btn h-9 px-4 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-60"
             style={{ background: "var(--sos-primary-fill)" }}
           >
-            {busy === "claude" ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />} Create Claude link
+            {busy === "claude" ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />} Create legacy link
           </button>
         </div>
         {claudeUrl && (
@@ -436,9 +447,13 @@ export const AutomationSettings: React.FC = () => {
               </code>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(claudeUrl);
-                  pushToast("Connector URL copied", "success");
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(claudeUrl);
+                    pushToast("Connector URL copied", "success");
+                  } catch {
+                    pushToast("Could not copy the link. Select it and copy it manually.", "warn");
+                  }
                 }}
                 className="w-9 h-9 rounded-full flex items-center justify-center"
                 style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }}
@@ -450,12 +465,12 @@ export const AutomationSettings: React.FC = () => {
           </div>
         )}
         <ol className="text-[12px] space-y-1.5 list-decimal pl-4" style={{ color: "var(--sos-text-2)" }}>
-          <li>Click <strong>Create Claude link</strong> and copy the URL.</li>
+          <li>Click <strong>Create legacy link</strong> and copy the URL.</li>
           <li>On claude.ai: <strong>Settings → Connectors → Add custom connector</strong>. Name it “Studio OS”, paste the URL, click Add (no OAuth needed).</li>
           <li>In a chat, turn on Studio OS from the tools menu and ask, e.g. “Update Studio OS with every client and project we’ve discussed — current status, stages and open to-dos.”</li>
-          <li>Claude shows each change before making it. Revoke the link below any time to cut access.</li>
+          <li>These links do not have per-connection permissions. Revoke a link in the list below to cut access.</li>
         </ol>
-      </section>
+      </details>
 
       {/* Ingest tokens & Shortcuts */}
       <section className="sos-card p-6 space-y-4">
@@ -509,7 +524,7 @@ export const AutomationSettings: React.FC = () => {
                 <span className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>
                   used {ago(t.last_used_at)}
                 </span>
-                <button type="button" onClick={() => revokeToken(t.id)} className="text-[11px] font-medium" style={{ color: "var(--sos-text-3)" }}>
+                <button type="button" disabled={busy === t.id} onClick={() => revokeToken(t.id)} className="text-[11px] font-medium disabled:opacity-50" style={{ color: "var(--sos-text-3)" }}>
                   Revoke
                 </button>
               </div>

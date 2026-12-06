@@ -19,6 +19,8 @@ import { STATUSES, TYPES, createClient, createProjectWithGates, findClient } fro
 import { higgsfieldPayload } from "../../src/studio-os/prompts/models.js";
 import { autoMatch } from "../../src/studio-os/scripts/parseScript.js";
 import { pushPendingMoneyNotifications } from "../money/notify.js";
+import { MCP_FINANCE_TOOLS, callMcpFinance } from "./mcpFinance.js";
+import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
 
 /** Link an episode's unlinked shot prompts to its current script's beats (story order + content). */
@@ -452,10 +454,10 @@ async function overview(sb: SupabaseClient, ctx: StudioCtx) {
   };
 }
 
-async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unknown> {
+async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "Claude"): Promise<unknown> {
   const ctx = await loadStudioCtx(sb);
   const byCode = (code: string) => ctx.projects.find((p) => p.code.toUpperCase() === String(code || "").toUpperCase());
-  const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName: "Claude", entityType, entityId, action });
+  const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName, entityType, entityId, action });
 
   switch (name) {
     case "get_studio_overview":
@@ -943,6 +945,67 @@ async function callTool(sb: SupabaseClient, name: string, a: any): Promise<unkno
     }
   }
   throw new Error(`Unknown tool ${name}`);
+}
+
+// Intentionally explicit: adding a legacy tool never grants it to the new
+// OAuth connectors. Unsupported side effects such as delivery of client
+// messages are not exported by the new MCP.
+const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
+  get_studio_overview: "workspace.read",
+  list_tasks: "workspace.read",
+  get_stage_history: "workspace.read",
+  list_prompts: "workspace.read",
+  get_script: "workspace.read",
+  list_revision_requests: "workspace.read",
+  get_prompt_context: "workspace.read",
+  list_studios: "workspace.read",
+  studio_list_workspace_records: "workspace.read",
+  upsert_client: "workspace.write",
+  create_project: "workspace.write",
+  update_project: "workspace.write",
+  add_task: "workspace.write",
+  update_task: "workspace.write",
+  add_prompts: "workspace.write",
+  update_prompt: "workspace.write",
+  attach_script: "workspace.write",
+  revise_prompt: "workspace.write",
+  save_prompt_result: "workspace.write",
+  studio_update_internal_asset_description: "workspace.write",
+  money_list_accounts: "finance.read",
+  money_list_receipts: "finance.read",
+  money_list_open_invoices: "finance.read",
+  money_suggest_matches: "finance.read",
+  money_summary: "finance.read",
+  studio_list_expenses: "finance.read",
+  studio_list_invoices: "finance.read",
+  money_upsert_receipts: "finance.write",
+  money_update_receipt: "finance.write",
+  money_add_payer_alias: "finance.write",
+  studio_add_expense: "finance.write",
+  studio_update_expense: "finance.write",
+  studio_update_draft_invoice_notes: "finance.write",
+});
+export function scopedMcpTools(scopes: readonly string[]) {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(MCP_PERMISSIONS[t.name])).map((t) => {
+    const scope = MCP_PERMISSIONS[t.name];
+    const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
+    return {
+      ...t,
+      annotations: { ...t.annotations, readOnlyHint: scope.endsWith(".read"), destructiveHint: !scope.endsWith(".read") },
+      securitySchemes,
+      _meta: { securitySchemes },
+    };
+  });
+}
+export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string) {
+  if (name === "update_project" && (args.stage_status === "waiting_on_client" || args.complete_earlier_stages === true)) {
+    throw new Error("Send a stage for client approval or bulk approve earlier stages in Studio OS directly.");
+  }
+  if (MCP_FINANCE_TOOLS.some((t) => t.name === name)) return callMcpFinance(sb, name, args);
+  if (MCP_WORKSPACE_TOOLS.some((t) => t.name === name)) return callMcpWorkspace(sb, name, args);
+  if (isMoneyTool(name)) return callMoneyTool(sb, name, args);
+  const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
+  return callTool(sb, name, args, label);
 }
 
 const INSTRUCTIONS =

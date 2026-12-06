@@ -36,6 +36,7 @@ import {
   Palette,
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
+import { getMcpConsentId } from "./mcpConsent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
 import { AuraBackdrop, FX_PREFS, THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
@@ -951,10 +952,13 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
     const email = emailInput.trim().toLowerCase();
     if (!email || !supabase) return;
     setIsLoggingIn(true);
+    const path = /^\/studio-os(\/|$)/.test(window.location.pathname) ? window.location.pathname : "/studio-os";
+    const consent = path === "/studio-os/settings" ? getMcpConsentId(window.location.search) : null;
+    const consentQuery = consent ? `?mcp_consent=${encodeURIComponent(consent)}` : "";
     const { error } = await supabase.auth.signInWithOtp({
       email,
       // come back to the screen you were on (e.g. /studio-os/workspace) — Workspace then reopens your prompt and draft
-      options: { emailRedirectTo: `${window.location.origin}${/^\/studio-os(\/|$)/.test(window.location.pathname) ? window.location.pathname : "/studio-os"}`, shouldCreateUser: false },
+      options: { emailRedirectTo: `${window.location.origin}${path}${consentQuery}`, shouldCreateUser: false },
     });
     setIsLoggingIn(false);
     setAuthError(error ? "Couldn't send a link — is this email on the team?" : "Check your inbox for a sign-in link.");

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { studioApi } from "../api";
 import { AutomationSettings } from "../components/AutomationSettings";
+import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
+import { getMcpConsentId } from "../mcpConsent";
 import { WhatsAppConnect } from "../components/WhatsAppConnect";
 import { DataExport, MoneySettings, TeamSettings } from "../components/OwnerSettings";
 import {
@@ -211,6 +213,15 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
     setHolName("");
   };
 
+  const mcpConsent = getMcpConsentId(window.location.search);
+  if (mcpConsent) {
+    return isOwner ? <StudioMcpConsent id={mcpConsent} /> : (
+      <section className="sos-card p-6 text-[13px]" style={{ color: "var(--sos-text-1)" }}>
+        Only the Studio OS owner can approve an AI connection. Sign in with the owner account or close this request.
+      </section>
+    );
+  }
+
   return (
     <div className="@container/settings w-full min-w-0 space-y-6 pb-16">
       <div>
@@ -218,12 +229,13 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
           Settings
         </h1>
         <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-          Forecast calibration, AI & Gmail inputs, regional holidays, Web Push, and PWA installation.
+          Forecast calibration, AI connections, Gmail inputs, regional holidays, Web Push, and PWA installation.
         </p>
       </div>
 
       {isOwner && (
         <>
+      <StudioMcpSettings />
       {/* Forecast & Calibration Form */}
       <form onSubmit={handleSave} className="sos-card p-6 space-y-5">
         <div
