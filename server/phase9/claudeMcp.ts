@@ -20,6 +20,9 @@ import { higgsfieldPayload } from "../../src/studio-os/prompts/models.js";
 import { autoMatch } from "../../src/studio-os/scripts/parseScript.js";
 import { pushPendingMoneyNotifications } from "../money/notify.js";
 import { MCP_FINANCE_TOOLS, callMcpFinance } from "./mcpFinance.js";
+import { MCP_INVOICE_TOOLS, callMcpInvoices } from "./mcpInvoices.js";
+import { MCP_INVOICE_CONFIG_TOOLS, callMcpInvoiceConfig } from "./mcpInvoiceConfig.js";
+import { MCP_MONEY_VIEW_TOOLS, callMcpMoneyView } from "./mcpMoneyViews.js";
 import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
 
@@ -984,10 +987,30 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   studio_add_expense: "finance.write",
   studio_update_expense: "finance.write",
   studio_update_draft_invoice_notes: "finance.write",
+  studio_money_report: "finance.read",
+  studio_money_view_records: "finance.read",
+  studio_money_account_balances: "finance.read",
+  studio_money_saved_views: "finance.read",
+  studio_money_run_saved_view: "finance.read",
+  studio_money_save_view: "finance.write",
+  studio_get_invoice: "invoices.read",
+  studio_create_invoice_draft: "invoices.write",
+  studio_edit_invoice_draft: "invoices.write",
+  studio_edit_issued_invoice_internal_notes: "invoices.write",
+  studio_prepare_invoice_issue: "invoices.issue",
+  studio_prepare_invoice_send: "invoices.send",
+  studio_get_invoice_settings: "invoices.config.read",
+  studio_list_services: "invoices.config.read",
+  studio_update_invoice_settings: "invoices.config.write",
+  studio_open_protected_invoice_settings: "invoices.config.write",
+  studio_create_service: "invoices.config.write",
+  studio_update_service: "invoices.config.write",
+  studio_set_service_active: "invoices.config.write",
 });
 export function scopedMcpTools(scopes: readonly string[]) {
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(MCP_PERMISSIONS[t.name])).map((t) => {
-    const scope = MCP_PERMISSIONS[t.name];
+  const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+    const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
       ...t,
@@ -997,11 +1020,14 @@ export function scopedMcpTools(scopes: readonly string[]) {
     };
   });
 }
-export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string) {
+export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string }) {
   if (name === "update_project" && (args.stage_status === "waiting_on_client" || args.complete_earlier_stages === true)) {
     throw new Error("Send a stage for client approval or bulk approve earlier stages in Studio OS directly.");
   }
   if (MCP_FINANCE_TOOLS.some((t) => t.name === name)) return callMcpFinance(sb, name, args);
+  if (MCP_INVOICE_TOOLS.some((t) => t.name === name)) return callMcpInvoices(sb, name, args, grant);
+  if (MCP_INVOICE_CONFIG_TOOLS.some((t) => t.name === name)) return callMcpInvoiceConfig(sb, name, args);
+  if (MCP_MONEY_VIEW_TOOLS.some((t) => t.name === name)) return callMcpMoneyView(sb, name, args);
   if (MCP_WORKSPACE_TOOLS.some((t) => t.name === name)) return callMcpWorkspace(sb, name, args);
   if (isMoneyTool(name)) return callMoneyTool(sb, name, args);
   const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";

@@ -9,8 +9,17 @@ Start the connection in the AI client, sign into Studio OS on its own domain, an
 - **Gemini Web:** if **Settings → Connected Apps → Custom apps** is visible on your account, add the same MCP URL there and complete OAuth. See [Gemini custom app setup](https://support.google.com/gemini/answer/17209137). A compatible [Gemini CLI configuration](https://geminicli.com/docs/tools/mcp-server/) is another option.
 - **Others:** use a remote Streamable HTTP client that supports OAuth 2.1, PKCE S256 and the server's client registration. A new hosted callback must be added as an exact URI by the Studio OS administrator. Never permit a wildcard callback.
 
-Each connector sees only the tools it was granted. The connector is not a database browser: it does not expose credentials, integration configuration, unrestricted SQL, arbitrary tables, or hard deletes. Client-facing actions are not automatically granted with workspace writes.
+Each connector sees only the tools it was granted. The connector is not a database browser: it does not expose credentials, unrestricted SQL, arbitrary tables, or hard deletes. Client-facing actions are not automatically granted with workspace writes.
+
+### Invoice and Money permissions
+
+- **Invoices:** read invoice details, create or edit drafts, and open the normal private invoice PDF preview. An issued invoice’s number, amounts, and client are not rewritten by the connector.
+- **Issue and delivery:** separate permissions. Each tool provides a short-lived approval link. The owner reviews and confirms the exact invoice in Studio OS. For delivery, the owner also reviews the recipients, message and portal targets. Approving issue does not send anything.
+- **Services and invoice settings:** list, add, edit, archive or restore services; read and update supported invoice defaults. Changing the live payment destination or numbering, importing old invoices and uploading branding files stays in the owner’s existing settings screen.
+- **Money:** read FY reports, filter receipts, expenses, invoices, payments and allocations, and view recorded balance checkpoints. Save named report filters without changing the underlying money records.
+
+Previously connected clients keep their existing access. Reauthorize against the same OAuth MCP URL to add the new permissions, then rescan tools in your AI client. The old URL-token Claude integration is unchanged.
 
 ## Deployment and checks
 
-Apply `20261252_studio_mcp_access.sql` to the existing Studio OS Supabase project before promoting the code. The migration creates separate service-only OAuth tables; it does not change entries, invoices or legacy Claude tokens. Run `node scripts/check-studio-mcp.mjs https://www.thechantingstudio.in` after Vercel is ready. This check does not sign in or access business records. Test a new client with workspace read first and verify that disconnect removes access.
+Apply the Studio MCP migrations through `20261254_studio_mcp_money_views.sql` to the existing Studio OS Supabase project before promoting the code. Run `node scripts/check-studio-mcp.mjs https://www.thechantingstudio.in` after Vercel is ready. This check does not sign in or access business records. Test new permission grants with synthetic records before issuing or delivering a real invoice.

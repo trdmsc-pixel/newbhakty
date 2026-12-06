@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
+import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
 import { AuraBackdrop, FX_PREFS, THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
@@ -51,6 +52,11 @@ const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").the
 import { useNewInquiryCount } from "./inquiries";
 const WorkspaceScreen = lazy(() => import("./screens/WorkspaceScreen").then((m) => ({ default: m.WorkspaceScreen })));
 const InvoicesScreen = lazy(() => import("./screens/InvoicesScreen").then((m) => ({ default: m.InvoicesScreen })));
+const McpInvoiceApproval = lazy(() => import("./components/McpInvoiceApproval"));
+function McpInvoicesEntry() {
+  const intent = parseMcpInvoiceIntent(window.location.search);
+  return intent ? <McpInvoiceApproval key={intent.ticket} intent={intent} /> : <InvoicesScreen />;
+}
 const InquiriesScreen = lazy(() => import("./screens/InquiriesScreen").then((m) => ({ default: m.InquiriesScreen })));
 const ClientsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.ClientsScreen })));
 const SettingsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.SettingsScreen })));
@@ -629,7 +635,7 @@ const StudioOSShell: React.FC<{
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
             {route === "workspace" && <WorkspaceScreen />}
-            {route === "invoices" && (isOwner ? <InvoicesScreen /> : <TodayScreen />)}
+            {route === "invoices" && (isOwner ? <McpInvoicesEntry /> : <TodayScreen />)}
             {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}
             {route === "overview" && <OverviewScreen />}
             {route === "settings" && (
@@ -954,7 +960,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
     setIsLoggingIn(true);
     const path = /^\/studio-os(\/|$)/.test(window.location.pathname) ? window.location.pathname : "/studio-os";
     const consent = path === "/studio-os/settings" ? getMcpConsentId(window.location.search) : null;
-    const consentQuery = consent ? `?mcp_consent=${encodeURIComponent(consent)}` : "";
+    const consentQuery = consent ? `?mcp_consent=${encodeURIComponent(consent)}` : path === "/studio-os/invoices" ? mcpInvoiceLoginQuery(window.location.search) : "";
     const { error } = await supabase.auth.signInWithOtp({
       email,
       // come back to the screen you were on (e.g. /studio-os/workspace) — Workspace then reopens your prompt and draft

@@ -24,6 +24,9 @@ const metadata = await server.json();
 assert.equal(metadata.issuer, issuer);
 assert.ok(metadata.code_challenge_methods_supported?.includes('S256'));
 assert.equal(metadata.authorization_response_iss_parameter_supported, true);
+for (const scope of ['finance.read', 'finance.write', 'invoices.read', 'invoices.write', 'invoices.issue', 'invoices.send', 'invoices.config.read', 'invoices.config.write']) {
+  assert.ok(metadata.scopes_supported?.includes(scope), `Missing ${scope} from OAuth discovery`);
+}
 for (const name of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) {
   assert.equal(new URL(metadata[name]).origin, new URL(issuer).origin);
 }
@@ -49,6 +52,7 @@ const badRegistration = await request('/api/mcp-oauth/register', {
 assert.equal(badRegistration.status, 400);
 assert.equal((await badRegistration.json()).error, 'invalid_redirect_uri');
 assert.equal((await request('/api/studio-os/mcp-access')).status, 401);
+assert.equal((await request('/api/studio-os/mcp-invoice-approval/40a35173-2756-4fc0-9c97-51f1c948fb57')).status, 401);
 const legacy = await request('/api/mcp/sos_invalid_smoke_test_token');
 assert.equal(legacy.status, 405, 'The legacy Claude route should still be mounted');
 console.log('Studio MCP discovery, anonymous protections, settings auth and legacy route passed');

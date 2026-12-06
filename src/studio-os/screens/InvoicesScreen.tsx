@@ -9,6 +9,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
 import { Ban, Check, ChevronDown, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
+import { isInvoiceId } from "../mcpInvoiceIntent";
 import { ActivePill, EASE, ScreenTransition } from "../motion";
 import { INVOICE_THEMES, themeById } from "../../invoicing/InvoicePdf";
 import type { StudioClient, StudioProject } from "../types";
@@ -546,6 +547,22 @@ export const InvoicesScreen: React.FC = () => {
       /* ignore */
     }
   }, [loading, rows, newDraft]);
+
+  // MCP blueprints open the existing owner-only editor, never a public invoice URL.
+  useEffect(() => {
+    if (loading) return;
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("tab") === "settings") setTab("settings");
+    const invoice = p.get("invoice");
+    if (!isInvoiceId(invoice)) return;
+    let active = true;
+    void getInvoice(invoice).then((row) => {
+      if (active && row) setEditing({ draft: draftFromRow(row, links), row });
+    }).catch(() => { if (active) pushToast("Couldn't open the requested invoice.", "warn"); });
+    return () => { active = false; };
+  // Run only when initial invoice data is loaded; do not reopen after closing or refreshing the editor.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
 
   // 50% advance → 50% on delivery: which projects are missing a step.
   const [auditOpen, setAuditOpen] = useState(false);
