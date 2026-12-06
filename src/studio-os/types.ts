@@ -86,6 +86,8 @@ export interface StudioMember {
 export interface ClientContact {
   id: string;
   client_id: string;
+  /** Owner-only directory placement; client_id remains the portal data scope. */
+  directory_client_id?: string;
   name: string;
   email?: string;
   phone?: string;
@@ -103,6 +105,8 @@ export interface ClientContact {
 
 export interface StudioClient {
   id: string;
+  /** Reversibly hidden from the active directory; not an archive of business data. */
+  directory_archived_at?: string;
   name: string;
   organisation: string;
   email_domains: string[];

@@ -183,6 +183,7 @@ function fromContactRow(row: any): ClientContact {
   return {
     id: row.id,
     client_id: row.client_id,
+    directory_client_id: row.directory_client_id || undefined,
     name: row.name,
     email: row.email || undefined,
     phone: row.phone || undefined,
@@ -200,6 +201,7 @@ function fromContactRow(row: any): ClientContact {
 function fromClientRow(row: any, contacts: ClientContact[]): StudioClient {
   return {
     id: row.id,
+    directory_archived_at: row.directory_archived_at || undefined,
     name: row.name,
     organisation: row.organisation,
     email_domains: Array.isArray(row.email_domains) ? row.email_domains : [],

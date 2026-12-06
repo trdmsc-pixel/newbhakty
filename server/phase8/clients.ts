@@ -178,6 +178,30 @@ const domainOf = (email?: string | null) => {
   return d && !/^(gmail|yahoo|outlook|hotmail|icloud|proton|rediffmail|live)\./.test(d) ? d : null;
 };
 
+async function blocksClientRemoval(sb: SupabaseClient, id: string, res: Response): Promise<boolean> {
+  if (!z.string().uuid().safeParse(id).success) {
+    res.status(400).json({ error: "Invalid client ID." });
+    return true;
+  }
+  const check = await sb.from("studio_client_contacts").select("id").is("archived_at", null).not("directory_client_id", "is", null)
+    .or(`client_id.eq.${id},directory_client_id.eq.${id}`).limit(1);
+  if (check.error) {
+    res.status(503).json({ error: "Could not verify dependencies. Nothing was removed." });
+    return true;
+  }
+  if (check.data.length) {
+    res.status(409).json({ error: "This client still has moved portal contacts. Use Hide from active directory instead, or restore their placement before removing the client." });
+    return true;
+  }
+  return false;
+}
+
+function portalDirectoryError(res: Response, error: { code?: string; message?: string }) {
+  if (error.code === "P0002") return res.status(404).json({ error: error.message });
+  if (["22023", "23505", "23514", "40001"].includes(error.code || "")) return res.status(409).json({ error: error.message });
+  return res.status(503).json({ error: "Portal directory changes are temporarily unavailable. Refresh Clients to check the current placement." });
+}
+
 export function registerClientRoutes(app: Express) {
   // ---- Create client (+ primary contact + optional portal login) ----
   app.post("/api/studio-os/clients", async (req, res) => {
@@ -242,11 +266,14 @@ export function registerClientRoutes(app: Express) {
   app.delete("/api/studio-os/clients/:id", async (req, res) => {
     const sb = await owner(req, res);
     if (!sb) return;
+    if (await blocksClientRemoval(sb, req.params.id, res)) return;
     const { count } = await sb.from("studio_projects").select("id", { count: "exact", head: true }).eq("client_id", req.params.id).is("archived_at", null);
     if ((count || 0) > 0) return res.status(409).json({ error: "This client still has projects — move or archive them first." });
     const now = new Date().toISOString();
-    await sb.from("studio_client_contacts").update({ is_portal_user: false, archived_at: now }).eq("client_id", req.params.id);
-    await sb.from("studio_clients").update({ archived_at: now }).eq("id", req.params.id);
+    const contacts = await sb.from("studio_client_contacts").update({ is_portal_user: false, archived_at: now }).eq("client_id", req.params.id);
+    if (contacts.error) return res.status(409).json({ error: "Client contacts could not be archived. Check their portal placement." });
+    const archived = await sb.from("studio_clients").update({ archived_at: now }).eq("id", req.params.id);
+    if (archived.error) return res.status(409).json({ error: "The client could not be archived. Refresh before retrying." });
     return res.json({ ok: true });
   });
 
@@ -255,6 +282,7 @@ export function registerClientRoutes(app: Express) {
     const sb = await owner(req, res);
     if (!sb) return;
     const id = String(req.params.id);
+    if (await blocksClientRemoval(sb, id, res)) return;
     const { data: client } = await sb.from("studio_clients").select("id, name").eq("id", id).maybeSingle();
     if (!client) return res.status(404).json({ error: "Client not found." });
     if (/^internal/i.test(client.name)) return res.status(400).json({ error: "The Internal studio client can't be deleted." });
@@ -296,6 +324,36 @@ export function registerClientRoutes(app: Express) {
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || "Could not delete the client." });
     }
+  });
+
+  // These owner-only actions change directory metadata, not portal data scopes.
+  app.patch("/api/studio-os/contacts/:id/portal-directory", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const sb = await owner(req, res);
+    if (!sb) return;
+    const id = z.string().uuid().safeParse(req.params.id);
+    const input = z.object({ expected_client_id: z.string().uuid(), destination_client_id: z.string().uuid() }).strict().safeParse(req.body);
+    if (!id.success || !input.success) return res.status(400).json({ error: "Select an existing portal contact and destination client." });
+    const { data, error } = await sb.rpc("studio_move_portal_directory", {
+      p_contact_id: id.data, p_expected_directory_client_id: input.data.expected_client_id,
+      p_destination_client_id: input.data.destination_client_id, p_actor: "Studio OS owner",
+    });
+    if (error) return portalDirectoryError(res, error);
+    return res.json({ ok: true, ...data });
+  });
+
+  app.patch("/api/studio-os/clients/:id/directory-archive", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const sb = await owner(req, res);
+    if (!sb) return;
+    const id = z.string().uuid().safeParse(req.params.id);
+    const input = z.object({ hidden: z.boolean() }).strict().safeParse(req.body);
+    if (!id.success || !input.success) return res.status(400).json({ error: "Select an existing directory client." });
+    const { data, error } = await sb.rpc("studio_set_client_directory_archive", {
+      p_client_id: id.data, p_hidden: input.data.hidden, p_actor: "Studio OS owner",
+    });
+    if (error) return portalDirectoryError(res, error);
+    return res.json({ ok: true, ...data });
   });
 
   // ---- Contacts ----

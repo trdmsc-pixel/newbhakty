@@ -9,6 +9,9 @@ import { GmailScanButton } from "../components/GmailScanButton";
 import { AnimatePresence, motion } from "motion/react";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
 import {
+  Archive,
+  ArchiveRestore,
+  ArrowRightLeft,
   ChevronDown,
   Globe,
   KeyRound,
@@ -29,11 +32,13 @@ import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
 import { describeTimezone, shortTimezoneLabel, suggestedTimezone } from "../timezones";
 import { ClientFormModal, ContactFormModal, CredentialsModal, PortalLoginModal, type PortalLogin } from "../components/ClientManager";
+import { PortalDirectoryMove } from "../components/PortalDirectoryMove";
+import { projectClientDirectory } from "../portalDirectory";
 import { ActivePill, EASE } from "../motion";
 import type { ClientContact, StudioClient } from "../types";
 
 type View = "cards" | "list" | "directory";
-type Filter = "all" | "active" | "portal" | "waiting" | "unread";
+type Filter = "all" | "active" | "portal" | "waiting" | "unread" | "hidden";
 const VIEW_KEY = "sos_clients_view";
 import { CLIENT_FOCUS_KEY } from "../components/ClientPulse";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -58,6 +63,9 @@ interface PortalMessage {
 // ---------------------------------------------------------------------------
 interface Actions {
   live: boolean;
+  canMove: boolean;
+  onMove: (ct: ClientContact) => void;
+  scopedClientName: (id: string) => string;
   onEditContact: (clientId: string, ct: ClientContact | null) => void;
   onLogin: (ct: ClientContact) => void;
   onEmailLink: (ct: ClientContact) => void;
@@ -72,6 +80,9 @@ const softStyle = { background: "var(--sos-surface)", color: "var(--sos-text-2)"
 const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ client: c, actions: a }) => {
   const { projects, openProject } = useStudioOS();
   const clientProjects = projects.filter((p) => p.client_id === c.id);
+  const preservedScopes = new Set(c.contacts.filter((contact) => contact.is_portal_user && contact.client_id !== c.id).map((contact) => contact.client_id));
+  const sharedProjects = projects.filter((p) => p.client_id && preservedScopes.has(p.client_id) && p.portal_visible &&
+    ["lead", "quoted", "active", "on_hold", "parked", "delivered", "paid"].includes(p.status));
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2 text-[12px]">
@@ -105,7 +116,7 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
         {c.contacts.map((ct) => (
           <div key={ct.id} className="rounded-[14px] p-2.5 space-y-1.5" style={{ background: "var(--sos-surface-2)" }}>
             <div className="flex items-start justify-between gap-2">
-              <button type="button" disabled={!a.live} onClick={() => a.onEditContact(c.id, ct)} className="text-left min-w-0">
+              <button type="button" disabled={!a.live} onClick={() => a.onEditContact(ct.client_id, ct)} className="text-left min-w-0">
                 <p className="text-[13px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>
                   {ct.name} {ct.role ? <span className="font-normal" style={{ color: "var(--sos-text-3)" }}>· {ct.role}</span> : null}
                 </p>
@@ -124,6 +135,11 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
                 </span>
               )}
             </div>
+            {ct.directory_client_id && (
+              <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>
+                Portal data stays with <strong>{a.scopedClientName(ct.client_id)}</strong>. No access to {c.name} was granted by this move.
+              </p>
+            )}
             {a.live && (
               <div className="flex flex-wrap gap-1.5">
                 <button type="button" onClick={() => a.onLogin(ct)} className={smallBtn} style={softStyle}>
@@ -137,6 +153,11 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
                 {ct.is_portal_user && (
                   <button type="button" onClick={() => a.onRevoke(ct)} className={smallBtn} style={softStyle}>
                     Turn off portal
+                  </button>
+                )}
+                {a.canMove && (ct.is_portal_user || ct.directory_client_id) && (
+                  <button type="button" onClick={() => a.onMove(ct)} className={smallBtn} style={softStyle} title="Move this login’s listing without changing its portal access">
+                    <ArrowRightLeft className="w-3 h-3" /> Move portal
                   </button>
                 )}
                 {ct.is_portal_user && (
@@ -168,7 +189,7 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
             )}
           </div>
         ))}
-        {a.live && (
+        {a.live && !c.directory_archived_at && (
           <button type="button" onClick={() => a.onEditContact(c.id, null)} className="text-[12px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-primary)" }}>
             <Plus className="w-3.5 h-3.5" /> Add contact
           </button>
@@ -183,6 +204,18 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
         ))}
         {clientProjects.length === 0 && <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No projects yet</span>}
       </div>
+      {sharedProjects.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Existing portal project access:</span>
+          {sharedProjects.map((p) => (
+            <button key={p.id} type="button" onClick={() => openProject(p.id)} className="px-2.5 py-1 rounded-full text-[11px] font-semibold"
+              style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }} title={`Existing login access only; project stays under ${a.scopedClientName(p.client_id!)}`}>
+              {p.emoji} {p.code} · {p.title}
+            </button>
+          ))}
+          <p className="basis-full text-[11px]" style={{ color: "var(--sos-text-3)" }}>Only the moved logins keep this access. New logins under {c.name} do not inherit it.</p>
+        </div>
+      )}
     </div>
   );
 };
@@ -274,8 +307,10 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
 // Screen
 // ---------------------------------------------------------------------------
 export const ClientsScreen: React.FC = () => {
-  const { clients, projects, gates, pushToast, reloadFromCloud, supabaseSyncStatus } = useStudioOS();
+  const { clients: sourceClients, projects, gates, pushToast, reloadFromCloud, supabaseSyncStatus, isOwner } = useStudioOS();
   const live = supabaseSyncStatus === "synced";
+  const clients = useMemo(() => projectClientDirectory(sourceClients), [sourceClients]);
+  const activeCount = clients.filter((c) => !c.directory_archived_at).length;
   const [view, setView] = useState<View>(() => {
     try {
       return (localStorage.getItem(VIEW_KEY) as View) || "cards";
@@ -291,6 +326,7 @@ export const ClientsScreen: React.FC = () => {
   const [clientForm, setClientForm] = useState<{ client: StudioClient | null } | null>(null);
   const [contactForm, setContactForm] = useState<{ clientId: string; contact: ClientContact | null } | null>(null);
   const [loginFor, setLoginFor] = useState<ClientContact | null>(null);
+  const [moveFor, setMoveFor] = useState<ClientContact | null>(null);
   const [creds, setCreds] = useState<{ login: PortalLogin; name: string } | null>(null);
   const [messages, setMessages] = useState<PortalMessage[]>([]);
 
@@ -308,6 +344,7 @@ export const ClientsScreen: React.FC = () => {
       const focus = sessionStorage.getItem(CLIENT_FOCUS_KEY);
       if (focus) {
         sessionStorage.removeItem(CLIENT_FOCUS_KEY);
+        if (sourceClients.find((c) => c.id === focus)?.directory_archived_at) setFilter("hidden");
         setView("directory");
         setSelected(focus);
       }
@@ -362,6 +399,7 @@ export const ClientsScreen: React.FC = () => {
     const q = query.trim().toLowerCase();
     return clients
       .filter((c) => {
+        if (Boolean(c.directory_archived_at) !== (filter === "hidden")) return false;
         const s = stats.get(c.id)!;
         if (filter === "active" && !s.active) return false;
         if (filter === "portal" && !s.portal) return false;
@@ -401,6 +439,9 @@ export const ClientsScreen: React.FC = () => {
   // ---- actions ----
   const actions: Actions = {
     live,
+    canMove: live && isOwner,
+    onMove: (ct) => setMoveFor(ct),
+    scopedClientName: (id) => sourceClients.find((client) => client.id === id)?.name || "the original client",
     inviting,
     onEditContact: (clientId, contact) => setContactForm({ clientId, contact }),
     onLogin: (ct) => setLoginFor(ct),
@@ -437,6 +478,20 @@ export const ClientsScreen: React.FC = () => {
         pushToast(err?.message || "Couldn't remove", "warn");
       }
     },
+  };
+
+  const setDirectoryHidden = async (c: StudioClient, hidden: boolean) => {
+    if (!await askConfirm(hidden
+      ? `Hide ${c.name} from active Clients? Existing portal access, projects, invoices and messages stay there and are not disabled. You can restore it from Hidden clients.`
+      : `Restore ${c.name} to the active Clients list?`)) return;
+    try {
+      await studioApi(`/api/studio-os/clients/${encodeURIComponent(c.id)}/directory-archive`, { method: "PATCH", body: { hidden } });
+      pushToast(hidden ? "Client hidden from the active directory" : "Client restored to the active directory", "success");
+      if (!hidden) setFilter("all");
+      reloadFromCloud();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not update the directory", "warn");
+    }
   };
 
   /** Permanently delete a client and everything linked to them (typed-name confirmation). */
@@ -488,7 +543,12 @@ export const ClientsScreen: React.FC = () => {
         <button type="button" onClick={() => setClientForm({ client: c })} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-2)" }} aria-label={`Edit ${c.name}`}>
           <Pencil className="w-3.5 h-3.5" />
         </button>
-        {!/^internal/i.test(c.name) && (
+        {isOwner && (c.directory_archived_at || (!c.contacts.length && sourceClients.find((source) => source.id === c.id)?.contacts.some((ct) => ct.directory_client_id && ct.is_portal_user))) && (
+          <button type="button" onClick={() => void setDirectoryHidden(c, !c.directory_archived_at)} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-2)" }} aria-label={c.directory_archived_at ? `Restore ${c.name} to active directory` : `Hide ${c.name} from active directory`} title={c.directory_archived_at ? "Restore to active directory" : "Hide from active directory without changing portal access"}>
+            {c.directory_archived_at ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+          </button>
+        )}
+        {!/^internal/i.test(c.name) && !sourceClients.some((source) => source.contacts.some((ct) => ct.directory_client_id && (ct.client_id === c.id || ct.directory_client_id === c.id))) && (
           <button type="button" onClick={() => deleteClient(c)} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#FDECEC]" style={{ color: "#B42318" }} aria-label={`Delete ${c.name}`} title="Delete client and all their data">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -502,6 +562,7 @@ export const ClientsScreen: React.FC = () => {
     { id: "waiting", label: "Awaiting approval" },
     { id: "portal", label: "Portal access" },
     { id: "unread", label: "Unread messages" },
+    ...(isOwner && clients.some((c) => c.directory_archived_at) ? [{ id: "hidden" as const, label: "Hidden clients" }] : []),
   ];
   const VIEWS: Array<{ id: View; label: string; icon: React.ReactNode }> = [
     { id: "cards", label: "Cards", icon: <LayoutGrid className="w-3.5 h-3.5" /> },
@@ -517,7 +578,7 @@ export const ClientsScreen: React.FC = () => {
         <div>
           <h1 className="sos-display text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Clients</h1>
           <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-            {clients.length} clients · contacts, portal logins and messages.{" "}
+            {activeCount} active clients · contacts, portal logins and messages.{" "}
             <button
               type="button"
               onClick={() => {
@@ -772,7 +833,7 @@ export const ClientsScreen: React.FC = () => {
                   <h3 className="sos-display text-[18px] font-semibold mb-3 flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
                     <MessageSquare className="w-4 h-4" /> Messages
                   </h3>
-                  <ClientMessages client={selectedClient} messages={messages} onSent={loadMessages} />
+                  <ClientMessages client={sourceClients.find((c) => c.id === selectedClient.id) || selectedClient} messages={messages} onSent={loadMessages} />
                 </div>
               </motion.div>
             )}
@@ -783,6 +844,15 @@ export const ClientsScreen: React.FC = () => {
       {clientForm && <ClientFormModal open client={clientForm.client} onClose={() => setClientForm(null)} onCreated={(login, name) => login && setCreds({ login, name })} />}
       {contactForm && <ContactFormModal open clientId={contactForm.clientId} contact={contactForm.contact} onClose={() => setContactForm(null)} onLogin={(login, name) => setCreds({ login, name })} />}
       {loginFor && <PortalLoginModal open contact={loginFor} onClose={() => setLoginFor(null)} onDone={(login, name) => setCreds({ login, name })} />}
+      {moveFor && isOwner && <PortalDirectoryMove contact={moveFor} clients={sourceClients} onClose={() => setMoveFor(null)} onMoved={(destination) => {
+        setMoveFor(null);
+        setQuery("");
+        setFilter("all");
+        setSelected(destination.id);
+        setExpanded((previous) => new Set(previous).add(destination.id));
+        pushToast(`Portal listed under ${destination.name}. Access unchanged.`, "success");
+        reloadFromCloud();
+      }} />}
       {creds && <CredentialsModal login={creds.login} name={creds.name} onClose={() => setCreds(null)} />}
     </div>
   );
