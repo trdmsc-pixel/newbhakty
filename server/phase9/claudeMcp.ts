@@ -230,7 +230,7 @@ const TOOLS = [
   {
     name: "send_note_to_client",
     description:
-      "Send a short note to the client in their portal (and by email after a minute), optionally about a specific stage. Use for review notes, updates or replies. It's logged in that stage's history as sent via Claude. Only call this when the user explicitly asks to send/tell the client something; show the user the exact text first.",
+      "Send a short note to the client in their portal with an in-app notification (no email), optionally about a specific stage. Use for review notes, updates or replies. It's logged in that stage's history as sent via Claude. Only call this when the user explicitly asks to send/tell the client something; show the user the exact text first.",
     inputSchema: {
       type: "object",
       required: ["project_code", "message"],
@@ -592,7 +592,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       const { error } = await sb.from("studio_portal_messages").insert({ client_id: p.client_id, project_id: p.id, gate_id: gateId, body: text, from_studio: true, author_name: "The Chanting Studio", via: "claude" });
       if (error) throw new Error(error.message);
       await log("project", p.id, `Sent a note to the client${a.stage_name ? ` on ${a.stage_name}` : ""}`);
-      return { sent: true, project_code: p.code, stage: gateId ? a.stage_name : null, note: "Client sees it in the portal now; email follows in ~1 minute." };
+      return { sent: true, project_code: p.code, stage: gateId ? a.stage_name : null, note: "Client sees it in the portal and gets an in-app notification; no email is sent." };
     }
 
     case "get_stage_history": {

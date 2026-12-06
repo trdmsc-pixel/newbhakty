@@ -12,17 +12,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getEnv, getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { accounts, buildMime, canSend, gmailFor } from "../phase6/mail.js";
 import { baseUrlFromRequest } from "../phase3/gmail.js";
+import { canEmailPortalNotification } from "./portalEmailPolicy.js";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** Kinds that mean "the studio sent something" — the only ones ever emailed. */
-const EMAIL_KINDS = new Set(["review_ready", "new_version", "final_delivery", "message"]);
 /** Wait this long before emailing, so an accidental change that's undone never reaches the client. */
 const GRACE_MS = 60_000;
 
-/** Re-check that what we're about to email is still true (stage still awaiting review, file still shared, note not deleted). */
+/** Re-check that a review is still pending or a file is still shared. */
 async function stillValid(sb: SupabaseClient, n: any): Promise<boolean> {
-  if (!EMAIL_KINDS.has(n.kind)) return false;
   if (n.kind === "review_ready" && n.gate_id) {
     const { data } = await sb.from("studio_gates").select("status, portal_visible").eq("id", n.gate_id).maybeSingle();
     return Boolean(data && data.status === "waiting_on_client" && data.portal_visible);
@@ -30,10 +28,6 @@ async function stillValid(sb: SupabaseClient, n: any): Promise<boolean> {
   if ((n.kind === "new_version" || n.kind === "final_delivery") && n.ref_id) {
     const { data } = await sb.from("studio_deliverables").select("shared_with_client, archived_at").eq("id", n.ref_id).maybeSingle();
     return Boolean(data && data.shared_with_client && !data.archived_at);
-  }
-  if (n.kind === "message" && n.ref_id) {
-    const { data } = await sb.from("studio_portal_messages").select("archived_at").eq("id", n.ref_id).maybeSingle();
-    return Boolean(data && !data.archived_at);
   }
   return true;
 }
@@ -68,7 +62,7 @@ export async function flushPortalEmails(sb: SupabaseClient, baseUrl: string, opt
   const byClient = new Map<string, any[]>();
   for (const n of pending) {
     const p = pref.get(n.client_id) || "instant";
-    if (p === "portal") {
+    if (!canEmailPortalNotification(n) || p === "portal") {
       await mark([n.id], "skipped");
       skipped++;
       continue;
