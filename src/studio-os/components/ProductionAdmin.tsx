@@ -1,3 +1,4 @@
+import { FeedbackIdentity, feedbackProjectStyle } from "../screens/ClientFeedbackPills";
 /**
  * Studio OS administration for the Creative Production OS features.
  * Studio OS is the only writer: everything here edits studio_* tables directly (owner RLS);
@@ -970,10 +971,11 @@ export const ChangeRequestsAdmin: React.FC<{ project: StudioProject; focus?: str
         {list.map((cr) => {
           const st = CR_STATUS[cr.status] || CR_STATUS.submitted;
           return (
-            <div key={cr.id} data-focus={`cr:${cr.id}`} className="p-3.5 rounded-[16px] border space-y-2" style={{ borderColor: "var(--sos-border)" }}>
+            <div key={cr.id} data-focus={`cr:${cr.id}`} className="p-3.5 rounded-[16px] border space-y-2" style={{ ...feedbackProjectStyle(project.id), borderColor: "var(--sos-border)" }}>
               <div className="flex flex-wrap items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{cr.title}</p>
+                  <FeedbackIdentity project={project} />
+                  <p className="text-[14px] font-semibold"><span className="scf-title-pill">{cr.title}</span></p>
                   <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>{cr.contact_name || "Client"} · {formatDistanceToNowStrict(parseISO(cr.created_at), { addSuffix: true })}</p>
                 </div>
                 <Chip tone={TONES[st.tone]}>{st.label}</Chip>

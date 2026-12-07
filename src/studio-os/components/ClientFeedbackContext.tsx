@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useStudioOS } from "../StudioOSContext";
 import { useClientPulse, CLIENT_FOCUS_KEY } from "./ClientPulse";
-import { fetchClientFeedback, setClientFeedbackRead, setClientFeedbackStatus, type ClientFeedbackItem, type ClientFeedbackStatus } from "../lib/clientFeedback";
+import { fetchClientFeedback, setClientFeedbackRead, setClientFeedbackStatus, setClientFeedbackStatuses, type ClientFeedbackItem, type ClientFeedbackStatus } from "../lib/clientFeedback";
 
 type ProjectCounts = Record<string, { total: number; tabs: Record<string, number> }>;
 type Page = Awaited<ReturnType<typeof fetchClientFeedback>>;
@@ -19,9 +19,10 @@ interface Value {
   open: (item: ClientFeedbackItem) => void;
   read: (item: ClientFeedbackItem, read: boolean) => Promise<void>;
   status: (item: ClientFeedbackItem, status: ClientFeedbackStatus) => Promise<void>;
+  bulkStatus: (items: ClientFeedbackItem[], status: ClientFeedbackStatus) => Promise<void>;
 }
 const noop = async () => {};
-const State = createContext<Value>({entries:[],loading:false,loadingOlder:false,hasOlder:false,error:null,unreadCount:0,unreadByProject:{},refresh:noop,loadOlder:noop,open:()=>{},read:noop,status:noop});
+const State = createContext<Value>({entries:[],loading:false,loadingOlder:false,hasOlder:false,error:null,unreadCount:0,unreadByProject:{},refresh:noop,loadOlder:noop,open:()=>{},read:noop,status:noop,bulkStatus:noop});
 export const useClientFeedback = (): Value => useContext(State);
 
 export const CLIENT_FEEDBACK_MESSAGE_KEY = "sos_client_feedback_message";
@@ -135,6 +136,13 @@ export function ClientFeedbackProvider({children}: {children: React.ReactNode}) 
     setEntries(previous => previous.map(x => x.id === item.id ? {...x,status:next} : x));
     void refresh();
   }, [live,refresh]);
+  const bulkStatus = useCallback(async (items: ClientFeedbackItem[], next: ClientFeedbackStatus) => {
+    if (!live) throw new Error("Studio OS is not connected.");
+    const ids = new Set(items.map(item => item.id));
+    if (await setClientFeedbackStatuses([...ids], next) !== ids.size) throw new Error("Could not verify the complete selection.");
+    setEntries(previous => previous.map(x => ids.has(x.id) ? {...x,status:next} : x));
+    void refresh();
+  }, [live,refresh]);
   const open = useCallback((item: ClientFeedbackItem) => {
     if (!isOwner || !item.href) return;
     const dest = new URL(item.href, window.location.origin);
@@ -157,8 +165,8 @@ export function ClientFeedbackProvider({children}: {children: React.ReactNode}) 
     }
     if (!item.readAt) void read(item,true).catch(() => pushToast("Feedback opened, but the read status could not be saved.", "warn"));
   }, [clients,isOwner,openProject,projects,pushToast,read,setRoute]);
-  const value = useMemo(() => ({entries,loading,loadingOlder,hasOlder:Boolean(cursor),error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status}),
-    [entries,loading,loadingOlder,cursor,error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status]);
+  const value = useMemo(() => ({entries,loading,loadingOlder,hasOlder:Boolean(cursor),error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status,bulkStatus}),
+    [entries,loading,loadingOlder,cursor,error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status,bulkStatus]);
   return <State.Provider value={value}>{children}</State.Provider>;
 }
 

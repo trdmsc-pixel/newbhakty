@@ -166,3 +166,17 @@ export async function setClientFeedbackStatus(id: string, status: ClientFeedback
   const { error } = await supabase.rpc('studio_feedback_set_status', { p_feedback: id, p_status: status });
   if (error) throw new Error(error.message);
 }
+
+/** Apply one workflow value to all selected feedback IDs, or to none. */
+export async function setClientFeedbackStatuses(ids: string[], state: ClientFeedbackStatus): Promise<number> {
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 250 || !STATUS.includes(state) || ids.some((id) => !validId(id))) {
+    throw new Error('Select between 1 and 250 valid feedback items.');
+  }
+  const { supabase } = await import('../../lib/supabase');
+  if (!supabase) throw new Error('Studio OS is not connected.');
+  const unique = [...new Set(ids)];
+  const { data, error } = await supabase.rpc('studio_feedback_set_statuses', { p_feedback_ids: unique, p_status: state });
+  if (error) throw new Error(error.message);
+  if (data !== unique.length) throw new Error('The full feedback selection could not be verified.');
+  return data;
+}

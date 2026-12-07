@@ -1,3 +1,5 @@
+import { FeedbackIdentity, feedbackProjectStyle } from "./ClientFeedbackPills";
+import "./client-feedback.css";
 import {Handoffs} from "../../review/Handoffs";
 import React, { useEffect, useMemo, useState } from "react";
 import { ProjectBillingButton } from "../components/ProjectBillingButton";
@@ -122,7 +124,7 @@ const MilestoneDrawer: React.FC<{ project: StudioProject; gate: StudioGate; revi
           </div>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5">
-          {revisions.length > 0 && <RevisionChecklist gate={gate} tasks={revisions} onStatus={onTask} />}
+          {revisions.length > 0 && <RevisionChecklist project={project} gate={gate} tasks={revisions} onStatus={onTask} />}
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: "var(--sos-text-3)" }}>Sent & received</p>
             <StageTimelineList events={tl.events} />
@@ -187,7 +189,7 @@ const REV_STATUS: Array<{ id: "todo" | "in_progress" | "done"; label: string; bg
 ];
 
 /** The client's change requests for one stage, as a live checklist. The client sees every status change. */
-const RevisionChecklist: React.FC<{ gate: StudioGate; tasks: StudioTask[]; onStatus: (id: string, st: "todo" | "in_progress" | "done") => void }> = ({ gate, tasks, onStatus }) => {
+const RevisionChecklist: React.FC<{ project: StudioProject; gate: StudioGate; tasks: StudioTask[]; onStatus: (id: string, st: "todo" | "in_progress" | "done") => void }> = ({ project, gate, tasks, onStatus }) => {
   const [showAll, setShowAll] = React.useState(false);
   if (!tasks.length) return null;
   const round = (t: StudioTask) => Number(String(t.source_ref || "").match(/:r(\d+)$/)?.[1] || 1);
@@ -219,10 +221,13 @@ const RevisionChecklist: React.FC<{ gate: StudioGate; tasks: StudioTask[]; onSta
         const title = t.title.replace(/^.*? R\d+:\s*/, "");
         return (
           <div key={t.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-2.5 py-2 rounded-[12px]" style={{ background: "var(--sos-surface)" }}>
-            <span className="flex-1 min-w-[160px] text-[13px]" style={{ color: "var(--sos-text-1)", textDecoration: st.id === "done" ? "line-through" : undefined, opacity: st.id === "done" ? 0.7 : 1 }}>
-              {showAll && <span className="text-[10px] font-bold mr-1.5" style={{ color: "var(--sos-text-3)" }}>R{round(t)}</span>}
-              {title}
-            </span>
+            <div className="flex-1 min-w-0 text-[13px]" style={feedbackProjectStyle(project.id)}>
+              <FeedbackIdentity project={project} episode={gate.episode} />
+              <span className="scf-title-pill" style={{ textDecoration: st.id === "done" ? "line-through" : undefined }}>
+                {showAll && <span className="text-[10px] font-bold mr-1.5" style={{ color: "var(--sos-text-3)" }}>R{round(t)}</span>}
+                {title}
+              </span>
+            </div>
             <div className="inline-flex p-0.5 rounded-full shrink-0" style={{ background: "var(--sos-surface-2)" }}>
               {REV_STATUS.map((o) => (
                 <button key={o.id} type="button" onClick={() => onStatus(t.id, o.id)} className="h-7 px-2.5 rounded-full text-[11px] font-semibold transition-colors" style={st.id === o.id ? { background: o.bg === "var(--sos-surface-2)" ? "var(--sos-surface)" : o.bg, color: o.fg, boxShadow: "0 1px 2px rgba(0,0,0,0.06)" } : { color: "var(--sos-text-3)" }}>
@@ -262,7 +267,7 @@ const MilestoneCommsCard: React.FC<{ project: StudioProject; gate: StudioGate; t
       </div>
       {open && (
         <div className="px-4 pb-4 space-y-4">
-          <RevisionChecklist gate={gate} tasks={tasks} onStatus={onTask} />
+          <RevisionChecklist project={project} gate={gate} tasks={tasks} onStatus={onTask} />
           <StageTimelineList events={tl.events} compact />
           <StageNoteBox gate={gate} canSend={Boolean(project.client_id)} note={tl.note} setNote={tl.setNote} busy={tl.busy} send={tl.send} />
         </div>

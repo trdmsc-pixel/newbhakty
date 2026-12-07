@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, Bell, Check, ChevronDown, CircleCheck, Clock3, FileVideo, GitPullRequest,
+  ArrowUpRight, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock3, FileVideo, GitPullRequest,
   Image, Inbox, Loader2, MessageSquareText, RefreshCw, Search, Upload, X,
 } from "lucide-react";
 import { fetchClientFeedback, type ClientFeedbackCursor, type ClientFeedbackItem, type ClientFeedbackStatus } from "../lib/clientFeedback";
 import {
   feedbackCounts, feedbackNoProject, feedbackProjectKey, feedbackProjectLabel, feedbackSections, feedbackStatusLabel,
   feedbackServerQuery, feedbackStatuses, feedbackTimecode, filterFeedback, type FeedbackView,
+  collectFeedbackMatches, feedbackPage, FEEDBACK_PAGE_SIZE, FEEDBACK_SELECTION_LIMIT, mergeFeedbackSelection,
 } from "./clientFeedbackPresentation";
+import { FeedbackPills, feedbackProjectStyle, feedbackEpisodeStyle } from "./ClientFeedbackPills";
+import { ThemedSelect } from "../../components/ThemedSelect";
 import "./client-feedback.css";
 
 export interface ClientFeedbackScreenProps {
@@ -25,6 +28,7 @@ export interface ClientFeedbackScreenProps {
   onLoadOlder?: () => void | Promise<void>;
   onOpen: (entry: ClientFeedbackItem) => void | Promise<void>;
   onStatusChange: (entry: ClientFeedbackItem, status: ClientFeedbackStatus) => void | Promise<void>;
+  onBulkStatusChange?: (items: ClientFeedbackItem[], status: ClientFeedbackStatus) => Promise<void>;
   onReadChange?: (entry: ClientFeedbackItem, read: boolean) => void | Promise<void>;
 }
 
@@ -43,19 +47,18 @@ function FeedbackDate({ value }: { value: string }) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? <time dateTime={value}>{dateFormat.format(date)}</time> : null;
 }
-const pageSize = 30;
 const projectFilterKey = "sos_feedback_project_filter";
 function getInitialProjectFilter(): string {
   try { return globalThis.sessionStorage?.getItem(projectFilterKey) ?? ""; }
   catch { return ""; }
 }
 
-const serverPageSize = 50;
+const serverPageSize = FEEDBACK_PAGE_SIZE * 3;
 const noOptions = [];
 
 export function ClientFeedbackScreen({
   entries, loading, serverQueryEnabled = true, feedRevision, projectOptions = noOptions, clientOptions = noOptions,
-  unreadCount, error, onRefresh, hasOlder, loadingOlder, onLoadOlder, onOpen, onStatusChange, onReadChange,
+  unreadCount, error, onRefresh, hasOlder, loadingOlder, onLoadOlder, onOpen, onStatusChange, onReadChange, onBulkStatusChange,
 }: ClientFeedbackScreenProps) {
   const [view, setView] = useState<FeedbackView>("action");
   const [query, setQuery] = useState("");
@@ -66,23 +69,35 @@ export function ClientFeedbackScreen({
   const [client, setClient] = useState("");
   const [section, setSection] = useState("");
   const [status, setStatus] = useState("");
-  const [limit, setLimit] = useState(pageSize);
+  const [pageNumber, setPageNumber] = useState(1);
+  const resultsAnchor = useRef<HTMLDivElement>(null);
+  const [pageDirection, setPageDirection] = useState<"forward"|"back">("forward");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selection, setSelection] = useState<ReadonlyMap<string, ClientFeedbackItem>>(() => new Map());
+  const [bulkStatus, setBulkStatus] = useState<ClientFeedbackStatus | "">("");
+  const selectionScope = useRef({});
+  const pageCheckbox = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { selectionScope.current = {}; }, []);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const busyIds = useRef(new Set<string>());
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
 
   const filtersActive = Boolean(query.trim() || project || client || section || status);
-  const remote = serverQueryEnabled && (filtersActive || view === "unread" || view === "resolved");
+  const remote = serverQueryEnabled;
   const term = query.trim();
   const remoteQuery = useMemo(
     () => feedbackServerQuery({ project, client, section, status, view, query: term }, serverPageSize),
     [project, client, section, status, view, term],
   );
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [topFeedRevision, setTopFeedRevision] = useState(feedRevision);
+  useEffect(() => {
+    if (pageNumber === 1) setTopFeedRevision(feedRevision);
+  }, [feedRevision, pageNumber]);
   const remoteKey = useMemo(
-    () => remote ? { remoteQuery, feedRevision, refreshVersion } : null,
-    [remote, remoteQuery, feedRevision, refreshVersion],
+    () => remote ? { remoteQuery, feedRevision: topFeedRevision, refreshVersion } : null,
+    [remote, remoteQuery, topFeedRevision, refreshVersion],
   );
   const activeRemoteKey = useRef(remoteKey);
   activeRemoteKey.current = remoteKey;
@@ -113,7 +128,7 @@ export function ClientFeedbackScreen({
   const displayedLoadingOlder = remote ? Boolean(remoteRequestKey && remoteRequestKey === remoteKey) : loadingOlder;
   const displayedError = remote ? currentPage?.error : error;
   function refreshAll() {
-    if (remote) setRefreshVersion((v) => v + 1);
+    if (remote) { setPageNumber(1); setRefreshVersion((v) => v + 1); }
     return onRefresh?.();
   }
   async function loadOlder() {
@@ -136,9 +151,9 @@ export function ClientFeedbackScreen({
       if (remoteRequest.current === key) { remoteRequest.current = null; setRemoteRequestKey(null); }
     }
   }
-  function updateRemoteEntry(entryId: string, patch: Partial<ClientFeedbackItem>) {
+  function updateRemoteEntries(entryIds: ReadonlySet<string>, patch: Partial<ClientFeedbackItem>) {
     setRemotePage((previous) => !previous || previous.key !== activeRemoteKey.current ? previous : {
-      ...previous, items: previous.items.map((item) => item.id === entryId ? { ...item, ...patch } : item),
+      ...previous, items: previous.items.map((item) => entryIds.has(item.id) ? { ...item, ...patch } : item),
     });
   }
 
@@ -163,8 +178,91 @@ export function ClientFeedbackScreen({
     () => filterFeedback(remote ? currentPage?.items || [] : entries, { view, query: remote ? "" : query, project, client, section, status }),
     [entries, remote, currentPage, view, query, project, client, section, status],
   );
+  const pagination = feedbackPage<ClientFeedbackItem>(filtered, pageNumber, Boolean(displayedHasOlder && (remote || onLoadOlder)));
+  const selectedOnPage = pagination.items.filter((item) => selection.has(item.id)).length;
+  const entirePageSelected = pagination.items.length > 0 && selectedOnPage === pagination.items.length;
+  const selectionWorking = busy.has("bulk") || busy.has("select-all");
+  useEffect(() => {
+    if (pageCheckbox.current) pageCheckbox.current.indeterminate = selectedOnPage > 0 && !entirePageSelected;
+  }, [selectedOnPage, entirePageSelected, selectionMode]);
+  useEffect(() => {
+    if (!displayedLoading && !displayedLoadingOlder && pageNumber > pagination.current) setPageNumber(pagination.current);
+  }, [pageNumber, pagination.current, displayedLoading, displayedLoadingOlder]);
+
+  function resetFilterContext() {
+    selectionScope.current = {};
+    setPageNumber(1); setSelection(new Map()); setBulkStatus("");
+    setActionError(""); setActionNotice("");
+  }
   function clearFilters() {
-    setQuery(""); setProject(""); setClient(""); setSection(""); setStatus(""); setLimit(pageSize);
+    setQuery(""); setProject(""); setClient(""); setSection(""); setStatus(""); resetFilterContext();
+  }
+  function toggleSelectionMode() {
+    if (selectionMode) { selectionScope.current = {}; setSelection(new Map()); setBulkStatus(""); }
+    setSelectionMode(!selectionMode);
+  }
+  function selectItems(items: readonly ClientFeedbackItem[], select: boolean) {
+    const updated = mergeFeedbackSelection(selection, items, select);
+    if (!updated) { setActionError(`Select up to ${FEEDBACK_SELECTION_LIMIT} items per batch.`); return; }
+    setActionError(""); setSelection(updated);
+  }
+  function navigatePage(page: number) {
+    setPageDirection(page < pagination.current ? "back" : "forward");
+    setPageNumber(page);
+    requestAnimationFrame(() => {
+      const el = resultsAnchor.current;
+      if (!el) return;
+      el.focus({ preventScroll:true });
+      el.scrollIntoView({ block:"start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
+  }
+  function nextPage() {
+    if (!pagination.canNext || displayedLoading || displayedLoadingOlder) return;
+    const next = pagination.current + 1;
+    if (next <= pagination.lastLoaded) { navigatePage(next); return; }
+    const scope = selectionScope.current;
+    void run("load-more", async () => {
+      await loadOlder();
+      if (scope === selectionScope.current) navigatePage(next);
+    }, "Could not load the next page. Try again.");
+  }
+  function selectAllMatching() {
+    const scope = selectionScope.current;
+    void run("select-all", async () => {
+      const result = remote
+        ? await collectFeedbackMatches<ClientFeedbackItem, ClientFeedbackCursor>(
+            async (cursor) => {
+              try { return await fetchClientFeedback({ ...remoteQuery, limit: 50, cursor }); }
+              catch (error) {
+                if (scope !== selectionScope.current) return { items: [], nextCursor: null };
+                throw error;
+              }
+            },
+            () => scope === selectionScope.current,
+          )
+        : filtered.length <= FEEDBACK_SELECTION_LIMIT
+          ? { outcome: "complete" as const, items: [...filtered] }
+          : { outcome: "limit" as const };
+      if (scope !== selectionScope.current || result.outcome === "cancelled") return;
+      if (result.outcome === "limit") {
+        setActionError(`More than ${FEEDBACK_SELECTION_LIMIT} items match. Narrow your filters or select items by page; your selection is unchanged.`);
+        return;
+      }
+      setSelection(new Map(result.items.map((item) => [item.id, item])));
+      setActionNotice(`${result.items.length} matching ${result.items.length === 1 ? "item" : "items"} selected.`);
+    }, "Could not select matching feedback. Your previous selection is unchanged.");
+  }
+  function applyBulkStatus() {
+    if (!onBulkStatusChange || !bulkStatus || !selection.size || selectionWorking) return;
+    const picked = [...selection.values()];
+    const statusToApply = bulkStatus;
+    const scope = selectionScope.current;
+    void run("bulk", async () => {
+      await onBulkStatusChange(picked, statusToApply);
+      updateRemoteEntries(new Set(picked.map((item) => item.id)), { status: statusToApply });
+      if (scope === selectionScope.current) { setSelection(new Map()); setBulkStatus(""); }
+      setActionNotice(`Set ${picked.length} ${picked.length === 1 ? "item" : "items"} to ${feedbackStatusLabel[statusToApply]}.`);
+    }, "Bulk status update failed. Your selection is unchanged. Refresh if needed, then try again.");
   }
 
   async function run(id: string, action: () => void | Promise<void>, fallback: string, done?: string) {
@@ -199,7 +297,7 @@ export function ClientFeedbackScreen({
 
       <div className="scf-views" role="group" aria-label="Feedback view">
         {views.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" className="scf-view" aria-pressed={view === id} onClick={() => { setView(id); setStatus(""); setLimit(pageSize); }}>
+          <button key={id} type="button" className="scf-view" aria-pressed={view === id} onClick={() => { setView(id); setStatus(""); resetFilterContext(); }}>
             <Icon size={16} aria-hidden="true" />
             <span>{label}</span>
             <span className="scf-count">{id === "unread" && unreadCount != null ? unreadCount : counts[id]}{id !== "unread" && hasOlder ? "+" : ""}</span>
@@ -212,60 +310,67 @@ export function ClientFeedbackScreen({
           <span>Search</span>
           <span className="scf-search-field">
             <Search size={16} aria-hidden="true" />
-            <input aria-label="Search feedback" type="text" maxLength={120} value={query} placeholder="Feedback, project, client…" onChange={(event) => { setQuery(event.target.value); setLimit(pageSize); }} />
-            {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); setLimit(pageSize); }}><X size={16} aria-hidden="true" /></button>}
+            <input aria-label="Search feedback" type="text" maxLength={120} value={query} placeholder="Feedback, project, client…" onChange={(event) => { setQuery(event.target.value); resetFilterContext(); }} />
+            {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); resetFilterContext(); }}><X size={16} aria-hidden="true" /></button>}
           </span>
         </label>
-        <label>
-          <span>Project</span>
-          <select value={project} onChange={(event) => { setProject(event.target.value); setLimit(pageSize); }}>
-            <option value="">All projects</option>
-            {project && !projects.some(([id]) => id === project) && <option value={project}>Selected project</option>}
-            {projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label>
-          <span>Client</span>
-          <select value={client} onChange={(event) => { setClient(event.target.value); setLimit(pageSize); }}>
-            <option value="">All clients</option>
-            {clients.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label>
-          <span>Section</span>
-          <select value={section} onChange={(event) => { setSection(event.target.value); setLimit(pageSize); }}>
-            <option value="">All sections</option>
-            {Object.entries(feedbackSections).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <label>
-          <span>Status</span>
-          <select value={status} onChange={(event) => { setStatus(event.target.value); setLimit(pageSize); }}>
-            <option value="">Any status</option>
-            {feedbackStatuses.filter((key) => view === "action" ? key !== "resolved" : view === "resolved" ? key === "resolved" : true).map((key) =>
-              <option key={key} value={key}>{feedbackStatusLabel[key]}</option>)}
-          </select>
-        </label>
+        <FeedbackPills label="Project" allLabel="All projects" value={project}
+          options={[
+            ...(project && !projects.some(([id]) => id === project) ? [{ id: project, label: "Selected project", tone: "project" }] : []),
+            ...projects.map(([id, label]) => ({ id, label, tone: "project" })),
+          ]}
+          onChange={(value) => { setProject(value); resetFilterContext(); }} scroll />
+        <FeedbackPills label="Client" allLabel="All clients" value={client}
+          options={clients.map(([id, label]) => ({ id, label, tone: "client" }))}
+          onChange={(value) => { setClient(value); resetFilterContext(); }} scroll />
+        <FeedbackPills label="Section" allLabel="All sections" value={section}
+          options={Object.entries(feedbackSections).map(([id, label]) => ({ id, label, tone: "section" }))}
+          onChange={(value) => { setSection(value); resetFilterContext(); }} />
+        <FeedbackPills label="Status" allLabel="Any status" value={status}
+          options={feedbackStatuses.filter((id) => view === "action" ? id !== "resolved" : view === "resolved" ? id === "resolved" : true).map((id) => ({ id, label: feedbackStatusLabel[id], tone: "status" }))}
+          onChange={(value) => { setStatus(value); resetFilterContext(); }} />
       </div>
 
       {(displayedError || actionError) && <p className="scf-error" role="alert">{displayedError || actionError}</p>}
-      <span className="scf-sr-only" role="status">{actionNotice}</span>
-      <div className="scf-results">
-        <span role="status">{displayedLoading && filtered.length === 0 ? (remote ? "Searching all feedback…" : "Loading feedback…") : `${filtered.length} ${filtered.length === 1 ? "item" : "items"}${displayedHasOlder ? " loaded" : ""} · Newest first`}</span>
+      {actionNotice && <p className="scf-notice" role="status">{actionNotice}</p>}
+      <div className="scf-results" ref={resultsAnchor} tabIndex={-1}>
+        <span role="status">{displayedLoading && !filtered.length ? (filtersActive ? "Searching all feedback…" : "Loading feedback…") : `${pagination.first ? `${pagination.first}–${pagination.last}` : "0"} of ${filtered.length}${displayedHasOlder ? "+" : ""} · Newest first`}</span>
         {filtersActive && <button type="button" className="scf-link" onClick={clearFilters}>Clear filters</button>}
+        {onBulkStatusChange && !selectionMode && pagination.items.length > 0 && <button type="button" className="scf-button" onClick={toggleSelectionMode}>Select feedback</button>}
       </div>
 
+      {onBulkStatusChange && selectionMode && (
+        <div className="scf-selection-bar" aria-label="Bulk feedback status">
+          <div className="scf-selection-options">
+            <label className="scf-select-check"><input type="checkbox" ref={pageCheckbox} checked={entirePageSelected} disabled={!pagination.items.length || selectionWorking} onChange={(event) => selectItems(pagination.items, event.target.checked)} /> Select this page</label>
+            <button type="button" className="scf-link" disabled={!pagination.items.length || selectionWorking || (!remote && Boolean(displayedHasOlder))} onClick={selectAllMatching}>{busy.has("select-all") ? "Finding matching items…" : "Select all matching"}</button>
+            <span role="status">{selection.size} selected</span>
+            {selection.size > 0 && <button type="button" className="scf-link" disabled={selectionWorking} onClick={() => { setSelection(new Map()); setBulkStatus(""); }}>Clear selection</button>}
+          </div>
+          <div className="scf-selection-actions">
+            <label className="scf-status">
+              <span className="scf-sr-only">New status for selected feedback</span>
+              <ThemedSelect className="scf-select-trigger" aria-label="New status for selected feedback" value={bulkStatus} disabled={selectionWorking} onChange={(event) => setBulkStatus(event.target.value as ClientFeedbackStatus | "")}>
+                <option value="">Choose status</option>
+                {feedbackStatuses.map((key) => <option key={key} value={key}>{feedbackStatusLabel[key]}</option>)}
+              </ThemedSelect>
+            </label>
+            <button type="button" className="scf-button" disabled={!bulkStatus || !selection.size || selectionWorking || busy.size > 0} onClick={applyBulkStatus}>{busy.has("bulk") ? "Updating…" : `Apply to ${selection.size}`}</button>
+            <button type="button" className="scf-link" disabled={selectionWorking} onClick={toggleSelectionMode}>Done</button>
+          </div>
+        </div>
+      )}
       <div aria-busy={Boolean(displayedLoading)}>
         {filtered.length === 0 && !displayedLoading && !displayedError && (
           <div className="scf-empty">
             <Inbox size={30} aria-hidden="true" />
             <h2>{filtersActive ? "No matching feedback" : displayedHasOlder ? "No matching feedback loaded" : view === "action" ? "Nothing needs attention" : view === "unread" ? "You’re all caught up" : view === "resolved" ? "No resolved feedback yet" : "No client feedback yet"}</h2>
             <p>{filtersActive ? "Try a different search, clear the filters, or load older feedback if available." : displayedHasOlder ? "Load older feedback to check for more." : view === "action" ? "New and unresolved client feedback will appear here." : view === "unread" ? "New unread client feedback will appear here." : view === "resolved" ? "Feedback you mark resolved stays available here." : "Comments, change requests and approvals from the client portal will appear here."}</p>
-            {filtersActive ? <button type="button" className="scf-button" onClick={clearFilters}>Clear filters</button> : view !== "all" && counts.all > 0 ? <button type="button" className="scf-button" onClick={() => { setView("all"); setLimit(pageSize); }}>View all feedback</button> : null}
+            {filtersActive ? <button type="button" className="scf-button" onClick={clearFilters}>Clear filters</button> : view !== "all" && counts.all > 0 ? <button type="button" className="scf-button" onClick={() => { setView("all"); resetFilterContext(); }}>View all feedback</button> : null}
           </div>
         )}
-        <ul className="scf-list">
-          {filtered.slice(0, limit).map((entry) => {
+        <ul className={`scf-list scf-page-motion scf-page-motion--${pageDirection}`} key={JSON.stringify([pagination.current,view,project,client,section,status,query])}>
+          {pagination.items.map((entry) => {
             const Icon = sourceIcons[entry.kind];
             const unread = !entry.readAt;
             const saving = busy.has(entry.id);
@@ -275,25 +380,28 @@ export function ClientFeedbackScreen({
               ? entry.target.kind === "thread" ? "Open thread" : (entry.target.kind === "asset" || entry.target.kind === "bible") ? "Open asset" : entry.target.kind === "deliverable" ? "Open review" : entry.target.kind === "upload" ? "Open upload" : "Open source"
               : entry.projectId ? "Open project" : null;
             return (
-              <li key={entry.id} className="scf-item" data-unread={unread} data-status={entry.status}>
-                <span className="scf-source-icon" title={source}><Icon size={18} aria-hidden="true" /></span>
+              <li key={entry.id} className="scf-item" style={feedbackProjectStyle(entry.projectId)} data-unread={unread} data-status={entry.status} data-selected={selection.has(entry.id)}>
+                <span className="scf-row-select">
+                  {selectionMode && <input type="checkbox" aria-label={`Select ${entry.title}`} checked={selection.has(entry.id)} disabled={selectionWorking} onChange={(event) => selectItems([entry], event.target.checked)} />}
+                  <span className="scf-source-icon" title={source}><Icon size={18} aria-hidden="true" /></span>
+                </span>
                 <div className="scf-content">
                   <div className="scf-meta">
                     <span className="scf-project">{feedbackProjectLabel(entry)}</span>
                     <span>{source}</span>
-                    {entry.target?.episode != null && <span>Episode {entry.target.episode}</span>}
+                    {entry.target?.episode != null && <span className="scf-episode" style={feedbackEpisodeStyle(entry.target.episode)}>Episode {entry.target.episode}</span>}
                     {timecode && <span className="scf-timecode"><Clock3 size={12} aria-hidden="true" /> {timecode}</span>}
                     {entry.decision === "changes_requested" && <span className="scf-decision">Changes requested</span>}
                     {unread && <span className="scf-unread"><span aria-hidden="true" /> Unread</span>}
                   </div>
-                  <h2>{entry.title}</h2>
+                  <h2><span className="scf-title-pill">{entry.title}</span></h2>
                   <div className="scf-byline">
                     {entry.authorName && <span>{entry.authorName}</span>}
                     {entry.clientName && entry.clientName !== entry.authorName && <span>{entry.clientName}</span>}
                     <FeedbackDate value={entry.createdAt} />
                   </div>
                   {entry.body && (
-                    entry.body.length > 360 || (entry.body.match(/\n/g)?.length ?? 0) > 3 ? (
+                    entry.body.length > 150 || (entry.body.match(/\n/g)?.length ?? 0) > 1 ? (
                       <details className="scf-details">
                         <summary><span className="scf-details-preview">{entry.body}</span><span className="scf-details-toggle"><ChevronDown size={14} aria-hidden="true" /> <span className="scf-show">Full feedback</span><span className="scf-hide">Hide feedback</span></span></summary>
                         <p className="scf-body">{entry.body}</p>
@@ -304,24 +412,29 @@ export function ClientFeedbackScreen({
                 <div className="scf-actions">
                   <label className="scf-status" data-status={entry.status}>
                     <span className="scf-sr-only">Status for {entry.title}</span>
-                    <select value={entry.status} disabled={saving} onChange={(event) => {
+                    <ThemedSelect className="scf-select-trigger" aria-label={`Status for ${entry.title}`} value={entry.status} disabled={saving || busy.has("bulk")} onChange={(event) => {
                       const next = event.target.value as ClientFeedbackStatus;
                       if (!feedbackStatuses.includes(next) || entry.status === next) return;
-                      void run(entry.id, async () => { await onStatusChange(entry, next); updateRemoteEntry(entry.id, { status: next }); }, "Could not update status. Try again.", `Feedback marked ${feedbackStatusLabel[next].toLocaleLowerCase()}.`);
+                      void run(entry.id, async () => { await onStatusChange(entry, next); updateRemoteEntries(new Set([entry.id]), { status: next }); }, "Could not update status. Try again.", `Feedback marked ${feedbackStatusLabel[next].toLocaleLowerCase()}.`);
                     }}>
                       {feedbackStatuses.map((key) => <option key={key} value={key}>{feedbackStatusLabel[key]}</option>)}
-                    </select>
+                    </ThemedSelect>
                   </label>
-                  {openText && entry.href && <button type="button" className="scf-button scf-open" disabled={saving} onClick={() => void run(entry.id, () => onOpen(entry), "Could not open the source. Try again.")}>{openText} <ArrowUpRight size={15} aria-hidden="true" /></button>}
-                  {onReadChange && <button type="button" className="scf-link scf-read" disabled={saving} onClick={() => void run(entry.id, async () => { await onReadChange(entry, unread); updateRemoteEntry(entry.id, { readAt: unread ? new Date().toISOString() : null }); }, "Could not update read state. Try again.", unread ? "Feedback marked read." : "Feedback marked unread.")}>{unread ? <Check size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}{unread ? "Mark read" : "Mark unread"}</button>}
+                  {openText && entry.href && <button type="button" className="scf-button scf-open" disabled={saving || busy.has("bulk")} onClick={() => void run(entry.id, () => onOpen(entry), "Could not open the source. Try again.")}>{openText} <ArrowUpRight size={15} aria-hidden="true" /></button>}
+                  {onReadChange && <button type="button" className="scf-link scf-read" disabled={saving || busy.has("bulk")} onClick={() => void run(entry.id, async () => { await onReadChange(entry, unread); updateRemoteEntries(new Set([entry.id]), { readAt: unread ? new Date().toISOString() : null }); }, "Could not update read state. Try again.", unread ? "Feedback marked read." : "Feedback marked unread.")}>{unread ? <Check size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}{unread ? "Mark read" : "Mark unread"}</button>}
                 </div>
               </li>
             );
           })}
         </ul>
       </div>
-      {filtered.length <= limit && displayedHasOlder && (remote || onLoadOlder) && <button className="scf-button scf-more" type="button" disabled={displayedLoading || displayedLoadingOlder || busy.has("load-more")} onClick={() => void run("load-more", loadOlder, "Could not load older feedback. Try again.")}>{(displayedLoadingOlder || busy.has("load-more")) ? "Loading older feedback…" : "Load older feedback"}</button>}
-      {filtered.length > limit && <button className="scf-button scf-more" type="button" onClick={() => setLimit((previous) => previous + pageSize)}>Show more ({filtered.length - limit} remaining)</button>}
+      {(pagination.canNext || pagination.current > 1) && (
+        <nav className="scf-pagination" aria-label="Feedback pages">
+          <button className="scf-button" type="button" disabled={pagination.current <= 1 || displayedLoadingOlder || busy.has("load-more")} onClick={() => navigatePage(pagination.current - 1)}><ChevronLeft size={16} aria-hidden="true" /> Previous</button>
+          <span aria-live="polite">Page {pagination.current}{!displayedHasOlder ? ` of ${pagination.lastLoaded}` : ""}</span>
+          <button className="scf-button" type="button" disabled={!pagination.canNext || displayedLoading || displayedLoadingOlder || busy.has("load-more")} onClick={nextPage}>{displayedLoadingOlder || busy.has("load-more") ? "Loading…" : "Next"} <ChevronRight size={16} aria-hidden="true" /></button>
+        </nav>
+      )}
     </section>
   );
 }

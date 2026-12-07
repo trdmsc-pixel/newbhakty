@@ -624,7 +624,7 @@ const StudioOSShell: React.FC<{
           </header>
 
           {/* Active Screen */}
-          <main className="flex-1 p-4 md:p-7 xl:px-10 pb-24 md:pb-8 w-full">
+          <main className={`flex-1 min-w-0 w-full pb-24 md:pb-8 ${route === "client_feedback" ? "p-3 md:p-6 xl:px-7" : "p-4 md:p-7 xl:px-10"}`}>
             <Suspense
               fallback={
                 <div className="py-24 flex justify-center" aria-busy="true">
@@ -642,7 +642,7 @@ const StudioOSShell: React.FC<{
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
-            {route === "client_feedback" && (isOwner ? <ClientFeedbackScreen entries={feedback.entries} projectOptions={projects.map(({id,title,code}) => ({id,title,code}))} clientOptions={clients.map(({id,name}) => ({id,name}))} serverQueryEnabled={supabaseSyncStatus === "synced"} feedRevision={feedback.entries[0]?.id} unreadCount={feedback.unreadCount} loading={feedback.loading} error={feedback.error} onRefresh={feedback.refresh} onOpen={feedback.open} onStatusChange={feedback.status} onReadChange={feedback.read} hasOlder={feedback.hasOlder} loadingOlder={feedback.loadingOlder} onLoadOlder={feedback.loadOlder} /> : <TodayScreen />)}
+            {route === "client_feedback" && (isOwner ? <ClientFeedbackScreen entries={feedback.entries} projectOptions={projects.map(({id,title,code}) => ({id,title,code}))} clientOptions={clients.map(({id,name}) => ({id,name}))} serverQueryEnabled={supabaseSyncStatus === "synced"} feedRevision={feedback.entries[0]?.id} unreadCount={feedback.unreadCount} loading={feedback.loading} error={feedback.error} onRefresh={feedback.refresh} onOpen={feedback.open} onStatusChange={feedback.status} onBulkStatusChange={feedback.bulkStatus} onReadChange={feedback.read} hasOlder={feedback.hasOlder} loadingOlder={feedback.loadingOlder} onLoadOlder={feedback.loadOlder} /> : <TodayScreen />)}
             {route === "workspace" && <WorkspaceScreen />}
             {route === "invoices" && (isOwner ? <McpInvoicesEntry /> : <TodayScreen />)}
             {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}

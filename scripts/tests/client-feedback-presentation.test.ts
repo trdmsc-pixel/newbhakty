@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ClientFeedbackItem } from "../../src/studio-os/lib/clientFeedback";
-import { feedbackCounts, feedbackServerQuery, feedbackTimecode, filterFeedback } from "../../src/studio-os/screens/clientFeedbackPresentation";
+import { collectFeedbackMatches, feedbackCounts, feedbackPage, feedbackServerQuery, mergeFeedbackSelection, feedbackTimecode, filterFeedback } from "../../src/studio-os/screens/clientFeedbackPresentation";
 
 const a = {
   id: "review_comment:1", kind: "review_comment", projectId: "ratgr", projectTitle: "The Rescue", projectCode: "RATGR",
@@ -52,4 +52,34 @@ test("whole-feed query pushes project, client, section and unread constraints to
   assert.equal(feedbackServerQuery({ ...defaultFilter, view: "resolved" }, 50).status, "resolved");
   assert.equal(feedbackServerQuery({ ...defaultFilter, project: "the-project" }, 50).projectId, "the-project");
   assert.equal(feedbackServerQuery({ ...defaultFilter, query: "x".repeat(200) }, 50).search?.length, 120);
+});
+
+test("feedback is paginated seven per page; a cursor enables Next without claiming more pages", () => {
+  const values = Array.from({ length: 18 }, (_, i) => i + 1);
+  assert.deepEqual(feedbackPage(values, 2, false), { items: [8,9,10,11,12,13,14], current: 2, first: 8, last: 14, canNext: true, lastLoaded: 3 });
+  const last = feedbackPage(values, 4, false);
+  assert.deepEqual(last.items, [15,16,17,18]);
+  assert.equal(last.current, 3);
+  assert.equal(last.canNext, false);
+  assert.equal(feedbackPage(values, 3, true).canNext, true);
+  assert.equal(feedbackPage([], 1, true).first, 0);
+});
+
+test("page selection accumulates across pages, deselect removes only this page, and exceeding cap is atomic", () => {
+  const one = { id: "one" }, two = { id: "two" }, three = { id: "three" };
+  const selection = mergeFeedbackSelection(new Map([[one.id, one]]), [two], true)!;
+  assert.deepEqual([...selection.keys()], ["one", "two"]);
+  assert.deepEqual([...mergeFeedbackSelection(selection, [one], false)!.keys()], ["two"]);
+  assert.equal(mergeFeedbackSelection(selection, [three], true, 2), null);
+  assert.deepEqual([...selection.keys()], ["one", "two"]);
+});
+
+test("select all traverses the cursor, deduplicates, and never returns a partial batch on limit or filter reset", async () => {
+  const source = async (cursor: string | null) => cursor === null
+    ? {items: [{id:"one"}, {id:"two"}], nextCursor:"next"}
+    : {items: [{id:"two"}, {id:"three"}], nextCursor:null};
+  assert.deepEqual(await collectFeedbackMatches(source, () => true, 3), {outcome: "complete", items:[{id:"one"}, {id:"two"}, {id:"three"}]});
+  assert.deepEqual(await collectFeedbackMatches(source, () => true, 2), {outcome: "limit"});
+  let checks = 0;
+  assert.deepEqual(await collectFeedbackMatches(source, () => ++checks < 2, 3), {outcome: "cancelled"});
 });

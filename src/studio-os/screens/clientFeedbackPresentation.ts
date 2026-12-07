@@ -83,3 +83,50 @@ export function feedbackTimecode(seconds: number | null | undefined): string | n
   const secs = String(integral % 60).padStart(2, "0");
   return hrs ? `${hrs}:${String(mins).padStart(2, "0")}:${secs}` : `${mins}:${secs}`;
 }
+
+export const FEEDBACK_PAGE_SIZE = 7;
+export const FEEDBACK_SELECTION_LIMIT = 250;
+
+export function feedbackPage<T>(items: readonly T[], page: number, hasMore: boolean) {
+  const lastLoaded = Math.max(1, Math.ceil(items.length / FEEDBACK_PAGE_SIZE));
+  const current = Math.min(Math.max(1, Math.trunc(page) || 1), lastLoaded);
+  const start = (current - 1) * FEEDBACK_PAGE_SIZE;
+  return {
+    items: items.slice(start, start + FEEDBACK_PAGE_SIZE),
+    current,
+    first: items.length ? start + 1 : 0,
+    last: Math.min(start + FEEDBACK_PAGE_SIZE, items.length),
+    canNext: current < lastLoaded || hasMore,
+    lastLoaded,
+  };
+}
+
+export function mergeFeedbackSelection<T extends { id: string }>(previous: ReadonlyMap<string, T>, items: readonly T[], select: boolean, limit = FEEDBACK_SELECTION_LIMIT): Map<string, T> | null {
+  const updated = new Map(previous);
+  for (const item of items) {
+    if (select) updated.set(item.id, item);
+    else updated.delete(item.id);
+  }
+  return updated.size <= limit ? updated : null;
+}
+
+export async function collectFeedbackMatches<T extends { id:string }, C>(
+  fetchPage: (cursor: C | null) => Promise<{items: readonly T[]; nextCursor: C | null}>,
+  stillCurrent: () => boolean,
+  limit = FEEDBACK_SELECTION_LIMIT,
+): Promise<{ outcome: "complete"; items: T[] } | { outcome: "limit" } | { outcome: "cancelled" }> {
+  const items = new Map<string, T>();
+  let cursor: C | null = null;
+  for (let page = 0; page <= limit; page++) {
+    if (!stillCurrent()) return { outcome: "cancelled" };
+    const result = await fetchPage(cursor);
+    if (!stillCurrent()) return { outcome: "cancelled" };
+    for (const item of result.items) {
+      items.set(item.id, item);
+      if (items.size > limit) return { outcome: "limit" };
+    }
+    cursor = result.nextCursor;
+    if (!cursor) return { outcome: "complete", items: [...items.values()] };
+  }
+  throw new Error("Feedback pagination did not complete.");
+}
