@@ -9,7 +9,7 @@ import {
   feedbackServerQuery, feedbackStatuses, feedbackTimecode, filterFeedback, type FeedbackView,
   collectFeedbackMatches, feedbackPage, FEEDBACK_PAGE_SIZE, FEEDBACK_SELECTION_LIMIT, mergeFeedbackSelection,
 } from "./clientFeedbackPresentation";
-import { FeedbackPills, feedbackProjectStyle, feedbackEpisodeStyle } from "./ClientFeedbackPills";
+import { feedbackProjectStyle, feedbackEpisodeStyle } from "./ClientFeedbackPills";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import "./client-feedback.css";
 
@@ -314,21 +314,37 @@ export function ClientFeedbackScreen({
             {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); resetFilterContext(); }}><X size={16} aria-hidden="true" /></button>}
           </span>
         </label>
-        <FeedbackPills label="Project" allLabel="All projects" value={project}
-          options={[
-            ...(project && !projects.some(([id]) => id === project) ? [{ id: project, label: "Selected project", tone: "project" }] : []),
-            ...projects.map(([id, label]) => ({ id, label, tone: "project" })),
-          ]}
-          onChange={(value) => { setProject(value); resetFilterContext(); }} scroll />
-        <FeedbackPills label="Client" allLabel="All clients" value={client}
-          options={clients.map(([id, label]) => ({ id, label, tone: "client" }))}
-          onChange={(value) => { setClient(value); resetFilterContext(); }} scroll />
-        <FeedbackPills label="Section" allLabel="All sections" value={section}
-          options={Object.entries(feedbackSections).map(([id, label]) => ({ id, label, tone: "section" }))}
-          onChange={(value) => { setSection(value); resetFilterContext(); }} />
-        <FeedbackPills label="Status" allLabel="Any status" value={status}
-          options={feedbackStatuses.filter((id) => view === "action" ? id !== "resolved" : view === "resolved" ? id === "resolved" : true).map((id) => ({ id, label: feedbackStatusLabel[id], tone: "status" }))}
-          onChange={(value) => { setStatus(value); resetFilterContext(); }} />
+        <label className="scf-filter-field">
+          <span>Project</span>
+          <ThemedSelect aria-label="Filter by project" className="scf-select-trigger" value={project} onChange={(e) => { setProject(e.target.value); resetFilterContext(); }}>
+            <option value="">All projects</option>
+            {project && !projects.some(([id]) => id === project) && <option value={project}>Selected project</option>}
+            {projects.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </ThemedSelect>
+        </label>
+        <label className="scf-filter-field">
+          <span>Client</span>
+          <ThemedSelect aria-label="Filter by client" className="scf-select-trigger" value={client} onChange={(e) => { setClient(e.target.value); resetFilterContext(); }}>
+            <option value="">All clients</option>
+            {clients.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </ThemedSelect>
+        </label>
+        <label className="scf-filter-field">
+          <span>Section</span>
+          <ThemedSelect aria-label="Filter by section" className="scf-select-trigger" value={section} onChange={(e) => { setSection(e.target.value); resetFilterContext(); }}>
+            <option value="">All sections</option>
+            {Object.entries(feedbackSections).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </ThemedSelect>
+        </label>
+        <label className="scf-filter-field">
+          <span>Status</span>
+          <ThemedSelect aria-label="Filter by status" className="scf-select-trigger" value={status} onChange={(e) => { setStatus(e.target.value); resetFilterContext(); }}>
+            <option value="">Any status</option>
+            {feedbackStatuses.filter((id) => view === "action" ? id !== "resolved" : view === "resolved" ? id === "resolved" : true).map((id) => (
+              <option key={id} value={id}>{feedbackStatusLabel[id]}</option>
+            ))}
+          </ThemedSelect>
+        </label>
       </div>
 
       {(displayedError || actionError) && <p className="scf-error" role="alert">{displayedError || actionError}</p>}
