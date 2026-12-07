@@ -63,6 +63,8 @@ const SettingsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) 
 import { QuickAddModal } from "./components/QuickAddModal";
 import { WhatsAppImportModal } from "./components/WhatsAppImportModal";
 import { ClientPulseProvider, useClientPulse } from "./components/ClientPulse";
+import { ClientFeedbackProvider, FeedbackBadge, useClientFeedback } from "./components/ClientFeedbackContext";
+const ClientFeedbackScreen = lazy(() => import("./screens/ClientFeedbackScreen"));
 import { StudioBell } from "./components/StudioBell";
 const WhatsAppScreen = lazy(() => import("./screens/WhatsAppScreen").then((m) => ({ default: m.WhatsAppScreen })));
 const DriveScreen = lazy(() => import("./components/GoogleDrive").then((m) => ({ default: m.DriveScreenView })));
@@ -137,6 +139,8 @@ const StudioOSShell: React.FC<{
     openQuickAdd,
     viewer,
     isOwner,
+    clients,
+    supabaseSyncStatus,
     members,
   } = useStudioOS();
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
@@ -148,6 +152,8 @@ const StudioOSShell: React.FC<{
   const meInitials = me?.initials || meName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const roleLabel = { owner: "Founder", producer: "Producer", artist: "Artist", editor: "Editor", music: "Music" }[viewer.role] || "Team";
   const { unread: clientUnread } = useClientPulse();
+  const feedback = useClientFeedback();
+  const projectsUnread = Object.values(feedback.unreadByProject).reduce((total, project) => total + project.total, 0);
   usePointerGlow();
   // Unread + important mail count for the sidebar pill (owner only, calm polling).
   const [mailCount, setMailCount] = useState(0);
@@ -355,7 +361,8 @@ const StudioOSShell: React.FC<{
     { group: "My work", id: "whatsapp", label: "WhatsApp", icon: <MessageCircle className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "drive", label: "Drive", icon: <HardDrive className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Productions — projects and clients
-    { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
+    { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: projectsUnread > 99 ? "99+" : projectsUnread ? String(projectsUnread) : undefined, urgent: projectsUnread > 0 },
+    { group: "Productions", id: "client_feedback", label: "Client feedback", icon: <MessageCircle className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: feedback.unreadCount > 99 ? "99+" : feedback.unreadCount ? String(feedback.unreadCount) : undefined, urgent: feedback.unreadCount > 0 },
     { group: "Productions", id: "inquiries", label: "Inquiries", icon: <Inbox className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: newInquiries > 0 ? String(newInquiries) : undefined, urgent: newInquiries > 0 },
     { group: "Productions", id: "clients", label: "Clients", icon: <Users className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Studio — big picture
@@ -365,7 +372,7 @@ const StudioOSShell: React.FC<{
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
   ];
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "whatsapp", "drive", "money", "weekly_review", "clients", "inquiries", "invoices"];
+  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "whatsapp", "drive", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -484,7 +491,8 @@ const StudioOSShell: React.FC<{
                     }}
                   >
                     <span className="text-[15px] shrink-0">{p.emoji}</span>
-                    {!sidebarCollapsed && <span className="truncate">{p.title}</span>}
+                    {!sidebarCollapsed && <span className="truncate flex-1 text-left">{p.title}</span>}
+                    <FeedbackBadge compact count={feedback.unreadByProject[p.id]?.total} />
                   </button>
                 );
               })}
@@ -634,6 +642,7 @@ const StudioOSShell: React.FC<{
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
             {route === "clients" && <ClientsScreen />}
+            {route === "client_feedback" && (isOwner ? <ClientFeedbackScreen entries={feedback.entries} projectOptions={projects.map(({id,title,code}) => ({id,title,code}))} clientOptions={clients.map(({id,name}) => ({id,name}))} serverQueryEnabled={supabaseSyncStatus === "synced"} feedRevision={feedback.entries[0]?.id} unreadCount={feedback.unreadCount} loading={feedback.loading} error={feedback.error} onRefresh={feedback.refresh} onOpen={feedback.open} onStatusChange={feedback.status} onReadChange={feedback.read} hasOlder={feedback.hasOlder} loadingOlder={feedback.loadingOlder} onLoadOlder={feedback.loadOlder} /> : <TodayScreen />)}
             {route === "workspace" && <WorkspaceScreen />}
             {route === "invoices" && (isOwner ? <McpInvoicesEntry /> : <TodayScreen />)}
             {route === "inquiries" && (isOwner ? <InquiriesScreen /> : <TodayScreen />)}
@@ -726,7 +735,7 @@ const StudioOSShell: React.FC<{
           className="flex flex-col items-center gap-0.5 text-[11px] font-medium"
           style={{ color: ["projects", "pipeline", "timeline", "project_detail"].includes(route) ? "var(--sos-primary)" : "var(--sos-text-3)" }}
         >
-          <FolderKanban className="w-5 h-5" />
+          <span className="relative"><FolderKanban className="w-5 h-5" />{projectsUnread > 0 && <span title="New client feedback" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600" />}</span>
           Projects
         </button>
       </nav>
@@ -1094,7 +1103,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
       <StudioOSProvider>
         <InboxProvider>
           <ClientPulseProvider>
-            <StudioOSShell onNavigateHome={onNavigateHome} userEmail={userEmail} onLogout={handleLogout} />
+            <ClientFeedbackProvider><StudioOSShell onNavigateHome={onNavigateHome} userEmail={userEmail} onLogout={handleLogout} /></ClientFeedbackProvider>
           </ClientPulseProvider>
         </InboxProvider>
       </StudioOSProvider>

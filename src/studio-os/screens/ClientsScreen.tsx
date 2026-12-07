@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Receipt } from "../../review/Receipt";
-import { chatDay, usePortalChatSignal, useVisibleChatReads } from "../../review/portalChat";
+import { chatDay, chatQuotePreview, usePortalChatSignal, useVisibleChatReads } from "../../review/portalChat";
 import { GmailScanButton } from "../components/GmailScanButton";
 import { AnimatePresence, motion } from "motion/react";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
@@ -63,6 +63,10 @@ interface PortalMessage {
   subject?: string | null;
   attachments?: Array<{path: string; name: string}>;
 }
+type ClientChatFocus = { clientId: string; messageId: string; version: number };
+const CHAT_FOCUS_KEY = "sos_client_feedback_message";
+const CHAT_FOCUS_EVENT = "sos:client-feedback-route";
+const MESSAGE_COLUMNS = "id, client_id, project_id, body, from_studio, author_name, created_at, read_by_studio_at, read_by_client_at, delivered_to_client_at, delivered_to_studio_at, parent_id, subject, attachments";
 
 // ---------------------------------------------------------------------------
 // Shared: one client's details (contacts + portal logins + projects)
@@ -229,11 +233,12 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
 // ---------------------------------------------------------------------------
 // Messages with a client (Directory view)
 // ---------------------------------------------------------------------------
-const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]; onSent: () => void }> = ({ client, messages, onSent }) => {
+const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]; onSent: () => void; focus?: ClientChatFocus }> = ({ client, messages, onSent, focus }) => {
   const { pushToast, projects, isOwner } = useStudioOS();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [replyId, setReplyId] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const pane = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stayAtBottom = useRef(true);
@@ -242,6 +247,17 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
   const reply = thread.find((m) => m.id === replyId) || null;
   const unread = thread.filter((m) => !m.from_studio && !m.read_by_studio_at).map((m) => m.id).join(",");
   const chat = usePortalChatSignal(supabase, isOwner && hasPortal ? client.id : undefined, "studio", onSent);
+  const targetInThread = !!focus && thread.some((m) => m.id === focus.messageId);
+  useEffect(() => {
+    if (!focus || !targetInThread) return;
+    stayAtBottom.current = false;
+    setHighlight(focus.messageId);
+    const move = window.setTimeout(() => {
+      pane.current?.querySelector<HTMLElement>(`[data-chat-message="${focus.messageId}"]`)?.scrollIntoView({ block: "center", inline: "nearest" });
+    }, 230);
+    const clear = window.setTimeout(() => setHighlight(null), 4600);
+    return () => {window.clearTimeout(move);window.clearTimeout(clear);};
+  }, [focus, targetInThread]);
 
   useVisibleChatReads(pane, isOwner ? unread : "", async (ids) => {
     if (!supabase || !isOwner) return false;
@@ -282,10 +298,10 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
   };
 
   return (
-    <div className="sos-chat-readable space-y-3">
-      <div ref={pane} onScroll={(e) => {const p=e.currentTarget;stayAtBottom.current=p.scrollHeight-p.scrollTop-p.clientHeight<90;}} className="max-h-[51vh] min-h-32 overflow-y-auto overscroll-contain space-y-2.5 px-1">
+    <div className="sos-chat-readable space-y-2">
+      <div ref={pane} onScroll={(e) => {const p=e.currentTarget;stayAtBottom.current=p.scrollHeight-p.scrollTop-p.clientHeight<90;}} className="sos-chat-pane max-h-[52dvh] overflow-y-auto overscroll-contain space-y-1.5">
         {thread.length === 0 && (
-          <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
+          <p className="py-2 text-[13px]" style={{ color: "var(--sos-text-3)" }}>
             {hasPortal ? "No messages yet. Clients can write to you from the portal; your replies show there." : "Give a contact a portal login to start messaging."}
           </p>
         )}
@@ -296,17 +312,17 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
           const parent = m.parent_id && thread.find((row) => row.id === m.parent_id);
           return (
             <React.Fragment key={m.id}>{splitDay && <p className="w-fit mx-auto rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background:"var(--sos-chat-in)", color:"var(--sos-chat-meta)" }}>{day}</p>}
-            <div data-chat-message={m.id} className={`flex items-center gap-1.5 ${m.from_studio ? "justify-end" : "justify-start"}`}>
+            <div data-chat-message={m.id} className={`sos-chat-line ${isOwner && hasPortal ? "sos-chat-line--actions" : ""} ${m.from_studio ? "justify-end" : "justify-start"}`}>
               <div
-                className={`max-w-[85%] min-w-0 px-3.5 py-2.5 rounded-[16px] text-[13px] ${m.from_studio ? "rounded-br-[5px]" : "rounded-bl-[5px]"}`}
+                className={`sos-chat-bubble px-2.5 sm:px-3 py-1.5 rounded-[14px] text-[13px] ${m.from_studio ? "rounded-br-[5px]" : "rounded-bl-[5px]"}${highlight === m.id ? " outline outline-2 outline-[var(--sos-primary)] -outline-offset-2" : ""}`}
                 style={{ background: m.from_studio ? "var(--sos-chat-out)" : "var(--sos-chat-in)", color:"var(--sos-text-1)" }}
               >
                 {!m.from_studio && <p className="text-[11px] font-semibold mb-0.5" style={{ color:"var(--sos-chat-meta)" }}>{m.author_name || "Client"}</p>}
-                {(parent || m.subject) && <p className="text-[11px] font-semibold truncate mb-0.5" style={{ color:"var(--sos-primary)" }}>{parent ? `Reply · ${parent.subject || parent.body}` : m.subject}</p>}
-                <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                {!!m.attachments?.length && <div className="flex flex-wrap gap-1.5 mt-1">{m.attachments.map((attachment) => <button type="button" key={attachment.path} onClick={() => void openAttachment(attachment.path)} className="inline-flex items-center gap-1.5 rounded-full px-2.5 h-8 text-[11px] max-w-full" style={{ background:"var(--sos-surface)", color:"var(--sos-primary)" }}><Paperclip className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{attachment.name}</span></button>)}</div>}
-                <p className="text-[10px] mt-1 flex justify-end flex-wrap items-center gap-x-1.5" style={{ color:"var(--sos-chat-meta)" }}>
-                  <span>
+                {(parent || m.subject) && <p className="sos-chat-quote text-[11px] font-semibold mb-0.5" style={{ color:"var(--sos-primary)" }}>{parent ? `Reply · ${chatQuotePreview(parent.subject || parent.body)}` : chatQuotePreview(m.subject)}</p>}
+                <p className="whitespace-pre-wrap leading-snug">{m.body}</p>
+                {!!m.attachments?.length && <div className="min-w-0 flex flex-wrap gap-1 mt-1">{m.attachments.map((attachment) => <button type="button" key={attachment.path} onClick={() => void openAttachment(attachment.path)} className="sos-chat-attachment inline-flex items-center gap-1.5 rounded-full px-2 h-7 text-[11px]" title={attachment.name} style={{ background:"var(--sos-surface)", color:"var(--sos-primary)" }}><Paperclip className="w-3.5 h-3.5 shrink-0" /><span className="min-w-0 truncate">{attachment.name}</span></button>)}</div>}
+                <p className="text-[10px] mt-0.5 flex justify-end flex-wrap items-center gap-x-1.5 leading-tight" style={{ color:"var(--sos-chat-meta)" }}>
+                  <span className="min-w-0">
                     {proj ? `${proj.code} · ` : ""}{new Date(m.created_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}
                   </span>
                   {m.from_studio && <Receipt read={m.read_by_client_at} delivered={m.delivered_to_client_at} />}
@@ -320,8 +336,8 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
       {hasPortal && isOwner && (
         <div className="space-y-1.5">
           {chat.remoteTyping && <p role="status" className="sos-chat-typing text-[11px]">Client is typing…</p>}
-          {reply && <div className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-[11px]" style={{ background:"var(--sos-surface-2)",color:"var(--sos-text-2)" }}><span className="flex-1 truncate">Replying in: {reply.subject || reply.body}</span><button type="button" onClick={() => {chat.stopTyping();setReplyId(null);}} aria-label="Cancel reply"><X className="w-4 h-4" /></button></div>}
-          <div className="flex items-end gap-2">
+          {reply && <div className="min-w-0 flex items-center gap-2 rounded-lg pl-2.5 pr-1 text-[11px]" style={{ background:"var(--sos-surface-2)",color:"var(--sos-text-2)" }}><span className="sos-chat-quote flex-1">Replying to: {chatQuotePreview(reply.subject || reply.body)}</span><button type="button" className="shrink-0 grid place-items-center w-8 h-8" onClick={() => {chat.stopTyping();setReplyId(null);}} aria-label="Cancel reply"><X className="w-4 h-4" /></button></div>}
+          <div className="min-w-0 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <textarea
             ref={input}
             value={text}
@@ -334,7 +350,7 @@ const ClientMessages: React.FC<{ client: StudioClient; messages: PortalMessage[]
             }}
             rows={2}
             placeholder={reply ? "Write a reply…" : `Message ${client.name}…`}
-            className="flex-1 px-3.5 py-2.5 rounded-[14px] border text-[14px] resize-none"
+            className="min-w-0 w-full px-2.5 py-1.5 rounded-[14px] border text-[14px] resize-none"
             style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
           />
           <button type="button" disabled={busy || !text.trim()} onClick={send} className="w-11 h-11 rounded-full flex items-center justify-center text-white disabled:opacity-40 shrink-0" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }} aria-label="Send reply">
@@ -373,6 +389,8 @@ export const ClientsScreen: React.FC = () => {
   const [moveFor, setMoveFor] = useState<ClientContact | null>(null);
   const [creds, setCreds] = useState<{ login: PortalLogin; name: string } | null>(null);
   const [messages, setMessages] = useState<PortalMessage[]>([]);
+  const [chatFocus, setChatFocus] = useState<ClientChatFocus>();
+  const [pendingClientFocus, setPendingClientFocus] = useState<string>();
 
   useEffect(() => {
     try {
@@ -384,33 +402,66 @@ export const ClientsScreen: React.FC = () => {
 
   // Deep link from a "Message from …" update: open that client in Directory.
   useEffect(() => {
-    try {
-      const focus = sessionStorage.getItem(CLIENT_FOCUS_KEY);
-      if (focus) {
+    const consume = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const uid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+        const fromUrl = params.get("feedbackClient");
+        const msgFromUrl = params.get("feedbackMessage");
+        const clientId = sessionStorage.getItem(CLIENT_FOCUS_KEY) || (fromUrl && uid.test(fromUrl) ? fromUrl : null);
+        if (!clientId) return;
+        const marker = sessionStorage.getItem(CHAT_FOCUS_KEY) || (msgFromUrl && uid.test(msgFromUrl) ? `message:${msgFromUrl}` : null);
+        if (fromUrl) {
+          params.delete("feedbackClient");
+          params.delete("feedbackMessage");
+          const keep = params.toString();
+          window.history.replaceState(window.history.state, "", window.location.pathname + (keep ? `?${keep}` : ""));
+        }
         sessionStorage.removeItem(CLIENT_FOCUS_KEY);
-        if (sourceClients.find((c) => c.id === focus)?.directory_archived_at) setFilter("hidden");
-        setView("directory");
-        setSelected(focus);
-      }
-    } catch {
-      /* ignore */
-    }
+        sessionStorage.removeItem(CHAT_FOCUS_KEY);
+        const messageId = /^message:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(marker || "")?.[1]?.toLowerCase();
+        setChatFocus(messageId ? { clientId, messageId, version: Date.now() } : undefined);
+        setPendingClientFocus(clientId);
+      } catch { /* optional session storage */ }
+    };
+    consume();
+    window.addEventListener(CHAT_FOCUS_EVENT, consume);
+    return () => window.removeEventListener(CHAT_FOCUS_EVENT, consume);
   }, []);
+  useEffect(() => {
+    if (!pendingClientFocus) return;
+    const target = sourceClients.find((c) => c.id === pendingClientFocus);
+    if (!target) return;
+    setQuery("");
+    setFilter(target.directory_archived_at ? "hidden" : "all");
+    setSelected(target.id);
+    setView("directory");
+    setPendingClientFocus(undefined);
+  }, [pendingClientFocus, sourceClients]);
 
+  const messageLoadVersion = useRef(0);
   const loadMessages = useCallback(async () => {
     if (!supabase || !live || !isOwner) return;
+    const version = ++messageLoadVersion.current;
     const { data } = await supabase
       .from("studio_portal_messages")
-      .select("id, client_id, project_id, body, from_studio, author_name, created_at, read_by_studio_at, read_by_client_at, delivered_to_client_at, delivered_to_studio_at, parent_id, subject, attachments")
+      .select(MESSAGE_COLUMNS)
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .limit(500);
     const list = (data || []) as PortalMessage[];
+    // A notification can point to a message older than the latest shared 500.
+    if (chatFocus && !list.some((m) => m.id === chatFocus.messageId && m.client_id === chatFocus.clientId)) {
+      const { data: exact } = await supabase.from("studio_portal_messages")
+        .select(MESSAGE_COLUMNS).eq("id", chatFocus.messageId).eq("client_id", chatFocus.clientId).is("archived_at", null).maybeSingle();
+      if (exact) list.push(exact as PortalMessage);
+    }
+    if (version !== messageLoadVersion.current) return;
     setMessages(list);
     // Client messages have reached the studio → "Delivered" on the client's side.
     const undelivered = list.filter((m) => !m.from_studio && !m.delivered_to_studio_at).map((m) => m.id);
-    if (undelivered.length) void supabase.rpc("studio_chat_receipts",{p_ids:undelivered,p_client:null,p_read:false}).then(() => {});
-  }, [live,isOwner]);
+    if (undelivered.length) void supabase.rpc("studio_chat_receipts",{p_ids:undelivered.slice(0,500),p_client:null,p_read:false}).then(() => {});
+  }, [chatFocus,live,isOwner]);
   useEffect(() => {
     loadMessages();
     if (!supabase || !live || !isOwner) return;
@@ -828,8 +879,8 @@ export const ClientsScreen: React.FC = () => {
 
       {/* Directory */}
       {view === "directory" && filtered.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4 items-start">
-          <div className="sos-card p-2 lg:max-h-[calc(100vh-260px)] overflow-y-auto">
+        <div className="min-w-0 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] gap-3 sm:gap-4 items-start">
+          <div className="min-w-0 sos-card p-2 lg:max-h-[calc(100vh-260px)] overflow-y-auto">
             {filtered.map((c) => {
               const s = stats.get(c.id)!;
               const active = selected === c.id;
@@ -858,7 +909,7 @@ export const ClientsScreen: React.FC = () => {
           </div>
           <AnimatePresence mode="wait">
             {selectedClient && (
-              <motion.div key={selectedClient.id} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.2, ease: EASE }} className="space-y-4">
+              <motion.div key={selectedClient.id} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.2, ease: EASE }} className="min-w-0 space-y-3 sm:space-y-4">
                 <div className="sos-card p-5">
                   <div className="flex items-start gap-3 mb-4">
                     <Avatar c={selectedClient} size={48} />
@@ -876,7 +927,7 @@ export const ClientsScreen: React.FC = () => {
                   )}
                   <ClientDetail client={selectedClient} actions={actions} />
                 </div>
-                <div className="sos-card p-5">
+                <div className="min-w-0 sos-card p-3 sm:p-5">
                   <h3 className="sos-display text-[18px] font-semibold mb-3 flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
                     <MessageSquare className="w-4 h-4" /> Messages
                   </h3>
@@ -886,7 +937,8 @@ export const ClientsScreen: React.FC = () => {
                       setQuery("");setFilter(source.directory_archived_at ? "hidden" : "all");setSelected(source.id);
                     }} className="rounded-full px-2.5 py-1.5 font-semibold" style={{ background:"var(--sos-violet-soft)",color:"var(--sos-primary)" }}>Open {source.name} chat</button>)}
                   </div>}
-                  <ClientMessages client={sourceClients.find((c) => c.id === selectedClient.id) || selectedClient} messages={messages} onSent={loadMessages} />
+                  <ClientMessages client={sourceClients.find((c) => c.id === selectedClient.id) || selectedClient} messages={messages} onSent={loadMessages}
+                    focus={chatFocus?.clientId === selectedClient.id ? chatFocus : undefined} />
                 </div>
               </motion.div>
             )}

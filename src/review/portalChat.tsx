@@ -145,3 +145,10 @@ export const chatDay = (date: string) => {
   if (today.toDateString() === when.toDateString()) return "Yesterday";
   return when.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 };
+
+/** A quote is only a reference, never a second copy of the original message. */
+export function chatQuotePreview(text: string | null | undefined): string {
+  const line = (text || "").replace(/\s+/gu, " ").trim();
+  const characters = Array.from(line);
+  return characters.length > 100 ? `${characters.slice(0, 99).join("").trimEnd()}…` : line;
+}

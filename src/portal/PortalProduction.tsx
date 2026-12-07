@@ -13,7 +13,7 @@ import { supabase } from "./portalSupabase";
 import { uploadResumable } from "./resumableUpload";
 import { ReviewMedia, type ReviewMediaHandle, fmtTime, parseTime } from "../review/ReviewMedia";
 import { Receipt } from "../review/Receipt";
-import { chatDay, useVisibleChatReads, type usePortalChatSignal } from "../review/portalChat";
+import { chatDay, chatQuotePreview, useVisibleChatReads, type usePortalChatSignal } from "../review/portalChat";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../components/ConfirmDialog";
 import { PreviewImg } from "../components/PreviewImg";
@@ -1417,7 +1417,7 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
     if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
   };
   const Composer = (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-1.5">
       {(composing || !thread) && (
         <>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={`${fieldCls} h-11`} style={fieldStyle} />
@@ -1440,15 +1440,15 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
       {files.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {files.map((f, i) => (
-            <span key={i} className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[12px]" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
-              <Paperclip className="w-3 h-3" /> {f.name.slice(0, 28)}
-              <button type="button" onClick={() => setFiles((x) => x.filter((_, j) => j !== i))} aria-label="Remove attachment"><X className="w-3 h-3" /></button>
+            <span key={i} className="sos-chat-attachment inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[12px]" title={f.name} style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
+              <Paperclip className="w-3 h-3 shrink-0" /> <span className="min-w-0 truncate">{f.name}</span>
+              <button type="button" className="shrink-0" onClick={() => setFiles((x) => x.filter((_, j) => j !== i))} aria-label="Remove attachment"><X className="w-3 h-3" /></button>
             </span>
           ))}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <button type="button" disabled={busy || (!body.trim() && !files.length)} onClick={send} className="sos-jelly h-10 px-5 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {busy && sendPct != null ? `Uploading ${sendPct}%` : "Send"}</button>
+      <div className="min-w-0 flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button type="button" disabled={busy || (!body.trim() && !files.length)} onClick={send} className="sos-jelly h-9 sm:h-10 px-3 sm:px-5 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {busy && sendPct != null ? `Uploading ${sendPct}%` : "Send"}</button>
         <button type="button" onClick={() => fileRef.current?.click()} className="sos-jelly sos-jelly-ghost h-10 px-3 text-[13px] inline-flex items-center gap-1.5"><Paperclip className="w-4 h-4" /> Attach</button>
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { setFiles((x) => [...x, ...Array.from(e.target.files || [])].slice(0, 10)); e.target.value = ""; }} />
         {composing && <button type="button" onClick={() => void switchConversation(null, false)} className="ml-auto text-[13px]" style={{ color: "var(--sos-text-3)" }}>Discard</button>}
@@ -1463,17 +1463,17 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
     [subjectOf(t.root), title(t.root.project_id), ...t.all.map(m=>m.body)].join(" ").toLowerCase().includes(threadQuery.trim().toLowerCase()));
   const reading = composing || Boolean(thread);
   return (
-    <div className="sos-card sos-chat-readable overflow-hidden lg:grid lg:grid-cols-[minmax(240px,32%)_minmax(0,1fr)] h-[calc((100dvh-130px)/var(--pz,1))] min-h-[520px]">
+    <div className="sos-card sos-chat-readable overflow-hidden lg:grid lg:grid-cols-[minmax(0,32%)_minmax(0,1fr)] h-[clamp(20rem,calc((100dvh-155px)/var(--pz,1)),52rem)] lg:h-[calc((100dvh-130px)/var(--pz,1))]">
       {/* Thread list */}
-      <div className={`${reading ? "hidden lg:flex" : "flex"} flex-col min-h-0 h-full lg:border-r`} style={{ borderColor: "var(--sos-border)" }}>
-        <div className="px-5 pt-5 pb-3 space-y-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
+      <div className={`${reading ? "hidden lg:flex" : "flex"} flex-col min-w-0 min-h-0 h-full lg:border-r`} style={{ borderColor: "var(--sos-border)" }}>
+        <div className="px-3 sm:px-5 pt-3 sm:pt-5 pb-2.5 space-y-2 border-b" style={{ borderColor: "var(--sos-border)" }}>
           <div className="flex items-center justify-between gap-2">
             <h1 className="sos-display text-[26px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>Messages</h1>
             <button type="button" onClick={() => void switchConversation(null, true)} className="sos-jelly h-10 px-4 text-[14px] inline-flex items-center gap-1.5"><PenLine className="w-4 h-4" /> New</button>
           </div>
-          <div className="workspace-filter">
-            <input aria-label="Search conversations" placeholder="Search conversations…" value={threadQuery} onChange={e=>setThreadQuery(e.target.value)}/>
-            <button type="button" aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(!unreadOnly)}>Unread</button>
+          <div className="workspace-filter min-w-0 max-w-full">
+            <input className="min-w-0 flex-1" aria-label="Search conversations" placeholder="Search conversations…" value={threadQuery} onChange={e=>setThreadQuery(e.target.value)}/>
+            <button className="shrink-0" type="button" aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(!unreadOnly)}>Unread</button>
           </div>
           {statusLine && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>{statusLine}</p>}
           {chat.remoteTyping?.thread === null && <p role="status" className="sos-chat-typing text-[11px]">The studio is typing…</p>}
@@ -1496,7 +1496,7 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(i, 10) * 0.02 }}
                   onClick={() => void switchConversation(t.root.id, false)}
-                  className="w-full text-left flex items-start gap-3 p-3.5 rounded-[16px] transition-colors hover:bg-[var(--sos-surface-2)]"
+                  className="min-w-0 w-full text-left flex items-start gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-[16px] transition-colors hover:bg-[var(--sos-surface-2)]"
                   style={on ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)" } : t.unread ? { background: "var(--sos-violet-soft)" } : undefined}
                 >
                   <span className="mt-0.5 w-10 h-10 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ background: t.last.from_studio ? "var(--sos-grad)" : "#0B6688" }}>{t.last.from_studio ? "TCS" : t.last.sent_by_me ? "You" : (t.last.author_name || "Client").slice(0,2).toUpperCase()}</span>
@@ -1505,7 +1505,7 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
                       <span className={`text-[15px] truncate ${t.unread ? "font-bold" : "font-semibold"}`} style={{ color: on ? "inherit" : "var(--sos-text-1)" }}>{subjectOf(t.root)}</span>
                       <span className="ml-auto text-[12px] shrink-0" style={{ color: on ? "inherit" : "var(--sos-text-3)" }}>{fmtDate(t.last.created_at)}</span>
                     </span>
-                    <span className="block text-[13px] truncate mt-0.5" style={{ color: on ? "inherit" : "var(--sos-text-2)" }}>{title(t.root.project_id) ? `${title(t.root.project_id)} — ` : ""}{t.last.body}</span>
+                    <span className="sos-chat-quote text-[13px] mt-0.5" style={{ color: on ? "inherit" : "var(--sos-text-2)" }}>{chatQuotePreview(`${title(t.root.project_id) ? `${title(t.root.project_id)} — ` : ""}${t.last.body}`)}</span>
                     {t.all.length > 1 && <span className="inline-block mt-1 text-[11px] font-semibold">{t.all.length} messages</span>}
                   </span>
                   {t.unread && !on && <span className="mt-2 w-2.5 h-2.5 rounded-full shrink-0" style={{ background: "#E11D48" }} />}
@@ -1516,37 +1516,37 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
         </div>
       </div>
       {/* Reading pane */}
-      <div className={`${reading ? "flex" : "hidden lg:flex"} flex-col min-h-0 h-full`}>
+      <div className={`${reading ? "flex" : "hidden lg:flex"} flex-col min-w-0 min-h-0 h-full`}>
         {reading ? (
           <>
-            <div className="px-5 md:px-7 pt-5 pb-3 border-b flex items-start gap-3" style={{ borderColor: "var(--sos-border)" }}>
+            <div className="px-3 sm:px-5 md:px-7 pt-3 sm:pt-5 pb-2.5 border-b flex items-start gap-2" style={{ borderColor: "var(--sos-border)" }}>
               <button type="button" onClick={() => void switchConversation(null, false)} className="lg:hidden w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: "var(--sos-surface-2)" }} aria-label="Back to inbox"><ChevronRight className="w-4 h-4 rotate-180" /></button>
               <div className="min-w-0 flex-1">
-                <h2 className="sos-display text-[22px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>{composing ? "New message" : subjectOf(thread!.root)}</h2>
-                {!composing && title(thread!.root.project_id) && <div className="mt-1.5"><Chip t="violet">{title(thread!.root.project_id)}</Chip></div>}
+                <h2 className="sos-display sos-chat-quote text-[18px] sm:text-[22px] font-semibold leading-tight" title={composing ? undefined : subjectOf(thread!.root)} style={{ color: "var(--sos-text-1)" }}>{composing ? "New message" : subjectOf(thread!.root)}</h2>
+                {!composing && title(thread!.root.project_id) && <p className="sos-chat-quote mt-1 w-fit px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background:"var(--sos-violet-soft)",color:"var(--sos-primary)" }}>{title(thread!.root.project_id)}</p>}
               </div>
             </div>
             <div ref={messagePane} onScroll={(e) => {const p=e.currentTarget;stayAtBottom.current=p.scrollHeight-p.scrollTop-p.clientHeight<90;}}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 md:px-6 py-4 space-y-2.5">
+              className="sos-chat-pane flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 md:px-6 py-3 space-y-1.5">
               {!composing && thread!.all.map((m, i, all) => {
                 const mine = Boolean(m.sent_by_me);
                 const day = chatDay(m.created_at);
                 const newDay = i === 0 || day !== chatDay(all[i-1].created_at);
                 return <React.Fragment key={m.id}>
                   {newDay && <p className="w-fit mx-auto rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background:"var(--sos-chat-in)", color:"var(--sos-chat-meta)" }}>{day}</p>}
-                  <div data-chat-message={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[90%] sm:max-w-[78%] min-w-0 rounded-[17px] px-3.5 py-2.5 ${mine ? "rounded-br-[5px]" : "rounded-bl-[5px]"}`} style={{ background:mine ? "var(--sos-chat-out)" : "var(--sos-chat-in)", color:"var(--sos-text-1)" }}>
+                  <div data-chat-message={m.id} className={`sos-chat-line ${mine ? "justify-end" : "justify-start"}`}>
+                    <div className={`sos-chat-bubble rounded-[14px] px-2.5 sm:px-3 py-1.5 ${mine ? "rounded-br-[5px]" : "rounded-bl-[5px]"}`} style={{ background:mine ? "var(--sos-chat-out)" : "var(--sos-chat-in)", color:"var(--sos-text-1)" }}>
                       {!mine && <p className="text-[11px] font-semibold mb-0.5" style={{ color:"var(--sos-chat-meta)" }}>{m.from_studio ? "The Chanting Studio" : m.author_name || "Client"}</p>}
-                      <p className="text-[14px] whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
-                      {!!m.attachments?.length && <div className="flex flex-wrap gap-1.5 pt-1">{m.attachments.map((a) => <button key={a.path} type="button" onClick={() => void openAtt(a.path)} className="inline-flex max-w-full items-center gap-1.5 h-8 px-2.5 rounded-full text-[12px] font-medium" style={{ background:"var(--sos-surface)",color:"var(--sos-primary)" }}><Paperclip className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{a.name}</span></button>)}</div>}
-                      <p className="text-[10px] flex justify-end items-center gap-1.5 mt-1" style={{ color:"var(--sos-chat-meta)" }}>{new Date(m.created_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}{mine && <Receipt read={m.read_by_studio_at} delivered={m.delivered_to_studio_at} />}</p>
+                      <p className="text-[13px] sm:text-[14px] whitespace-pre-wrap leading-snug">{m.body}</p>
+                      {!!m.attachments?.length && <div className="min-w-0 flex flex-wrap gap-1 pt-1">{m.attachments.map((a) => <button key={a.path} type="button" onClick={() => void openAtt(a.path)} title={a.name} className="sos-chat-attachment inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11px] font-medium" style={{ background:"var(--sos-surface)",color:"var(--sos-primary)" }}><Paperclip className="w-3.5 h-3.5 shrink-0" /> <span className="min-w-0 truncate">{a.name}</span></button>)}</div>}
+                      <p className="text-[10px] flex flex-wrap justify-end items-center gap-x-1.5 leading-tight mt-0.5" style={{ color:"var(--sos-chat-meta)" }}>{new Date(m.created_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}{mine && <Receipt read={m.read_by_studio_at} delivered={m.delivered_to_studio_at} />}</p>
                     </div>
                   </div>
                 </React.Fragment>;
               })}
               {composing && Composer}
             </div>
-            {!composing && <div className="shrink-0 border-t px-4 md:px-6 py-3" style={{ borderColor:"var(--sos-border)",background:"var(--sos-surface)" }}>
+            {!composing && <div className="min-w-0 shrink-0 border-t px-3 md:px-6 py-2" style={{ borderColor:"var(--sos-border)",background:"var(--sos-surface)" }}>
               {threadTyping && <p role="status" className="sos-chat-typing text-[11px] mb-1">The studio is typing…</p>}
               {Composer}
             </div>}

@@ -305,6 +305,7 @@ export type StudioRoute =
   | "table"
   | "weekly_review"
   | "clients"
+  | "client_feedback"
   | "inquiries"
   | "invoices"
   | "workspace"

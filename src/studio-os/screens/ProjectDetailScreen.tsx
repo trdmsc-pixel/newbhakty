@@ -9,6 +9,7 @@ import { DeliveryTimelineCard } from "../components/DeliveryTimelineCard";
 import { ActivePill } from "../motion";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Trash2, Sparkles, UserPlus } from "lucide-react";
+import { FeedbackBadge, useClientFeedback } from "../components/ClientFeedbackContext";
 import { useStudioOS } from "../StudioOSContext";
 import { GateStatusChip, HealthPill, StackedAvatars } from "../components/StatusChip";
 import { BoardScreen } from "./BoardScreen";
@@ -352,6 +353,7 @@ export const ProjectDetailScreen: React.FC = () => {
     setRoute,
     projectFocus,
   } = useStudioOS();
+  const feedback = useClientFeedback();
   const [assignOpen, setAssignOpen] = useState(false);
   const [projectTeamIds, setProjectTeamIds] = useState<string[]>([]);
   useEffect(() => {
@@ -367,7 +369,7 @@ export const ProjectDetailScreen: React.FC = () => {
   // Deep links (Today feed, bell, notification URLs) land on the exact tab + item.
   useEffect(() => {
     if (!projectFocus?.tab && !projectFocus?.focus) return;
-    const map: Record<string, typeof tab> = { files: "deliverables", deliverables: "deliverables", changes: "changes", tasks: "list", emails: "emails", messages: "emails", production: "production", assets: "assets", overview: "overview", milestones: "approvals", money: "money" };
+    const map: Record<string, typeof tab> = { files: "deliverables", deliverables: "deliverables", changes: "changes", tasks: "list", emails: "emails", messages: "emails", production: "production", assets: "assets", overview: "overview", milestones: "approvals", approvals: "approvals", money: "money" };
     const t = projectFocus.tab ? map[projectFocus.tab] : projectFocus.focus?.startsWith("gate:") ? "approvals" : undefined;
     if (t) setTab(t);
     if (projectFocus.focus?.startsWith("gate:")) {
@@ -379,8 +381,10 @@ export const ProjectDetailScreen: React.FC = () => {
   const focusKey = projectFocus?.focus;
   useFocusFlash(tab === "approvals" && focusKey?.startsWith("gate:") ? focusKey : undefined, true);
   const [sendGateId, setSendGateId] = useState<string | null>(null);
-  const project = projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const project = selectedProjectId ? projects.find((p) => p.id === selectedProjectId) : projects[0];
   const client = clients.find((c) => c.id === project?.client_id);
+  const feedbackHere = project ? feedback.unreadByProject[project.id] : undefined;
+  const feedbackFor = (id: string) => (feedbackHere?.tabs[id] || 0) + (id === "emails" ? feedbackHere?.tabs.messages || 0 : id === "approvals" ? feedbackHere?.tabs.milestones || 0 : id === "deliverables" ? feedbackHere?.tabs.files || 0 : 0);
   const projectGates = useMemo(
     () =>
       gates
@@ -521,6 +525,7 @@ export const ProjectDetailScreen: React.FC = () => {
             {/* Eyebrow: code · client · type */}
             <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold" style={{ color: "var(--sos-text-3)" }}>
               <span className="px-2 py-0.5 rounded-md sos-tabular" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>{project.code}</span>
+              <FeedbackBadge count={feedbackHere?.total} />
               {client && (
                 <button type="button" onClick={() => setRoute("clients")} className="hover:underline" style={{ color: "var(--sos-text-2)" }}>
                   {client.name}
@@ -642,6 +647,16 @@ export const ProjectDetailScreen: React.FC = () => {
           </div>
         </div>
 
+        {isOwner && feedbackHere?.total ? (
+          <div className="relative z-[1] mt-4 inline-flex flex-wrap items-center gap-2 text-[12px]" style={{ color: "var(--sos-text-2)" }}>
+            <button type="button" className="sos-jelly sos-jelly-ghost px-3 h-8 text-[12px] font-semibold" onClick={() => {
+              try { sessionStorage.setItem("sos_feedback_project_filter", project.id); } catch { /* optional */ }
+              setRoute("client_feedback");
+            }}>Open this project’s feedback</button>
+            <span>{feedbackHere.total} unread across the sections below</span>
+          </div>
+        ) : null}
+
         {/* Project Tabs */}
         <div className="relative z-[1] mt-6">
           <div className="sos-tabbar" role="tablist">
@@ -655,7 +670,7 @@ export const ProjectDetailScreen: React.FC = () => {
                 { id: "list", label: `Tasks (${projectTasks.filter((t) => t.status !== "done").length})` },
                 { id: "board", label: "Board" },
                 { id: "deliverables", label: "Files & versions" },
-                { id: "emails", label: "Emails" },
+                { id: "emails", label: "Messages & emails" },
                 ...(isOwner ? ([{ id: "money", label: "Money" }] as const) : []),
               ] as Array<{ id: typeof tab; label: string; badge?: number }>
             ).map((t) => (
@@ -670,8 +685,9 @@ export const ProjectDetailScreen: React.FC = () => {
               >
                 {tab === t.id && <ActivePill layoutId="sos-project-tab" style={{ background: "var(--sos-ink)", boxShadow: "0 6px 18px -8px rgba(15,17,21,0.6)" }} />}
                 <span className="relative z-[1]">{t.label}</span>
+                {feedbackFor(t.id) > 0 && <span className="relative z-[1]"><FeedbackBadge compact count={feedbackFor(t.id)} label={`new updates in ${t.label}`} /></span>}
                 {t.badge ? (
-                  <span className="relative z-[1] min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center text-white sos-pulse-badge" style={{ background: "#E11D48" }}>{t.badge}</span>
+                  <span className="relative z-[1] min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center " title="Open portal tasks" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{t.badge}</span>
                 ) : null}
               </button>
             ))}
@@ -931,12 +947,12 @@ export const ProjectDetailScreen: React.FC = () => {
           {tab === "production" && <ShotsAdmin project={project} gates={projectGates} focus={focusKey} />}
           {tab === "assets" && <AssetsAdmin project={project} focus={focusKey} />}
           {tab === "overview" && isOwner && <ProjectWhatsApp projectId={project.id} clientId={project.client_id} />}
-          {tab === "overview" && <ApprovalHistory projectId={project.id} />}
+          {tab === "overview" && <ApprovalHistory projectId={project.id} focus={focusKey} />}
           {tab === "list" && <TableScreen projectFilterId={project.id} />}
           {tab === "board" && <BoardScreen projectFilterId={project.id} />}
           {tab === "emails" && (
             <>
-              <ProjectMessagesPanel project={project} />
+              <ProjectMessagesPanel project={project} focus={focusKey} />
               <ProjectEmailsTab projectId={project.id} />
             </>
           )}

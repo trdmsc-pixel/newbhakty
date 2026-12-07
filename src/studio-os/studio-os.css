@@ -744,3 +744,39 @@
   color: var(--sos-chat-read);
   font-weight: 650;
 }
+
+/* Chat content must not determine the min-content width of its parent track. */
+.sos-chat-readable,
+.sos-chat-pane,
+.sos-chat-line { min-inline-size: 0; max-inline-size: 100%; }
+.sos-chat-line {
+  display: flex;
+  align-items: flex-end;
+  gap: .375rem;
+}
+.sos-chat-bubble {
+  min-inline-size: 0;
+  max-inline-size: min(88%, 38rem);
+  overflow-wrap: anywhere;
+}
+.sos-chat-line--actions > .sos-chat-bubble {
+  max-inline-size: min(86%, calc(100% - 2.375rem), 38rem);
+}
+.sos-chat-quote {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sos-chat-attachment {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+@media (min-width: 640px) {
+  .sos-chat-bubble { max-inline-size: min(76%, 38rem); }
+  .sos-chat-line--actions > .sos-chat-bubble {
+    max-inline-size: min(76%, calc(100% - 2.375rem), 38rem);
+  }
+}

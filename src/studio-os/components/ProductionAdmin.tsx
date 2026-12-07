@@ -521,6 +521,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
   const { pushToast } = useStudioOS();
   const { rows: assets, loading, reload } = useLive<Asset>("studio_assets", project.id, "*", "sort");
   const [versions, setVersions] = useState<AssetVersion[]>([]);
+  const [assetFocus, nestedFocus] = (focus || "").split("|", 2);
   const [section, setSection] = useState<"creative" | "bible" | "register">("bible");
   const [kind, setKind] = useState<string>("character");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -528,7 +529,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadFor = useRef<string | null>(null);
-  useFocusFlash(focus, !loading);
+  useFocusFlash(nestedFocus ? undefined : assetFocus, !loading);
   // Series: assets are tagged with the episodes they appear in; milestones link them to a stage.
   const epTotal = project.episode_count || 0;
   const [epF, setEpF] = useState<number | "all">("all");
@@ -547,14 +548,15 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
   const inEp = (a: Asset) => epF === "all" || (a.episodes || []).includes(epF);
 
   useEffect(() => {
-    if (!focus?.startsWith("asset:") || !assets.length) return;
-    const a = assets.find((x) => `asset:${x.id}` === focus);
+    if (!assetFocus?.startsWith("asset:") || !assets.length) return;
+    const a = assets.find((x) => `asset:${x.id}` === assetFocus);
     if (a) {
       setSection(CREATIVE_KINDS.some((k) => k.id === a.kind) ? "creative" : "bible");
       setKind(a.kind);
       setOpenId(a.id);
+      setEpF("all");
     }
-  }, [focus, assets]);
+  }, [assetFocus, assets]);
 
   const loadVersions = useCallback(async () => {
     if (!supabase || !assets.length) return setVersions([]);
@@ -807,8 +809,8 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                           </div>
                         </div>
                         <div className="md:col-span-2 space-y-3">
-                        <AssetThread projectId={project.id} assetId={a.id} />
-                        <ApprovalHistory projectId={project.id} entityId={a.id} compact />
+                        <AssetThread projectId={project.id} assetId={a.id} focus={assetFocus === `asset:${a.id}` ? nestedFocus : undefined} />
+                        <ApprovalHistory projectId={project.id} entityId={a.id} compact focus={assetFocus === `asset:${a.id}` ? nestedFocus : undefined} />
                         </div>
                       </div>
                     )}
@@ -824,10 +826,11 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
 };
 
 // ───────────────────────────────────────────────────────────── asset conversation (studio ↔ client)
-const AssetThread: React.FC<{ projectId: string; assetId: string }> = ({ projectId, assetId }) => {
+const AssetThread: React.FC<{ projectId: string; assetId: string; focus?: string }> = ({ projectId, assetId, focus }) => {
   const [rows, setRows] = useState<{ id: string; body: string; from_client: boolean; author_name: string | null; created_at: string }[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  useFocusFlash(focus?.startsWith("comment:") ? focus : undefined, rows.some(r => `comment:${r.id}` === focus));
   const load = useCallback(async () => {
     if (!supabase) return;
     const { data } = await supabase.from("studio_asset_comments").select("id,body,from_client,author_name,created_at").eq("asset_id", assetId).order("created_at");
@@ -850,7 +853,7 @@ const AssetThread: React.FC<{ projectId: string; assetId: string }> = ({ project
     <div className="space-y-1.5 pt-1">
       <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Conversation{rows.length ? ` · ${rows.length}` : ""}</p>
       {rows.map((c) => (
-        <div key={c.id} className={`flex ${c.from_client ? "justify-start" : "justify-end"}`}>
+        <div key={c.id} data-focus={`comment:${c.id}`} className={`flex ${c.from_client ? "justify-start" : "justify-end"}`}>
           <div className="max-w-[85%] rounded-2xl px-3 py-2 text-[12.5px]" style={c.from_client ? { background: "var(--sos-warn-bg)", color: "var(--sos-text-1)" } : { background: "var(--sos-violet-soft)", color: "var(--sos-text-1)" }}>
             <p className="text-[10.5px] font-semibold mb-0.5" style={{ color: "var(--sos-text-3)" }}>{c.from_client ? c.author_name || "Client" : "You"} · {format(parseISO(c.created_at), "d MMM, HH:mm")}</p>
             <p className="whitespace-pre-wrap break-words">{c.body}</p>
@@ -882,9 +885,10 @@ const DECISION: Record<string, { label: string; tone: keyof typeof TONES }> = {
   accepted: { label: "Accepted", tone: "green" },
   rejected: { label: "Declined", tone: "red" },
 };
-export const ApprovalHistory: React.FC<{ projectId: string; entityId?: string; compact?: boolean }> = ({ projectId, entityId, compact }) => {
-  const { rows } = useLive<Approval>("studio_approvals", projectId, "*", "created_at", entityId ? (q) => q.eq("entity_id", entityId) : undefined);
+export const ApprovalHistory: React.FC<{ projectId: string; entityId?: string; compact?: boolean; focus?: string }> = ({ projectId, entityId, compact, focus }) => {
+  const { rows, loading } = useLive<Approval>("studio_approvals", projectId, "*", "created_at", entityId ? (q) => q.eq("entity_id", entityId) : undefined);
   const list = [...rows].reverse();
+  useFocusFlash(focus?.startsWith("approval:") ? focus : undefined, !loading && rows.some(r => `approval:${r.id}` === focus));
   if (compact && !list.length) return null;
   const body = (
     <div className="space-y-1.5">
@@ -892,7 +896,7 @@ export const ApprovalHistory: React.FC<{ projectId: string; entityId?: string; c
       {list.map((a) => {
         const d = DECISION[a.decision] || DECISION.approved;
         return (
-          <div key={a.id} className="flex items-start gap-2.5 text-[13px]">
+          <div key={a.id} data-focus={`approval:${a.id}`} className="flex items-start gap-2.5 text-[13px]">
             <Chip tone={TONES[d.tone]}>{d.label}</Chip>
             <span className="min-w-0 flex-1" style={{ color: "var(--sos-text-1)" }}>
               {!compact && <b>{a.entity_name || a.entity_type}</b>} <span style={{ color: "var(--sos-text-2)" }}>by {a.contact_name || "client"} · {format(parseISO(a.created_at), "d MMM yyyy, HH:mm")}</span>
@@ -1045,7 +1049,8 @@ export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; 
   const roots = rows.filter((r) => !r.parent_id);
   const open = roots.filter((r) => !r.resolved_at);
   const byDeliv = new Map<string, ReviewComment[]>();
-  for (const r of roots.filter((r) => showResolved || !r.resolved_at)) (byDeliv.get(r.deliverable_id) || byDeliv.set(r.deliverable_id, []).get(r.deliverable_id)!).push(r);
+  const focusedRow = focus?.startsWith("comment:") ? rows.find(r => `comment:${r.id}` === focus) : undefined;
+  for (const r of roots.filter((r) => showResolved || !r.resolved_at || r.id === (focusedRow?.parent_id || focusedRow?.id))) (byDeliv.get(r.deliverable_id) || byDeliv.set(r.deliverable_id, []).get(r.deliverable_id)!).push(r);
   for (const list of byDeliv.values()) list.sort((a, b) => (a.timecode ?? 1e9) - (b.timecode ?? 1e9));
 
   const send = async (root: ReviewComment) => {
@@ -1084,7 +1089,7 @@ export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; 
             {list.map((c) => {
               const replies = rows.filter((r) => r.parent_id === c.id);
               return (
-                <div key={c.id} className="p-3 rounded-[14px] space-y-2" style={{ background: "var(--sos-surface-2)", opacity: c.resolved_at ? 0.65 : 1 }}>
+                <div key={c.id} data-focus={`comment:${c.id}`} className="p-3 rounded-[14px] space-y-2" style={{ background: "var(--sos-surface-2)", opacity: c.resolved_at ? 0.65 : 1 }}>
                   <div className="flex items-start gap-2">
                     {c.timecode != null && (
                       <button type="button" onClick={() => onSeek?.(did, Number(c.timecode))} className="sos-num shrink-0 h-6 px-2 rounded-full text-[11px] font-bold" style={{ background: "var(--sos-primary-fill)", color: "#fff" }}>{fmtTC(Number(c.timecode))}</button>
@@ -1098,7 +1103,7 @@ export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; 
                   </div>
                   {frames[c.id] && <img src={frames[c.id]} alt="Frame the client marked" className="max-h-40 rounded-[10px]" />}
                   {replies.map((r) => (
-                    <p key={r.id} className="ml-6 text-[13px] whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}>
+                    <p key={r.id} data-focus={`comment:${r.id}`} className="ml-6 text-[13px] whitespace-pre-wrap [overflow-wrap:anywhere]" style={{ color: "var(--sos-text-2)" }}>
                       <Reply className="inline w-3 h-3 mr-1" /> <b>{r.from_studio ? "Studio" : r.author_name || "Client"}:</b> {r.body}
                     </p>
                   ))}
@@ -1138,9 +1143,29 @@ interface PortalMsg {
 }
 const KIND_LABEL: Record<string, string> = { message: "Message", announcement: "Announcement", meeting_note: "Meeting notes" };
 
-export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ project }) => {
+export const ProjectMessagesPanel: React.FC<{ project: StudioProject; focus?: string }> = ({ project, focus }) => {
   const { pushToast, isOwner } = useStudioOS();
-  const { rows, reload } = useLive<PortalMsg>("studio_portal_messages", project.id);
+  const { rows: projectMessages, reload, loading } = useLive<PortalMsg>("studio_portal_messages", project.id);
+  const [focusedMessages, setFocusedMessages] = useState<PortalMsg[]>([]);
+  const focusId = /^message:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(focus || "")?.[1];
+  useEffect(() => {
+    let current = true;
+    setFocusedMessages([]);
+    if (!focusId || projectMessages.some(m=>m.id===focusId)) return;
+    const db = supabase;
+    if (!db) return;
+    void (async () => {
+      const { data } = await db.from("studio_portal_messages").select("*").eq("project_id",project.id).eq("id",focusId).is("archived_at",null).maybeSingle();
+      if (!data || !current) return;
+      const exact = data as PortalMsg;
+      const parent = exact.parent_id && !projectMessages.some(m=>m.id===exact.parent_id)
+        ? (await db.from("studio_portal_messages").select("*").eq("project_id",project.id).eq("id",exact.parent_id).is("archived_at",null).maybeSingle()).data as PortalMsg | null
+        : null;
+      if (current) setFocusedMessages(parent ? [parent,exact] : [exact]);
+    })();
+    return () => { current = false; };
+  }, [focusId,project.id,projectMessages]);
+  const rows = useMemo(() => [...projectMessages,...focusedMessages.filter(m=>!projectMessages.some(x=>x.id===m.id))], [projectMessages,focusedMessages]);
   const [kind, setKind] = useState<"message" | "announcement" | "meeting_note">("message");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -1193,6 +1218,11 @@ export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ pro
     const roots = rows.filter((m) => !m.parent_id || !ids.has(m.parent_id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
     return roots.map((r) => ({ root: r, replies: rows.filter((m) => m.parent_id === r.id) }));
   }, [rows]);
+  const msgFocus = focus?.startsWith("message:") ? focus : undefined;
+  const exactThread = msgFocus ? threads.find(({ root, replies }) => [root,...replies].some(m => `message:${m.id}` === msgFocus)) : undefined;
+  const latest = threads.slice(0,30);
+  const displayed = exactThread && !latest.includes(exactThread) ? [...latest, exactThread] : latest;
+  useFocusFlash(msgFocus, !loading && Boolean(exactThread));
   if (!project.client_id) return null;
   return (
     <div className={`${card} sos-chat-readable`}>
@@ -1224,10 +1254,10 @@ export const ProjectMessagesPanel: React.FC<{ project: StudioProject }> = ({ pro
       </div>
       {!threads.length && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No messages on this project yet.</p>}
       <div ref={pane} className="space-y-2.5">
-        {threads.slice(0, 30).map(({ root, replies }) => (
+        {displayed.map(({ root, replies }) => (
           <div key={root.id} className="p-3 rounded-[16px] border space-y-2" style={{ borderColor: "var(--sos-border)", background: root.kind !== "message" ? "var(--sos-violet-soft)" : undefined }}>
             {[root, ...replies].map((m, i) => (
-              <div key={m.id} data-chat-message={m.id} className={`rounded-2xl max-w-[90%] px-3 py-2 ${m.from_studio ? "ml-auto rounded-br-[5px]" : "mr-auto rounded-bl-[5px]"}`} style={{ background:m.from_studio ? "var(--sos-chat-out)" : "var(--sos-chat-in)" }}>
+              <div key={m.id} data-focus={`message:${m.id}`} data-chat-message={m.id} className={`rounded-2xl max-w-[90%] px-3 py-2 ${m.from_studio ? "ml-auto rounded-br-[5px]" : "mr-auto rounded-bl-[5px]"}`} style={{ background:m.from_studio ? "var(--sos-chat-out)" : "var(--sos-chat-in)" }}>
                 <div className="flex flex-wrap items-center gap-2">
                   {i === 0 && m.kind !== "message" && <Chip tone={TONES.violet}>{m.kind === "meeting_note" ? <Sparkles className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />} {KIND_LABEL[m.kind]}</Chip>}
                   <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{m.from_studio ? "Studio" : m.author_name || "Client"}</span>

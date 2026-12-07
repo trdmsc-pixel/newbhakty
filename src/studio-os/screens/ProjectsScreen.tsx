@@ -38,6 +38,7 @@ import { ViewSwitcher } from "../components/ViewSwitcher";
 import { fmtMoneyRaw as fmtMoney } from "../components/Money";
 import { format, parseISO } from "date-fns";
 import { Lock, Plus, Trash2 } from "lucide-react";
+import { FeedbackBadge, useClientFeedback } from "../components/ClientFeedbackContext";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -53,6 +54,7 @@ const fmtProjectDate = (d?: string | null) => {
 
 export const ProjectsScreen: React.FC = () => {
   const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast } = useStudioOS();
+  const feedback = useClientFeedback();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const toggleSel = (id: string) =>
     setSelected((prev) => {
@@ -77,10 +79,11 @@ export const ProjectsScreen: React.FC = () => {
     pushToast(ok === ids.length ? `${ok} project${ok > 1 ? "s" : ""} deleted` : `Deleted ${ok} of ${ids.length}`, ok === ids.length ? "success" : "error");
   };
   const { supabaseSyncStatus } = useStudioOS();
-  type PFilter = "active" | "waiting" | "risk" | "pipeline" | "paused" | "delivered" | "lost" | "all";
+  type PFilter = "active" | "waiting" | "risk" | "pipeline" | "paused" | "delivered" | "lost" | "feedback" | "all";
   const [filter, setFilter] = useState<PFilter>("active");
   const matches = (p: StudioProject, f: PFilter) => {
     const open = !p.closed_at && !["delivered", "paid", "lost"].includes(p.status);
+    if (f === "feedback") return Boolean(feedback.unreadByProject[p.id]?.total);
     if (f === "active") return open && p.status === "active";
     if (f === "waiting") return open && gates.some((g) => g.project_id === p.id && g.status === "waiting_on_client");
     if (f === "risk") return open && (p.health === "late" || p.health === "at_risk");
@@ -147,7 +150,7 @@ export const ProjectsScreen: React.FC = () => {
       if (projectQuery.trim() && ![p.title, p.code, clients.find(c => c.id === p.client_id)?.name].join(" ").toLowerCase().includes(projectQuery.trim().toLowerCase())) return false;
       return true;
     });
-  }, [projects, filter, clientFilter, gates, projectQuery, clients]);
+  }, [projects, filter, clientFilter, gates, projectQuery, clients, feedback.unreadByProject]);
 
   // Keyboard: J/K or ↓/↑ move · X select · D done · S status · Enter open · Esc clear.
   useEffect(() => {
@@ -250,6 +253,7 @@ export const ProjectsScreen: React.FC = () => {
             { id: "paused", label: "Paused", tone: "#64748B" },
             { id: "delivered", label: "Delivered", tone: "#16A34A" },
             { id: "lost", label: "Lost", tone: "#94A3B8" },
+            { id: "feedback", label: "New feedback", tone: "#B42318" },
             { id: "all", label: "All", tone: "var(--sos-text-2)" },
           ] as const
         ).map((t) => {
@@ -347,7 +351,7 @@ export const ProjectsScreen: React.FC = () => {
                         {p.is_confidential && <Lock className="w-3 h-3 shrink-0" style={{ color: "var(--sos-primary)" }} />}
                       </span>
                       <span className="flex-1 min-w-[180px]">
-                        <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span>
+                        <span className="flex items-center gap-2 min-w-0"><span className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span><FeedbackBadge count={feedback.unreadByProject[p.id]?.total} /></span>
                         <span className="block text-[13px] truncate" style={{ color: "var(--sos-text-3)" }}>
                           {client?.name || "—"} · {current ? current.name : `${approved}/${pGates.length} stages`}
                         </span>
@@ -374,7 +378,7 @@ export const ProjectsScreen: React.FC = () => {
                         </ThemedSelect>
                       </span>
                       <span className="w-[150px] flex items-center justify-end gap-1.5 shrink-0">
-                        <HealthPill health={p.health} />
+                        <span className="flex items-center gap-1.5"><FeedbackBadge count={feedback.unreadByProject[p.id]?.total} /><HealthPill health={p.health} /></span>
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); removeProjects([p.id]); }}
@@ -508,7 +512,7 @@ export const ProjectsScreen: React.FC = () => {
                     {p.emoji} {p.code}
                     {p.is_confidential && <Lock className="w-3 h-3 text-[var(--sos-primary)]" />}
                   </span>
-                  <HealthPill health={p.health} />
+                  <span className="flex items-center gap-1.5"><FeedbackBadge count={feedback.unreadByProject[p.id]?.total} /><HealthPill health={p.health} /></span>
                 </div>
 
                 <div>
