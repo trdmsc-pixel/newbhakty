@@ -27,6 +27,7 @@ const SCOPE_DETAILS: Readonly<Record<string, { label: string; detail: string }>>
   "invoices.write": { label: "Create and edit invoices", detail: "Create and edit invoice drafts and supported internal fields without issuing or sending." },
   "invoices.issue": { label: "Prepare invoices for issue", detail: "Prepare a draft for numbering and issue. The owner must review and confirm in Studio OS." },
   "invoices.send": { label: "Prepare invoice delivery", detail: "Prepare delivery for an issued invoice. The owner must confirm the exact client, email, and portal destination in Studio OS." },
+  "invoices.payments.write": { label: "Record invoice payments", detail: "Record payments you confirm or link an existing INR receipt to its client invoice. Does not move money or send invoices." },
   "invoices.config.read": { label: "Read invoice settings and services", detail: "Read billing defaults, templates, and service catalog entries. Private credentials stay hidden." },
   "invoices.config.write": { label: "Manage invoice settings and services", detail: "Edit invoice defaults and templates, and create, edit, or archive services. Sensitive billing changes require an owner review." },
 };

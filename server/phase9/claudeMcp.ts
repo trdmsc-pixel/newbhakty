@@ -999,6 +999,7 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   studio_edit_issued_invoice_internal_notes: "invoices.write",
   studio_prepare_invoice_issue: "invoices.issue",
   studio_prepare_invoice_send: "invoices.send",
+  studio_record_invoice_payment: "invoices.payments.write",
   studio_get_invoice_settings: "invoices.config.read",
   studio_list_services: "invoices.config.read",
   studio_update_invoice_settings: "invoices.config.write",

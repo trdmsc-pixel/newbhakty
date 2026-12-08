@@ -39,6 +39,7 @@ const edit = z.object({ id: uuid, expected_updated_at: stamp, changes: draftSche
 const editIssued = z.object({ id: uuid, expected_updated_at: stamp, internal_notes: text(4000).nullable() }).strict();
 const id = z.object({ id: uuid }).strict();
 const prepare = z.object({ id: uuid, expected_updated_at: stamp }).strict();
+const payment = z.object({ id: uuid, expected_updated_at: stamp, request_id: uuid, currency: z.enum(CURRENCIES), amount: amount.gt(0), paid_on: date, receipt_id: uuid.optional(), reference: text(160).trim().optional(), dry_run: z.boolean().default(true) }).strict();
 const actionSchema = z.enum(["issue", "send"]);
 type Draft = z.infer<typeof draftSchema>;
 type Action = z.infer<typeof actionSchema>;
@@ -49,6 +50,7 @@ const tool = (name: string, description: string, scope: string, schema: z.ZodTyp
   annotations: { readOnlyHint, openWorldHint: false, destructiveHint: !readOnlyHint },
 });
 export const MCP_INVOICE_TOOLS = [
+  tool("studio_record_invoice_payment", "Record an owner-confirmed payment on an issued invoice or link an eligible existing INR receipt. Preview first (dry_run defaults true) and execute only after the owner confirms invoice, amount and date. Get the exact invoice revision and reuse the same request UUID and input on retry. Never invent a reference or count an existing receipt again. Does not move money, send invoices, or mark payments bank-matched without a receipt.", "invoices.payments.write", payment),
   tool("studio_get_invoice", "Read one invoice and line items by exact invoice UUID. Returns a signed-in Studio OS link for the real PDF preview/download. Does not return invoice share tokens, bank details or private PDF bytes.", "invoices.read", id, true),
   tool("studio_create_invoice_draft", "Generate a draft invoice and calculate totals using Studio OS. Supply confirmed dates, tax mode, currency, client and line items; never infer amounts or tax without owner input. Use a unique request UUID and reuse it on retry. Does not issue or send.", "invoices.write", create),
   tool("studio_edit_invoice_draft", "Edit invoice draft fields including line items and recalculate totals. Requires the exact updated_at value; doesn't change issued invoices, create clients, or send anything.", "invoices.write", edit),
@@ -157,6 +159,16 @@ function nextRevision(prior:string) {
   return new Date(Math.max(Date.now(),new Date(prior).getTime()+1)).toISOString();
 }
 export async function callMcpInvoices(sb:SupabaseClient,name:string,args:unknown, context?:Grant) {
+  if(name==="studio_record_invoice_payment") {
+    if(!context) throw new Error("Explicit OAuth payment permission is required.");
+    const a=parsed(payment,args);
+    const {data,error}=await sb.rpc("studio_mcp_record_payment",{
+      p_client:context.clientId,p_grant:context.grantId,p_request:a.request_id,p_invoice:a.id,p_expected:a.expected_updated_at,
+      p_currency:a.currency,p_amount:a.amount,p_date:a.paid_on,p_receipt:a.receipt_id??null,p_reference:a.reference??null,p_preview:a.dry_run,
+    });
+    if(error) throw new Error(error.code==="P0001" ? error.message : "Studio OS could not record this invoice payment.");
+    return data;
+  }
   if(name==="studio_get_invoice") {
     const row=await getInvoice(sb,parsed(id,args).id);
     const memo=checked(await sb.from("studio_mcp_invoice_memos").select("notes,updated_at").eq("invoice_id",row.id).maybeSingle());
