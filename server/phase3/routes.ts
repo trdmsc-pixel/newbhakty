@@ -420,9 +420,9 @@ export function registerPhase3Routes(app: Express) {
     }
   });
 
-  // ---- Import reviewed items (WhatsApp export / paste) ----
+  // ---- Import reviewed items from manual paste ----
   const importSchema = z.object({
-    source: z.enum(["whatsapp", "manual"]).default("whatsapp"),
+    source: z.literal("manual").default("manual"),
     items: z
       .array(
         z.object({
@@ -475,7 +475,7 @@ export function registerPhase3Routes(app: Express) {
             source: body.source,
             sourceRefPrefix: `${body.source}:import:${batchId}`,
             rawText: review.map((c) => c.title).join("\n"),
-            summary: `Imported from ${body.source === "whatsapp" ? "WhatsApp chat" : "paste"}`,
+            summary: "Imported from paste",
             forceReview: true,
           })
         : { created: 0 };
@@ -517,7 +517,7 @@ export function registerPhase3Routes(app: Express) {
     url: z.string().url().max(2000).optional(),
     image_base64: z.string().max(7_000_000).optional(),
     image_mime: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]).optional(),
-    source: z.enum(["whatsapp", "manual", "claude_task", "portal"]).optional().default("manual"),
+    source: z.enum(["manual", "claude_task", "portal"]).optional().default("manual"),
     sender: z.string().max(120).optional(),
     review: z.boolean().optional().default(false),
   });

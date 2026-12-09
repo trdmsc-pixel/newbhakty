@@ -227,7 +227,7 @@ export const AutomationSettings: React.FC = () => {
   if (!cloud) {
     return (
       <section className="sos-card p-6 text-[13px]" style={{ color: "var(--sos-text-2)" }}>
-        Automatic inputs (Gmail, WhatsApp, Shortcuts) need Supabase cloud sync.
+        Automatic inputs (Gmail, Shortcuts) need Supabase cloud sync.
       </section>
     );
   }
@@ -475,7 +475,7 @@ export const AutomationSettings: React.FC = () => {
       {/* Ingest tokens & Shortcuts */}
       <section className="sos-card p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          {sectionTitle(<Smartphone className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />, "Send to Studio OS", "Share WhatsApp messages, screenshots or notes from your phone.")}
+          {sectionTitle(<Smartphone className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />, "Send to Studio OS", "Share links, screenshots or notes from your phone.")}
           <button
             type="button"
             disabled={busy === "token"}
@@ -545,7 +545,7 @@ export const AutomationSettings: React.FC = () => {
               </li>
               <li>Method POST · Header <code>Authorization</code> = <code>Bearer &lt;your token&gt;</code></li>
               <li>
-                Request Body JSON: <code>text</code> = Shortcut Input, <code>source</code> = <code>whatsapp</code>
+                Request Body JSON: <code>text</code> = Shortcut Input, <code>source</code> = <code>manual</code>
               </li>
               <li>Add <strong>Show Notification</strong> with the result’s <code>summary</code>.</li>
             </ol>
@@ -559,7 +559,7 @@ export const AutomationSettings: React.FC = () => {
             </p>
             <ol className="text-[12px] space-y-1.5 list-decimal pl-4" style={{ color: "var(--sos-text-2)" }}>
               <li>Install Studio OS (Chrome menu → Install app).</li>
-              <li>In WhatsApp, long-press a message → Share → Studio OS.</li>
+              <li>Share a note or link → Studio OS.</li>
               <li>Quick Add opens with the text split into tasks — tick and add.</li>
             </ol>
             <p className="text-[12px] pt-1 flex items-center gap-1.5" style={{ color: "var(--sos-text-3)" }}>

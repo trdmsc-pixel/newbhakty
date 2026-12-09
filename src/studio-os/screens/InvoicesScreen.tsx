@@ -7,7 +7,7 @@ import {TransferQueue} from "../components/TransferQueue";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
-import { Ban, Check, ChevronDown, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, MessageCircle, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { isInvoiceId } from "../mcpInvoiceIntent";
 import { ActivePill, EASE, ScreenTransition } from "../motion";
@@ -1150,7 +1150,7 @@ const InvoiceEditor: React.FC<{
 
   const link = row?.public_token ? shareUrl(row.public_token) : "";
   const customerEmail = d.customer.email;
-  const waText = encodeURIComponent(`Hi ${d.customer.displayName || ""}, here is invoice ${row?.number || ""} from ${settings.tradeName || "The Chanting Studio"} for ${money(t.total, d.currency)}: ${link}`);
+  const invoiceShareText = encodeURIComponent(`Hi ${d.customer.displayName || ""}, here is invoice ${row?.number || ""} from ${settings.tradeName || "The Chanting Studio"} for ${money(t.total, d.currency)}: ${link}`);
 
   const pickClient = (id: string) => {
     const c = clients.find((x) => x.id === id);
@@ -1225,11 +1225,8 @@ const InvoiceEditor: React.FC<{
           <Link2 className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />
           <span className="text-[13px] font-mono truncate flex-1 min-w-[200px]" style={{ color: "var(--sos-text-2)" }}>{link}</span>
           <Btn icon={<Copy className="w-4 h-4" />} onClick={() => { navigator.clipboard?.writeText(link); pushToast("Link copied.", "success"); }}>Copy link</Btn>
-          <a className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`https://wa.me/${(d.customer.phone || "").replace(/[^\d]/g, "")}?text=${waText}`} target="_blank" rel="noreferrer">
-            <MessageCircle className="w-4 h-4" /> WhatsApp
-          </a>
           {customerEmail && (
-            <a className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`mailto:${customerEmail}?subject=${encodeURIComponent(`Invoice ${row?.number} — ${settings.tradeName || "The Chanting Studio"}`)}&body=${waText}`}>
+            <a className="h-10 px-4 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`mailto:${customerEmail}?subject=${encodeURIComponent(`Invoice ${row?.number} — ${settings.tradeName || "The Chanting Studio"}`)}&body=${invoiceShareText}`}>
               <Mail className="w-4 h-4" /> Email
             </a>
           )}

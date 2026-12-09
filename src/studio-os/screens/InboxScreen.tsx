@@ -13,7 +13,6 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
-  Upload,
   X,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
@@ -381,7 +380,7 @@ const AutoUpdateRow: React.FC<{ item: InboxItem }> = ({ item }) => {
 // Screen
 // ---------------------------------------------------------------------------
 export const InboxScreen: React.FC = () => {
-  const { setWhatsAppImportOpen, pushToast } = useStudioOS();
+  const { pushToast } = useStudioOS();
   const { pending, autoUpdates, available, loading, refresh, acceptAllHigh } = useInbox();
   const [tab, setTab] = useState<"pending" | "auto">("pending");
   const [syncing, setSyncing] = useState(false);
@@ -413,18 +412,10 @@ export const InboxScreen: React.FC = () => {
             Inbox
           </h1>
           <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-            Email, WhatsApp and website inquiries — sorted into suggestions you approve.
+            Email and website inquiries — sorted into suggestions you approve.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setWhatsAppImportOpen(true)}
-            className="sos-pill-btn h-9 px-4 text-[13px] font-medium border inline-flex items-center gap-1.5"
-            style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }}
-          >
-            <Upload className="w-4 h-4" /> Import WhatsApp chat
-          </button>
           <button
             type="button"
             onClick={syncNow}

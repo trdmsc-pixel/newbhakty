@@ -357,7 +357,7 @@ function priceFromJson(result: any, m: PriceAsk): number | null {
 
 export async function syncModels(serverId: string) {
   const sb = getServiceSupabase()!;
-  const { data: srv } = await sb.from("studio_mcp_servers").select("id,name,url").eq("id", serverId).maybeSingle();
+  const { data: srv } = await sb.from("studio_mcp_servers").select("id,name,url").eq("id", serverId).eq("purpose", "generate").maybeSingle();
   if (!srv) throw Object.assign(new Error("MCP not found."), { status: 404 });
   const via = srv.name;
   const list: any = await mcpCall(serverId, "tools/list", {});
@@ -587,7 +587,7 @@ async function freeQuote(serverId: string, name: string) {
 
 export async function quote(serverId: string, body: { kind: string; prompt?: string; settings?: Record<string, any>; references?: PromptRef[] }) {
   const sb = getServiceSupabase()!;
-  const { data: srv } = await sb.from("studio_mcp_servers").select("name,url").eq("id", serverId).maybeSingle();
+  const { data: srv } = await sb.from("studio_mcp_servers").select("name,url").eq("id", serverId).eq("purpose", "generate").maybeSingle();
   if (!srv) throw Object.assign(new Error("MCP not found."), { status: 404 });
   const prompt = body.prompt || "quote";
   if (body.settings?.free) return freeQuote(serverId, srv.name);

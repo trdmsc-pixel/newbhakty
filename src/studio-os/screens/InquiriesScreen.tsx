@@ -1,11 +1,11 @@
 /**
- * Inquiries — every lead (website form, mail, WhatsApp) in one clean list.
+ * Inquiries — every lead (website form and mail) in one clean list.
  * A lead is a project in status "lead". From here: reply, convert it into a
  * real client project (with portal access), or archive it.
  */
 import React, { useState } from "react";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
-import { ArrowRight, Archive, CheckCircle2, Mail, MessageCircle, Phone, Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, Archive, CheckCircle2, Mail, Phone, Search, Sparkles, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { INQUIRY_SEEN_KEY, useInquiries, type InquiryTab as Tab } from "../inquiries";
 import { CredentialsModal, PortalLoginModal, type PortalLogin } from "../components/ClientManager";
@@ -122,7 +122,6 @@ export const InquiriesScreen: React.FC = () => {
           const expanded = openId === r.project.id;
           const name = r.contact?.name || r.client?.name || "Unknown";
           const org = r.client?.organisation && r.client.organisation !== name ? r.client.organisation : "";
-          const wa = (r.contact?.whatsapp || r.contact?.phone || "").replace(/[^\d]/g, "");
           return (
             <div key={r.project.id} className="sos-card p-4 sm:p-5">
               <button type="button" onClick={() => setOpenId(expanded ? null : r.project.id)} className="w-full text-left flex items-start gap-4">
@@ -163,11 +162,6 @@ export const InquiriesScreen: React.FC = () => {
                   {r.contact?.phone && (
                     <a className={btn} style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`tel:${r.contact.phone}`}>
                       <Phone className="w-4 h-4" /> {r.contact.phone}
-                    </a>
-                  )}
-                  {wa.length >= 10 && (
-                    <a className={btn} style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">
-                      <MessageCircle className="w-4 h-4" /> WhatsApp
                     </a>
                   )}
                   <span className="flex-1" />

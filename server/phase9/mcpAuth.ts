@@ -146,7 +146,7 @@ async function accessTokenFor(serverId: string): Promise<Auth | null> {
   const sb = getServiceSupabase();
   if (!sb) return null;
   const [{ data: srv }, { data: c }] = await Promise.all([
-    sb.from("studio_mcp_servers").select("url").eq("id", serverId).maybeSingle(),
+    sb.from("studio_mcp_servers").select("url").eq("id", serverId).eq("purpose", "generate").maybeSingle(),
     sb.from("studio_mcp_connections").select("api_key_sealed,api_key_header").eq("server_id", serverId).maybeSingle(),
   ]);
   const k = unseal(c?.api_key_sealed);
@@ -159,7 +159,7 @@ async function oauthTokenFor(serverId: string): Promise<{ token: string; url: st
   const sb = getServiceSupabase();
   if (!sb) return null;
   const [{ data: srv }, { data: c }] = await Promise.all([
-    sb.from("studio_mcp_servers").select("url").eq("id", serverId).maybeSingle(),
+    sb.from("studio_mcp_servers").select("url").eq("id", serverId).eq("purpose", "generate").maybeSingle(),
     sb.from("studio_mcp_connections").select("*").eq("server_id", serverId).maybeSingle(),
   ]);
   if (!srv || !c?.access_token_sealed) return null;
@@ -244,7 +244,7 @@ export function registerMcpAuthRoutes(app: Express) {
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
     const serverId = String(req.body?.server_id || "");
-    const { data: srv } = await sb.from("studio_mcp_servers").select("id,url,name").eq("id", serverId).maybeSingle();
+    const { data: srv } = await sb.from("studio_mcp_servers").select("id,url,name").eq("id", serverId).eq("purpose", "generate").maybeSingle();
     if (!srv) return res.status(404).json({ error: "MCP not found." });
     try {
       const meta = await discover(srv.url);
@@ -301,6 +301,8 @@ export function registerMcpAuthRoutes(app: Express) {
     const { data: st } = await sb.from("studio_mcp_oauth_states").select("*").eq("state", state).maybeSingle();
     if (st) await sb.from("studio_mcp_oauth_states").delete().eq("state", state);
     if (!st || Date.now() - new Date(st.created_at).getTime() > 15 * 60_000) return res.status(400).send(closePage({ ok: false, error: "Sign-in link expired — try again." }));
+    const { data: server } = await sb.from("studio_mcp_servers").select("id").eq("id", st.server_id).eq("purpose", "generate").maybeSingle();
+    if (!server) return res.status(404).send(closePage({ ok: false, error: "MCP not found." }));
     if (req.query.error) return res.send(closePage({ ok: false, server_id: st.server_id, error: String(req.query.error_description || req.query.error) }));
     const { data: c } = await sb.from("studio_mcp_connections").select("*").eq("server_id", st.server_id).maybeSingle();
     try {
@@ -334,9 +336,12 @@ export function registerMcpAuthRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
+    const serverId = String(req.body?.server_id || "");
+    const { data: server } = await sb.from("studio_mcp_servers").select("id").eq("id", serverId).eq("purpose", "generate").maybeSingle();
+    if (!server) return res.status(404).json({ error: "MCP not found." });
     await sb.from("studio_mcp_connections").update({
       access_token_sealed: null, refresh_token_sealed: null, expires_at: null, account_label: null, connected_at: null, last_error: null, updated_at: new Date().toISOString(),
-    }).eq("server_id", String(req.body?.server_id || ""));
+    }).eq("server_id", serverId);
     res.json({ ok: true });
   });
 
@@ -347,7 +352,7 @@ export function registerMcpAuthRoutes(app: Express) {
     if (!sb) return res.status(503).json({ error: "Not configured." });
     const serverId = String(req.body?.server_id || "");
     const remove = req.body?.remove === true;
-    const { data: srv } = await sb.from("studio_mcp_servers").select("id,url").eq("id", serverId).maybeSingle();
+    const { data: srv } = await sb.from("studio_mcp_servers").select("id,url").eq("id", serverId).eq("purpose", "generate").maybeSingle();
     if (!srv) return res.status(404).json({ error: "MCP not found." });
     if (remove) {
       await sb.from("studio_mcp_connections").update({ api_key_sealed: null, api_key_hint: null, api_key_header: null, api_key_set_at: null, updated_at: new Date().toISOString() }).eq("server_id", serverId);
@@ -374,7 +379,7 @@ export function registerMcpAuthRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
-    const { data } = await sb.from("studio_mcp_connections").select("server_id,account_label,connected_at,expires_at,refresh_token_sealed,access_token_sealed,last_error,api_key_sealed,api_key_hint,api_key_header,api_key_set_at");
+    const { data } = await sb.from("studio_mcp_connections").select("server_id,account_label,connected_at,expires_at,refresh_token_sealed,access_token_sealed,last_error,api_key_sealed,api_key_hint,api_key_header,api_key_set_at,studio_mcp_servers!inner(purpose)").eq("studio_mcp_servers.purpose", "generate");
     res.json({
       connections: (data || []).map((c: any) => {
         const expired = c.expires_at && new Date(c.expires_at).getTime() < Date.now() && !c.refresh_token_sealed;

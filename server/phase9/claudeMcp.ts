@@ -182,7 +182,7 @@ const TOOLS = [
         notes: str("What matters about this client (relationship, preferences, history)"),
         contacts: {
           type: "array",
-          items: { type: "object", properties: { name: str("Full name"), email: str("Email"), phone: str("Phone / WhatsApp"), role: str("Role, e.g. Marketing head") } },
+          items: { type: "object", properties: { name: str("Full name"), email: str("Email"), phone: str("Phone"), role: str("Role, e.g. Marketing head") } },
         },
       },
     },
@@ -884,7 +884,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
 
     case "sync_mcp_models": {
       const q = norm(a.studio);
-      const { data: servers } = await sb.from("studio_mcp_servers").select("id, name, url");
+      const { data: servers } = await sb.from("studio_mcp_servers").select("id, name, url").eq("purpose", "generate");
       const srv = (servers || []).find((x: any) => norm(x.name) === q || x.url === a.studio) || (servers || []).find((x: any) => norm(x.name).includes(q) || norm(x.url).includes(q));
       if (!srv) throw new Error(`No studio "${a.studio}" — see list_studios`);
       const ints = (v: any) => (Array.isArray(v) ? v.map((n) => parseInt(n, 10)).filter((n) => n > 0 && n <= 120) : null);

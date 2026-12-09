@@ -598,7 +598,7 @@ export function registerPromptGenerateRoutes(app: Express) {
     let viaMcp: string | null = null;
     {
       const base = (h: string) => h.toLowerCase().split(".").slice(-2).join(".");
-      const { data: all } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true);
+      const { data: all } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true).eq("purpose", "generate");
       const srv = (all || []).find((x: any) => { try { return base(new URL(x.url).hostname) === base(start.hostname); } catch { return false; } });
       const id = start.pathname.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0]
         || start.pathname.split("/").filter(Boolean).pop() || "";

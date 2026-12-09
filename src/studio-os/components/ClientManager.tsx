@@ -137,7 +137,7 @@ export const ClientFormModal: React.FC<{
     is_confidential: client?.is_confidential || false,
     notes: client?.notes || "",
   }));
-  const [ct, setCt] = useState({ name: "", email: "", phone: "", whatsapp: "", role: "" });
+  const [ct, setCt] = useState({ name: "", email: "", phone: "", role: "" });
   // Billing details used on invoices (stored on this client).
   const [bill, setBill] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -224,9 +224,9 @@ export const ClientFormModal: React.FC<{
                 <Field label="Name"><input value={ct.name} onChange={(e) => setCt({ ...ct, name: e.target.value })} placeholder="Contact person" className={inputCls} style={inputStyle} /></Field>
                 <Field label="Role"><input value={ct.role} onChange={(e) => setCt({ ...ct, role: e.target.value })} placeholder="Producer, Marketing lead…" className={inputCls} style={inputStyle} /></Field>
                 <Field label="Email" hint="Optional — enables email updates and email sign-in."><input type="email" value={ct.email} onChange={(e) => setCt({ ...ct, email: e.target.value })} className={inputCls} style={inputStyle} /></Field>
-                <Field label="Phone / WhatsApp"><input value={ct.phone} onChange={(e) => {
+                <Field label="Phone"><input value={ct.phone} onChange={(e) => {
                   const phone = e.target.value;
-                  setCt({ ...ct, phone, whatsapp: phone });
+                  setCt({ ...ct, phone });
                   // A new client's zone follows the first contact's country code until you pick one yourself.
                   const tz = timezoneFromPhone(phone);
                   if (tz && f.timezone === "Asia/Kolkata") set("timezone", tz);
@@ -289,7 +289,6 @@ export const ContactFormModal: React.FC<{
           <Field label="Role"><input value={ct.role} onChange={(e) => setCt({ ...ct, role: e.target.value })} className={inputCls} style={inputStyle} /></Field>
           <Field label="Email" hint={contact?.has_portal_login ? "Changing it also changes their sign-in email." : "Optional."}><input type="email" value={ct.email} onChange={(e) => setCt({ ...ct, email: e.target.value })} className={inputCls} style={inputStyle} /></Field>
           <Field label="Phone"><input value={ct.phone} onChange={(e) => setCt({ ...ct, phone: e.target.value })} className={inputCls} style={inputStyle} /></Field>
-          <Field label="WhatsApp"><input value={ct.whatsapp} onChange={(e) => setCt({ ...ct, whatsapp: e.target.value })} className={inputCls} style={inputStyle} /></Field>
         </div>
         {!editing && <PortalAccessFields value={portal} onChange={setPortal} email={ct.email} />}
         <Actions busy={busy} label={editing ? "Save" : "Add contact"} onCancel={onClose} />

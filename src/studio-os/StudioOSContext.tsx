@@ -134,8 +134,6 @@ interface StudioOSContextValue {
   setQuickAddOpen: (open: boolean) => void;
   quickAddPrefill: string;
   openQuickAdd: (prefill?: string) => void;
-  whatsAppImportOpen: boolean;
-  setWhatsAppImportOpen: (open: boolean) => void;
   reloadFromCloud: () => Promise<void>;
   newProjectOpen: boolean;
   setNewProjectOpen: (open: boolean) => void;
@@ -194,7 +192,6 @@ const ROUTE_SLUGS: Record<Exclude<StudioRoute, "project_detail">, string> = {
   inbox: "inbox",
   mail: "mail",
   drive: "drive",
-  whatsapp: "whatsapp",
   projects: "projects",
   pipeline: "pipeline",
   board: "tasks/board",
@@ -299,7 +296,6 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [searchQuery, setSearchQuery] = useState("");
   const [quickAddOpen, setQuickAddOpenRaw] = useState(false);
   const [quickAddPrefill, setQuickAddPrefill] = useState("");
-  const [whatsAppImportOpen, setWhatsAppImportOpen] = useState(false);
   const setQuickAddOpen = useCallback((open: boolean) => {
     if (!open) setQuickAddPrefill("");
     setQuickAddOpenRaw(open);
@@ -1287,8 +1283,6 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setQuickAddOpen,
     quickAddPrefill,
     openQuickAdd,
-    whatsAppImportOpen,
-    setWhatsAppImportOpen,
     reloadFromCloud,
     newProjectOpen,
     setNewProjectOpen,

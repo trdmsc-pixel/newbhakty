@@ -3,7 +3,6 @@ import { studioApi } from "../api";
 import { AutomationSettings } from "../components/AutomationSettings";
 import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
 import { getMcpConsentId } from "../mcpConsent";
-import { WhatsAppConnect } from "../components/WhatsAppConnect";
 import { DataExport, MoneySettings, TeamSettings } from "../components/OwnerSettings";
 import {
   Bell,
@@ -403,7 +402,6 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
       <MoneySettings />
 
       {/* Phase 3 — Automatic inputs */}
-      <WhatsAppConnect />
       <AutomationSettings />
 
       {/* Studio Holidays Manager (IN + US + AR + GLOBAL) */}

@@ -61,12 +61,10 @@ const InquiriesScreen = lazy(() => import("./screens/InquiriesScreen").then((m) 
 const ClientsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.ClientsScreen })));
 const SettingsScreen = lazy(() => import("./screens/SecondaryScreens").then((m) => ({ default: m.SettingsScreen })));
 import { QuickAddModal } from "./components/QuickAddModal";
-import { WhatsAppImportModal } from "./components/WhatsAppImportModal";
 import { ClientPulseProvider, useClientPulse } from "./components/ClientPulse";
 import { ClientFeedbackProvider, FeedbackBadge, useClientFeedback } from "./components/ClientFeedbackContext";
 const ClientFeedbackScreen = lazy(() => import("./screens/ClientFeedbackScreen"));
 import { StudioBell } from "./components/StudioBell";
-const WhatsAppScreen = lazy(() => import("./screens/WhatsAppScreen").then((m) => ({ default: m.WhatsAppScreen })));
 const DriveScreen = lazy(() => import("./components/GoogleDrive").then((m) => ({ default: m.DriveScreenView })));
 const MailScreen = lazy(() => import("./screens/MailScreen").then((m) => ({ default: m.MailScreen })));
 const StudioCopilot = lazy(() => import("./components/StudioCopilot").then((m) => ({ default: m.StudioCopilot })));
@@ -358,7 +356,6 @@ const StudioOSShell: React.FC<{
     { group: "My work", id: "workspace", label: "Workspace", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "table", label: "Tasks", matches: ["board", "table"], icon: <Kanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "mail", label: "Mail", icon: <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: mailCount > 0 ? String(mailCount) : undefined },
-    { group: "My work", id: "whatsapp", label: "WhatsApp", icon: <MessageCircle className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "drive", label: "Drive", icon: <HardDrive className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Productions — projects and clients
     { group: "Productions", id: "projects", label: "Projects", matches: ["projects", "pipeline", "timeline", "project_detail"], icon: <FolderKanban className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: projectsUnread > 99 ? "99+" : projectsUnread ? String(projectsUnread) : undefined, urgent: projectsUnread > 0 },
@@ -372,7 +369,7 @@ const StudioOSShell: React.FC<{
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
   ];
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "whatsapp", "drive", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
+  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "drive", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -654,7 +651,6 @@ const StudioOSShell: React.FC<{
             {route === "money" && (isOwner ? <MoneyScreen /> : <TodayScreen />)}
             {route === "mail" && (isOwner ? <MailScreen /> : <TodayScreen />)}
             {route === "drive" && (isOwner ? <DriveScreen /> : <TodayScreen />)}
-            {route === "whatsapp" && (isOwner ? <WhatsAppScreen /> : <TodayScreen />)}
             </ScreenTransition>
             </Suspense>
           </main>
@@ -835,7 +831,6 @@ const StudioOSShell: React.FC<{
       {/* Modals & Evening Shutdown Ritual */}
       <QuickAddModal />
       <UpdateBanner />
-      <WhatsAppImportModal />
       <NewProjectModal />
       <EveningShutdownModal />
       <StudioClosedOverlay />

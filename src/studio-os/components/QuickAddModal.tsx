@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SheetModal } from "../motion";
-import { Calendar, Clock, Folder, Loader2, Mic, Sparkles, Tag, Upload, UserCheck, Wand2, X } from "lucide-react";
+import { Calendar, Clock, Folder, Loader2, Mic, Sparkles, Tag, UserCheck, Wand2, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { parseQuickAdd } from "../nlParser";
 import { PriorityBadge, TaskStatusChip } from "./StatusChip";
@@ -26,7 +26,6 @@ export const QuickAddModal: React.FC = () => {
     addTask,
     pushToast,
     reloadFromCloud,
-    setWhatsAppImportOpen,
     supabaseSyncStatus,
     viewer,
     members,
@@ -357,16 +356,6 @@ export const QuickAddModal: React.FC = () => {
                 <div className="flex items-center gap-3 text-[12px]" style={{ color: "var(--sos-text-3)" }}>
                   <button type="button" onClick={() => setMultiText(input)} className="inline-flex items-center gap-1 hover:underline">
                     <Wand2 className="w-3.5 h-3.5" /> Paste a message
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickAddOpen(false);
-                      setWhatsAppImportOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 hover:underline"
-                  >
-                    <Upload className="w-3.5 h-3.5" /> WhatsApp .txt
                   </button>
                 </div>
               </div>
