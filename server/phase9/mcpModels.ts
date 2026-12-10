@@ -64,11 +64,13 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
     if (!hasModelish) return;
     const f: Found = out.get(id) || { model_id: id, via };
     f.label ||= [v.label, v.display_name, v.name, v.title].find((x) => typeof x === "string" && x.length < 60);
-    const k = kindOf(String(v.type || v.kind || v.category || "").toLowerCase()) || kindHint;
+    const k = kindOf(String(v.output_type || v.type || v.kind || v.category || "").toLowerCase()) || kindHint;
     if (k) f.kind = k;
     const durs = v.durations || v.duration_options || v.allowed_durations || v.duration?.options;
     if (Array.isArray(durs)) f.duration_options = durs.map(num).filter((n): n is number => !!n);
-    const dmin = num(v.duration_min ?? v.min_duration ?? v.duration?.min), dmax = num(v.duration_max ?? v.max_duration ?? v.duration?.max);
+    const durationParam = Array.isArray(v.parameters) ? v.parameters.find((p: any) => p?.name === "duration") : undefined;
+    const dmin = num(v.duration_min ?? v.min_duration ?? v.duration_range?.min ?? v.duration?.min ?? durationParam?.min);
+    const dmax = num(v.duration_max ?? v.max_duration ?? v.duration_range?.max ?? v.duration?.max ?? durationParam?.max);
     if (dmin) f.duration_min = dmin;
     if (dmax) f.duration_max = dmax;
     const res = v.resolutions || v.qualities || v.resolution?.options || v.resolution?.enum;
@@ -80,6 +82,27 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
       if (tier) f.resolutions = tier.options.map(String).slice(0, 10);
       const dur = ps.find((x: any) => x.name === "duration");
       if (dur && !f.duration_options) f.duration_options = dur.options.map(num).filter((n: any): n is number => !!n);
+    }
+    if (Array.isArray(v.medias)) {
+      // A provider can describe reference roles separately from its media object type.
+      const limits: Record<string, number> = {};
+      let frames = false;
+      for (const m of v.medias) {
+        const slots = [m?.name, ...(Array.isArray(m?.roles) ? m.roles : [])].map((x) => String(x || "").toLowerCase());
+        const max = num(m?.max);
+        if (slots.some((x) => /^(start|end)_(frame|image)$/.test(x))) frames = true;
+        for (const k of ["image", "video", "audio"]) {
+          const validSlot = (x: string) => x === k || x === k + "_references" || x === "reference_" + k;
+          if (!slots.some(validSlot)) continue;
+          // Higgsfield groups mixed reference types into one field, with separate bounds in its role descriptions.
+          const roleText = String(m?.description || "").split("|").find((part) => part.trim().toLowerCase().startsWith(k + "_references"));
+          const perRole = num(roleText?.match(/\bmax\s+(\d+)/i)?.[1]);
+          const bound = perRole ?? (slots.filter((x) => /^(?:image|video|audio)(?:_references)?$/.test(x)).length <= 1 ? max : undefined);
+          if (bound != null && bound >= 0) limits[k] = Math.max(limits[k] ?? 0, bound);
+        }
+      }
+      if (Object.keys(limits).length) f.limits = limits;
+      if (frames) f.frames = true;
     }
     const ar = v.aspect_ratios || v.aspectRatios || v.aspect_ratio?.options || v.aspect_ratio?.enum;
     if (Array.isArray(ar)) f.aspect_ratios = ar.map(String).slice(0, 12);
@@ -94,6 +117,43 @@ export function modelsFromResult(result: any, kindHint: "video" | "image" | null
     out.set(id, f);
   });
   return [...out.values()];
+}
+
+/** Read an advertised paginated catalog, without treating a partial response as exhaustive. */
+export async function readPagedModelCatalog(
+  call: (args: Record<string, unknown>) => Promise<any>,
+  args: Record<string, unknown>,
+  kind: "video" | "image" | null,
+  via: string,
+) {
+  const models: Found[] = [];
+  const seen = new Set<string>();
+  let after: string | undefined;
+  const stop = (error: string) => ({ models, complete: false, error });
+  for (let page = 0; page < 8; page++) {
+    try {
+      const out = await call(after ? { ...args, after } : args);
+      const data = payloads(out);
+      const invalid = data.find((p) => p?.error || p?.status === "error");
+      if (out?.isError || invalid) return stop("Provider rejected a catalog page.");
+      const envelope = data.find((p) => Array.isArray(p?.items));
+      if (!envelope) return stop("Provider did not return a catalog page.");
+      const rows = modelsFromResult(out, kind, via);
+      models.push(...rows);
+      const next = data.map((p) => p?.next_page_token).find((x) => typeof x === "string" && x.length);
+      if (!next) {
+        return data.some((p) => p?.has_more === true)
+          ? stop("Provider reports more models but returned no cursor.")
+          : { models, complete: true };
+      }
+      if (seen.has(next)) return stop("Provider repeated a catalog cursor.");
+      seen.add(next);
+      after = next;
+    } catch (e: any) {
+      return stop(String(e?.message || "Catalog request failed."));
+    }
+  }
+  return stop("Catalog pagination reached its per-sync limit.");
 }
 
 /** YAML/TOON-style text catalogs (Magnific): "models[52]:\n  - slug: x\n    name: X\n    durations[3]: 5,8,10 …" */
@@ -396,10 +456,34 @@ export async function syncModels(serverId: string) {
   }
   // 1) other catalog tools — only when capabilities gave nothing; never app/template/audio/asset catalogs
   // Main video/image catalogs first (Magnific has 300+ tools: video_models_list must not lose out to retouch/upscale lists).
+  // Prefer the explicit paginated catalog over older explore/price tools that return a subset.
+  const runCatalogs = !found.size && !rw;
+  const hasCursor = (t: any) => t.inputSchema?.properties?.after;
+  const paged = runCatalogs
+    ? tools.find((t) => t.name === "models_list" && hasCursor(t))
+      || tools.find((t) => t.name === "models_explore" && hasCursor(t) && t.inputSchema?.properties?.action?.enum?.includes("list"))
+    : null;
+  let partialCatalog = false;
+  if (paged) {
+    const scans = await Promise.all(catalogCalls(paged).slice(0, 2).map(async (args) => {
+      const maxLimit = num(paged.inputSchema?.properties?.limit?.maximum);
+      const pageArgs = maxLimit ? { ...args, limit: Math.min(60, maxLimit) } : args;
+      const result = await readPagedModelCatalog((page) => mcpCall(serverId, paged.name, page), pageArgs, (args.type as any) || null, via);
+      return { args, ...result };
+    }));
+    for (const result of scans) {
+      result.models.forEach(add);
+      report.catalog_tools.push(`${paged.name}${JSON.stringify(result.args)} → ${result.models.length}`);
+      if (!result.complete) {
+        partialCatalog = true;
+        report.errors.push(`${paged.name}: ${result.error}`);
+      }
+    }
+  }
   const rank = (n: string) => (/^(videos?|images?)_models?_list$|^list_(video|image)_models$/i.test(n) ? 0 : /(video|image)/i.test(n) && /list|explore|catalog/i.test(n) ? 1 : 2);
-  const catalogs = found.size ? [] : tools
-    .filter((t) => /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import|mini_app|template|audio|voice|music|studio|banner|asset|retouch|upscale|modify|speak|models3d|_show$|_settings$|agent_/i.test(t.name))
-    .sort((a, b) => rank(a.name) - rank(b.name)).slice(0, 4);
+  const catalogs = !runCatalogs ? [] : tools
+    .filter((t) => t !== paged && /model|catalog|feature|pricing|price|explore/i.test(t.name) && !isGenTool(t.name.toLowerCase()) && !/upload|delete|train|import|mini_app|template|audio|voice|music|studio|banner|asset|retouch|upscale|modify|speak|models3d|_show$|_settings$|agent_/i.test(t.name))
+    .sort((a, b) => rank(a.name) - rank(b.name)).slice(0, paged ? 3 : 4);
   for (const t of catalogs) {
     for (const args of catalogCalls(t).slice(0, 2)) {
       try {
@@ -510,7 +594,7 @@ export async function syncModels(serverId: string) {
     }
   }
   let removed = 0;
-  if (found.size) {
+  if (found.size && !partialCatalog) {
     const stale = (existing || []).filter((r: any) => r.source === "mcp" && !found.has(r.model_id)).map((r: any) => r.model_id);
     if (stale.length) { await sb.from("studio_mcp_models").delete().eq("server_id", serverId).eq("source", "mcp").in("model_id", stale); removed = stale.length; }
   }
