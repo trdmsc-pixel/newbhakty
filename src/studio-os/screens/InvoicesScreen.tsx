@@ -7,7 +7,7 @@ import {TransferQueue} from "../components/TransferQueue";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
-import { Ban, Check, ChevronDown, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Wallet, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Copy, Pencil, Palette, Download, ExternalLink, FileText, Link2, Loader2, Mail, Plus, Receipt, Save, Search, Settings2, Sparkles, Trash2, Upload, Wallet, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { isInvoiceId } from "../mcpInvoiceIntent";
 import { ActivePill, EASE, ScreenTransition } from "../motion";
@@ -28,6 +28,7 @@ import {
   setInvoiceProjects,
   shareInvoice,
   importInvoiceGen,
+  importInvoiceDocument,
   loadClientBilling,
   saveClientBilling,
   type ClientBilling,
@@ -48,6 +49,7 @@ import {
   type ServiceRow,
 } from "../../invoicing/api";
 import type { InvoiceData, InvoiceLineData, SettingsData } from "../../invoicing/types";
+import { analyzeInvoice, type ParsedInvoice } from "../../invoicing/importInvoice";
 import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askChoice, askConfirm, askPrompt } from "../../components/ConfirmDialog";
@@ -290,6 +292,7 @@ interface Draft {
   amountPaid: number;
   internalNotes: string;
   printedTemplateOverrides?: PrintedTemplateOverrides;
+  originatingImport?: { filename: string; sha256?: string; printedTotal: number | null; warnings: string[] };
 }
 
 const blankLine = (s: Partial<SettingsData>): InvoiceLineData => ({
@@ -350,7 +353,7 @@ function draftFromRow(r: InvoiceRow, links: Record<string, string[]> = {}): Draf
     clientId: r.client_id || "",
     projectIds: links[r.id]?.length ? links[r.id] : r.project_id ? [r.project_id] : [],
     issueDate: r.issue_date,
-    dueDate: r.due_date || r.issue_date,
+    dueDate: r.due_date || (r.origin === "external" ? "" : r.issue_date),
     currency: r.currency,
     fxRate: Number(r.fx_rate) || 1,
     fxSource: d.fxRateSource || "manual",
@@ -418,6 +421,7 @@ function toDoc(d: Draft, s: Partial<SettingsData>, frozen?: InvoiceRow | null) {
     },
     t
   );
+  if ((d.originatingImport || frozen?.origin === "external") && !d.dueDate) doc.dueDate = "";
   (doc as any).internalNotes = d.internalNotes || null;
   (doc as any).theme = d.theme || (s as any).invoiceTheme || "classic";
   (doc as any).meta = { gstRate: d.gstRate, tdsPct: d.tdsPct, roundOff: d.roundOff, taxModeAuto: d.taxModeAuto, printedTemplateOverrides: d.printedTemplateOverrides } satisfies EditorMeta;
@@ -436,7 +440,7 @@ type Filter = "all" | "draft" | "unpaid" | "paid" | "cancelled";
 
 export const InvoicesScreen: React.FC = () => {
   useMoneyHidden();
-  const { clients, projects, gates, pushToast, reloadFromCloud } = useStudioOS();
+  const { clients, projects, gates, pushToast, reloadFromCloud, viewer } = useStudioOS();
   const [tab, setTab] = useState<Tab>("invoices");
   const [rows, setRows] = useState<InvoiceRow[]>([]);
   const [settings, setSettings] = useState<Partial<SettingsData>>({});
@@ -455,6 +459,7 @@ export const InvoicesScreen: React.FC = () => {
   const [links, setLinks] = useState<Record<string, string[]>>({});
   const [allocSum, setAllocSum] = useState<Record<string, { bank: number; recorded: number }>>({});
   const [autoOpen, setAutoOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -530,6 +535,27 @@ export const InvoicesScreen: React.FC = () => {
     },
     [clients, projects, rows, settings, billing]
   );
+
+  const reviewImport = (parsed: ParsedInvoice, filename: string, sha256?: string) => {
+    const base = newDraft({ clientId: parsed.clientId });
+    const lines = parsed.lines.map((line, i) => ({ ...blankLine(settings), ...line, position: i + 1 }));
+    const draft: Draft = {
+      ...base, number: parsed.number || null, projectIds: parsed.projectIds,
+      issueDate: parsed.issueDate, dueDate: parsed.dueDate, currency: parsed.currency,
+      fxRate: parsed.fxRate || 0, fxSource: parsed.currency === "INR" ? "identity" : "manual",
+      customer: { ...base.customer, ...(!parsed.clientId ? { country: "" } : {}), ...parsed.customer },
+      lines: lines.length ? lines : [blankLine(settings)],
+      taxMode: parsed.taxMode, taxModeAuto: false, gstRate: parsed.gstRate,
+      discountType: parsed.discountType, discountValue: parsed.discountValue, otherCharges: parsed.otherCharges,
+      roundOff: parsed.roundOff, tdsPct: parsed.tdsPct, notes: parsed.notes, terms: parsed.terms, declaration: parsed.declaration,
+      placeOfSupply: parsed.placeOfSupply || base.placeOfSupply,
+      printedTemplateOverrides: { notes: true, terms: true, declaration: true },
+      originatingImport: { filename, sha256, printedTotal: parsed.printedTotal, warnings: parsed.warnings },
+    };
+    setImportOpen(false);
+    setEditKey((k) => k + 1);
+    setEditing({ draft, row: null });
+  };
 
   // "Generate Invoice" buttons elsewhere leave an intent (optionally a project) for this screen.
   useEffect(() => {
@@ -676,12 +702,22 @@ export const InvoicesScreen: React.FC = () => {
               Save settings
             </Btn>
           )}
+          {tab === "invoices" && viewer.isOwner && (
+            <Btn icon={<Upload className="w-4 h-4" />} disabled={loading || !!error} onClick={() => setImportOpen(true)}>Import invoice</Btn>
+          )}
           <Btn tone="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
             New invoice
           </Btn>
         </div>
       </div>
 
+      <AnimatePresence>
+        {importOpen && <InvoiceImportDialog
+          close={() => setImportOpen(false)}
+          analyze={(text) => analyzeInvoice(text, clients, projects, billing)}
+          onReview={reviewImport}
+        />}
+      </AnimatePresence>
       {tab==="invoices" && <TransferQueue invoices={rows} refresh={refresh}/>}
       {error && (
         <div className="sos-card p-4 text-[14px]" style={{ color: "#B42318" }}>
@@ -862,6 +898,59 @@ export const InvoicesScreen: React.FC = () => {
   );
 };
 
+const InvoiceImportDialog: React.FC<{
+  close: () => void;
+  analyze: (text: string) => ParsedInvoice;
+  onReview: (parsed: ParsedInvoice, name: string, hash?: string) => void;
+}> = ({ close, analyze, onReview }) => {
+  const [file, setFile] = useState<File | undefined>();
+  const [pasted, setPasted] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const read = async (manual = false) => {
+    setError("");
+    setBusy("Reading invoice…");
+    try {
+      const digest = file && await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const hash = digest ? Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") : undefined;
+      let text = pasted.trim();
+      if (!manual && !text && file) {
+        const { readInvoiceFile } = await import("../../invoicing/readInvoiceFile");
+        text = await readInvoiceFile(file, setBusy);
+      }
+      if (!manual && !text.trim()) throw new Error("No text was read. Paste the invoice text or open a blank import to enter it manually.");
+      onReview(analyze(text), file?.name || (manual ? "Manual entry" : "Pasted invoice text"), hash);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not read the invoice. Paste its text to continue.");
+    } finally { setBusy(""); }
+  };
+  return <Modal onClose={() => !busy && close()} className="max-w-xl max-h-[90vh] overflow-y-auto p-5 md:p-6 space-y-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="invoice-import-title" className="space-y-4">
+      <div className="flex justify-between items-start gap-3">
+        <div><h2 id="invoice-import-title" className="sos-display text-xl font-semibold">Import an existing invoice</h2>
+          <p className="text-sm" style={{color:"var(--sos-text-2)"}}>Review the detected fields before keeping the original invoice number. Nothing is sent to the client.</p></div>
+        <Btn tone="ghost" onClick={close} disabled={!!busy} aria-label="Close import" icon={<X className="w-4 h-4" />} />
+      </div>
+      <Field label="Invoice file" hint="One PDF or JPG, PNG, or WebP up to 20 MB. Text and scans are read locally in your browser.">
+        <input type="file" aria-label="Invoice file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={!!busy} className="w-full text-sm" onChange={e=>{
+          const next=e.target.files?.[0];
+          if (next && next.size>20*1024*1024) {setError("Choose a file under 20 MB.");setFile(undefined);return;}
+          setFile(next);setError("");
+        }} />
+      </Field>
+      <Field label="Or paste invoice text" hint="Useful if the document layout or scan is hard to read.">
+        <textarea aria-label="Invoice text" className={areaCls} style={inputStyle} value={pasted} maxLength={60000} rows={4} disabled={!!busy} onChange={e=>setPasted(e.target.value)} />
+      </Field>
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+      {busy && <p role="status" className="text-sm">{busy}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Btn onClick={() => void read(true)} disabled={!!busy}>Enter manually</Btn>
+        <Btn tone="primary" onClick={() => void read()} disabled={!!busy||(!file&&!pasted.trim())}>Detect &amp; review</Btn>
+      </div>
+    </div>
+  </Modal>;
+};
+
 // ─────────────────────────────────────────────── editor
 const InvoiceEditor: React.FC<{
   initial: Draft;
@@ -880,7 +969,7 @@ const InvoiceEditor: React.FC<{
 }> = ({ initial, row, startEditing, settings, services, clients, projects, allRows, billing, onClose, onSaved, onDuplicate, pushToast }) => {
   const [d, setD] = useState<Draft>(initial);
   const [busy, setBusy] = useState("");
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(!!initial.originatingImport);
   const [previewUrl, setPreviewUrl] = useState("");
   const [allocs, setAllocs] = useState<InvoiceAllocation[]>([]);
   const [payOpen, setPayOpen] = useState(false);
@@ -915,13 +1004,13 @@ const InvoiceEditor: React.FC<{
 
   // Live FX for foreign-currency invoices (for INR reporting; the PDF prints the billed currency).
   useEffect(() => {
-    if (locked) return;
+    if (locked || d.originatingImport || row?.origin === "external") return;
     let on = true;
     fetchFxRate(d.currency).then((r) => on && setD((p) => (p.currency === d.currency ? { ...p, fxRate: r.rate, fxSource: r.source } : p)));
     return () => {
       on = false;
     };
-  }, [d.currency, locked]);
+  }, [d.currency, locked, !!d.originatingImport, row?.origin]);
 
   useEffect(() => {
     if (row?.id && row.number) listInvoiceAllocations(row.id).then(setAllocs).catch(() => {});
@@ -956,7 +1045,7 @@ const InvoiceEditor: React.FC<{
     client_id: d.clientId || null,
     project_id: d.projectIds[0] || null,
     issue_date: d.issueDate,
-    due_date: d.dueDate,
+    due_date: d.dueDate || null,
     currency: d.currency,
     fx_rate: d.fxRate,
     total: t.total,
@@ -970,9 +1059,33 @@ const InvoiceEditor: React.FC<{
     if (!d.customer.displayName && !d.customer.companyName) return "Add the client's name.";
     if (!d.lines.length || d.lines.every((l) => !l.name.trim())) return "Add at least one line item.";
     if (d.lines.some((l) => l.name.trim() && !(Number(l.rate) > 0))) return "Every line needs a rate.";
-    if (d.dueDate < d.issueDate) return "Due date is before the invoice date.";
+    if (d.dueDate && d.dueDate < d.issueDate) return "Due date is before the invoice date.";
     if (d.taxMode !== "EXPORT_LUT" && d.taxMode !== "NONE" && d.customer.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i.test(d.customer.gstin)) return "The client GSTIN doesn't look valid (15 characters, e.g. 07ABCDE1234F1Z5).";
     return "";
+  };
+
+  const saveImported = async () => {
+    const imp = d.originatingImport;
+    if (!imp || busy) return;
+    const number = (d.number || "").trim();
+    if (!/^[\p{L}\p{N}][\p{L}\p{N}./_() -]{0,79}$/u.test(number) || !/\d/.test(number)) return pushToast("Enter the original invoice number, including its digits.", "warn");
+    if (allRows.some(r => r.number?.trim().toLowerCase() === number.toLowerCase())) return pushToast(`Invoice ${number} already exists. Open that record instead.`, "warn");
+    if (!d.clientId) return pushToast("Select the billing client.", "warn");
+    if (!d.issueDate || !CURRENCIES.some(c=>c===d.currency) || !Number.isFinite(d.fxRate) || !(d.fxRate > 0)) return pushToast("Confirm invoice date, currency and exchange rate.", "warn");
+    if (!d.lines.length || d.lines.some(l=>!l.name.trim() || !(l.quantity>0) || !(l.rate>0)) || !(t.total>0)) return pushToast("Review all line items and the invoice total.", "warn");
+    const err = validate();
+    if (err) return pushToast(err,"warn");
+    if (!imp.printedTotal || Math.abs(t.total-imp.printedTotal)>0.009) return pushToast("Enter the original printed total and reconcile it with the calculated total before importing.","warn");
+    setBusy("Importing…");
+    try {
+      const saved = await importInvoiceDocument({...rowPayload(),number,sha256:imp.sha256},d.projectIds);
+      setDirty(false);
+      setD(draftFromRow(saved, { [saved.id]: d.projectIds }));
+      onSaved(saved);
+      pushToast(`Imported ${saved.number}. No payment recorded or client notified.`, "success");
+    } catch(e) {
+      pushToast(e instanceof Error ? e.message : "Import failed. No invoice was saved.", "warn");
+    } finally {setBusy("");}
   };
 
   const saveDraft = async () => {
@@ -1110,7 +1223,7 @@ const InvoiceEditor: React.FC<{
     await update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: reason, shared_with_client: false }, "Invoice cancelled. Its number stays on record.");
   };
   const duplicate = () => {
-    const copy: Draft = { ...d, id: undefined, number: null, status: "draft", issueDate: todayStr(), dueDate: format(addDays(new Date(), Number(settings.paymentTermsDays ?? 7)), "yyyy-MM-dd"), amountPaid: 0, lines: d.lines.map((l) => ({ ...l, id: crypto.randomUUID() })) };
+    const copy: Draft = { ...d, id: undefined, number: null, status: "draft", originatingImport: undefined, issueDate: todayStr(), dueDate: format(addDays(new Date(), Number(settings.paymentTermsDays ?? 7)), "yyyy-MM-dd"), amountPaid: 0, lines: d.lines.map((l) => ({ ...l, id: crypto.randomUUID() })) };
     onDuplicate(copy);
     pushToast("Copied into a new draft. Save or issue it.", "info");
   };
@@ -1155,6 +1268,11 @@ const InvoiceEditor: React.FC<{
   const pickClient = (id: string) => {
     const c = clients.find((x) => x.id === id);
     const remembered = billing[id] ? null : rememberedCustomer(allRows, id);
+    if (d.originatingImport) {
+      setD((p) => ({ ...p, clientId: id, customer: { ...(remembered || customerFromClient(c, billing[id])), ...Object.fromEntries(Object.entries(p.customer).filter(([,v])=>v?.trim())) }, projectIds: p.projectIds.filter(pid=>projects.find(x=>x.id===pid)?.client_id===id) }));
+      setDirty(true);
+      return;
+    }
     setD((p) => ({ ...p, clientId: id, customer: remembered || customerFromClient(c, billing[id]), placeOfSupply: (remembered?.placeOfSupply as string) || p.placeOfSupply, projectIds: p.projectIds.filter((pid) => projects.find((x) => x.id === pid)?.client_id === id) }));
     setDirty(true);
   };
@@ -1168,10 +1286,10 @@ const InvoiceEditor: React.FC<{
           </Btn>
           <div>
             <h1 className="sos-display text-[26px] font-semibold flex items-center gap-3" style={{ color: "var(--sos-text-1)" }}>
-              {row?.number || "New invoice"} {row && (row.number ? <StatusButton row={row} onChanged={(x) => { onSaved(x); setD((p) => ({ ...p, amountPaid: Number(x.amount_paid) || 0 })); pushToast(`Status → ${(STATUS[statusOf(x)] || STATUS.draft).label}`, "success"); }} onError={(m) => pushToast(m, "warn")} /> : <Chip s={statusOf(row)} row={row} />)}
+              {row?.number || (d.originatingImport ? "Review invoice import" : "New invoice")} {row && (row.number ? <StatusButton row={row} onChanged={(x) => { onSaved(x); setD((p) => ({ ...p, amountPaid: Number(x.amount_paid) || 0 })); pushToast(`Status → ${(STATUS[statusOf(x)] || STATUS.draft).label}`, "success"); }} onError={(m) => pushToast(m, "warn")} /> : <Chip s={statusOf(row)} row={row} />)}
             </h1>
             <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-              {issued ? `Issued ${fmtDate(row?.issue_date)}${unlocked ? " · editing — the number stays the same" : ""}${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : "Draft — not numbered until you issue it."}
+              {issued ? `Issued ${fmtDate(row?.issue_date)}${unlocked ? " · editing — the number stays the same" : ""}${row?.viewed_at ? ` · client opened ${fmtDate(row.viewed_at.slice(0, 10))}` : ""}` : d.originatingImport ? "Review against the original before saving. No new number or notification." : "Draft — not numbered until you issue it."}
             </p>
           </div>
         </div>
@@ -1182,7 +1300,8 @@ const InvoiceEditor: React.FC<{
             </span>
           )}
           <Btn icon={<Download className="w-4 h-4" />} onClick={download} disabled={!!busy}>PDF</Btn>
-          {!issued && (
+          {d.originatingImport && <Btn tone="primary" icon={<Save className="w-4 h-4" />} onClick={saveImported} disabled={!!busy}>Save imported invoice</Btn>}
+          {!issued && !d.originatingImport && (
             <>
               <Btn icon={<Save className="w-4 h-4" />} onClick={saveDraft} disabled={!!busy}>Save draft</Btn>
               <Btn tone="primary" icon={<Check className="w-4 h-4" />} onClick={issue} disabled={!!busy}>Issue invoice</Btn>
@@ -1220,6 +1339,21 @@ const InvoiceEditor: React.FC<{
         </div>
       </div>
 
+      {d.originatingImport && <Section title="Original invoice details">
+        <p className="text-sm break-words" style={{color:"var(--sos-text-2)"}}>{d.originatingImport.filename}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Original invoice number" hint="Preserved exactly as entered when saved.">
+            <input aria-label="Original invoice number" className={inputCls} style={inputStyle} value={d.number || ""} maxLength={80} onChange={e=>set("number",e.target.value)} />
+          </Field>
+          <Field label="Printed invoice total" hint={`Calculated total: ${d.currency ? money(t.total,d.currency) : t.total.toFixed(2)}`}>
+            <input aria-label="Printed invoice total" type="number" min="0" step="0.01" className={inputCls} style={inputStyle}
+              value={d.originatingImport.printedTotal ?? ""} onChange={e=>set("originatingImport",{...d.originatingImport!,printedTotal:e.target.value?Number(e.target.value):null})} />
+          </Field>
+        </div>
+        <ul className="list-disc space-y-1 pl-5 text-sm" style={{color:"var(--sos-text-2)"}}>
+          {d.originatingImport.warnings.map(w=><li key={w}>{w}</li>)}
+        </ul>
+      </Section>}
       {issued && link && !cancelled && (
         <div className="sos-card p-4 flex flex-wrap items-center gap-2">
           <Link2 className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />
@@ -1414,7 +1548,12 @@ const InvoiceEditor: React.FC<{
                 </ThemedSelect>
               </Field>
               <Field label="Currency">
-                <ThemedSelect className={inputCls} style={inputStyle} value={d.currency} onChange={(e) => set("currency", e.target.value)}>
+                <ThemedSelect className={inputCls} style={inputStyle} value={d.currency} onChange={(e) => {
+                    const currency=e.target.value;
+                    if(d.originatingImport || row?.origin === "external") {setD(p=>({...p,currency,fxRate:currency==="INR"?1:0,fxSource:currency==="INR"?"identity":"manual"}));setDirty(true);}
+                    else set("currency", currency);
+                  }}>
+                  {d.originatingImport && <option value="">Select currency</option>}
                   {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
                 </ThemedSelect>
               </Field>

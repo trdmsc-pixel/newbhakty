@@ -102,6 +102,11 @@ export async function saveInvoice(row: Partial<InvoiceRow>): Promise<InvoiceRow>
   return ok(await sb().from("studio_invoices").insert(payload).select("*").single()) as any;
 }
 
+/** Records a reviewed document under its historical number; never issues or shares it. */
+export async function importInvoiceDocument(row: Partial<InvoiceRow> & { sha256?: string }, projectIds: string[]) {
+  return ok(await sb().rpc("studio_import_invoice_document", { p: row, p_projects: projectIds })) as InvoiceRow;
+}
+
 export async function issueInvoice(id: string): Promise<InvoiceRow> {
   return ok(await sb().rpc("studio_issue_invoice", { p_id: id })) as any;
 }
