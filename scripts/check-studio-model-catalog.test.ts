@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { higgsfieldPayload } from "../src/studio-os/prompts/models.js";
 import { catalogCalls, readPagedModelCatalog } from "../server/phase9/mcpModels.js";
 
 const payload = (p: object) => ({ structuredContent: p });
@@ -48,4 +49,16 @@ test("partial scans retain collected rows and are not marked exhaustive", async 
   assert.equal(r.models.length, 1);
   const loop = await readPagedModelCatalog(async () => payload({ items: [], next_page_token: "same" }), {}, "video", "Higgsfield");
   assert.equal(loop.complete, false);
+});
+
+test("45 seconds reaches the API unchanged for a live catalog model", () => {
+  const payload = higgsfieldPayload({ prompt: "Test", kind: "video",
+    settings: { model: "happy_wan", duration: "45s", aspect: "21:9" },
+  }).params;
+  assert.equal(payload.model, "happy_wan");
+  assert.equal(payload.duration, 45);
+  assert.equal(payload.aspect_ratio, "21:9");
+  assert.equal(higgsfieldPayload({ prompt: "Test", kind: "video",
+    settings: { model: "seedance-2.5", duration: "45s" },
+  }).params.duration, 30);
 });

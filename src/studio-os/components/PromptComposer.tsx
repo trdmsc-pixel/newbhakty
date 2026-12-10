@@ -457,7 +457,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
   );
 };
 
-/* ---------- duration: 1–30 s, snaps to every second ---------- */
+/* ---------- duration: model-aware, snaps to every second ---------- */
 export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number; min?: number; limit?: number; options?: number[] | null; footer?: React.ReactNode }> = ({ value, onChange, max = 30, min = 1, limit = 30, options, footer }) => {
   const lo = Math.max(1, min), hi = Math.min(max, limit);
   const opts = options?.length ? [...options].sort((a, b) => a - b) : null;
@@ -753,7 +753,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
 
         {isImg && <div className="rounded-2xl px-3 py-2.5" style={{ background: "var(--sos-surface-2)" }}>{priceLine}{refAlerts}</div>}
 
-        {v.kind === "video" && <DurationSlider value={secs} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} limit={model.duration?.max ?? 30} options={model.options}
+        {v.kind === "video" && <DurationSlider value={secs} onChange={(n) => set("duration", `${n}s`)} min={model.duration?.min ?? 1} max={Math.max(30, model.duration?.max ?? 30)} limit={model.duration?.max ?? 30} options={model.options}
           footer={
             <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}{refAlerts}</div>
           } />}

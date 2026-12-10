@@ -118,15 +118,18 @@ export function refUsage(refs: PromptRef[], model: ModelSpec) {
  */
 const HF_QUALITY_PARAM = /^(soul|seedream_v4_5$|seedream_v5_lite$|openai_hazel$|ideogram_4_6_precise_edit$|ideogram_vector$)/;
 export function higgsfieldPayload(p: { prompt: string; kind: string; settings?: Record<string, any>; references?: PromptRef[] }) {
-  const m = modelById(p.settings?.model);
+  // A live catalog ID may not be in the bundled fallback list. Preserve its
+  // selected duration instead of applying the generic “Any model” 30s cap.
+  const id = p.settings?.model;
+  const m = MODELS.find((spec) => spec.id === id || (spec.hf && spec.hf === id));
   const rank = (r: PromptRef) => (r.type === "image" ? (roleOf(r) === "image_references" ? 0 : 1) : r.type === "video" ? 2 : 3);
   const refs = [...(p.references || [])].sort((a, b) => rank(a) - rank(b) || keyNum(a.key) - keyNum(b.key));
   const medias = refs.map((r) => ({ role: roleOf(r), value: r.media_id || `<import:${r.key}>` }));
-  const params: Record<string, unknown> = { model: m.hf || p.settings?.model || "<choose model>", prompt: p.prompt };
+  const params: Record<string, unknown> = { model: m?.hf || p.settings?.model || "<choose model>", prompt: p.prompt };
   if (p.kind === "video") {
     const d = parseInt(String(p.settings?.duration || ""), 10);
-    if (d) params.duration = m.duration ? Math.min(m.duration.max, Math.max(m.duration.min, d)) : d;
-    if (m.hf?.startsWith("seedance_2_5")) params.mode = medias.length ? "omni_reference" : "t2v";
+    if (d) params.duration = m?.duration ? Math.min(m.duration.max, Math.max(m.duration.min, d)) : d;
+    if (m?.hf?.startsWith("seedance_2_5")) params.mode = medias.length ? "omni_reference" : "t2v";
   }
   if (p.settings?.aspect) params.aspect_ratio = p.settings.aspect;
   // Most Higgsfield models take `resolution` (1k/2k/4k, 720p…); Soul-family and a few others call the same tier `quality`.
