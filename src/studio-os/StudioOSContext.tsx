@@ -923,11 +923,16 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const deleteProject = useCallback(
     async (projectId: string) => {
-      if (syncStatusRef.current === "synced") {
-        const err = await syncDeleteProject(projectId);
-        if (err) {
-          handleSyncError(err, "delete project");
-          return err;
+      if (!viewerRef.current.isOwner) return "Only the Studio owner can delete projects.";
+      if (sbClient && syncStatusRef.current !== "synced") {
+        return "Cloud sync is not ready. Reconnect or refresh before deleting this project.";
+      }
+      if (sbClient) {
+        try {
+          const err = await syncDeleteProject(projectId);
+          if (err) return err;
+        } catch {
+          return "Cloud deletion could not be confirmed. Refresh before trying again.";
         }
       }
       const cur = stateRef.current as any;
@@ -940,7 +945,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       commitState(next);
       return null;
     },
-    [commitState, handleSyncError]
+    [commitState]
   );
 
   const updateGate = useCallback(

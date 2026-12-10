@@ -484,7 +484,7 @@ export const ProjectDetailScreen: React.FC = () => {
     setTab("deliverables");
   };
   const removeProject = async () => {
-    if (!await askConfirm(`Delete ${project.code} — ${project.title}? This permanently removes its stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
+    if (!await askConfirm(`Delete ${project.code} — ${project.title}? This permanently removes its stages, tasks, file entries and project payment trackers. Invoices, bank receipts, mail, inbox and portal messages are kept but unlinked. This can't be undone.`)) return;
     const err = await deleteProject(project.id);
     if (err) return pushToast(`Couldn't delete: ${err}`, "error");
     pushToast(`${project.code} deleted`, "success");

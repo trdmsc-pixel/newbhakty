@@ -73,10 +73,16 @@ export const ProjectsScreen: React.FC = () => {
   };
   const removeProjects = async (ids: string[]) => {
     const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.code).join(", ");
-    if (!await askConfirm(`Delete ${names}? This permanently removes the project${ids.length > 1 ? "s" : ""} with stages, tasks, files and payments. Linked invoices and mail are kept but unlinked. This can't be undone.`)) return;
+    if (!await askConfirm(`Delete ${names}? This permanently removes the project${ids.length > 1 ? "s" : ""} with stages, tasks, file entries and project payment trackers. Invoices, bank receipts, mail, inbox and portal messages are kept but unlinked. This can't be undone.`)) return;
     let ok = 0;
-    for (const id of ids) if (!(await deleteProject(id))) ok++;
-    pushToast(ok === ids.length ? `${ok} project${ok > 1 ? "s" : ""} deleted` : `Deleted ${ok} of ${ids.length}`, ok === ids.length ? "success" : "error");
+    const failed: string[] = [];
+    for (const id of ids) {
+      const error = await deleteProject(id);
+      if (error) failed.push(error);
+      else ok++;
+    }
+    if (!failed.length) pushToast(`${ok} project${ok > 1 ? "s" : ""} deleted`, "success");
+    else pushToast(ids.length === 1 ? `Couldn't delete: ${failed[0]}` : `Deleted ${ok} of ${ids.length}. ${failed[0]}`, "error");
   };
   const { supabaseSyncStatus } = useStudioOS();
   type PFilter = "active" | "waiting" | "risk" | "pipeline" | "paused" | "delivered" | "lost" | "feedback" | "all";

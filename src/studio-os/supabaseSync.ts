@@ -961,12 +961,14 @@ export async function resetStudioOSInSupabase(): Promise<string | null> {
   }
 }
 
-/** Permanently deletes a project. Linked mail/inbox/messages are kept but unlinked; tasks, gates, payments etc. cascade. */
+/** Postgres detaches retained records and removes children in the same transaction. */
 export async function syncDeleteProject(projectId: string): Promise<string | null> {
   if (!supabase) return null;
-  for (const t of ["studio_portal_messages", "studio_inbox_items", "studio_email_threads"]) {
-    await supabase.from(t).update({ project_id: null }).eq("project_id", projectId);
+  const { data, error } = await supabase.from("studio_projects").delete().eq("id", projectId).select("id");
+  if (error) return error.message;
+  // PostgREST can return OK with zero affected rows (RLS or a stale ID).
+  if (data?.length !== 1 || data[0].id !== projectId) {
+    return "No project was deleted. Refresh and confirm you are signed in as the Studio owner.";
   }
-  const { error } = await supabase.from("studio_projects").delete().eq("id", projectId);
-  return error ? error.message : null;
+  return null;
 }
