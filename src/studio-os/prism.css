@@ -28,8 +28,8 @@
 [data-prism-rail] .sos-gradient-text { background: none; color: var(--sos-text-1); -webkit-text-fill-color: currentColor; }
 [data-prism-rail] .sos-card { border-color: var(--sos-border); border-radius: 19px; box-shadow: 0 1px 0 #fff1 inset; }
 [data-prism-rail] .sos-shell-main { padding: var(--prism-gap); padding-bottom: max(90px,env(safe-area-inset-bottom)); }
-[data-prism-rail] .sos-route-reveal { animation: sos-prism-route 200ms var(--prism-curve) both; }
-@keyframes sos-prism-route { from { opacity:.35; translate:0 7px; } to { opacity:1; translate:0 0; } }
+[data-prism-rail] .sos-route-reveal { animation: sos-prism-route 145ms var(--prism-curve) both; }
+@keyframes sos-prism-route { from { opacity:.78; translate:0 4px; } to { opacity:1; translate:0 0; } }
 [data-prism-rail] .sos-shell-main :is(.sos-tabular,td,th) { font-variant-numeric: tabular-nums; }
 [data-prism-rail] .sos-shell-main [role=tablist] { gap: 4px; }
 [data-prism-rail] .sos-shell-main :is([role=tab][aria-selected=true],[aria-pressed=true].prism-control) { border-color: var(--prism-edge); }
@@ -44,8 +44,8 @@
 [data-prism-rail] .sos-shell-mobile-trigger, [data-prism-rail] .prism-header-appearance, [data-prism-rail] .prism-dock-layer { display:none; }
 [data-prism-rail] .sos-theme-menu { max-height: calc(100dvh - 92px); overflow-y: auto; max-width: calc(100vw - 16px); }
 @media(min-width: 900px) {
-  [data-prism-rail] .sos-shell-rail { inset: 12px auto 12px 12px; height:auto; width:var(--prism-rail); transition:width 250ms var(--prism-curve); }
-  [data-prism-rail] .sos-shell-content { margin-left:calc(var(--prism-rail) + 22px); transition:margin-left 250ms var(--prism-curve); }
+  [data-prism-rail] .sos-shell-rail { inset: 12px auto 12px 12px; height:auto; width:var(--prism-rail); transition:none; }
+  [data-prism-rail] .sos-shell-content { margin-left:calc(var(--prism-rail) + 22px); transition:none; }
   [data-prism-rail] .sos-topbar { margin: 12px 14px 0 0; border:1px solid var(--sos-border); border-radius:18px; }
   [data-prism-rail] .sos-shell-main { padding-bottom: 38px; }
 }
@@ -54,10 +54,17 @@
   [data-prism-rail] .sos-shell-content { margin-left:0; }
   [data-prism-rail] .prism-header-appearance { display:block; flex:none; }
   [data-prism-rail] .prism-dock-layer { display:flex; gap:8px; position:fixed; z-index:55; left:50%; bottom:max(10px,env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(calc(100% - 20px),490px); align-items:flex-end; }
-  .prism-dock { position:relative; min-width:0; flex:1; border:1px solid var(--sos-border); border-radius:26px; background:var(--prism-chrome); box-shadow:0 12px 28px #0a061840,0 1px 0 #fff2 inset; transition:border-radius 230ms var(--prism-curve),border-color 200ms; }
+  .prism-dock { position:relative; isolation:isolate; min-width:0; flex:1; border:1px solid var(--sos-border); border-radius:26px; background:var(--prism-chrome); box-shadow:0 12px 28px #0a061840,0 1px 0 #fff2 inset; transition:border-radius 230ms var(--prism-curve),border-color 200ms; }
   .prism-dock[data-expanded=true] { border-radius:22px; border-color:var(--prism-edge); }
-  .prism-dock-reveal { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 260ms var(--prism-curve),opacity 160ms; }
-  .prism-dock[data-expanded=true] .prism-dock-reveal { grid-template-rows:1fr; opacity:1; }
+  .prism-dock-reveal {
+    position:absolute; inset:auto -1px 0; z-index:-1;
+    padding-bottom:57px; box-sizing:border-box;
+    background:var(--prism-chrome); border:1px solid var(--prism-edge); border-radius:22px;
+    opacity:0; visibility:hidden; transform:translateY(12px) scaleY(.945); transform-origin:center bottom;
+    transition:opacity 130ms ease, transform 190ms var(--prism-curve), visibility 0s linear 190ms;
+    pointer-events:none;
+  }
+  .prism-dock[data-expanded=true] .prism-dock-reveal { opacity:1; transform:none; visibility:visible; transition-delay:0s; pointer-events:auto; }
   .prism-dock-clip { overflow:hidden; min-height:0; }
   .prism-dock-menu { padding:12px 10px 9px; max-height:min(62dvh,460px); overflow-y:auto; overscroll-behavior:contain; }
   .prism-dock-menu section { padding-top:6px; }
@@ -72,7 +79,7 @@
   .prism-dock-bar button[aria-current=page] { color:var(--sos-ink-text); }
   .prism-dock-bar button > span:not([aria-hidden]) { display:grid; justify-items:center; gap:2px; z-index:1; font-size:9px; font-weight:700; }
   .prism-dock-bar .prism-dock-indicator { background:var(--sos-ink); border:1px solid var(--prism-edge); }
-  .prism-dock-layer svg { width:18px; height:18px; flex:none; }
+  .prism-dock-layer svg { width:20px; height:20px; flex:none; }
   .prism-dock-search { flex:none; width:49px; height:49px; border:1px solid var(--sos-border); border-radius:50%; background:var(--prism-chrome); display:grid; place-items:center; color:var(--sos-primary); box-shadow:0 8px 22px #0a061837; margin-bottom:4px; }
 }
 [data-prism-rail] .prism-progress { padding:16px 18px; display:grid; gap:10px; }
@@ -128,3 +135,21 @@
   --sos-primary:#ceb1ff; --sos-surface:#191922; --sos-surface-2:#242636; --sos-border:#3b364b;
 }
 [data-prism-rail] .sos-panel-full > .sos-shell-rail button[aria-current=page] { color:var(--sos-ink-text)!important; }
+
+
+/* Resize the workspace once. Only the rail surface/labels animate, never the content width. */
+[data-prism-rail] .sos-shell-rail .sos-shell-link-label { transition:opacity 145ms linear; }
+[data-prism-rail=compact] .sos-shell-rail button:has(.sos-shell-link-label) {
+  padding-inline:0; justify-content:center; gap:0;
+}
+[data-prism-rail=compact] .sos-shell-rail button:has(.sos-shell-link-label) > span:has(svg) { gap:0; flex:none; }
+[data-prism-rail=compact] .sos-shell-rail button:has(.sos-shell-link-label) .sos-shell-link-label { display:none; }
+[data-prism-rail=compact] .sos-shell-rail button:has(.sos-shell-link-label) svg { width:18px; height:18px; flex:none; }
+@media (min-width:900px) and (prefers-reduced-motion:no-preference) {
+  [data-prism-rail-motion=opening] .sos-shell-rail { animation:prism-rail-open 195ms var(--prism-curve) both; }
+  [data-prism-rail-motion=opening] .sos-shell-link-label { animation:prism-rail-label 155ms ease-out both; }
+  [data-prism-rail-motion=closing] .sos-shell-rail { animation:prism-rail-close 145ms var(--prism-curve) both; }
+}
+@keyframes prism-rail-open { from { clip-path:inset(0 calc(100% - 68px) 0 0 round 25px); } to { clip-path:inset(0 0 0 0 round 25px); } }
+@keyframes prism-rail-label { from { opacity:0; transform:translateX(-4px); } to { opacity:1; transform:none; } }
+@keyframes prism-rail-close { from { opacity:.74; transform:translateX(3px); } to { opacity:1; transform:none; } }

@@ -227,7 +227,17 @@ const StudioOSShell: React.FC<{
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [prismRail, setPrismRail] = useStoredString("sos-prism-rail", "expanded", ["expanded", "compact"] as const);
   const railCompact = prism ? prismRail === "compact" : sidebarCollapsed;
-  const toggleRail = () => prism ? setPrismRail(prismRail === "compact" ? "expanded" : "compact") : setSidebarCollapsed(v => !v);
+  const [railMotion, setRailMotion] = useState<"opening" | "closing" | undefined>();
+  const railTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(railTimer.current), []);
+  const toggleRail = () => {
+    if (!prism) { setSidebarCollapsed(v => !v); return; }
+    const expanding = prismRail === "compact";
+    window.clearTimeout(railTimer.current);
+    setRailMotion(expanding ? "opening" : "closing");
+    setPrismRail(expanding ? "expanded" : "compact");
+    railTimer.current = window.setTimeout(() => setRailMotion(undefined), 210);
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => {
     if (!prism) return;
@@ -236,8 +246,11 @@ const StudioOSShell: React.FC<{
     desktop.addEventListener("change", reset);
     return () => desktop.removeEventListener("change", reset);
   }, [prism]);
-  // Close the mobile menu whenever the route changes.
-  useEffect(() => setMobileMenuOpen(false), [route, selectedProjectId]);
+  // A data refresh can populate a selected project while the user is in a different tab.
+  // That must not close Prism’s dock; only a visible route or project change should.
+  const mobileMenuRoute = route === "project_detail" ? route + ":" + selectedProjectId : route;
+  const mobileMenuProject = prism ? null : selectedProjectId;
+  useEffect(() => setMobileMenuOpen(false), [mobileMenuRoute, mobileMenuProject]);
 
   // Sync native Android StatusBar theme with Studio OS darkMode
   useEffect(() => {
@@ -400,7 +413,7 @@ const StudioOSShell: React.FC<{
   return (
     <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-prism-rail={prism ? prismRail : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <AuraBackdrop on={aura && !prism} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">

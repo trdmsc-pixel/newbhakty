@@ -21,7 +21,13 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search }: {
   }, [open]);
   function close(restore: boolean) {
     setOpen(false);
-    if (restore) toggle.current?.focus({ preventScroll: true });
+    if (restore) {
+      toggle.current?.focus({ preventScroll: true });
+      requestAnimationFrame(() => {
+        const control = toggle.current;
+        if (control?.getAttribute("aria-expanded") === "false") control.focus({ preventScroll: true });
+      });
+    }
   }
   function run(item: Item) { close(true); item.run(); }
   return <div className="prism-dock-layer">

@@ -518,7 +518,13 @@ export const ProjectDetailScreen: React.FC = () => {
       {assignOpen && project && <AssignMembersModal project={project} onClose={() => setAssignOpen(false)} />}
       <button
         type="button"
-        onClick={() => (window.history.state?.sosRoute && window.history.length > 1 ? window.history.back() : setRoute("projects"))}
+        onClick={() => {
+          if (allowPrism && visualTheme === "prism") {
+            // Use Studio OS navigation immediately instead of waiting for a history traversal.
+            setRoute("projects");
+          } else if (window.history.state?.sosRoute && window.history.length > 1) window.history.back();
+          else setRoute("projects");
+        }}
         className="group inline-flex items-center gap-1.5 h-9 pl-2.5 pr-3.5 -mb-2 rounded-full text-[13px] font-semibold transition-colors hover:bg-black/[0.04]"
         style={{ color: "var(--sos-text-2)" }}
       >
