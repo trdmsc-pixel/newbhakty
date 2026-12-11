@@ -25,19 +25,57 @@ const PREFIX = `storage://${BUCKET}/`;
 
 /** Current script for a project (+ episode for series). */
 export function useScript(projectId: string | null | undefined, episode: number | null) {
-  const [row, setRow] = useState<ScriptRow | null>(null);
-  const [loading, setLoading] = useState(false);
-  const load = useCallback(async () => {
-    if (!projectId || !supabase) { setRow(null); return; }
-    setLoading(true);
-    let q = supabase.from("studio_scripts").select("*").eq("project_id", projectId).eq("is_current", true).order("created_at", { ascending: false }).limit(1);
-    q = episode ? q.eq("episode", episode) : q.is("episode", null);
-    const { data } = await q;
-    setRow(((data || [])[0] as ScriptRow) || null);
-    setLoading(false);
-  }, [projectId, episode]);
-  useEffect(() => { load(); }, [load]);
-  return { script: row, loading, reload: load, setScript: setRow };
+  const key = projectId ? `${projectId}:${episode ?? "project"}` : "";
+  const activeKey = useRef(key);
+  activeKey.current = key;
+  const cache = useRef(new Map<string, { row: ScriptRow | null; at: number }>());
+  const request = useRef<AbortController | null>(null);
+  const [result, setResult] = useState<{ key: string; row: ScriptRow | null } | null>(null);
+  const [loadingKey, setLoadingKey] = useState("");
+  const store = useCallback((id: string, row: ScriptRow | null) => {
+    if (cache.current.size >= 16) {
+      const first = cache.current.keys().next().value;
+      if (first !== undefined) cache.current.delete(first);
+    }
+    cache.current.set(id, { row, at: Date.now() });
+    setResult({ key: id, row });
+  }, []);
+  const reload = useCallback(async (preferCache = false) => {
+    if (!key || !projectId || !supabase) return;
+    request.current?.abort();
+    const cached = cache.current.get(key);
+    if (preferCache && cached && Date.now() - cached.at < 20_000) {
+      setLoadingKey(""); return;
+    }
+    const ac = new AbortController();
+    request.current = ac;
+    if (!cached) setLoadingKey(key);
+    try {
+      let q = supabase.from("studio_scripts").select("*").eq("project_id", projectId).eq("is_current", true).order("created_at", { ascending: false }).limit(1);
+      q = episode ? q.eq("episode", episode) : q.is("episode", null);
+      const { data, error } = await q.abortSignal(ac.signal);
+      if (!ac.signal.aborted && request.current === ac) {
+        if (!error) store(key, ((data || [])[0] as ScriptRow) || null);
+        else if (!cached) setResult({ key, row: null });
+      }
+    } catch { if (!ac.signal.aborted && request.current === ac && !cached) setResult({ key, row: null }); }
+    finally {
+      if (request.current === ac) { request.current = null; setLoadingKey(""); }
+    }
+  }, [episode, key, projectId, store]);
+  useEffect(() => {
+    void reload(true);
+    return () => { request.current?.abort(); request.current = null; };
+  }, [reload]);
+  const setScript = useCallback((row: ScriptRow | null) => {
+    if (!key || activeKey.current !== key) return;
+    request.current?.abort(); request.current = null; setLoadingKey("");
+    store(key, row);
+  }, [key, store]);
+  // Never display the previous episode's script, even for one paint.
+  const cached = cache.current.get(key);
+  return { script: result?.key === key ? result.row : cached?.row ?? null,
+    loading: !!key && (loadingKey === key || (!cached && result?.key !== key)), reload, setScript };
 }
 
 /* ---------- pdf.js (lazy) ---------- */

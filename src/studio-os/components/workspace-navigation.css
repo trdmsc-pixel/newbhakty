@@ -1,0 +1,31 @@
+/* Compositor-friendly navigation: leave the sidebar, scroll and measurements alone. */
+.sos-route-reveal {
+  min-width: 0;
+  animation: sos-route-reveal-in 210ms cubic-bezier(.22,1,.36,1) both;
+}
+.sos-workspace-chip-reveal { animation: sos-chip-reveal-in 150ms ease-out both; }
+@keyframes sos-route-reveal-in {
+  from { opacity: .48; transform: translate3d(0,7px,0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sos-chip-reveal-in { from { opacity: .52; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sos-route-reveal, .sos-workspace-chip-reveal { animation: none; }
+  .sos-ws-pager .scroll-smooth { scroll-behavior: auto; }
+}
+
+.sos-media-image-reveal { opacity: 0; transition: opacity 160ms ease-out; }
+.sos-media-image-reveal.is-ready { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .sos-media-image-reveal { transition: none; }
+}
+
+.sos-weekly-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: sos-weekly-line-in 460ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes sos-weekly-line-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sos-weekly-line-draw { animation: none; }
+}

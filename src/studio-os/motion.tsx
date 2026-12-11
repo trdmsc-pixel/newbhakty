@@ -5,25 +5,15 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { Check, Clock } from "lucide-react";
+import "./components/workspace-navigation.css";
 
 export const EASE = [0.22, 1, 0.36, 1] as const;
 export const FAST = { duration: 0.2, ease: EASE };
 
-/** Directional fade + 10px swipe for route/tab views. */
-export const ScreenTransition: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => {
-  const reduce = useReducedMotion();
-  // Enter-only: no exit phase to wait on, so rapid tab switching never queues up or stalls.
-  return (
-    <motion.div
-      key={id}
-      initial={{ opacity: 0, y: reduce ? 0 : 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduce ? 0.01 : 0.18, ease: EASE }}
-    >
-      {children}
-    </motion.div>
-  );
-};
+/** Restart a short CSS reveal only on true route changes; never hold two screens alive. */
+export const ScreenTransition: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => (
+  <div key={id} className="sos-route-reveal" data-studio-screen={id}>{children}</div>
+);
 
 /** Sliding active indicator for pills / segmented controls (shared layoutId). */
 export const ActivePill: React.FC<{ layoutId: string; className?: string; style?: React.CSSProperties }> = ({ layoutId, className = "", style }) => {

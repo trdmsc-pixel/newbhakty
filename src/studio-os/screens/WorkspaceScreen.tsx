@@ -34,6 +34,7 @@ import { GenMeter, useGenPercent } from "../components/GenProgress";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
+import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
 
 /* ---------- data ---------- */
@@ -151,7 +152,9 @@ export const WorkspaceScreen: React.FC = () => {
   const { copied, copy } = useCopy();
   const [prompts, setPromptsRaw] = useState<PromptRow[]>(() => promptCache || []);
   const [loading, setLoading] = useState(() => !promptCache);
-  const setPrompts = useCallback((rows: PromptRow[]) => { promptCache = rows; setPromptsRaw(rows); }, []);
+  const setPrompts = setPromptsRaw;
+  // Cache committed arrays, not updater callbacks. Keep functional updates atomic.
+  useEffect(() => { promptCache = prompts; }, [prompts]);
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
@@ -219,8 +222,9 @@ export const WorkspaceScreen: React.FC = () => {
   const current = allProjects.find((p) => p.id === projectId) || list[0] || null;
   useEffect(() => { if (current) try { localStorage.setItem("sos-workspace-project", current.id); } catch { /* */ } }, [current]);
   // Series: prompts belong to episodes. The episode tab scopes everything in the centre column.
-  const projectAll = prompts.filter((p) => current && p.project_id === current.id);
-  const epCount = Math.max(current?.episode_count || 0, ...projectAll.map((p) => p.episode || 0));
+  const currentId = current?.id;
+  const projectAll = useMemo(() => currentId ? prompts.filter((p) => p.project_id === currentId) : [], [prompts, currentId]);
+  const epCount = useMemo(() => projectAll.reduce((max, p) => Math.max(max, p.episode || 0), current?.episode_count || 0), [current?.episode_count, projectAll]);
   const series = epCount > 1;
   const [ep, setEpRaw] = useState<EpisodeSel>("all");
   useEffect(() => {
@@ -233,8 +237,7 @@ export const WorkspaceScreen: React.FC = () => {
     }
     setEpRaw(series ? saved : "all");
   }, [current?.id, series]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setEp = (v: EpisodeSel) => { setEpRaw(v); if (current) try { localStorage.setItem(`sos-ws-ep-${current.id}`, String(v)); } catch { /* */ } };
-  const inEp = (p: PromptRow) => !series || ep === "all" || (ep === 0 ? !p.episode : p.episode === ep);
+  const inEp = useCallback((p: PromptRow) => !series || ep === "all" || (ep === 0 ? !p.episode : p.episode === ep), [series, ep]);
   const epCounts = useMemo(() => { const m: Record<number, number> = {}; projectAll.forEach((p) => { const k = p.episode || 0; m[k] = (m[k] || 0) + 1; }); return m; }, [projectAll]);
   const hub = useHubAssets(current?.id || null);
   const hubByEp = useMemo(() => { const m: Record<number, number> = {}; hub.assets.forEach((a) => (a.episodes || []).forEach((e) => { m[e] = (m[e] || 0) + 1; })); return m; }, [hub.assets]);
@@ -246,7 +249,13 @@ export const WorkspaceScreen: React.FC = () => {
   const setScriptOpen = (v: boolean) => { setScriptOpenRaw(v); try { localStorage.setItem("sos-ws-script", v ? "1" : "0"); } catch { /* */ } };
   const [beatFilter, setBeatFilter] = useState<string | null>(null);
   const [focusBeat, setFocusBeat] = useState<string | null>(null);
-  useEffect(() => { setBeatFilter(null); setFocusBeat(null); }, [current?.id, ep]);
+  useEffect(() => { setBeatFilter(null); setFocusBeat(null); }, [currentId]);
+  const setEp = (v: EpisodeSel) => {
+    if (v === ep) return;
+    // Reset dependent selection in the same commit: never mount the new episode at the old index.
+    setPage(0); setFocusId(null); setBeatFilter(null); setFocusBeat(null); setDir(1); setEpRaw(v);
+    if (currentId) try { localStorage.setItem(`sos-ws-ep-${currentId}`, String(v)); } catch { /* */ }
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -258,14 +267,14 @@ export const WorkspaceScreen: React.FC = () => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const scriptBeats = sc.script?.beats || [];
-  const scriptMissing = useMemo(() => scriptCoverage(scriptBeats, new Set(projectAll.filter(inEp).map((p) => p.script_beat || "").filter(Boolean))).missing.length, [scriptBeats, projectAll, ep]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pPrompts = projectAll.filter((p) => inEp(p) && (!beatFilter || p.script_beat === beatFilter) && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF)));
-  useEffect(() => { if (!restoreRef.current) setPage(0); }, [current?.id, kind, cat, tagF, ep, beatFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scriptBeats = useMemo(() => sc.script?.beats || [], [sc.script?.beats]);
+  const allForProject = useMemo(() => projectAll.filter(inEp), [projectAll, inEp]);
+  const scriptMissing = useMemo(() => scriptCoverage(scriptBeats, new Set(allForProject.map((p) => p.script_beat || "").filter(Boolean))).missing.length, [scriptBeats, allForProject]);
+  const pPrompts = useMemo(() => allForProject.filter((p) => (!beatFilter || p.script_beat === beatFilter) && (kind === "all" || p.kind === kind) && (cat === "all" || catsOf(p).includes(cat)) && (!tagF || (p.tags || []).includes(tagF))), [allForProject, beatFilter, kind, cat, tagF]);
+  useEffect(() => { if (!restoreRef.current) setPage(0); }, [currentId, kind, cat, tagF, beatFilter]);
   useEffect(() => { if (!restoreRef.current) { setCat("all"); setTagF(""); } }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (page > 0 && page >= pPrompts.length) setPage(Math.max(0, pPrompts.length - 1)); }, [page, pPrompts.length]);
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
-  const allForProject = projectAll.filter(inEp);
   // The prompt the right panel works on: the open page in page view, else the last one picked.
   const focusedId = (view === "pages" ? pPrompts[page]?.id : null) || (focusId && allForProject.some((x) => x.id === focusId) ? focusId : null) || pPrompts[0]?.id || allForProject[0]?.id || null;
   const focusPrompt = (id: string) => {
@@ -908,7 +917,15 @@ const PromptPager: React.FC<{
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [view, page, n, go]);
-  useEffect(() => { strip.current?.querySelector<HTMLElement>(`[data-i="${page}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: reduce ? "auto" : "smooth" }); }, [page, reduce]);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const el = strip.current;
+      const selected = el?.querySelector<HTMLElement>(`[data-i="${page}"]`);
+      if (!el || !selected) return;
+      revealWorkspaceChip(el, selected, Boolean(reduce));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [page, cur?.id, reduce]);
 
   const Arrow: React.FC<{ d: -1 | 1 }> = ({ d }) => {
     const disabled = d < 0 ? page <= 0 : page >= n - 1;
@@ -925,13 +942,13 @@ const PromptPager: React.FC<{
     <div className="space-y-3">
       <div className="sos-card sos-ws-pager flex items-center">
         {view === "pages" && <Arrow d={-1} />}
-        <div ref={strip} className="flex-1 min-w-0 flex gap-1 overflow-x-auto scroll-smooth px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
+        <div ref={strip} className="flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
           {prompts.map((p, i) => {
             const active = view === "pages" && i === page;
             return (
               <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={p.title}
                 className="sos-ws-page-chip relative shrink-0 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" aria-current={active ? "page" : undefined} style={{ color: active ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
-                {active && <ActivePill layoutId="ws-page-pill" className="sos-ws-page-highlight" style={{ backgroundColor: "var(--sos-primary-fill)" }} />}
+                {active && <span aria-hidden className="sos-ws-page-highlight pointer-events-none absolute inset-0 rounded-full sos-workspace-chip-reveal" style={{ backgroundColor: "var(--sos-primary-fill)" }} />}
                 <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "var(--sos-on-primary, #fff)" : STATUS[p.status].fg }} />
                 <span className="relative z-[1] sos-tabular sos-ws-prompt-number">{p.code.split("-").pop()}</span>
                 <span className="relative z-[1] sos-ws-chip-title truncate font-medium hidden md:inline">{p.title}</span>
@@ -953,18 +970,16 @@ const PromptPager: React.FC<{
 
       {view === "pages" && cur ? (
         <div className="relative">
-          <AnimatePresence mode="popLayout" initial={false} custom={dir}>
-            <motion.div key={cur.id} custom={dir}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, x: dir * 48, scale: 0.985 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, x: dir * -48, scale: 0.985 }}
-              transition={{ duration: 0.32, ease: EASE }}
+          {/* Mount only the active card. An exiting card can keep media decoders and layout effects alive. */}
+            <motion.div key={cur.id}
+              initial={reduce ? false : { opacity: 0.68, x: dir * 9 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: reduce ? 0 : 0.16, ease: EASE }}
               drag={reduce || !touch ? false : "x"} dragListener={false} dragControls={dragControls} onPointerDown={startSwipe} dragDirectionLock
               dragConstraints={{ left: 0, right: 0 }} dragElastic={0.12} dragSnapToOrigin
               onDragEnd={(_, info) => { if (info.offset.x < -90 && page < n - 1) go(page + 1, 1); else if (info.offset.x > 90 && page > 0) go(page - 1, -1); }}>
               {render(cur)}
             </motion.div>
-          </AnimatePresence>
           {n > 1 && <p className="mt-2 text-center text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>← → keys or swipe to move between prompts</p>}
         </div>
       ) : (

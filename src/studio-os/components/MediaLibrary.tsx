@@ -102,23 +102,18 @@ export const VideoPoster: React.FC<{ thumb?: string; className?: string; fit?: "
 };
 
 const Media: React.FC<{ it: MediaResult; className?: string; fit?: "cover" | "contain"; reveal?: boolean }> = ({ it, className = "", fit = "cover", reveal }) => {
-  const [ready, setReady] = useState(false);
-  const [settled, setSettled] = useState(false);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const url = it.thumb || it.url;
+  const ready = loadedUrl === url;
   if (isVideoUrl(it.url, it.kind)) return <VideoPoster thumb={studioVideoPreview(it.url)?.poster || (it.thumb === it.url ? undefined : it.thumb)} className={className} fit={fit} />;
   const el = (
-    <img src={it.thumb || it.url} alt={it.label || ""} loading={reveal ? "eager" : "lazy"} decoding="async" onLoad={() => setReady(true)} onError={() => setReady(true)} className={`w-full h-full object-${fit} ${className}`} />
+    <img src={url} alt={it.label || ""} loading="lazy" decoding="async" onLoad={() => setLoadedUrl(url)} onError={() => setLoadedUrl(url)} className={`w-full h-full object-${fit} ${className}`} />
   );
   if (!reveal) return el;
   return (
     <>
       {!ready && <span className="sos-media-skel" aria-hidden />}
-      <motion.span className="block w-full h-full" initial={false}
-        animate={settled ? { opacity: 1, scale: 1, filter: "none", clipPath: "none" } : ready ? { opacity: 1, scale: 1, filter: "blur(0px)", clipPath: "inset(0% 0% 0% 0% round 16px)" } : { opacity: 0, scale: 1.08, filter: "blur(14px)", clipPath: "inset(8% 8% 8% 8% round 28px)" }}
-        transition={settled ? { duration: 0 } : { duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-        onAnimationComplete={() => { if (ready && !settled) setSettled(true); }}
-        style={{ willChange: ready ? "auto" : "transform, opacity" }}>
-        {el}
-      </motion.span>
+      <span className={`block w-full h-full sos-media-image-reveal${ready ? " is-ready" : ""}`}>{el}</span>
     </>
   );
 };
@@ -133,7 +128,7 @@ const IconBtn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { label:
 export const MediaTile: React.FC<{ it: LibItem; onOpen: () => void; onToggleRef: () => void; caption?: React.ReactNode; aspect?: string }> = ({ it, onOpen, onToggleRef, caption, aspect }) => {
   const [busy, setBusy] = useState(false);
   return (
-    <motion.figure layout initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}
+    <figure
       className="group/tile relative rounded-2xl overflow-hidden border cursor-zoom-in" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface-2)", aspectRatio: aspectCss(aspect || it.aspect), boxShadow: it.ref ? "0 0 0 2px rgba(16,185,129,.25)" : undefined }}
       onClick={onOpen}>
       <Media it={it} reveal />
@@ -152,7 +147,7 @@ export const MediaTile: React.FC<{ it: LibItem; onOpen: () => void; onToggleRef:
           {it.label || caption}
         </figcaption>
       )}
-    </motion.figure>
+    </figure>
   );
 };
 

@@ -16,6 +16,7 @@ import { studioApi } from "../api";
 import { ActivePill, EASE } from "../motion";
 import { StudioVideoPlayer, VideoPoster } from "./MediaLibrary";
 import { studioVideoPreview } from "./studioVideoPreview";
+import { revealWorkspaceChip } from "./workspaceNavigation";
 
 /* ---------- episodes ---------- */
 export type EpisodeSel = "all" | number; // 0 = prompts with no episode yet
@@ -23,11 +24,23 @@ export type EpisodeSel = "all" | number; // 0 = prompts with no episode yet
 export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: (v: EpisodeSel) => void; counts: Record<number, number>; total: number; hub?: Record<number, number> }> = ({ count, value, onChange, counts, total, hub = {} }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ l: false, r: false });
-  const sync = () => { const el = ref.current; if (el) setEdge({ l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 }); };
+  const sync = () => {
+    const el = ref.current; if (!el) return;
+    const l = el.scrollLeft > 4, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setEdge((prev) => prev.l === l && prev.r === r ? prev : { l, r });
+  };
   useEffect(() => { sync(); const el = ref.current; if (!el) return; const ro = new ResizeObserver(sync); ro.observe(el); return () => ro.disconnect(); }, [count]);
   // keep the active tab in view
-  useEffect(() => { ref.current?.querySelector<HTMLElement>(`[data-ep="${value}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); }, [value]);
-  const nudge = (d: number) => ref.current?.scrollBy({ left: d * 240, behavior: "smooth" });
+  const prefersReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const el = ref.current;
+      const active = el?.querySelector<HTMLElement>(`[data-ep="${value}"]`);
+      if (el && active) revealWorkspaceChip(el, active, prefersReduced());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  const nudge = (d: number) => ref.current?.scrollBy({ left: d * 240, behavior: prefersReduced() ? "auto" : "smooth" });
   const none = counts[0] || 0;
   const items: { id: EpisodeSel; label: string; n: number }[] = [
     { id: "all", label: "All episodes", n: total },
@@ -38,7 +51,7 @@ export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: 
     <div className="sos-card p-1.5 relative" role="tablist" aria-label="Episodes">
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => nudge(-1)} className="shrink-0 w-8 h-8 rounded-full grid place-items-center transition-opacity" style={{ color: "var(--sos-text-2)", opacity: edge.l ? 1 : 0.25 }} aria-label="Earlier episodes" disabled={!edge.l}><ChevronLeft className="w-4 h-4" /></button>
-        <div ref={ref} onScroll={sync} className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth"
+        <div ref={ref} onScroll={sync} className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar"
           style={{ maskImage: `linear-gradient(90deg, ${edge.l ? "transparent" : "#000"} 0, #000 24px, #000 calc(100% - 24px), ${edge.r ? "transparent" : "#000"} 100%)` }}>
           {items.map((it) => {
             const on = value === it.id;
@@ -47,7 +60,7 @@ export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: 
               <button key={String(it.id)} data-ep={String(it.id)} role="tab" aria-selected={on} type="button" onClick={() => onChange(it.id)}
                 className="relative shrink-0 h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 style={{ color: on ? "#fff" : has ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
-                {on && <ActivePill layoutId="ws-episode" style={{ background: "var(--sos-grad)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
+                {on && <span aria-hidden className="absolute inset-0 pointer-events-none rounded-full sos-workspace-chip-reveal" style={{ background: "var(--sos-grad)" }} />}
                 <span className="relative z-[1]">{it.label}</span>
                 {has && <span className="relative z-[1] sos-tabular text-[10.5px] min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center" style={on ? { background: "rgba(255,255,255,.22)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{it.n}</span>}
                 {typeof it.id === "number" && it.id > 0 && (hub[it.id] || 0) > 0 && <span className="relative z-[1] w-1.5 h-1.5 rounded-full" style={{ background: on ? "#fff" : "#14B8A6" }} title={`${hub[it.id]} in the Creative Hub`} />}
