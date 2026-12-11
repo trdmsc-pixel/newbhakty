@@ -1,5 +1,6 @@
 import {Handoffs} from "../review/Handoffs";
 import {TransferReport} from "./TransferReport";
+import { studioInvoiceToken } from "./invoiceDownload";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UpdateBanner } from "../studio-os/components/UpdateBanner";
 import { EpisodeTracker, currentEpisode, episodeStates } from "../review/EpisodeTracker";
@@ -1555,6 +1556,41 @@ const ProjectView: React.FC<{
   );
 };
 
+const InvoiceDownload: React.FC<{ fileUrl: string; invoiceNumber: string | null }> = ({ fileUrl, invoiceNumber }) => {
+  const [busy, setBusy] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const token = studioInvoiceToken(fileUrl, window.location.origin);
+  const style = { background: "var(--sos-surface)", color: "var(--sos-text-2)" };
+  if (!token) {
+    return <a href={fileUrl} target="_blank" rel="noreferrer noopener" className="w-9 h-9 rounded-full flex items-center justify-center" style={style} aria-label="Open invoice file">
+      <Download className="w-4 h-4" />
+    </a>;
+  }
+  const download = async () => {
+    setBusy(true);
+    setHasError(false);
+    try {
+      const [{ loadPublicInvoice }, { downloadInvoicePdf }] = await Promise.all([
+        import("../invoicing/api"), import("../invoicing/renderPdf"),
+      ]);
+      const result = await loadPublicInvoice(token);
+      if (!result?.doc || (invoiceNumber && result.doc.number !== invoiceNumber)) throw new Error("Invoice unavailable");
+      await downloadInvoicePdf(result.doc);
+    } catch {
+      setHasError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="flex flex-col items-start gap-1">
+    <button type="button" onClick={() => void download()} disabled={busy} className="min-h-9 px-3 gap-2 rounded-full flex items-center" style={style} aria-busy={busy}>
+      {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
+      <span className="text-[12px] font-semibold">{busy ? "Preparing PDF…" : "Download PDF"}</span>
+    </button>
+    {hasError && <p role="alert" className="text-[12px]" style={{ color: "var(--sos-text-2)" }}>Could not download this invoice. Please try again.</p>}
+  </div>;
+};
+
 /** Invoices for one project (sidebar on desktop, below the files on phones). */
 const InvoicesCard: React.FC<{
   invoices: PortalInvoice[];
@@ -1592,11 +1628,7 @@ const InvoicesCard: React.FC<{
                       <div className="flex flex-wrap max-w-full items-center gap-2">
                         <Pill bg={chip.bg} text={chip.text}>{chip.label}</Pill>
                         {i.status !== "paid" && <TransferReport id={i.id} currency={i.currency}/>}
-                        {i.file_url && (
-                          <a href={i.file_url} target="_blank" rel="noreferrer noopener" className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }} aria-label="Download invoice">
-                            <Download className="w-4 h-4" />
-                          </a>
-                        )}
+                        {i.file_url && <InvoiceDownload fileUrl={i.file_url} invoiceNumber={i.invoice_no} />}
                       </div>
                     </div>
                   );
