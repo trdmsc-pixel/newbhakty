@@ -327,7 +327,7 @@ export const MailScreen: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="prism-mail-grid grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Thread list */}
         <section className={`lg:col-span-5 space-y-3 ${selected ? "hidden lg:block" : ""}`} aria-label="Threads">
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap" role="tablist" aria-label="Filter mail">

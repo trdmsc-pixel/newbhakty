@@ -879,7 +879,7 @@ export const ClientsScreen: React.FC = () => {
 
       {/* Directory */}
       {view === "directory" && filtered.length > 0 && (
-        <div className="min-w-0 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] gap-3 sm:gap-4 items-start">
+        <div className="prism-client-grid min-w-0 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] gap-3 sm:gap-4 items-start">
           <div className="min-w-0 sos-card p-2 lg:max-h-[calc(100vh-260px)] overflow-y-auto">
             {filtered.map((c) => {
               const s = stats.get(c.id)!;

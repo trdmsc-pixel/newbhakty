@@ -1,3 +1,5 @@
+import { PrismProjectProgress } from "../components/PrismProjectProgress";
+import { useTheme as usePrismTheme } from "../aura";
 import { FeedbackIdentity, feedbackProjectStyle } from "./ClientFeedbackPills";
 import "./client-feedback.css";
 import {Handoffs} from "../../review/Handoffs";
@@ -332,6 +334,7 @@ const ClientChangesTab: React.FC<{ project: StudioProject; gates: StudioGate[]; 
 };
 
 export const ProjectDetailScreen: React.FC = () => {
+  const { theme: visualTheme, allowPrism } = usePrismTheme();
   const {
     projects,
     selectedProjectId,
@@ -661,6 +664,7 @@ export const ProjectDetailScreen: React.FC = () => {
           </div>
         ) : null}
 
+        {allowPrism && visualTheme === "prism" && <div className="relative z-[1] mt-5"><PrismProjectProgress gates={projectGates} onOpen={() => setTab("approvals")} /></div>}
         {/* Project Tabs */}
         <div className="relative z-[1] mt-6">
           <div className="sos-tabbar" role="tablist">

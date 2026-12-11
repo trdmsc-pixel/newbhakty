@@ -39,7 +39,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { AuraBackdrop, FX_PREFS, THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { AuraBackdrop, FX_PREFS, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
 const TimelineScreen = lazy(() => import("./screens/TimelineScreen").then((m) => ({ default: m.TimelineScreen })));
@@ -80,7 +80,8 @@ import { EveningShutdownModal, StudioClosedOverlay } from "./components/EveningS
 import { StackedAvatars } from "./components/StatusChip";
 import { StudioRoute } from "./types";
 import { GlobalSearch } from "./components/GlobalSearch";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { PrismDock } from "./components/PrismDock";
 import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
 import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
@@ -89,6 +90,7 @@ import "./studio-os.css";
 import "./themes.css";
 import "./liquid-glass.css";
 import "./theme-fx.css";
+import "./prism.css";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
@@ -142,7 +144,7 @@ const StudioOSShell: React.FC<{
     members,
   } = useStudioOS();
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
-  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", THEME_IDS);
+  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const { level: fxLevel, reason: fxReason } = useFxQuality(fx);
   const me = members.find((m) => m.id === viewer.memberId);
@@ -221,8 +223,19 @@ const StudioOSShell: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const prism = theme === "prism";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [prismRail, setPrismRail] = useStoredString("sos-prism-rail", "expanded", ["expanded", "compact"] as const);
+  const railCompact = prism ? prismRail === "compact" : sidebarCollapsed;
+  const toggleRail = () => prism ? setPrismRail(prismRail === "compact" ? "expanded" : "compact") : setSidebarCollapsed(v => !v);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!prism) return;
+    const desktop = window.matchMedia("(min-width: 900px)");
+    const reset = () => { if (desktop.matches) setMobileMenuOpen(false); };
+    desktop.addEventListener("change", reset);
+    return () => desktop.removeEventListener("change", reset);
+  }, [prism]);
   // Close the mobile menu whenever the route changes.
   useEffect(() => setMobileMenuOpen(false), [route, selectedProjectId]);
 
@@ -375,26 +388,35 @@ const StudioOSShell: React.FC<{
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
     .filter((g) => g.items.length);
   const pinnedProjects = projects.filter((p) => p.pinned);
+  const selectRoute = (id: typeof route) => { setMobileMenuOpen(false); setRoute(id); };
+  const prismGroups = navGroups.map(g => ({ group: g.group, items: g.items.map(item => ({ id: item.id, label: item.label, icon: item.icon, badge: item.badge, active: item.matches ? item.matches.includes(route) : route === item.id, run: () => selectRoute(item.id) })) }));
+  const prismShortcuts = [
+    { id: "today", label: "Today", icon: <CalendarCheck2 />, active: route === "today", run: () => selectRoute("today") },
+    { id: "workspace", label: "Work", icon: <Kanban />, active: route === "workspace" || route === "board" || route === "table", run: () => selectRoute("workspace") },
+    { id: "add", label: "Add", icon: <Plus />, run: () => setQuickAddOpen(true) },
+    { id: "projects", label: "Projects", icon: <FolderKanban />, active: ["projects","project_detail","pipeline","timeline"].includes(route), run: () => selectRoute("projects") },
+  ];
 
   return (
-    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason }}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
-      <AuraBackdrop on={aura} />
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true }}>
+    <MotionConfig reducedMotion={prism ? "user" : "never"}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-prism-rail={prism ? prismRail : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+      <AuraBackdrop on={aura && !prism} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
         {/* Desktop / Tablet Left Sidebar */}
         <aside
-          className={`hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-[100dvh] ${
-            sidebarCollapsed ? "w-[76px]" : "w-[256px]"
+          className={`sos-shell-rail hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-[100dvh] ${
+            railCompact ? "w-[76px]" : "w-[256px]"
           }`}
           style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", paddingLeft: "env(safe-area-inset-left)" }}
         >
           <div className="p-4 space-y-6 overflow-y-auto flex-1 min-h-0 overscroll-contain">
             {/* Brand + Collapse */}
             <div className="flex items-center justify-between gap-2">
-              {sidebarCollapsed ? null : (
+              {railCompact ? null : (
                 <div className="min-w-0 flex-1">
-                  <StudioLogo surface={theme === "liquid" && !darkMode ? "light" : "dark"} height={22} />
+                  <StudioLogo surface={(theme === "liquid" || prism) && !darkMode ? "light" : "dark"} height={22} />
                   <p className="text-[11px] mt-1 truncate" style={{ color: "var(--sos-text-3)" }}>
                     Studio OS
                   </p>
@@ -402,12 +424,12 @@ const StudioOSShell: React.FC<{
               )}
               <button
                 type="button"
-                onClick={() => setSidebarCollapsed((c) => !c)}
+                onClick={toggleRail}
                 className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 hover:opacity-80"
                 style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-                aria-label="Toggle sidebar"
+                aria-label="Toggle sidebar" aria-expanded={!railCompact}
               >
-                {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+                {railCompact ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
               </button>
             </div>
 
@@ -415,7 +437,7 @@ const StudioOSShell: React.FC<{
             <div className="space-y-1">
               {navGroups.map(({ group, items }) => (
               <div key={group} className="space-y-1 pb-2">
-              {!sidebarCollapsed && (
+              {!railCompact && (
                 <p className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>
                   {group}
                 </p>
@@ -427,7 +449,7 @@ const StudioOSShell: React.FC<{
                     key={item.id}
                     type="button"
                     onClick={() => setRoute(item.id)}
-                    title={sidebarCollapsed ? item.label : undefined}
+                    title={railCompact ? item.label : undefined} aria-label={railCompact ? item.label : undefined}
                     className="relative w-full flex items-center justify-between gap-2.5 px-3 h-10 rounded-full text-[14px] font-medium transition-colors duration-200"
                     style={{
                       color: active ? "var(--sos-ink-text)" : "var(--sos-text-2)",
@@ -437,9 +459,9 @@ const StudioOSShell: React.FC<{
                     {active && <ActivePill layoutId="sos-sidebar-pill" style={{ background: "var(--sos-ink)" }} />}
                     <span className="relative z-[1] flex items-center gap-2.5 min-w-0">
                       {item.icon}
-                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      {(prism || !railCompact) && <span className="sos-shell-link-label truncate" aria-hidden={railCompact || undefined}>{item.label}</span>}
                     </span>
-                    {!sidebarCollapsed && item.badge && (
+                    {!railCompact && item.badge && (
                       <span
                         className={`relative z-[1] px-2 py-0.5 rounded-full text-[10px] font-semibold ${item.urgent ? "sos-pulse-badge" : ""}`}
                         style={item.urgent ? { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}
@@ -447,7 +469,7 @@ const StudioOSShell: React.FC<{
                         {item.badge}
                       </span>
                     )}
-                    {sidebarCollapsed && item.urgent && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B42318] sos-pulse-badge" aria-hidden />}
+                    {railCompact && item.urgent && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B42318] sos-pulse-badge" aria-hidden />}
                   </button>
                 );
               })}
@@ -458,7 +480,7 @@ const StudioOSShell: React.FC<{
             {/* MY WORKSPACE pinned projects */}
             <div className="space-y-1">
               <div className="flex items-center justify-between px-3 pb-1">
-                {!sidebarCollapsed && (
+                {!railCompact && (
                   <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>
                     Pinned projects
                   </p>
@@ -480,7 +502,7 @@ const StudioOSShell: React.FC<{
                     key={p.id}
                     type="button"
                     onClick={() => openProject(p.id)}
-                    title={sidebarCollapsed ? p.title : undefined}
+                    title={railCompact ? p.title : undefined}
                     className="w-full flex items-center gap-2.5 px-3 h-9 rounded-full text-[13px] font-medium transition-colors"
                     style={{
                       background: active ? "var(--sos-violet-soft)" : "transparent",
@@ -488,7 +510,7 @@ const StudioOSShell: React.FC<{
                     }}
                   >
                     <span className="text-[15px] shrink-0">{p.emoji}</span>
-                    {!sidebarCollapsed && <span className="truncate flex-1 text-left">{p.title}</span>}
+                    {!railCompact && <span className="truncate flex-1 text-left">{p.title}</span>}
                     <FeedbackBadge compact count={feedback.unreadByProject[p.id]?.total} />
                   </button>
                 );
@@ -508,7 +530,7 @@ const StudioOSShell: React.FC<{
               }}
             >
               <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              {!sidebarCollapsed && <span>Settings</span>}
+              {!railCompact && <span>Settings</span>}
             </button>
 
             <button
@@ -518,14 +540,14 @@ const StudioOSShell: React.FC<{
               style={{ color: "var(--sos-text-3)" }}
             >
               <ArrowLeft className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              {!sidebarCollapsed && <span>Public Website</span>}
+              {!railCompact && <span>Public Website</span>}
             </button>
 
             <div className="flex items-center justify-between gap-2 pt-2">
               {/* Sun · Moon · Aura pill */}
-              <ThemeSwitch className={sidebarCollapsed ? "flex-col" : ""} />
+              <ThemeSwitch className={railCompact ? "flex-col" : ""} />
 
-              {!sidebarCollapsed && (
+              {!railCompact && (
                 <button
                   type="button"
                   onClick={onLogout}
@@ -542,7 +564,7 @@ const StudioOSShell: React.FC<{
         </aside>
 
         {/* Main Content Column — offset by the fixed sidebar; only this side scrolls */}
-        <div className={`flex-1 flex flex-col min-w-0 transition-[margin] duration-200 ${sidebarCollapsed ? "md:ml-[76px]" : "md:ml-[256px]"}`}>
+        <div className={`sos-shell-content flex-1 flex flex-col min-w-0 transition-[margin] duration-200 ${railCompact ? "md:ml-[76px]" : "md:ml-[256px]"}`}>
           {/* Top Bar */}
           <header
             className="sos-topbar sticky top-0 z-30 px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
@@ -551,7 +573,7 @@ const StudioOSShell: React.FC<{
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden relative w-10 h-10 -ml-1 rounded-full flex items-center justify-center shrink-0"
+              className="sos-shell-mobile-trigger md:hidden relative w-10 h-10 -ml-1 rounded-full flex items-center justify-center shrink-0"
               style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
               aria-label="Open menu"
               aria-expanded={mobileMenuOpen}
@@ -564,6 +586,7 @@ const StudioOSShell: React.FC<{
 
             {/* Right controls */}
             <div className="flex items-center gap-2.5">
+              {prism && <div className="prism-header-appearance"><ThemeSwitch compact /></div>}
               {/* Team faces only when there's a team — a lone avatar just repeats the profile chip. */}
               <div className={`${members.filter((m) => m.is_active).length > 1 ? "hidden lg:flex" : "hidden"} items-center gap-2`}>
                 <StackedAvatars
@@ -621,7 +644,7 @@ const StudioOSShell: React.FC<{
           </header>
 
           {/* Active Screen */}
-          <main className={`flex-1 min-w-0 w-full pb-24 md:pb-8 ${route === "client_feedback" ? "p-3 md:p-6 xl:px-7" : "p-4 md:p-7 xl:px-10"}`}>
+          <main data-prism-view={prism ? route : undefined} className={`sos-shell-main flex-1 min-w-0 w-full pb-24 md:pb-8 ${route === "client_feedback" ? "p-3 md:p-6 xl:px-7" : "p-4 md:p-7 xl:px-10"}`}>
             <Suspense
               fallback={
                 <div className="py-24 flex justify-center" aria-busy="true">
@@ -664,7 +687,8 @@ const StudioOSShell: React.FC<{
       )}
 
       {/* Mobile Frosted Bottom Tab Bar (<768px) */}
-      <nav
+      {prism && <PrismDock open={mobileMenuOpen} setOpen={setMobileMenuOpen} shortcuts={prismShortcuts} groups={[...prismGroups, { group: "Preferences", items: [{ id: "settings", label: "Settings", icon: <Settings />, active: route === "settings", run: () => selectRoute("settings") }, { id: "signout", label: "Sign out", icon: <LogOut />, run: onLogout }] }]} search={() => searchRef.current?.focus()} />}
+      {!prism && <nav
         className="sos-mobile-dock md:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 border-t flex items-center justify-around backdrop-blur-xl"
         style={{
           background: darkMode ? "rgba(21,21,24,0.92)" : "rgba(255,255,255,0.92)",
@@ -734,11 +758,11 @@ const StudioOSShell: React.FC<{
           <span className="relative"><FolderKanban className="w-5 h-5" />{projectsUnread > 0 && <span title="New client feedback" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600" />}</span>
           Projects
         </button>
-      </nav>
+      </nav>}
 
       {/* Mobile slide-out menu */}
       <AnimatePresence>
-        {mobileMenuOpen && (
+        {mobileMenuOpen && !prism && (
           <motion.div
             key="mobile-menu"
             className="md:hidden fixed inset-0 z-[70]"
@@ -867,6 +891,7 @@ const StudioOSShell: React.FC<{
         </AnimatePresence>
       </div>
     </div>
+    </MotionConfig>
     </ThemeCtx.Provider>
   );
 };

@@ -46,6 +46,8 @@ export function useStoredString<T extends string>(key: string, fallback: T, allo
  *  `prev` paints the picker's mini preview for light (l) and dark (d). */
 type Prev = { bg: string; card: string; fill: string; acc: string; line: string };
 export const THEMES = [
+  { id: "prism", name: "Prism", note: "New layout · graphite glass · fluid motion", dots: ["#141521", "#ad8bea", "#eeb68b"],
+    prev: { l: { bg: "#f4f2f8", card: "#ffffff", fill: "#6444b8", acc: "#ca8155", line: "#cbc0de" }, d: { bg: "#101119", card: "#1d1e2a", fill: "#b89aef", acc: "#efb48a", line: "#3f394f" } } },
   { id: "liquid", name: "Liquid Glass", note: "Frosted glass · rainbow aura", dots: ["#16132a", "#7254f5", "#5fd4d0"],
     prev: {
       l: { bg: "radial-gradient(70% 70% at 0% 0%,#ffe4d6,transparent 70%),radial-gradient(70% 70% at 100% 30%,#d9cfff,transparent 70%),radial-gradient(70% 70% at 90% 100%,#bdeeea,transparent 70%),#ebe4ee", card: "linear-gradient(150deg,rgba(255,255,255,.85),rgba(255,255,255,.45))", fill: "linear-gradient(180deg,rgba(255,255,255,.4),transparent 50%),linear-gradient(140deg,#9d84ff,#5b3be2)", acc: "linear-gradient(180deg,rgba(255,255,255,.4),transparent 50%),linear-gradient(140deg,#7fe6dc,#1f9aa4)", line: "rgba(80,60,130,.18)" },
@@ -61,7 +63,8 @@ export const THEMES = [
     prev: { l: { bg: "#EEF3F7", card: "#FFFFFF", fill: "#0E7EA8", acc: "#3B5BDB", line: "#DDE6EE" }, d: { bg: "#050B12", card: "#0e1924", fill: "#0B78A3", acc: "#22D3EE", line: "#1b2a38" } } },
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
 export type ThemeId = (typeof THEMES)[number]["id"];
-export const THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
+export const STUDIO_THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
+export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "prism");
 
 
 /* ---------- Effects quality (GPU budget) ----------
@@ -127,6 +130,7 @@ export interface ThemeState {
   setFx?: (v: FxPref) => void;
   fxLevel?: FxLevel;
   fxReason?: string;
+  allowPrism?: boolean;
 }
 export const ThemeCtx = createContext<ThemeState>({ dark: false, aura: false, toggleDark: () => {}, toggleAura: () => {} });
 
@@ -154,7 +158,7 @@ export const AuraBackdrop: React.FC<{ on: boolean }> = ({ on }) =>
 
 /** Theme menu: palettes + light/dark + aura. Rendered into the theme root so it keeps the tokens. */
 export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; onClose: () => void }> = ({ anchor, open, onClose }) => {
-  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason } = useTheme();
+  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; origin: string }>({ left: 0, bottom: 0, origin: "bottom left" });
   useLayoutEffect(() => {
@@ -196,10 +200,10 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           </div>
           {setTheme && (
             <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
-              {THEMES.map((t) => {
+              {THEMES.filter(t => allowPrism || t.id !== "prism").map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${t.id === "liquid" ? " is-feature" : ""}`} data-theme-id={t.id}
+                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "prism" ? " is-feature" : ""}`} data-theme-id={t.id}
                     onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root)}>
                     <span className="sos-theme-prev" aria-hidden style={{ background: pv.bg }}>
                       <span className="sos-theme-prev-card" style={{ background: pv.card, borderColor: pv.line }}>

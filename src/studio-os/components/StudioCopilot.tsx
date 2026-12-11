@@ -592,7 +592,7 @@ export const StudioCopilot: React.FC = () => {
                   ))}
                 </div>
               )}
-              <div className={`flex items-end gap-1.5 rounded-[20px] border px-2 py-1.5 transition-shadow focus-within:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 18%, transparent)] ${dragOver ? "sos-drop-active" : ""}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
+              <div data-prism-composer className={`flex items-end gap-1.5 rounded-[20px] border px-2 py-1.5 transition-shadow focus-within:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 18%, transparent)] ${dragOver ? "sos-drop-active" : ""}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
                 <button type="button" onClick={() => fileRef.current?.click()} className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Attach a file (not saved)">
                   <Paperclip className="w-4 h-4" />
                 </button>

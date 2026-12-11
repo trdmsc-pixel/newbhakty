@@ -222,7 +222,7 @@ export const ProjectsScreen: React.FC = () => {
       </div>
 
       {/* Filter Tabs + client filter + view mode */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-prism-project-toolbar className="flex flex-wrap items-center gap-2">
       <div className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
         <span className="text-[11px] font-bold uppercase tracking-wider shrink-0 mr-1" style={{ color: "var(--sos-text-3)" }}>Views</span>
         {views.map((v) => {

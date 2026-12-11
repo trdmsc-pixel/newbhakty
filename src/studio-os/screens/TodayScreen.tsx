@@ -383,7 +383,7 @@ export const TodayScreen: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="prism-today-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Main column */}
         <div className="lg:col-span-8 space-y-5">
           {/* 2. Now */}
