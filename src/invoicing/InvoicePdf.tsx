@@ -458,6 +458,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
   const customerCompany = customerSnapshot.companyName || "";
   const customerPhone = customerSnapshot.phone || "";
   const customerEmail = customerSnapshot.email || "";
+  const customerGstin = typeof customerSnapshot.gstin === "string" ? customerSnapshot.gstin.trim() : "";
   const billingAddress = (customerSnapshot.billingAddress as string) || "";
   const shippingAddress = (customerSnapshot.shippingAddress as string) || "";
   const showShipping = Boolean(invoice.showShipping && shippingAddress);
@@ -573,6 +574,12 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
             <Text style={S.heading700}>Billing Address:</Text>
             {customerCompany ? <Text style={{ color: PRIMARY_TEXT }}>{customerCompany}</Text> : null}
             <Text style={{ color: SECONDARY_TEXT }}>{billingAddress || "—"}</Text>
+            {customerGstin ? (
+              <Text>
+                <Text style={S.metaLabel}>Client GSTIN: </Text>
+                <Text style={S.metaValue}>{customerGstin}</Text>
+              </Text>
+            ) : null}
           </View>
 
           {showShipping && (
