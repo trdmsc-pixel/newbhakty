@@ -469,6 +469,9 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
   const lutDeclaration = invoice.taxMode === "EXPORT_LUT" ? invoice.declaration?.trim() : "";
 
   const hasSacCodes = invoice.lines?.some((l) => Boolean(l.sacCode));
+  const tdsDeducted = Number(invoice.tdsAmount) || 0;
+  const received = Number(invoice.amountPaid) || 0;
+  const amountPayable = Math.max(0, Math.round((Number(invoice.total) - tdsDeducted - received) * 100) / 100);
 
   return (
     <Document title={`${invoice.number}_${customerName.replace(/\s+/g, "_")}`}>
@@ -746,15 +749,15 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
                     })}
                   </Text>
                 </View>
-                <View style={[S.totalsRow, { fontWeight: 700, color: PRIMARY_TEXT }]}>
-                  <Text>Balance Due</Text>
-                  <Text>
-                    {symbol}
-                    {Math.max(0, invoice.total - invoice.amountPaid).toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </Text>
-                </View>
+                {tdsDeducted <= 0 && (
+                  <View style={[S.totalsRow, { fontWeight: 700, color: PRIMARY_TEXT }]}>
+                    <Text>Balance Due</Text>
+                    <Text>
+                      {symbol}
+                      {amountPayable.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </Text>
+                  </View>
+                )}
               </>
             )}
           </View>
@@ -778,10 +781,7 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
           <Text>Amount Payable:</Text>
           <Text>
             {symbol}
-            {Math.max(
-              0,
-              invoice.total - (invoice.tdsAmount || 0) - (invoice.amountPaid || 0)
-            ).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+            {amountPayable.toLocaleString("en-US", { minimumFractionDigits: 2 })}
           </Text>
         </View>
 

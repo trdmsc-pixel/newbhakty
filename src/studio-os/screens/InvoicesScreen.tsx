@@ -1017,6 +1017,14 @@ const InvoiceEditor: React.FC<{
   }, [row?.id, row?.number]);
 
   const { doc, t } = useMemo(() => toDoc(d, settings, row), [d, settings, row]);
+  // A recorded deduction supersedes the invoiced estimate for display only.
+  // Zero is an explicit override; null falls back to the printed invoice figure.
+  const displayedTds = Number(row?.tds_withheld ?? (locked ? row?.doc?.tdsAmount : undefined) ?? t.tdsAmount);
+  const displayedPayable = Math.max(0, Math.round((t.total - displayedTds - t.amountPaid) * 100) / 100);
+  const previewDoc = useMemo(
+    () => displayedTds === Number(doc.tdsAmount) ? doc : { ...doc, tdsAmount: displayedTds },
+    [doc, displayedTds],
+  );
 
   // Live preview of the real PDF (debounced).
   const previewTimer = useRef<number | null>(null);
@@ -1025,7 +1033,7 @@ const InvoiceEditor: React.FC<{
     previewTimer.current = window.setTimeout(async () => {
       try {
         const { renderInvoicePdf } = await loadPdf();
-        const blob = await renderInvoicePdf(doc, settings);
+        const blob = await renderInvoicePdf(previewDoc, settings);
         const url = URL.createObjectURL(blob);
         setPreviewUrl((old) => {
           if (old) URL.revokeObjectURL(old);
@@ -1038,7 +1046,7 @@ const InvoiceEditor: React.FC<{
     return () => {
       if (previewTimer.current) window.clearTimeout(previewTimer.current);
     };
-  }, [doc, settings]);
+  }, [previewDoc, settings]);
 
   const rowPayload = (): Partial<InvoiceRow> => ({
     id: row?.id,
@@ -1255,7 +1263,7 @@ const InvoiceEditor: React.FC<{
     setBusy("Preparing PDF…");
     try {
       const { downloadInvoicePdf } = await loadPdf();
-      await downloadInvoicePdf(doc, settings);
+      await downloadInvoicePdf(previewDoc, settings);
     } finally {
       setBusy("");
     }
@@ -1672,9 +1680,9 @@ const InvoiceEditor: React.FC<{
                   <div key={x[0]} className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>{x[0]}</span><span>{money(x[1], d.currency)}</span></div>
                 ))}
               <div className="flex justify-between text-[16px] font-semibold pt-1.5 border-t" style={{ color: "var(--sos-text-1)", borderColor: "var(--sos-border)" }}><span>Total</span><span>{money(t.total, d.currency)}</span></div>
-              {t.tdsAmount > 0 && <div className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>TDS withheld by client</span><span>−{money(t.tdsAmount, d.currency)}</span></div>}
+              {displayedTds > 0 && <div className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>TDS withheld by client</span><span>−{money(displayedTds, d.currency)}</span></div>}
               {t.amountPaid > 0 && <div className="flex justify-between" style={{ color: "var(--sos-text-2)" }}><span>Received</span><span>−{money(t.amountPaid, d.currency)}</span></div>}
-              <div className="flex justify-between font-semibold" style={{ color: "var(--sos-primary)" }}><span>Amount payable</span><span>{money(t.amountPayable, d.currency)}</span></div>
+              <div className="flex justify-between font-semibold" style={{ color: "var(--sos-primary)" }}><span>Amount payable</span><span>{money(displayedPayable, d.currency)}</span></div>
               {d.currency !== "INR" && <div className="text-[12px] text-right" style={{ color: "var(--sos-text-3)" }}>≈ {money(t.total * d.fxRate, "INR")} at {d.fxRate}</div>}
             </div>
           </Section>
@@ -1707,7 +1715,7 @@ const InvoiceEditor: React.FC<{
       {payOpen && row && (
         <PaymentModal
           currency={d.currency}
-          suggested={Math.max(0, (row.total || 0) - (row.doc?.tdsAmount || 0) - (row.amount_paid || 0))}
+          suggested={Math.max(0, invoiceDueAll(row) - Number(row.amount_paid || 0))}
           onClose={() => setPayOpen(false)}
           onSave={async (p) => {
             setPayOpen(false);
