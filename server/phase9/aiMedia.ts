@@ -29,6 +29,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { extractBearerToken, getEnv, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
 import { geminiGenerate, GeminiError, type GeminiTier } from "../../lib/ai/geminiClient.js";
+import {isWebsiteAdmin} from "../website/adminAccess.js";
 import { MediaUnsupported, mediaInput, parseJsonLoose, replyText } from "../../lib/ai/geminiMedia.js";
 
 const aiConfigured = () => Boolean(getEnv("GEMINI_API_KEY"));
@@ -355,11 +356,7 @@ async function ownerGuard(req: Request, res: Response): Promise<SupabaseClient |
   return sb;
 }
 
-async function adminOk(req: Request) {
-  const owner = await verifyOwnerJwt(extractBearerToken(req));
-  const pass = getEnv("ADMIN_PASSWORD") || getEnv("VITE_ADMIN_PASSWORD");
-  return owner.ok || (Boolean(pass) && String(req.headers["x-admin-key"] || "") === pass);
-}
+const adminOk=isWebsiteAdmin;
 
 function clientAs(token: string) {
   const url = getEnv("SUPABASE_URL") || getEnv("VITE_SUPABASE_URL");

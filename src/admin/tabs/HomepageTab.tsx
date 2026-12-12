@@ -254,7 +254,13 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
   const wide = ["textarea", "list", "items", "media"].includes(f.type);
   return (
     <div className={wide ? "md:col-span-2" : ""} id={`hp-field-${f.key}`}>
-      <Field label={label as any} help={f.help}>
+      <Field label={label as any} help={f.help} ai={
+        (f.type==="text"||f.type==="textarea") && !/(?:url|href|link|target|phone|email|font|color|script|pixel|analytics|copyright|slug|code|legal|privacy)/i.test(f.key)
+          ? {field:f.label,value,onApply:set,context:f.help||undefined,
+             mode:/seo|_v_(?:brand|epic)_(?:title|desc)/i.test(f.key)?(/title/i.test(f.key)?"seo_title":"seo_description"):
+               /alt/i.test(f.key)?"alt":/CTA|button/i.test(f.label)?"cta":/faq/i.test(f.key)?"faq":/form|autoreply/i.test(f.key)?"form":undefined}
+          :undefined
+      }>
         {control}
       </Field>
       {changed && f.type !== "items" && f.type !== "list" && (

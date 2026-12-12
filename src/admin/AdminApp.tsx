@@ -1,6 +1,8 @@
 import { SeoCenter } from "./tabs/SeoCenter";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { AdminCopilot } from "./copilot/AdminCopilot";
+import { type RecordEdit, type Records } from "./copilot/adminRecords";
+import { adminAuthHeaders } from "../lib/adminAuth";
 import { motion, AnimatePresence } from "motion/react";
 import "./ui/tokens.css";
 import { tabTransition } from "./ui/motion";
@@ -122,6 +124,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     siteSettings,
     portfolioWorks,
     portfolioTabs = [],
+    pricingTiers,
     brandLogos,
     testimonials,
     navigationMenu,
@@ -131,6 +134,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     updateNavigationMenu,
     updatePortfolioWorks,
     updatePortfolioTabs,
+    updatePricingTiers,
     updateBrandLogos,
     updateTestimonials,
     addMediaAsset,
@@ -160,87 +164,41 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   // Authentication State
   const [email, setEmail] = useState(() => localStorage.getItem("tcs_admin_email") || "studio@thechantingstudio.in");
   const [password, setPassword] = useState("");
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem("bhakty_admin_auth") === "true" || sessionStorage.getItem("bhakty_admin_auth") === "true";
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState("");
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-
-  // Check Supabase user session
-  useEffect(() => {
-    let active = true;
-    const checkUserSession = async () => {
-      if (!supabase) return;
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (active && session?.user) {
-          setIsAuthenticated(true);
-        }
-      } catch (err) {
-        console.warn("Auth check error:", err);
-      }
-    };
-    checkUserSession();
-
-    const { data: authListener } = supabase?.auth?.onAuthStateChange((_event, session) => {
-      if (active && session?.user) {
-        setIsAuthenticated(true);
-      }
-    }) || { data: { subscription: null } };
-
-    return () => {
-      active = false;
-      authListener?.subscription?.unsubscribe();
-    };
-  }, []);
+  const verifyAdminAccess=async (headers?:Record<string,string>)=>{
+    try{
+      const response=await fetch("/api/admin/copilot/access",{headers:headers??await adminAuthHeaders(),cache:"no-store"});
+      return response.status===204;
+    }catch{return false;}
+  };
+  useEffect(()=>{
+    let active=true;
+    const validate=()=>void verifyAdminAccess().then(ok=>{if(active)setIsAuthenticated(ok);});
+    validate();
+    const subscription=supabase?.auth?.onAuthStateChange(()=>window.setTimeout(validate,0)).data.subscription;
+    return ()=>{active=false;subscription?.unsubscribe();};
+  },[]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoggingIn) return;
-    setIsLoggingIn(true);
-    setAuthError("");
-
-    try {
-      const envPass = (typeof import.meta !== "undefined" && import.meta.env ? import.meta.env.VITE_ADMIN_PASSWORD : "") || "admin_bhakty_studio";
-      let loginSuccess = false;
-
-      // 1. Static password check
-      if (password === envPass) {
-        loginSuccess = true;
+    if(isLoggingIn)return;
+    setIsLoggingIn(true);setAuthError("");
+    try{
+      sessionStorage.removeItem("bhakty_admin_password");
+      let ok=await verifyAdminAccess({"x-admin-key":password});
+      if(ok)sessionStorage.setItem("bhakty_admin_password",password);
+      else if(supabase){
+        const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+        if(!error&&data.session?.access_token)ok=await verifyAdminAccess({Authorization:"Bearer "+data.session.access_token});
       }
-      // 2. Supabase Auth fallback
-      else if (supabase) {
-        try {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email: email.trim(),
-            password: password,
-          });
-          if (data && data.user && !error) {
-            loginSuccess = true;
-          }
-        } catch (authErr) {
-          console.warn("Supabase Auth validation failed:", authErr);
-        }
-      }
-
-      if (loginSuccess) {
-        setIsAuthenticated(true);
-        localStorage.setItem("bhakty_admin_auth", "true");
-        sessionStorage.setItem("bhakty_admin_auth", "true");
-        sessionStorage.setItem("bhakty_admin_password", password);
-        localStorage.setItem("tcs_admin_email", email.trim());
-        setAuthError("");
-        unlockNotificationAudio();
-        toast.success("Studio Administrator authenticated.");
-      } else {
-        setAuthError("Invalid credentials. Please verify your password.");
-        toast.error("Authentication failed.");
-      }
-    } catch (err: any) {
-      setAuthError(err?.message || "Failed to authenticate.");
-    } finally {
-      setIsLoggingIn(false);
-    }
+      if(!ok){setAuthError("Use the studio owner account or the configured server admin password.");return;}
+      setIsAuthenticated(true);setPassword("");
+      localStorage.setItem("tcs_admin_email",email.trim());unlockNotificationAudio();
+      toast.success("Studio Administrator authenticated.");
+    }catch{setAuthError("Unable to verify admin credentials.");}
+    finally{setIsLoggingIn(false);}
   };
 
   const handleLogout = async () => {
@@ -315,9 +273,12 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       if (ok !== false) {
         toast.success("Published settings to live database!");
         setSettingsFuture([]);
+        return true;
       }
+      return false;
     } catch (err: any) {
       toast.error(err?.message || "Failed to publish settings.");
+      return false;
     } finally {
       setIsSavingSettings(false);
     }
@@ -374,17 +335,15 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     }
   }, [isAuthenticated]);
 
-  const handleUpdateSubmissionStatus = async (id: string, status: string) => {
-    setSubmissions((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, status } : s))
-    );
-    if (!supabase) return;
-    try {
-      await supabase.from("form_submissions").update({ status }).eq("id", id);
+  const handleUpdateSubmissionStatus = async (id:string,status:string)=>{
+    if(!supabase)return false;
+    try{
+      const {data,error}=await supabase.from("form_submissions").update({status}).eq("id",id).select("id").maybeSingle();
+      if(error||!data)return false;
+      setSubmissions(prev=>prev.map(s=>s.id===id?{...s,status}:s));
       toast.success(`Inquiry marked as ${status}`);
-    } catch (err) {
-      console.warn("Status update error:", err);
-    }
+      return true;
+    }catch{return false;}
   };
 
   const handleDeleteSubmission = async (id: string) => {
@@ -805,6 +764,25 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     );
   }
 
+  const copilotRecords={works:portfolioWorks,logos:brandLogos,navigation:navigationMenu,testimonials,portfolioTabs,pricing:pricingTiers,inquiries:submissions.map(row=>({id:row.id,status:row.status||"new",reference:"Inquiry "+row.id.slice(0,8),received:row.created_at}))} as unknown as Records;
+  const handleCopilotRecords=async (edits:RecordEdit[])=>{
+    const setters={
+      works:updatePortfolioWorks, logos:updateBrandLogos, navigation:updateNavigationMenu,
+      testimonials:updateTestimonials, portfolioTabs:updatePortfolioTabs, pricing:updatePricingTiers,
+    };
+    const groups=[...new Set(edits.map(e=>e.group))];
+    for(const group of groups){
+      const groupEdits=edits.filter(e=>e.group===group);
+      if(group==="inquiries"){
+        for(const {id,patch} of groupEdits)if(typeof patch.status!=="string"||!await handleUpdateSubmissionStatus(id,patch.status))return false;
+        continue;
+      }
+      const updated=copilotRecords[group].map(row=>groupEdits.reduce((item,e)=>e.id===row.id?{...item,...e.patch}:item,row));
+      if(!await (setters[group] as (rows:typeof updated)=>Promise<boolean>)(updated))return false;
+    }
+    return true;
+  };
+
   // 2. Authenticated Dashboard Screen
   return (
     <AdminShell
@@ -821,9 +799,13 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       publishing={isSavingSettings}
       hasUnpublished={hasUnsavedSettings}
       overlay={
-<AdminCopilot
+<AdminCopilot key={email.toLowerCase()}
+        identity={email}
+        onRecords={handleCopilotRecords}
+        onTab={handleTabChange}
         data={{
           settings: editSettings,
+          records:copilotRecords,
           works: portfolioWorks.map((w: any) => ({ id: w.id, title: w.title, published: w.published, featured: w.featured, confidential: w.confidential })),
           logos: brandLogos.map((l: any) => ({ id: l.id, name: l.name, is_visible: l.is_visible })),
         }}

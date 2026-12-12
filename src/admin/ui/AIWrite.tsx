@@ -1,10 +1,10 @@
 /**
- * "✨ Write with AI" for admin text fields (Gemini via /api/admin/ai/write).
+ * "✨ Write with AI" for admin text fields (Gemma or Gemini via /api/admin/ai/write).
  * Shows three suggestions; one click applies a suggestion to the field.
  */
 import React, { useState } from "react";
 import { Loader2, Sparkles, X } from "lucide-react";
-import { supabase } from "../../lib/supabase";
+import { adminAuthHeaders } from "../../lib/adminAuth";
 
 export interface AIWriteConfig {
   /** Human name of the field, e.g. "Hero headline". */
@@ -14,9 +14,13 @@ export interface AIWriteConfig {
   /** Extra context for the model (e.g. the film's title/category). */
   context?: string;
   maxChars?: number;
+  mode?: "headline"|"body"|"cta"|"seo_title"|"seo_description"|"alt"|"faq"|"form"|"testimonial"|"film_title"|"film_logline";
 }
 
-export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, context, maxChars }) => {
+export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, context, maxChars, mode }) => {
+  const [model,setModel]=useState<"gemma"|"gemini">(()=>{
+    try{return localStorage.getItem("tcs_admin_copilot_engine")==="gemini"||localStorage.getItem("tcs_admin_copilot_engine")==="ai"?"gemini":"gemma";}catch{return "gemma";}
+  });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [instruction, setInstruction] = useState("");
@@ -27,21 +31,10 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
     setBusy(true);
     setError("");
     try {
-      const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : "";
-      let adminKey = "";
-      try {
-        adminKey = sessionStorage.getItem("bhakty_admin_password") || "";
-      } catch {
-        /* ignore */
-      }
-      const r = await fetch("/api/admin/ai/write", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(adminKey ? { "x-admin-key": adminKey } : {}),
-        },
-        body: JSON.stringify({ field, current: value || undefined, context, instruction: instruction.trim() || undefined, maxChars }),
+      const r=await fetch("/api/admin/ai/write",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",...await adminAuthHeaders()},
+        body:JSON.stringify({field,current:value||undefined,context,instruction:instruction.trim()||undefined,maxChars,mode,model}),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `AI request failed (${r.status})`);
@@ -60,7 +53,7 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
         onClick={() => setOpen((o) => !o)}
         className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[0.75rem] font-semibold bg-[var(--a-accent-soft)] text-[var(--a-accent)] hover:brightness-95 cursor-pointer"
         aria-expanded={open}
-        title={`Write ${field} with AI (Gemini)`}
+        title={`Write ${field} with AI`}
       >
         <Sparkles className="w-3 h-3" /> Write with AI
       </button>
@@ -72,6 +65,11 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
               <X className="w-4 h-4" />
             </button>
           </div>
+          <label className="flex gap-3 items-center text-xs">Writing model
+            <select value={model} onChange={e=>{setSuggestions([]);setModel(e.target.value==="gemini"?"gemini":"gemma");}} disabled={busy} className="rounded-full border border-[var(--a-line)] bg-[var(--a-surface-2)] px-3 py-1" aria-label="Writing model">
+              <option value="gemma">Gemma</option><option value="gemini">Gemini</option>
+            </select>
+          </label>
           <div className="flex gap-2">
             <input
               value={instruction}

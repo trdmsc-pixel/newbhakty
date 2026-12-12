@@ -4,8 +4,9 @@
  * approval card, applied to the admin's DRAFT (live only after Publish), and undoable.
  */
 import { HOME_SCHEMA, type HField } from "../../home/schema";
+import { prepareRecord, safeWebsiteUrl, unsafeText, type Records } from "./adminRecords";
 
-export type AdminTool = "set_settings" | "update_work" | "update_logo" | "add_faq" | "publish";
+export type AdminTool = "set_settings" | "update_work" | "update_logo" | "add_faq" | "publish" | "edit_record";
 export interface AdminAction {
   id: string;
   tool: AdminTool;
@@ -29,6 +30,8 @@ export function checkSetting(key: string, raw: unknown): { ok: true; value: stri
   const f = FIELD.get(key);
   if (!f && !EXTRA_KEYS.has(key)) return { ok: false, error: `Unknown setting “${key}”` };
   let v = typeof raw === "string" ? raw : JSON.stringify(raw ?? "");
+  if (typeof v !== "string" || v.length > 15000 || unsafeText(v) || /password|secret|private[_ -]?key|script|pixel|api[_ -]?key/i.test(key)) return {ok:false,error:"This setting must be edited manually."};
+  if ((!f || f.type==="media" || /(?:_url|_href|_link|_target)$/i.test(key)) && !safeWebsiteUrl(v)) return {ok:false,error:"Use an HTTPS link or a site path."};
   if (!f) return { ok: true, value: v };
   switch (f.type) {
     case "toggle": {
@@ -52,7 +55,12 @@ export function checkSetting(key: string, raw: unknown): { ok: true; value: stri
     case "items":
       try {
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-        if (!Array.isArray(parsed)) throw new Error();
+        if (!Array.isArray(parsed)||parsed.length>150) throw new Error();
+        if (f.type==="items" && (!f.item || parsed.some(item=>!item||typeof item!=="object"||Array.isArray(item)||Object.entries(item).some(([k,value])=>{
+          const spec=f.item!.find(i=>i.key===k);
+          return !spec||!(typeof value==="string"||typeof value==="boolean")||(typeof value==="string"&&(unsafeText(value)||((spec.type==="media"||/url|link|target|href/i.test(k))&&!safeWebsiteUrl(value))));
+        })))) return {ok:false,error:"Invalid list fields or links."};
+        if (f.type==="list" && parsed.some(item=>typeof item!=="string"||unsafeText(item))) return {ok:false,error:"Use a list of plain text."};
         return { ok: true, value: JSON.stringify(parsed) };
       } catch {
         if (f.type === "list") return { ok: true, value: JSON.stringify(String(v).split(/\s*[,\n]\s*/).filter(Boolean)) };
@@ -65,6 +73,7 @@ export function checkSetting(key: string, raw: unknown): { ok: true; value: stri
 
 export interface AdminData {
   settings: Record<string, string>;
+  records?: Partial<Records>;
   works: { id: string; title: string; published?: boolean; featured?: boolean; confidential?: boolean }[];
   logos: { id: string; name: string; is_visible?: boolean }[];
 }
@@ -100,18 +109,28 @@ export function prepare(raw: { tool: string; args: any }[], d: AdminData): { act
         const f = FIELD.get(c.key);
         actions.push({ id: id(), tool: "set_settings", args: { changes: [c] }, title: f ? `${f.section} › ${f.label}` : c.key, lines: [lines[i].replace(/^[^:]+:\s*/, "")] });
       });
+    } else if (r.tool === "edit_record") {
+      const p=prepareRecord(d.records||{},a);
+      if(!p){errors.push("No safe, unambiguous change for this record.");continue;}
+      actions.push({id:id(),tool:"edit_record",args:p.edit,title:p.title,lines:p.lines});
     } else if (r.tool === "update_work") {
-      const w = d.works.find((x) => x.title.toLowerCase() === String(a.title || "").toLowerCase()) || d.works.find((x) => x.title.toLowerCase().includes(String(a.title || "").toLowerCase()));
+      const target=String(a.title||"").trim().toLowerCase();
+      const candidates=target?d.works.filter(x=>x.title.toLowerCase()===target):[];
+      const w=candidates.length===1?candidates[0]:undefined;
       if (!w) {
         errors.push(`No project called “${a.title}” in Selected Work`);
         continue;
       }
       const patch: any = {};
       for (const k of ["published", "featured", "confidential"]) if (typeof a[k] === "boolean" && (w as any)[k] !== a[k]) patch[k] = a[k];
+      if (w.confidential===true || patch.confidential===false) {errors.push("Confidentiality clearance must be handled manually.");continue;}
+      if(patch.confidential===true)patch.published=false;
       if (!Object.keys(patch).length) continue;
       actions.push({ id: id(), tool: "update_work", args: { id: w.id, title: w.title, ...patch }, title: `Selected Work › ${w.title}`, lines: Object.entries(patch).map(([k, v]) => `${k} → ${v ? "yes" : "no"}`) });
     } else if (r.tool === "update_logo") {
-      const l = d.logos.find((x) => x.name.toLowerCase() === String(a.name || "").toLowerCase()) || d.logos.find((x) => x.name.toLowerCase().includes(String(a.name || "").toLowerCase()));
+      const target=String(a.name||"").trim().toLowerCase();
+      const candidates=target?d.logos.filter(x=>x.name.toLowerCase()===target):[];
+      const l=candidates.length===1?candidates[0]:undefined;
       if (!l) {
         errors.push(`No brand logo called “${a.name}”`);
         continue;
@@ -119,7 +138,7 @@ export function prepare(raw: { tool: string; args: any }[], d: AdminData): { act
       if (typeof a.visible !== "boolean" || (l.is_visible !== false) === a.visible) continue;
       actions.push({ id: id(), tool: "update_logo", args: { id: l.id, name: l.name, visible: a.visible }, title: `Brands › ${l.name}`, lines: [a.visible ? "show in the logo loop" : "hide from the logo loop"] });
     } else if (r.tool === "add_faq") {
-      if (!a.q || !a.a) {
+      if (typeof a.q!=="string"||typeof a.a!=="string"||!a.q.trim()||!a.a.trim()||a.q.length>220||a.a.length>900||unsafeText(a.q)||unsafeText(a.a)) {
         errors.push("A FAQ needs a question and an answer");
         continue;
       }
@@ -133,11 +152,10 @@ export function prepare(raw: { tool: string; args: any }[], d: AdminData): { act
 
 /** Compact, model-friendly description of every editable field (for AI mode). */
 export function schemaForAI(settings: Record<string, string>) {
-  return ALL_FIELDS.filter((f) => f.type !== "media").map((f) => ({
-    key: f.key,
-    label: `${f.section} › ${f.label}`,
-    type: f.type,
-    ...(f.options ? { options: f.options.map((o) => o.value) } : {}),
-    value: short(settings[f.key] ?? f.def, f.type === "items" || f.type === "list" ? 300 : 120),
-  }));
+  return ALL_FIELDS.filter(f=>!/secret|password|private[_ -]?key|script|pixel|api[_ -]?key/i.test(f.key)).map(f=>{
+    const raw=settings[f.key]??f.def;
+    const limit=f.type==="items"||f.type==="list"?3500:600;
+    return {key:f.key,label:`${f.section} › ${f.label}`,section:f.section,type:f.type,
+      ...(f.options?{options:f.options.map(o=>o.value)}:{}),value:raw.slice(0,limit),truncated:raw.length>limit};
+  });
 }

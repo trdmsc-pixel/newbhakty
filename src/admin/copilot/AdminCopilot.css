@@ -1,0 +1,21 @@
+.tcs-admin .admin-copilot-pane{
+  --studio-ai-surface:#f4f7fc;--studio-ai-card:rgba(255,255,255,.72);--studio-ai-ink:#20263e;
+  --studio-ai-muted:#535d76;--studio-ai-line:#9faed06b;--studio-ai-c1:#7cbfeb;--studio-ai-c2:#b3a4ef;--studio-ai-c3:#edb3dc;
+  max-height:100dvh;
+}
+.tcs-admin.tcs-admin-dark .admin-copilot-pane{
+  --studio-ai-surface:#101321;--studio-ai-card:rgba(24,30,50,.83);--studio-ai-ink:#f1f4ff;
+  --studio-ai-muted:#adbad7;--studio-ai-line:#8297bf48;--studio-ai-c1:#3b85cb;--studio-ai-c2:#8066d5;--studio-ai-c3:#9b5aa9;
+}
+.tcs-admin .admin-copilot-pane{
+  --studio-ai-bubble-a:color-mix(in srgb,#171c39 58%,var(--studio-ai-c1));
+  --studio-ai-bubble-b:color-mix(in srgb,#171c39 61%,var(--studio-ai-c2));
+  --studio-ai-bubble-c:color-mix(in srgb,#171c39 64%,var(--studio-ai-c3));
+}
+.admin-copilot-history{display:grid;gap:5px;max-height:140px;overflow:auto}
+.admin-copilot-history button{border-radius:10px;text-align:left;padding:7px 10px;background:var(--studio-ai-card);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-copilot-history button[aria-pressed=true]{background:color-mix(in srgb,var(--studio-ai-c1) 25%,var(--studio-ai-surface))}
+.admin-copilot-footer{padding-bottom:max(12px,env(safe-area-inset-bottom));position:relative;z-index:1}
+.admin-copilot-pane .studio-ai-model-menu{z-index:6}
+.admin-copilot-access{padding:10px;border:1px solid var(--studio-ai-line);border-radius:14px;color:var(--studio-ai-ink)}
+@media(max-width:767px){.tcs-admin .admin-copilot-pane{padding-top:env(safe-area-inset-top)}.admin-copilot-pane textarea{font-size:16px!important}}

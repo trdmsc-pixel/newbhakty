@@ -10,6 +10,7 @@ function getMetadata(id: PageId, read: (key: string) => string | undefined) {
   const page = pages[id];
   return { title: read(page.title) ?? HOME_DEFAULTS[page.title], description: read(page.description) ?? HOME_DEFAULTS[page.description], url: "https://www.thechantingstudio.in" + page.path };
 }
+import { Field } from "../ui/Field";
 import { TextArea, TextInput } from "../ui/TextInput";
 
 type Metadata = ReturnType<typeof getMetadata>;
@@ -43,8 +44,8 @@ export function SeoPreview({ settings, change }: { settings: Record<string, stri
     </div>
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-3">
-        <label className="block">Search title · {draft.title.length} characters<TextInput value={settings[page.title] ?? draft.title} onChange={e => change(page.title, e.target.value)} /></label>
-        <label className="block">Description · {draft.description.length} characters<TextArea value={settings[page.description] ?? draft.description} onChange={e => change(page.description, e.target.value)} /></label>
+        <Field label={`Search title · ${draft.title.length} characters`} ai={{field:"SEO title",mode:"seo_title",value:draft.title,context:page.label+" page. Current search description: "+draft.description,onApply:text=>change(page.title,text)}}><TextInput value={draft.title} onChange={e=>change(page.title,e.target.value)} /></Field>
+        <Field label={`Search description · ${draft.description.length} characters`} ai={{field:"SEO description",mode:"seo_description",value:draft.description,context:page.label+" page. Current search title: "+draft.title,onApply:text=>change(page.description,text)}}><TextArea value={draft.description} onChange={e=>change(page.description,e.target.value)} /></Field>
       </div>
       <div className="space-y-3 min-w-0">
         <p className="text-sm break-all">{draft.url}</p>
