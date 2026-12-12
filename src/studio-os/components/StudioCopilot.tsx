@@ -49,6 +49,7 @@ interface Msg {
   actions?: PlanAction[];
   plan?: { status: "pending" | "applying" | "applied" | "cancelled" | "undone"; selected: string[]; results?: ActionResult[] };
   error?: boolean;
+  enteredAt?: number;
 }
 type Attachment =
   | { id: string; kind: "inline"; name: string; mime: string; size: number; data: string }
@@ -207,7 +208,9 @@ export const StudioCopilot: React.FC = () => {
       if(s.key!==storageKey)return s;
       return {...s,threads:s.threads.map(t=>{
         if(t.id!==s.active)return t;
-        const next=(typeof update==="function"?update(t.messages):update).slice(-60);
+        const oldIds=new Set(t.messages.map(m=>m.id));
+        const now=Date.now();
+        const next=(typeof update==="function"?update(t.messages):update).slice(-60).map(m=>oldIds.has(m.id)?m:{...m,enteredAt:now});
         return {...t,messages:next,updatedAt:Date.now(),title:t.title&&t.title!=="New chat"?t.title:next.find(m=>m.role==="user")?.text.slice(0,70)||t.title};
       })};
     });
@@ -520,6 +523,8 @@ export const StudioCopilot: React.FC = () => {
   };
 
   const focus = mode === "focus";
+  const statusText=engine==="command"?"Preparing the plan…":isGemma?progress||"Connecting to Gemma…":"Gemini is preparing a reply…";
+  const wave=[.44,.72,.95,.58,.82,1,.65,.78,.46];
   const panelMotion = reduce
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } }
     : focus
@@ -547,6 +552,7 @@ export const StudioCopilot: React.FC = () => {
             role="dialog"
             aria-label="Studio Copilot"
             aria-modal={focus || undefined}
+            data-activity={dictate.listening?"listening":busy?"working":"idle"}
             className={
               focus
                 ? "fixed z-[61] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[28px] flex flex-col border shadow-2xl studio-ai-pane"
@@ -573,7 +579,7 @@ export const StudioCopilot: React.FC = () => {
               </div>
               <div className="studio-ai-head-actions">
                 <button type="button" className="studio-ai-icon" aria-label="Saved chats" aria-expanded={sessionList} onClick={()=>setSessionList(v=>!v)} title="Saved chats"><MessageSquare size={17}/></button>
-                <button type="button" className="studio-ai-icon" disabled={lockSessions} onClick={newChat} title="New chat" aria-label="New chat"><Plus size={18}/></button>
+                <button type="button" className="studio-ai-icon studio-ai-new-chat" disabled={lockSessions} onClick={newChat} title="New chat" aria-label="New chat"><Plus size={18}/></button>
                 <button type="button" className="studio-ai-icon studio-ai-desktop-only" onClick={()=>setMode(focus?"drawer":"focus")} title={focus?"Dock to side":"Focus mode"} aria-label={focus?"Dock to side":"Focus mode"}>{focus?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
                 <button type="button" className="studio-ai-icon studio-ai-desktop-only" onClick={()=>setMode("closed")} title="Close (Esc)" aria-label="Close Copilot"><X size={17}/></button>
               </div>
@@ -591,7 +597,7 @@ export const StudioCopilot: React.FC = () => {
               ))}
             </section>}
             <div ref={scrollRef} className="studio-ai-messages" aria-label="Conversation" role="log" aria-live="polite">
-              {messages.length===0&&<div className="studio-ai-welcome">
+              {messages.length===0&&<div className="studio-ai-welcome studio-ai-reveal" key={activeThread?.id}>
                 <div className="studio-ai-orb" aria-hidden="true">
                   <svg viewBox="0 0 80 80" fill="none" focusable="false">
                     <defs><linearGradient id="copilot-orb-core" x1="8" y1="10" x2="77" y2="75" gradientUnits="userSpaceOnUse"><stop stopColor="#d6f7ff"/><stop offset=".43" stopColor="#95abff"/><stop offset="1" stopColor="#d59cf3"/></linearGradient></defs>
@@ -606,7 +612,7 @@ export const StudioCopilot: React.FC = () => {
               </div>}
               {messages.map((m) =>
                 m.role === "user" ? (
-                  <div key={m.id} className="flex flex-col items-end gap-1">
+                  <div key={m.id} className="flex flex-col items-end gap-1 studio-ai-user-row" data-fresh={Date.now()-(m.enteredAt??0)<1500}>
                     {m.files?.length ? (
                       <div className="flex flex-wrap justify-end gap-1">
                         {m.files.map((f) => (
@@ -616,12 +622,12 @@ export const StudioCopilot: React.FC = () => {
                         ))}
                       </div>
                     ) : null}
-                    <div className="max-w-[85%] px-3.5 py-2.5 rounded-[18px] rounded-br-[6px] text-white whitespace-pre-wrap" style={{ background: "var(--sos-primary-fill)" }}>
+                    <div className="studio-ai-user-message max-w-[85%] px-3.5 py-2.5 rounded-[18px] rounded-br-[6px] text-white whitespace-pre-wrap">
                       {m.text}
                     </div>
                   </div>
                 ) : (
-                  <div key={m.id} className="space-y-3 sos-copilot-reply">
+                  <div key={m.id} className="space-y-3 sos-copilot-reply studio-ai-model-row" data-fresh={Date.now()-(m.enteredAt??0)<1500}>
                     <div className={m.error ? "px-3.5 py-2.5 rounded-[14px]" : ""} style={m.error ? { background: "#FFF1E6", color: "#9A3412" } : undefined}>
                       {m.text&&<Markdown text={m.text} />}
                     </div>
@@ -635,12 +641,17 @@ export const StudioCopilot: React.FC = () => {
                 )
               )}
 
-              {busy && (
-                <div className="flex items-center gap-2 text-[12px]" role="status" aria-live="polite" style={{ color: "var(--sos-text-2)" }}>
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  <span className={engine==="ai"&&isGemma?"sos-gemma-progress":""}>{engine==="command"?"Preparing the plan…":isGemma?progress||"Connecting to Gemma…":"Gemini is preparing a reply…"}</span>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {busy&&<motion.div key="copilot-progress" className="studio-ai-activity" role="status" aria-live="polite" aria-atomic="true"
+                  initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reduce?0:.16}}>
+                  <span className="studio-ai-progress-rail" aria-hidden="true"><i /></span>
+                  <AnimatePresence initial={false} mode="wait">
+                    <motion.span className="studio-ai-progress-copy" key={statusText}
+                      initial={{opacity:0,y:reduce?0:4}} animate={{opacity:1,y:0}} exit={{opacity:0,y:reduce?0:-4}}
+                      transition={{duration:reduce?0:.15,ease:"easeOut"}}>{statusText}</motion.span>
+                  </AnimatePresence>
+                </motion.div>}
+              </AnimatePresence>
             </div>
 
             <footer className="studio-ai-footer">
@@ -669,9 +680,13 @@ export const StudioCopilot: React.FC = () => {
                   <button type="button" className="studio-ai-icon studio-ai-plus" disabled={busy||choice==="command"} title={choice==="command"?"Switch to Gemini or Gemma to attach files":choice==="gemma"?"Attach a small image":"Attach a file"} aria-label="Attach a file" onClick={()=>fileRef.current?.click()}><Plus size={20}/></button>
                   <CopilotPicker value={choice} open={modelMenu} onToggle={toggleModelMenu} onSelect={chooseModel} disabled={busy||dictate.listening}/>
                   <span className="studio-ai-spacer"/>
-                  {dictate.listening&&<span className="studio-ai-wave" aria-hidden="true">{[0,1,2,3,4,5,6,7,8].map(n=><i key={n} style={{animationDelay:n*.07+"s"}} />)}</span>}
+                  <AnimatePresence initial={false}>
+                    {dictate.listening&&<motion.span key="voice" className="studio-ai-wave" aria-hidden="true"
+                      initial={{opacity:0,scale:reduce?1:.85}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:reduce?1:.85}}
+                      transition={{duration:reduce?0:.18}}>{wave.map((height,n)=><i key={n} style={{height:100*height+"%",animationDelay:-.11*n+"s",animationDuration:.56+.09*(n%4)+"s"}} />)}</motion.span>}
+                  </AnimatePresence>
                   <button type="button" className="studio-ai-icon" disabled={busy} aria-label={dictate.listening?"Stop dictation":"Dictate message"} title={dictate.listening?"Stop dictation":dictate.supported?"Dictate message":"Dictation not available in this browser"} onClick={()=>dictate.listening?dictate.stop():dictate.start(input,choice==="command"?"en-IN":"hi-IN")}>{dictate.listening?<Square size={15}/>:<Mic size={17}/>}</button>
-                  <button type="button" onClick={()=>void send()} disabled={busy||dictate.listening||(!input.trim()&&!attachments.some(a=>a.kind!=="uploading"))} aria-label="Send" className="studio-ai-send"><span>{busy?<Loader2 className="animate-spin" size={19}/>:<ArrowUp size={20}/>}</span></button>
+                  <button type="button" onClick={()=>void send()} disabled={busy||dictate.listening||(!input.trim()&&!attachments.some(a=>a.kind!=="uploading"))} aria-label="Send" className="studio-ai-send" data-sending={busy}><span>{busy?<Loader2 className="animate-spin" size={19}/>:<ArrowUp size={20}/>}</span></button>
                 </div>
               </div>
               {!messages.length&&!activeThread?.title&&<div className="studio-ai-suggestions" aria-label="Suggested prompts">

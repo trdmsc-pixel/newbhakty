@@ -90,3 +90,49 @@
 @media (min-width:768px) and (pointer:fine),(min-width:768px) and (orientation:landscape){.studio-ai-back span{display:none}}
 @media (max-width:360px){.studio-ai-back span{display:none}.studio-ai-wave i:nth-child(n+6){display:none}.studio-ai-toolbar{gap:4px}}
 @media(prefers-reduced-motion:reduce){.studio-ai-pane *, .studio-ai-pane *::before{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+
+/* Motion layers are isolated to the Copilot. Keep animated properties on transform/opacity. */
+.studio-ai-pane{--studio-ai-pop:cubic-bezier(.18,.86,.25,1);--studio-ai-bubble-a:#254683;--studio-ai-bubble-b:#454884;--studio-ai-bubble-c:#713d70}
+.studio-os-dark .studio-ai-pane{--studio-ai-bubble-a:#295188;--studio-ai-bubble-b:#4a448a;--studio-ai-bubble-c:#703d75}
+.studio-ai-pane::before{transform:scale(1.025)}
+.studio-ai-pane[data-activity=working]::before,.studio-ai-pane[data-activity=listening]::before{animation:studio-ai-aura-drift 5.8s ease-in-out infinite alternate}
+@keyframes studio-ai-aura-drift{from{transform:translate3d(-1%,1%,0) scale(1.07);opacity:.8}to{transform:translate3d(1%,-1%,0) scale(1.12);opacity:1}}
+.studio-ai-user-message{position:relative;isolation:isolate;overflow:hidden;overflow-wrap:anywhere;
+ background:linear-gradient(135deg,var(--studio-ai-bubble-a),var(--studio-ai-bubble-b) 55%,var(--studio-ai-bubble-c));
+ box-shadow:inset 0 1px 0 #ffffff32,0 4px 12px #211d4930}
+.studio-ai-user-message::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:-20% -45%;
+ background:linear-gradient(112deg,transparent 38%,#c0d5ff4d 50%,transparent 63%);transform:translateX(-80%);opacity:0}
+.studio-ai-user-row[data-fresh=true]{animation:studio-ai-send-in .34s var(--studio-ai-pop) both;transform-origin:right bottom}
+.studio-ai-user-row[data-fresh=true] .studio-ai-user-message::before{animation:studio-ai-message-sheen .64s ease-out .08s both}
+.studio-ai-model-row[data-fresh=true]{animation:studio-ai-reply-in .3s var(--studio-ai-pop) both;transform-origin:left bottom}
+.studio-ai-reveal{animation:studio-ai-reply-in .38s var(--studio-ai-pop) both}
+@keyframes studio-ai-send-in{from{transform:translate3d(7px,12px,0) scale(.965);opacity:0}to{transform:translate3d(0,0,0) scale(1);opacity:1}}
+@keyframes studio-ai-reply-in{from{transform:translate3d(0,9px,0) scale(.985);opacity:0}to{transform:translate3d(0,0,0) scale(1);opacity:1}}
+@keyframes studio-ai-message-sheen{0%{transform:translateX(-50%);opacity:0}28%{opacity:1}100%{transform:translateX(50%);opacity:0}}
+.studio-ai-activity{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center;padding:9px 11px;
+ min-height:36px;flex:none;align-self:flex-start;max-width:100%;border-radius:12px;border:1px solid var(--studio-ai-line);
+ background:linear-gradient(110deg,var(--studio-ai-card),color-mix(in srgb,var(--studio-ai-c2) 17%,var(--studio-ai-card)));
+ color:var(--studio-ai-ink);font-size:11.5px;line-height:1.4}
+.studio-ai-progress-copy{display:block;min-width:0;overflow-wrap:anywhere}
+.studio-ai-progress-rail{position:relative;isolation:isolate;display:block;height:5px;border-radius:999px;overflow:hidden;
+ background:color-mix(in srgb,var(--studio-ai-muted) 27%,transparent)}
+.studio-ai-progress-rail i{display:block;width:60%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--studio-ai-c1),var(--studio-ai-c2),var(--studio-ai-c3));
+ animation:studio-ai-rail-sweep 1.12s cubic-bezier(.37,0,.63,1) infinite}
+@keyframes studio-ai-rail-sweep{from{transform:translateX(-105%)}to{transform:translateX(180%)}}
+.studio-ai-wave{height:20px;min-width:0;padding-inline:4px;border-radius:8px;background:color-mix(in srgb,var(--studio-ai-c2) 20%,transparent)}
+.studio-ai-wave i{transform-origin:center;background:linear-gradient(var(--studio-ai-c1),var(--studio-ai-c2))}
+.studio-ai-wave i:nth-child(3n){background:linear-gradient(var(--studio-ai-c2),var(--studio-ai-c3))}
+.studio-ai-send[data-sending=true]::before{animation-play-state:running}
+.studio-ai-new-chat svg{transition:transform .24s var(--studio-ai-pop)}
+.studio-ai-new-chat:focus-visible svg{transform:rotate(90deg)}
+@media (hover:hover) and (pointer:fine){
+ .studio-ai-new-chat:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 3px 12px color-mix(in srgb,var(--studio-ai-c2) 68%,transparent)}
+ .studio-ai-new-chat:hover:not(:disabled) svg{transform:rotate(90deg) scale(1.11)}
+}
+@media (max-width:360px){.studio-ai-wave{padding-inline:2px}}
+@media (prefers-reduced-motion:reduce){
+ .studio-ai-pane,.studio-ai-pane::before,.studio-ai-pane::after{animation:none!important}
+ .studio-ai-progress-rail i{animation:none!important;transform:translateX(32%)}
+ .studio-ai-user-row[data-fresh=true] .studio-ai-user-message::before{animation:none!important}
+ .studio-ai-new-chat:is(:hover,:focus-visible),.studio-ai-new-chat:is(:hover,:focus-visible) svg{transform:none!important}
+}
