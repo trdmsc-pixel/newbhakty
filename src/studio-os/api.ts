@@ -30,7 +30,7 @@ export async function studioApi<T = any>(path: string, init: { method?: string; 
 export async function studioGemmaProgress(
   body: Record<string,unknown>,
   onStage:(event:{stage:"reading_records"|"analyzing_records";rows?:number;sections?:string[]})=>void,
-):Promise<{answer:string;sources?:Array<{section:string;rows:number;source:string}>;missing?:string[];partial?:boolean}>{
+):Promise<{answer:string;sources?:Array<{section:string;rows:number;source:string}>;missing?:string[];partial?:boolean;actions?:Array<{id:string;tool:string;args:any;title:string;lines:string[]}>}>{
   const token=supabase?(await supabase.auth.getSession()).data.session?.access_token:"";
   if(!token)throw Error("Sign in to Studio OS first.");
   const res=await fetch(resolveApiUrl("/api/studio-os/ai/gemma"),{

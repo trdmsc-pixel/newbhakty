@@ -7,16 +7,16 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, Check, FileText, Loader2, Maximize2, Minimize2, Paperclip, Plus, Sparkles, SquareTerminal, Undo2, X, Trash2, MessageSquare } from "lucide-react";
+import { ArrowUp, ArrowLeft, Check, FileText, Loader2, Maximize2, Minimize2, Plus, Sparkles, SquareTerminal, Undo2, X, Trash2, MessageSquare, Mic, Square } from "lucide-react";
 import { studioApi, studioGemmaProgress } from "../api";
 import "./StudioCopilotGemma.css";
+import {CopilotPicker,useCopilotDictation,type CopilotChoice} from "./StudioCopilotControls";
+import "./StudioCopilotAura.css";
 import { useStudioOS } from "../StudioOSContext";
 import { useInbox } from "../InboxContext";
-import { ActivePill, EASE } from "../motion";
+import { EASE } from "../motion";
 import { HELP as COMMAND_HELP, runCommand } from "../copilotCommands";
 
-type Engine = "ai" | "command";
-const ENGINE_KEY = "sos_copilot_engine";
 const COMMAND_STARTERS = [
   "add task send storyboard to client #COM friday !high",
   "COM first draft approved",
@@ -54,7 +54,7 @@ type Attachment =
   | { id: string; kind: "file"; name: string; mime: string; size: number; uri: string; file_name: string }
   | { id: string; kind: "uploading"; name: string; mime: string; size: number };
 
-type CopilotThread={id:string;updatedAt:number;messages:Msg[];title?:string};
+type CopilotThread={id:string;updatedAt:number;messages:Msg[];title?:string;choice?:CopilotChoice};
 type ThreadState={key:string;active:string;threads:CopilotThread[]};
 const CHAT_LIMIT=25;
 function emptyThread():CopilotThread{return {id:uid(),messages:[],updatedAt:Date.now()};}
@@ -66,7 +66,7 @@ function restoreThreads(key:string):ThreadState{
   const threads:CopilotThread[]=(Array.isArray(saved?.threads)?saved.threads:[]).slice(0,CHAT_LIMIT).flatMap((c:any)=>{
     if(typeof c?.id!=="string"||!Array.isArray(c.messages))return [];
     const messages=c.messages.slice(-60).flatMap((m:any)=>typeof m?.id==="string"&&(m.role==="user"||m.role==="model")&&typeof m.text==="string"?[{id:m.id,role:m.role,text:m.text.slice(0,14000),error:Boolean(m.error)}]:[]);
-    return [{id:c.id,updatedAt:Number(c.updatedAt)||0,messages,title:typeof c.title==="string"?c.title.slice(0,70):undefined}];
+    return [{id:c.id,updatedAt:Number(c.updatedAt)||0,messages,choice:["gemma","gemini","command"].includes(c.choice)?c.choice:undefined,title:typeof c.title==="string"?c.title.slice(0,70):undefined}];
   });
   if(threads.length)return {key,active:threads.some(c=>c.id===saved.active)?saved.active:threads[0].id,threads};
  }catch{}
@@ -183,31 +183,23 @@ const Markdown: React.FC<{ text: string }> = ({ text }) => {
 // --- component ---------------------------------------------------------------
 export const StudioCopilot: React.FC = () => {
   const { route, selectedProjectId, projects, clients, gates, tasks, reloadFromCloud, pushToast, setRoute, settings, viewer } = useStudioOS();
-  const isGemma=settings.ai_provider==="gemma",modelLabel=isGemma?"Gemma":"Gemini";
   const storageKey=viewer?.isOwner&&viewer?.email?"sos_copilot_sessions_v2:"+viewer.email.toLowerCase():"";
-  // AI (Gemini, free-form) or Command (instant, rule-based, no AI) — both propose the same approvable plans.
-  const [engine, setEngineState] = useState<Engine>(() => {
-    try {
-      return (localStorage.getItem(ENGINE_KEY) as Engine) === "command" ? "command" : "ai";
-    } catch {
-      return "ai";
-    }
-  });
-  const setEngine = (e: Engine) => {
-    setEngineState(e);
-    try {
-      localStorage.setItem(ENGINE_KEY, e);
-    } catch {
-      /* ignore */
-    }
-    window.setTimeout(() => inputRef.current?.focus(), 60);
-  };
   const { refresh: refreshInbox } = useInbox();
   const reduce = useReducedMotion();
   const [mode, setMode] = useState<Mode>("closed");
   const [threadState,setThreadState]=useState<ThreadState>(()=>restoreThreads(storageKey));
   useEffect(()=>{if(threadState.key!==storageKey)setThreadState(restoreThreads(storageKey));},[threadState.key,storageKey]);
   const activeThread=threadState.key===storageKey?threadState.threads.find(t=>t.id===threadState.active):undefined;
+  const defaultChoice:CopilotChoice=settings.ai_provider==="gemma"?"gemma":"gemini";
+  const choice:CopilotChoice=activeThread?.choice||defaultChoice;
+  const isGemma=choice==="gemma",engine=choice==="command"?"command":"ai",modelLabel=isGemma?"Gemma":"Gemini";
+  const [modelMenu,setModelMenu]=useState(false);
+  const toggleModelMenu=useCallback(()=>setModelMenu(s=>!s),[]);
+  const chooseModel=(value:CopilotChoice)=>{
+    if(busy)return;
+    setThreadState(s=>s.key===storageKey?{...s,threads:s.threads.map(t=>t.id===s.active?{...t,choice:value}:t)}:s);
+    setModelMenu(false);pendingCmd.current=undefined;setGemmaConfidential(false);
+  };
   const messages=useMemo(()=>activeThread?.messages??[],[activeThread]);
   const setMessages=useCallback((update:Msg[]|((messages:Msg[])=>Msg[]))=>{
     setThreadState(s=>{
@@ -223,6 +215,7 @@ export const StudioCopilot: React.FC = () => {
   const [gemmaConfidential,setGemmaConfidential]=useState(false);
   const [progress,setProgress]=useState("");
   const [input, setInput] = useState("");
+  const dictate=useCopilotDictation(setInput,error=>pushToast(error,"warn"));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -263,9 +256,11 @@ export const StudioCopilot: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    if (mode !== "closed") window.setTimeout(() => inputRef.current?.focus(), 120);
-  }, [mode]);
+  useEffect(()=>{
+    if(mode==="closed"){dictate.abort();setModelMenu(false);return;}
+    const touch=window.matchMedia("(pointer:coarse)").matches;
+    if(!touch){const timer=window.setTimeout(()=>inputRef.current?.focus(),120);return()=>window.clearTimeout(timer);}
+  },[mode]);
 
   // Never leave uploaded files behind on Gemini if the tab closes.
   useEffect(() => {
@@ -284,7 +279,19 @@ export const StudioCopilot: React.FC = () => {
   };
 
   const addFiles = async (files: FileList | File[]) => {
-    if(isGemma&&engine==="ai")return pushToast("Gemma uses Studio records. Use Gemini for attachments.","info");
+    if(engine==="command")return pushToast("Choose Gemma or Gemini to attach a file.","info");
+    if(isGemma){
+      const f=Array.from(files)[0];if(!f)return;
+      const mime=mimeOf(f);
+      if(!["image/png","image/jpeg","image/webp"].includes(mime)||f.size>900000||attachRef.current.length)
+        return pushToast("Gemma accepts one PNG, JPEG or WebP image under 900 KB. Use Gemini for larger files.","info");
+      const id=uid();setAttachments([{id,kind:"uploading",name:f.name,mime,size:f.size}]);
+      try{
+        const data=await readBase64(f);
+        setAttachments(list=>list.map(a=>a.id===id?{id,kind:"inline",name:f.name,mime,size:f.size,data}:a));
+      }catch{setAttachments(list=>list.filter(a=>a.id!==id));pushToast("Could not read the image.","warn");}
+      return;
+    }
     for (const f of Array.from(files)) {
       if (f.size > FILE_MAX) {
         pushToast(`${f.name} is over 50 MB`, "warn");
@@ -339,8 +346,9 @@ export const StudioCopilot: React.FC = () => {
     async (textArg?: string) => {
       const text = (textArg ?? input).trim();
       const ready = attachments.filter((a) => a.kind !== "uploading") as Exclude<Attachment, { kind: "uploading" }>[];
-      if (busy || (!text && !ready.length)||!storageKey||threadState.key!==storageKey) return;
-      if(isGemma&&engine==="ai"&&ready.length)return pushToast("Remove attachments or choose Gemini for files.","info");
+      if (busy || dictate.listening || (!text && !ready.length)||!storageKey||threadState.key!==storageKey) return;
+      const image=isGemma&&engine==="ai"&&ready[0]?.kind==="inline"?ready[0]:undefined;
+      if(isGemma&&engine==="ai"&&ready.length&&(!image||ready.length>1||!["image/png","image/jpeg","image/webp"].includes(image.mime)||image.size>900000))return pushToast("Gemma accepts one small image. Remove the files or switch to Gemini.","info");
       if (attachments.some((a) => a.kind === "uploading")) return pushToast("Still uploading…", "info");
       const userMsg: Msg = { id: uid(), role: "user", text: text || "Please analyse the attachment.", files: ready.map((a) => a.name) };
       const history = [...messages, userMsg];
@@ -376,9 +384,9 @@ export const StudioCopilot: React.FC = () => {
         return;
       }
       if(isGemma){
-        setBusy(true);setProgress("Connecting to Gemma…");
+        setAttachments([]);setBusy(true);setProgress("Connecting to Gemma…");
         try{
-          const r=await studioGemmaProgress({question:text,detailed:true,includeConfidential:gemmaConfidential,...(route==="project_detail"&&viewCode?{projectCode:viewCode}:{})},stage=>{
+          const r=await studioGemmaProgress({question:text||"Please analyze the attached image.",detailed:true,includeConfidential:gemmaConfidential,...(image?{attachment:{mime:image.mime,data:image.data}}:{}),...(route==="project_detail"&&viewCode?{projectCode:viewCode}:{})},stage=>{
             if(stage.stage==="reading_records")setProgress("Reading Studio records you can access…");
             else {
               const sections=stage.sections?.slice(0,4).join(", ");
@@ -388,7 +396,9 @@ export const StudioCopilot: React.FC = () => {
           const sources=r.sources?.length?"\n\nSources: "+r.sources.map(s=>s.source.replace(/^studio_/,"").replaceAll("_"," ")+" ("+s.rows+")").join(" · "):"";
           const limited=r.partial?"\n\nThis review uses a bounded set of records. Use a project or section for a narrower review.":"";
           const missing=r.missing?.length?"\n\nUnavailable sections: "+r.missing.join(", ")+".":"";
-          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer+sources+limited+missing}]);
+          const actions=r.actions||[],regular=actions.filter(a=>a.tool!=="invoice_review"),invoiceReviews=actions.filter(a=>a.tool==="invoice_review");
+          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer+sources+limited+missing,actions:regular.length?regular:undefined,plan:regular.length?{status:"pending",selected:regular.map(a=>a.id)}:undefined},
+            ...invoiceReviews.map((action):Msg=>({id:uid(),role:"model",text:"",actions:[action],plan:{status:"pending",selected:[action.id]}}))]);
         }catch(e){setMessages(m=>[...m,{id:uid(),role:"model",text:e instanceof Error?e.message:"Gemma could not answer.",error:true}]);}
         finally{setBusy(false);setProgress("");setGemmaConfidential(false);}
         return;
@@ -424,7 +434,7 @@ export const StudioCopilot: React.FC = () => {
         setBusy(false);
       }
     },
-    [attachments, busy, input, messages, pushToast, route, viewCode, engine, projects, clients, gates, tasks, isGemma, gemmaConfidential, storageKey, threadState.key, setMessages]
+    [attachments, busy, input, messages, pushToast, route, viewCode, engine, projects, clients, gates, tasks, isGemma, gemmaConfidential, storageKey, threadState.key, setMessages, dictate.listening]
   );
 
   const patchPlan = (msgId: string, plan: Partial<NonNullable<Msg["plan"]>>) =>
@@ -468,7 +478,7 @@ export const StudioCopilot: React.FC = () => {
   const applying=messages.some(m=>m.plan?.status==="applying");
   const lockSessions=busy||applying||attachments.some(a=>a.kind==="uploading");
   const clearComposer=()=>{
-    pendingCmd.current=undefined;
+    pendingCmd.current=undefined;dictate.abort();setModelMenu(false);
     for(const a of attachments)if(a.kind==="file")void deleteRemote(a.file_name);
     setAttachments([]);setInput("");setGemmaConfidential(false);
   };
@@ -518,11 +528,11 @@ export const StudioCopilot: React.FC = () => {
             key={`copilot-${mode}`}
             role="dialog"
             aria-label="Studio Copilot"
-            aria-modal={focus}
+            aria-modal={true}
             className={
               focus
-                ? "fixed z-[61] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[28px] flex flex-col border shadow-2xl"
-                : "fixed z-[61] inset-0 md:inset-auto md:right-3 md:top-3 md:bottom-3 md:w-[420px] md:rounded-[24px] flex flex-col border shadow-2xl"
+                ? "fixed z-[61] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[28px] flex flex-col border shadow-2xl studio-ai-pane"
+                : "fixed z-[61] inset-0 md:inset-auto md:right-3 md:top-3 md:bottom-3 md:w-[454px] md:rounded-[24px] flex flex-col border shadow-2xl studio-ai-pane"
             }
             style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
             onDragOver={(e) => {
@@ -537,48 +547,19 @@ export const StudioCopilot: React.FC = () => {
             }}
             {...panelMotion}
           >
-            {/* Header: title row + engine switch (nothing overflows at 420px) */}
-            <div className="px-4 pt-3 pb-3 border-b shrink-0 space-y-3" style={{ borderColor: "var(--sos-border)" }}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 text-white" style={{ background: "var(--sos-grad)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" }}>
-                  {engine === "ai" ? <Sparkles className="w-4 h-4" /> : <SquareTerminal className="w-4 h-4" />}
-                </span>
-                <div className="flex-1 min-w-0 leading-tight">
-                  <p className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>Studio Copilot</p>
-                  <p className="text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>{engine==="command"?"Commands · no AI":modelLabel+(isGemma?" · read only":" · you approve changes")}</p>
-                </div>
-                <div className="flex items-center shrink-0">
-                  <button type="button" aria-label="Saved chats" aria-expanded={sessionList} onClick={()=>setSessionList(v=>!v)} title="Saved chats" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]"><MessageSquare className="w-4 h-4"/></button>
-                  <button type="button" disabled={lockSessions} onClick={newChat} title="New chat" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label="New chat">
-                    <Plus className="w-4 h-4" />
-                  </button>
-                  <button type="button" onClick={() => setMode(focus ? "drawer" : "focus")} title={focus ? "Dock to side" : "Focus mode"} className="hidden md:flex w-9 h-9 rounded-full items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={focus ? "Dock to side" : "Focus mode"}>
-                    {focus ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                  </button>
-                  <button type="button" onClick={() => setMode("closed")} title="Close (Esc)" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label="Close Copilot">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+            <header className="studio-ai-header">
+              <button type="button" aria-label="Back to Studio OS" className="studio-ai-icon studio-ai-back" onClick={()=>setMode("closed")}><ArrowLeft size={18}/><span>Studio OS</span></button>
+              <div className="studio-ai-title">
+                <p>Studio Copilot</p>
+                <span>{engine==="command"?"Commands · no AI":modelLabel}</span>
               </div>
-              <div className="grid grid-cols-2 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }} role="tablist" aria-label="Copilot mode">
-                {(
-                  [
-                    { id: "ai", label: "AI", sub: modelLabel, icon: <Sparkles className="w-3.5 h-3.5" /> },
-                    { id: "command", label: "Commands", sub: "Instant", icon: <SquareTerminal className="w-3.5 h-3.5" /> },
-                  ] as const
-                ).map((o) => (
-                  <button key={o.id} type="button" role="tab" aria-selected={engine === o.id} onClick={() => setEngine(o.id)} className="relative h-10 rounded-full flex items-center justify-center gap-1.5 min-w-0 px-2" style={{ color: engine === o.id ? "#fff" : "var(--sos-text-2)" }}>
-                    {engine === o.id && <ActivePill layoutId="copilot-engine" style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" }} />}
-                    <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
-                      {o.icon}
-                      <span className="text-[13px] font-semibold">{o.label}</span>
-                      <span className="text-[11px] opacity-75 truncate hidden min-[380px]:inline">· {o.sub}</span>
-                    </span>
-                  </button>
-                ))}
+              <div className="studio-ai-head-actions">
+                <button type="button" className="studio-ai-icon" aria-label="Saved chats" aria-expanded={sessionList} onClick={()=>setSessionList(v=>!v)} title="Saved chats"><MessageSquare size={17}/></button>
+                <button type="button" className="studio-ai-icon" disabled={lockSessions} onClick={newChat} title="New chat" aria-label="New chat"><Plus size={18}/></button>
+                <button type="button" className="studio-ai-icon studio-ai-desktop-only" onClick={()=>setMode(focus?"drawer":"focus")} title={focus?"Dock to side":"Focus mode"} aria-label={focus?"Dock to side":"Focus mode"}>{focus?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
+                <button type="button" className="studio-ai-icon studio-ai-desktop-only" onClick={()=>setMode("closed")} title="Close (Esc)" aria-label="Close Copilot"><X size={17}/></button>
               </div>
-            </div>
-
+            </header>
             {sessionList&&<section className="sos-copilot-sessions px-4 py-3 border-b" aria-label="Chat history" style={{borderColor:"var(--sos-border)"}}>
               <p className="text-xs pb-2" style={{color:"var(--sos-text-3)"}}>Chats on this device</p>
               {threadState.key===storageKey&&[...threadState.threads].sort((a,b)=>b.updatedAt-a.updatedAt).map(chat=>(
@@ -591,28 +572,20 @@ export const StudioCopilot: React.FC = () => {
                 </div>
               ))}
             </section>}
-            {/* Messages */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-[13.5px] leading-relaxed" style={{ color: "var(--sos-text-2)" }} aria-live="polite">
-              {messages.length === 0 && (
-                <div className="pt-6 space-y-4">
-                  <div>
-                    <p className="sos-display text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{engine === "ai" ? "What can I take off your plate?" : "Tell Studio OS what to do."}</p>
-                    <p className="text-[13px] mt-1" style={{ color: "var(--sos-text-3)" }}>
-                      {engine === "ai"
-                        ? (isGemma?"I can analyze Studio projects, clients, production, approvals and money records. I do not change anything.":"I read your projects, gates, tasks, clients and mail. I only propose changes for you to approve.")
-                        : "Plain sentences become actions instantly — tasks, projects, stages, clients, invoices, payments, mail. No AI, nothing leaves Studio OS. Type “help” for everything."}
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {(!activeThread?.title?(engine === "ai" ? STARTERS : COMMAND_STARTERS):[]).map((s) => (
-                      <button key={s} type="button" onClick={() => send(s)} className="sos-pill-btn text-left px-4 py-3 rounded-[16px] border text-[13px] font-medium" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
-                        {s}
-                      </button>
-                    ))}
-                  </div>
+            <div ref={scrollRef} className="studio-ai-messages" aria-label="Conversation" role="log" aria-live="polite">
+              {messages.length===0&&<div className="studio-ai-welcome">
+                <div className="studio-ai-orb" aria-hidden="true">
+                  <svg viewBox="0 0 80 80" fill="none" focusable="false">
+                    <defs><linearGradient id="copilot-orb-core" x1="8" y1="10" x2="77" y2="75" gradientUnits="userSpaceOnUse"><stop stopColor="#d6f7ff"/><stop offset=".43" stopColor="#95abff"/><stop offset="1" stopColor="#d59cf3"/></linearGradient></defs>
+                    <circle cx="40" cy="40" r="36" fill="url(#copilot-orb-core)" fillOpacity=".2" stroke="url(#copilot-orb-core)" strokeWidth="1.4"/>
+                    <path d="M40 11c1 16 12 27 29 29-17 2-28 13-29 29-2-16-13-27-29-29 16-2 27-13 29-29Z" fill="url(#copilot-orb-core)"/>
+                    <circle cx="40" cy="40" r="5" fill="white" fillOpacity=".8"/>
+                  </svg>
                 </div>
-              )}
-
+                <p className="studio-ai-kicker">THE CHANTING STUDIO</p>
+                <h2>{engine==="command"?"Tell Studio what to do.":<>Hello!<br/>Let’s make something<br/>worth sharing.</>}</h2>
+                <p className="studio-ai-welcome-copy">{engine==="command"?"Run clear Studio commands without an online model.":"Ask about your projects, prepare a plan, or pick up where you left off."}</p>
+              </div>}
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="flex flex-col items-end gap-1">
@@ -632,7 +605,7 @@ export const StudioCopilot: React.FC = () => {
                 ) : (
                   <div key={m.id} className="space-y-3 sos-copilot-reply">
                     <div className={m.error ? "px-3.5 py-2.5 rounded-[14px]" : ""} style={m.error ? { background: "#FFF1E6", color: "#9A3412" } : undefined}>
-                      <Markdown text={m.text} />
+                      {m.text&&<Markdown text={m.text} />}
                     </div>
                     {m.plan?.status === "applied" && m.actions?.some((a) => a.tool === "create_invoice" || a.tool === "record_payment") && (
                       <button type="button" onClick={() => { setRoute("invoices"); setMode("closed"); }} className="sos-pill-btn h-9 px-4 text-[12.5px] font-semibold border inline-flex items-center gap-1.5" style={{ borderColor: "var(--sos-border)", color: "var(--sos-primary)" }}>
@@ -652,9 +625,9 @@ export const StudioCopilot: React.FC = () => {
               )}
             </div>
 
-            {/* Composer */}
-            <div className="border-t px-3 pt-2.5 pb-3 shrink-0 space-y-2" style={{ borderColor: "var(--sos-border)", paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
-              {attachments.length > 0 && (
+            <footer className="studio-ai-footer">
+              <div className={`studio-ai-composer ${dragOver?"is-dragging":""}`} data-listening={dictate.listening}>
+                {attachments.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {attachments.map((a) => (
                     <span key={a.id} className="inline-flex items-center gap-1.5 pl-2.5 pr-1 h-8 rounded-full border text-[12px] max-w-full" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
@@ -668,52 +641,26 @@ export const StudioCopilot: React.FC = () => {
                   ))}
                 </div>
               )}
-              <div data-prism-composer className={`flex items-end gap-1.5 rounded-[20px] border px-2 py-1.5 transition-shadow focus-within:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 18%, transparent)] ${dragOver ? "sos-drop-active" : ""}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={engine==="ai"&&isGemma} className="disabled:hidden w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Attach a file (not saved)">
-                  <Paperclip className="w-4 h-4" />
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    if (e.target.files?.length) void addFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                <textarea
-                  ref={inputRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      void send();
-                    }
-                  }}
-                  rows={1}
-                  placeholder={engine === "ai" ? (isGemma?"Ask Gemma about Studio OS…":"Ask, or drop a brief/PDF/video…") : "e.g. COM first draft approved · invoice CompoSecure $2500…"}
-                  aria-label="Message Studio Copilot"
-                  className="flex-1 bg-transparent outline-none focus-visible:!outline-none resize-none text-[14px] py-2 max-h-40"
-                  style={{ color: "var(--sos-text-1)", fieldSizing: "content" } as React.CSSProperties}
-                />
-                <button
-                  type="button"
-                  onClick={() => send()}
-                  disabled={busy || (!input.trim() && !attachments.some((a) => a.kind !== "uploading"))}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 disabled:opacity-40"
-                  style={{ background: "var(--sos-primary-fill)" }}
-                  aria-label="Send"
-                >
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}
-                </button>
+              <textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value.slice(0,1600))}
+                  onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}
+                  rows={2} maxLength={1600} aria-label="Message Studio Copilot"
+                  placeholder={dictate.listening?"Listening…":engine==="command"?"Tell Studio what to do…":"Ask, make a change, or start something…"}
+                  className="studio-ai-input"/>
+                <div className="studio-ai-toolbar">
+                  <input type="file" ref={fileRef} multiple={!isGemma} accept={isGemma?"image/png,image/jpeg,image/webp":undefined} hidden onChange={e=>{if(e.target.files?.length)void addFiles(e.target.files);e.target.value="";}}/>
+                  <button type="button" className="studio-ai-icon studio-ai-plus" disabled={busy||choice==="command"} title={choice==="command"?"Switch to Gemini or Gemma to attach files":choice==="gemma"?"Attach a small image":"Attach a file"} aria-label="Attach a file" onClick={()=>fileRef.current?.click()}><Plus size={20}/></button>
+                  <CopilotPicker value={choice} open={modelMenu} onToggle={toggleModelMenu} onSelect={chooseModel} disabled={busy||dictate.listening}/>
+                  <span className="studio-ai-spacer"/>
+                  {dictate.listening&&<span className="studio-ai-wave" aria-hidden="true">{[0,1,2,3,4,5,6,7,8].map(n=><i key={n} style={{animationDelay:n*.07+"s"}} />)}</span>}
+                  <button type="button" className="studio-ai-icon" disabled={busy} aria-label={dictate.listening?"Stop dictation":"Dictate message"} title={dictate.listening?"Stop dictation":dictate.supported?"Dictate message":"Dictation not available in this browser"} onClick={()=>dictate.listening?dictate.stop():dictate.start(input)}>{dictate.listening?<Square size={15}/>:<Mic size={17}/>}</button>
+                  <button type="button" onClick={()=>void send()} disabled={busy||dictate.listening||(!input.trim()&&!attachments.some(a=>a.kind!=="uploading"))} aria-label="Send" className="studio-ai-send"><span>{busy?<Loader2 className="animate-spin" size={19}/>:<ArrowUp size={20}/>}</span></button>
+                </div>
               </div>
-              {engine==="ai"&&isGemma&&<label className="flex items-center gap-2 px-1 text-[11px]"><input type="checkbox" checked={gemmaConfidential} onChange={e=>setGemmaConfidential(e.target.checked)} disabled={busy}/> Include confidential client or project records for this question</label>}
-              <p className="text-[11px] px-1" style={{ color: "var(--sos-text-3)" }}>
-                {engine === "ai" ? (isGemma?"Uses relevant Studio records. Does not edit or send anything.":"Files are used for this message only. Emails are saved as drafts, never sent.") : "Command mode: runs on Studio OS itself, no AI. Chain commands with a new line, “;” or “then”."}
-              </p>
-            </div>
+              {!messages.length&&!activeThread?.title&&<div className="studio-ai-suggestions" aria-label="Suggested prompts">
+                  {(engine==="command"?COMMAND_STARTERS:STARTERS).map(t=><button key={t} type="button" onClick={()=>void send(t)}>{t}</button>)}
+              </div>}
+              {isGemma&&<label className="studio-ai-privacy"><input type="checkbox" checked={gemmaConfidential} onChange={e=>setGemmaConfidential(e.target.checked)} disabled={busy}/> Include confidential records for this question</label>}
+            </footer>
           </motion.aside>
         </>
       )}
@@ -757,7 +704,7 @@ const PlanCard: React.FC<{
               <div className="min-w-0">
                 <p className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{a.title}</p>
                 {a.lines.filter(Boolean).slice(0, 10).map((l, i) => (
-                  <p key={i} className="text-[12px] break-words" style={{ color: "var(--sos-text-2)" }}>{l}</p>
+                  <p key={i} className="text-[12px] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-2)" }}>{l}</p>
                 ))}
                 {r && <p className="text-[12px] mt-0.5" style={{ color: r.ok ? "var(--sos-green)" : "#B42318" }}>{r.message}</p>}
               </div>
@@ -777,7 +724,7 @@ const PlanCard: React.FC<{
                 </button>
               )}
               <button type="button" onClick={() => onApply(actions.map((a) => a.id))} className="sos-pill-btn h-9 px-4 text-[12px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
-                Apply all
+                {actions.length===1&&actions[0].tool==="invoice_review"?(actions[0].args?.action==="send"?"Approve & send":"Approve & issue"):actions.length===1?"Apply change":"Apply all"}
               </button>
             </>
           )}

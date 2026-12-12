@@ -14,6 +14,7 @@ export interface JSONCompletionRequest {
 }
 
 export interface TextCompletionRequest {
+  images?: AIImageInput[];
   system: string;
   user: string;
   maxTokens?: number;

@@ -14,10 +14,10 @@ const catalog:Section[]=[
  {area:"writing",table:"studio_prompts",fields:"project_id,code,title,kind,tool,status",sort:"updated_at",archived:true,projectKey:"project_id"},
  {area:"approvals",table:"studio_approvals",fields:"project_id,client_id,entity_type,entity_name,decision,created_at",sort:"created_at",projectKey:"project_id",clientKey:"client_id"},
  {area:"approvals",table:"studio_change_requests",fields:"project_id,client_id,title,status,proposed_days,proposed_at,decided_at",sort:"updated_at",archived:true,projectKey:"project_id",clientKey:"client_id"},
- {area:"finance",table:"studio_invoices",fields:"number,kind,status,project_id,client_id,issue_date,due_date,currency,total,amount_paid,amount_payable",sort:"due_date",projectKey:"project_id",clientKey:"client_id"},
+ {area:"finance",table:"studio_invoices",fields:"id,number,kind,status,project_id,client_id,issue_date,due_date,currency,total,amount_paid,amount_payable",sort:"due_date",projectKey:"project_id",clientKey:"client_id"},
  {area:"finance",table:"studio_expenses",fields:"project_id,category,amount,currency,paid_on,is_company",sort:"paid_on",archived:true,projectKey:"project_id"},
- {area:"communications",table:"studio_email_threads",fields:"project_id,client_id,last_message_at,needs_reply",sort:"last_message_at",archived:true,projectKey:"project_id",clientKey:"client_id"},
- {area:"communications",table:"studio_inbox_items",fields:"source,received_at,matched_client_id,matched_project_id,status",sort:"received_at",archived:true,projectKey:"matched_project_id",clientKey:"matched_client_id"},
+ {area:"communications",table:"studio_email_threads",fields:"subject,project_id,client_id,last_message_at,needs_reply",sort:"last_message_at",archived:true,projectKey:"project_id",clientKey:"client_id"},
+ {area:"communications",table:"studio_inbox_items",fields:"source,received_at,raw_text,matched_client_id,matched_project_id,status",sort:"received_at",archived:true,projectKey:"matched_project_id",clientKey:"matched_client_id"},
  {area:"communications",table:"studio_portal_messages",fields:"project_id,client_id,from_studio,read_by_studio_at,read_by_client_at,created_at",sort:"created_at",archived:true,projectKey:"project_id",clientKey:"client_id"},
 ];
 export const studioAreas=["overview","projects","clients","tasks","production","assets","writing","approvals","finance","communications"] as const;
@@ -32,21 +32,21 @@ export function safeStudioQuestion(question:string){
 function cells(row:Row,skip:Set<string>){
  return Object.fromEntries(Object.entries(row).flatMap<[string,string|number|boolean]>(([key,value])=>{
   if(skip.has(key)||value===null||value===undefined)return [];
-  return typeof value==="string"?[[key,safeStudioQuestion(value).slice(0,180)]]:
+  return typeof value==="string"?[[key,safeStudioQuestion(value).slice(0,key==="raw_text"?650:180)]]:
     typeof value==="number"||typeof value==="boolean"?[[key,value]]:[];
  }));
 }
 export function inferStudioAreas(question:string,area:StudioGemmaArea){
  if(area!=="overview")return new Set<string>([area]);
  const tests:Record<string,RegExp>={
-  finance:/invoice|pay(?:ment|able|ment status)|paid|expense|cashflow|overdue|paisa|finance|money|खर्च/i,
-  tasks:/task|todo|due|deadline|pending work|kaam|काम/i,
+  finance:/invoice|pay(?:ment|able|ment status)|paid|expense|cashflow|overdue|paisa|finance|money|खर्च|इनवॉइस|पैसे/i,
+  tasks:/task|todo|due|deadline|pending work|kaam|काम|टास्क/i,
   production:/shot|gate|sequence|delivery|production|episode|cut/i,
   approvals:/approv|feedback|revision|change request/i,
   assets:/asset|reference|deliverable|file/i,
   writing:/prompt|script|screenplay|dialogue|script version/i,
   clients:/client|client list|company/i,
-  communications:/mail|inbox|reply|portal message|communication/i,
+  communications:/mail|inbox|reply|portal message|communication|ईमेल|मेल/i,
  };
  if(/whole studio|full workspace|all (?:sections|studio)|poora studio|पूरा स्टूडियो/i.test(question))return new Set<string>(studioAreas.filter(k=>k!=="overview"));
  const chosen=Object.keys(tests).filter(k=>tests[k].test(question));
@@ -89,7 +89,13 @@ export async function loadStudioGemmaEvidence(sb:SupabaseClient,question:string,
    const safe=rows.flatMap(r=>{
     const projectId=section.projectKey?r[section.projectKey]:null,clientId=section.clientKey?r[section.clientKey]:null;
     if(projectId&&!safeProjects.has(projectId)||clientId&&!safeClients.has(clientId)||r.is_confidential&&!includeConfidential)return [];
-    const reduced=cells(r,new Set(["id","is_confidential","client_id","project_id","matched_client_id","matched_project_id"]));
+    const skip=new Set(["id","is_confidential","client_id","project_id","matched_client_id","matched_project_id"]);
+    if(section.table==="studio_invoices")skip.delete("id");
+    if(section.table==="studio_inbox_items"){
+      // Only mail explicitly requested; never include unmatched/personal inbox items by default.
+      if(r.source!=="gmail"||!/(?:mail|email|inbox)/i.test(question)||(!projectId&&!clientId)||!["pending","accepted"].includes(String(r.status)))skip.add("raw_text");
+    }
+    const reduced=cells(r,skip);
     const project=projectId?safeProjects.get(projectId):null, client=clientId?safeClients.get(clientId):null;
     return [{...reduced,...(project?{project:safeStudioQuestion(String(project.code)).slice(0,60)}:{}),...(client?{client:safeStudioQuestion(String(client.name)).slice(0,120)}:{})}];
    });
@@ -100,6 +106,16 @@ export async function loadStudioGemmaEvidence(sb:SupabaseClient,question:string,
    const accepted=s.records.filter(r=>{const size=JSON.stringify(r).length;if(chars+size>24500)return false;chars+=size;return true;});
    return accepted.length?[{section:s.section.area,source:s.section.table,records:accepted}]:[];
  });
+ if(areas.has("approvals")){
+   const {data,error}=await sb.rpc("studio_feedback_feed",{p_limit:24,p_project:exact?.id??null});
+   if(!error&&Array.isArray(data?.items)){
+     const records=data.items.filter((r:Row)=>typeof r.feedback_id==="string" &&
+       (!r.project_id||safeProjects.has(r.project_id))&&(!r.client_id||safeClients.has(r.client_id))&&
+       (includeConfidential||Boolean(r.project_id||r.client_id)))
+       .map((r:Row)=>cells({feedback_id:r.feedback_id,title:r.title,status:r.status??r.state,project_code:r.project_code},new Set()));
+     if(records.length)evidence.push({section:"approvals",source:"studio_feedback_feed",records});
+   }
+ }
  const missing=out.filter(x=>x.unavailable).map(x=>x.section.area);
  return {evidence,sources:evidence.map(e=>({section:e.section,rows:e.records.length,source:e.source})),missing:[...new Set(missing)],projectFound:true,project:exact?safeStudioQuestion(String(exact.code)):null,partial:out.some(x=>x.truncated)||chars>24000};
 }

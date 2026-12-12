@@ -106,7 +106,7 @@ export function readInvoiceTicket(ticket:string, match:{id:string;action:Action;
       typeof row.clientId==="string" && /^[A-Za-z0-9_-]{43}$/.test(row.clientId) && uuid.safeParse(row.grantId).success ? row as Grant : null;
   } catch { return null; }
 }
-async function getInvoice(sb:SupabaseClient, id:string) {
+export async function getInvoice(sb:SupabaseClient, id:string) {
   const row = checked(await sb.from("studio_invoices").select(COLS).eq("id",id).maybeSingle());
   if (!row) throw new InvoiceShareError("Invoice not found.",404);
   return row;
@@ -211,7 +211,7 @@ export async function callMcpInvoices(sb:SupabaseClient,name:string,args:unknown
   const query=new URLSearchParams({mcp_invoice:row.id,mcp_action:action,mcp_revision:row.updated_at,mcp_ticket:ticket});
   return {status:"owner_approval_required",invoice_id:row.id,action,approval_url:origin()+"/studio-os/invoices?"+query.toString(),expires_in_minutes:15};
 }
-function assertState(row:any,action:Action,revision:string) {
+export function assertState(row:any,action:Action,revision:string) {
   if (row.updated_at!==revision) throw new InvoiceShareError("Invoice has changed. Retrieve its latest details and request a new approval.",409);
   if (action==="issue" && (row.number || row.status!=="draft" || !row.client_id || !row.doc?.customerSnapshot?.displayName&&!row.doc?.customerSnapshot?.companyName ||
     !Array.isArray(row.doc?.lines) || !row.doc.lines.length || !Number.isFinite(Number(row.total)) || Number(row.total)<=0 || !row.issue_date || !row.due_date || row.due_date<row.issue_date)) {

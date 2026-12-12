@@ -45,6 +45,6 @@ export function createStudioGemmaProvider(config: NonNullable<ReturnType<typeof 
   }
   return {name:"gemma",model:STUDIO_GEMMA_MODEL,
     completeJSON:r=>call(r.system,r.user,Math.max(1536,r.maxTokens??2300),r.jsonSchema,r.images),
-    completeText:r=>call(r.system,r.user,Math.max(1536,r.maxTokens??2000)),
+    completeText:r=>call(r.system,r.user,Math.max(1536,r.maxTokens??2000),undefined,r.images),
   };
 }
