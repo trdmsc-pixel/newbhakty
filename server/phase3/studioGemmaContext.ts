@@ -1,3 +1,4 @@
+import { asksForStudioInvoiceDraft, matchStudioInvoiceClient } from "./studioGemmaInvoiceDraft.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Row=Record<string,unknown>;
@@ -56,7 +57,7 @@ export function inferStudioAreas(question:string,area:StudioGemmaArea){
 export async function loadStudioGemmaEvidence(sb:SupabaseClient,question:string,area:StudioGemmaArea,projectCode?:string,includeConfidential=false){
  const [{data:projects,error:pe},{data:clients,error:ce}] = await Promise.all([
    sb.from("studio_projects").select("id,code,title,client_id,is_confidential").is("archived_at",null).order("updated_at",{ascending:false}).limit(350),
-   sb.from("studio_clients").select("id,name,is_confidential").is("archived_at",null).limit(350),
+   sb.from("studio_clients").select("id,name,organisation,is_confidential").is("archived_at",null).limit(350),
  ]);
  if(pe||ce)throw Error("Studio access could not be verified.");
  let catalogProjects=(projects??[]) as Array<Record<string,any>>,catalogClients=(clients??[]) as Array<Record<string,any>>;
@@ -77,12 +78,14 @@ export async function loadStudioGemmaEvidence(sb:SupabaseClient,question:string,
  }
  const areas=inferStudioAreas(question,area);
  if(exact)areas.add("projects");
+ const invoiceClient=asksForStudioInvoiceDraft(question)?matchStudioInvoiceClient(question,Array.from(safeClients.values())):undefined;
+ if(invoiceClient)areas.add("clients");
  const matching=catalog.filter(s=>areas.has(s.area)).slice(0,18);
  const out=await Promise.all(matching.map(async section=>{
    const q=sb.from(section.table).select(section.fields).order(section.sort,{ascending:false,nullsFirst:false}).limit(36);
    if(section.archived)q.is("archived_at",null);
    if(exact&&section.projectKey)q.eq(section.projectKey,exact.id);
-   if(exact&&section.table==="studio_clients"&&exact.client_id)q.eq("id",exact.client_id);
+   if(section.table==="studio_clients"&&(invoiceClient?.id||exact?.client_id))q.eq("id",invoiceClient?.id||exact!.client_id);
    const {data,error}=await q;
    if(error)return {section,records:[] as Row[], unavailable:true,truncated:false};
    const rows=(data??[]) as unknown as Row[];
@@ -117,5 +120,5 @@ export async function loadStudioGemmaEvidence(sb:SupabaseClient,question:string,
    }
  }
  const missing=out.filter(x=>x.unavailable).map(x=>x.section.area);
- return {evidence,sources:evidence.map(e=>({section:e.section,rows:e.records.length,source:e.source})),missing:[...new Set(missing)],projectFound:true,project:exact?safeStudioQuestion(String(exact.code)):null,partial:out.some(x=>x.truncated)||chars>24000};
+ return {evidence,sources:evidence.map(e=>({section:e.section,rows:e.records.length,source:e.source})),missing:[...new Set(missing)],projectFound:true,invoiceClient:invoiceClient?String(invoiceClient.name):undefined,project:exact?safeStudioQuestion(String(exact.code)):null,partial:out.some(x=>x.truncated)||chars>24000};
 }

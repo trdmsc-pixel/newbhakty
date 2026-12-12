@@ -1,3 +1,4 @@
+import {asksForStudioInvoiceDraft,proposeOnlyRequestedDraft,studioInvoiceAmounts} from "./studioGemmaInvoiceDraft.js";
 import {romanHindi} from "../../lib/ai/romanHindi.js";
 import { createClient } from "@supabase/supabase-js";
 import { StudioGemmaError } from "../../lib/ai/providers/studioGemma.js";
@@ -234,9 +235,17 @@ export function registerPhase3Routes(app: Express) {
       }
       const sb=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:{Authorization:"Bearer "+bearer}}});
       const question=safeStudioQuestion(parsed.data.question!);
+      const draftIntent=asksForStudioInvoiceDraft(question);
+      const invoiceAmounts=draftIntent?studioInvoiceAmounts(question):new Set<number>();
       emit({type:"progress",stage:"reading_records"});
       const evidence=await loadStudioGemmaEvidence(sb,question,parsed.data.area,parsed.data.projectCode,parsed.data.includeConfidential);
-      const mayPropose = !/^\s*(?:how|what|why|which|should|could we|can we)\b/i.test(question) &&
+      const matchedClient="invoiceClient" in evidence?evidence.invoiceClient:undefined;
+      if(draftIntent&&!invoiceAmounts.size&&!parsed.data.attachment){
+        const name=matchedClient?" for "+matchedClient:"";
+        const ask=matchedClient?"What should I bill for, and what's the amount and currency?":"Which client or project should I bill, for what service, and for what amount and currency?";
+        return reply({answer:"I can prepare a draft invoice"+name+". "+ask+" Nothing will be issued or sent.",invoiceDraftFollowup:true,sources:[]});
+      }
+      const mayPropose = draftIntent || !/^\s*(?:how|what|why|which|should|could we|can we)\b/i.test(question) &&
         (/\b(?:create|add|update|change|set|move|mark|issue|send|draft|log|turn|convert|make|banao|bana do|karo|kar do|bhejo|bhej do)\b/i.test(question) || /बनाओ|बना दो|बदल दो|बदलो|कर दो|करो|भेजो|भेज दो/u.test(question)) &&
         (/\b(?:feedback|reviews?|projects?|gates?|tasks?|invoices?|e-?mails?)\b/i.test(question) || /इनवॉइस|प्रोजेक्ट|टास्क|फीडबैक|रिव्यू|ईमेल|मेल/u.test(question));
       const images=parsed.data.attachment?[{mimeType:parsed.data.attachment.mime,base64:parsed.data.attachment.data}]:undefined;
@@ -249,9 +258,14 @@ export function registerPhase3Routes(app: Express) {
       };
       let answer:string;
       if(mayPropose){
-        const json=await provider.completeJSON({...input,system:input.system+" "+gemmaActionGuide,jsonSchema:{type:"object",required:["answer","actions"],properties:{answer:{type:"string"},actions:{type:"array",items:{type:"object",required:["tool","args"],properties:{tool:{type:"string"},args:{type:"object"}}}}}}});
+        const json=await provider.completeJSON({...input,system:input.system+" "+gemmaActionGuide+(draftIntent?" This is a draft-only request. Require a real service description and user-supplied positive unit price. Never pick a price from an older invoice, create placeholder lines, or propose issue/send. If any field is missing, answer with a focused follow-up and an empty actions array."+(matchedClient?" Use the canonical client from the matching records.":""):""),jsonSchema:{type:"object",required:["answer","actions"],properties:{answer:{type:"string"},actions:{type:"array",items:{type:"object",required:["tool","args"],properties:{tool:{type:"string"},args:{type:"object"}}}}}}});
         const draft=JSON.parse(json);
-        const actions=await previewGemmaActions(sb,draft?.actions,evidence.evidence);
+        const actions=await previewGemmaActions(sb,draftIntent?proposeOnlyRequestedDraft(draft?.actions,invoiceAmounts,matchedClient):draft?.actions,evidence.evidence);
+        if(draftIntent&&!actions.length){
+          const fallback=matchedClient?"Please confirm the service and unit price (with currency) for "+matchedClient+".":"Please give the exact client name or project code, service, and unit price with currency.";
+          const clarification=Array.isArray(draft?.actions)&&draft.actions.length?fallback:typeof draft?.answer==="string"&&/\?/.test(draft.answer)?draft.answer:fallback;
+          return reply({answer:romanHindi(clarification),invoiceDraftFollowup:true,actions:[],model:provider.model,sources:[]});
+        }
         answer=typeof draft?.answer==="string"&&draft.answer.trim()?draft.answer:actions.length?"Review the proposed changes before applying them.":"No verified change could be proposed. Try specifying the record and exact change.";
         if(Array.isArray(draft?.actions)&&draft.actions.length&&!actions.length)answer+="\n\nNo action could be verified. Check the record and try again.";
         return reply({answer:romanHindi(answer),actions,model:provider.model,sources:evidence.sources,missing:evidence.missing,partial:evidence.partial});

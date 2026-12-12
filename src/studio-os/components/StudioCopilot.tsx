@@ -52,6 +52,7 @@ interface Msg {
   enteredAt?: number;
   sources?: string[];
   scopeNotes?: string[];
+  invoiceDraftQuestion?: string;
 }
 type Attachment =
   | { id: string; kind: "inline"; name: string; mime: string; size: number; data: string }
@@ -72,7 +73,7 @@ function restoreThreads(key:string):ThreadState{
   const saved=JSON.parse(localStorage.getItem(key)||"null");
   const threads:CopilotThread[]=(Array.isArray(saved?.threads)?saved.threads:[]).slice(0,CHAT_LIMIT).flatMap((c:any)=>{
     if(typeof c?.id!=="string"||!Array.isArray(c.messages))return [];
-    const messages=c.messages.slice(-60).flatMap((m:any)=>typeof m?.id==="string"&&(m.role==="user"||m.role==="model")&&typeof m.text==="string"?[{id:m.id,role:m.role,text:m.text.slice(0,14000),error:Boolean(m.error),sources:cleanNotes(m.sources),scopeNotes:cleanNotes(m.scopeNotes)}]:[]);
+    const messages=c.messages.slice(-60).flatMap((m:any)=>typeof m?.id==="string"&&(m.role==="user"||m.role==="model")&&typeof m.text==="string"?[{id:m.id,role:m.role,text:m.text.slice(0,14000),error:Boolean(m.error),sources:cleanNotes(m.sources),scopeNotes:cleanNotes(m.scopeNotes),invoiceDraftQuestion:typeof m.invoiceDraftQuestion==="string"?m.invoiceDraftQuestion.slice(0,1500):undefined}]:[]);
     return [{id:c.id,updatedAt:Number(c.updatedAt)||0,messages,choice:["gemma","gemini","command"].includes(c.choice)?c.choice:undefined,title:typeof c.title==="string"?c.title.slice(0,70):undefined}];
   });
   if(threads.length)return {key,active:threads.some(c=>c.id===saved.active)?saved.active:threads[0].id,threads};
@@ -252,7 +253,7 @@ export const StudioCopilot: React.FC = () => {
   useEffect(()=>{
     if(!storageKey||threadState.key!==storageKey)return;
     try{
-      localStorage.setItem(storageKey,JSON.stringify({...threadState,threads:threadState.threads.map(t=>({...t,messages:t.messages.slice(-60).map(m=>({id:m.id,role:m.role,text:m.text.slice(0,14000),error:m.error,sources:m.sources,scopeNotes:m.scopeNotes}))}))}));
+      localStorage.setItem(storageKey,JSON.stringify({...threadState,threads:threadState.threads.map(t=>({...t,messages:t.messages.slice(-60).map(m=>({id:m.id,role:m.role,text:m.text.slice(0,14000),error:m.error,sources:m.sources,scopeNotes:m.scopeNotes,invoiceDraftQuestion:m.invoiceDraftQuestion}))}))}));
     }catch{}
   },[threadState,storageKey]);
   useEffect(() => {
@@ -423,7 +424,11 @@ export const StudioCopilot: React.FC = () => {
       if(isGemma){
         setAttachments([]);setBusy(true);setProgress("Connecting to Gemma…");
         try{
-          const r=await studioGemmaProgress({question:text||"Please analyze the attached image.",detailed:true,includeConfidential:gemmaConfidential,...(image?{attachment:{mime:image.mime,data:image.data}}:{}),...(route==="project_detail"&&viewCode?{projectCode:viewCode}:{})},stage=>{
+          const pendingInvoice=messages.at(-1)?.invoiceDraftQuestion;
+          const answersDraft=!!pendingInvoice&&!image&&text.length<350&&!/[?]/u.test(text)&&!/\b(?:cancel|never mind|forget|instead|send|issue|approve|update|delete|show|find|summary|projects?|tasks?)\b/i.test(text)
+            &&!(/\binvoice\b/i.test(text)&&/\b(?:draft|create|make|banao|bana)\b/i.test(text));
+          const requestText=answersDraft?pendingInvoice+"\nInvoice details: "+text:text||"Please analyze the attached image.";
+          const r=await studioGemmaProgress({question:requestText.slice(0,1600),detailed:true,includeConfidential:gemmaConfidential,...(image?{attachment:{mime:image.mime,data:image.data}}:{}),...(route==="project_detail"&&viewCode?{projectCode:viewCode}:{})},stage=>{
             if(stage.stage==="reading_records")setProgress("Reading Studio records you can access…");
             else {
               const sections=stage.sections?.slice(0,4).join(", ");
@@ -434,7 +439,7 @@ export const StudioCopilot: React.FC = () => {
           const scopeNotes=[...(r.partial?["This answer uses a limited set of records. For a deeper check, ask about one project or section."]:[]),
             ...(r.missing?.length?["Unavailable sections: "+r.missing.join(", ")+"."]:[])];
           const actions=r.actions||[],regular=actions.filter(a=>a.tool!=="invoice_review"),invoiceReviews=actions.filter(a=>a.tool==="invoice_review");
-          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer,sources,scopeNotes,actions:regular.length?regular:undefined,plan:regular.length?{status:"pending",selected:regular.map(a=>a.id)}:undefined},
+          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer,sources,scopeNotes,invoiceDraftQuestion:r.invoiceDraftFollowup?requestText.slice(0,1500):undefined,actions:regular.length?regular:undefined,plan:regular.length?{status:"pending",selected:regular.map(a=>a.id)}:undefined},
             ...invoiceReviews.map((action):Msg=>({id:uid(),role:"model",text:"",actions:[action],plan:{status:"pending",selected:[action.id]}}))]);
         }catch(e){setMessages(m=>[...m,{id:uid(),role:"model",text:e instanceof Error?e.message:"Gemma could not answer.",error:true}]);}
         finally{setBusy(false);setProgress("");setGemmaConfidential(false);}
