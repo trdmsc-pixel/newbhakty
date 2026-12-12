@@ -1,3 +1,4 @@
+import {romanHindi} from "../../../lib/ai/romanHindi";
 /**
  * Studio OS Copilot — owner-only workspace assistant.
  * Collapsed (top-bar trigger, ⌘/Ctrl+J) → docked drawer (420px, full sheet on
@@ -344,7 +345,8 @@ export const StudioCopilot: React.FC = () => {
 
   const send = useCallback(
     async (textArg?: string) => {
-      const text = (textArg ?? input).trim();
+      const rawText = (textArg ?? input).trim();
+      const text = isGemma ? romanHindi(rawText) : rawText;
       const ready = attachments.filter((a) => a.kind !== "uploading") as Exclude<Attachment, { kind: "uploading" }>[];
       if (busy || dictate.listening || (!text && !ready.length)||!storageKey||threadState.key!==storageKey) return;
       const image=isGemma&&engine==="ai"&&ready[0]?.kind==="inline"?ready[0]:undefined;
@@ -652,7 +654,7 @@ export const StudioCopilot: React.FC = () => {
                   <CopilotPicker value={choice} open={modelMenu} onToggle={toggleModelMenu} onSelect={chooseModel} disabled={busy||dictate.listening}/>
                   <span className="studio-ai-spacer"/>
                   {dictate.listening&&<span className="studio-ai-wave" aria-hidden="true">{[0,1,2,3,4,5,6,7,8].map(n=><i key={n} style={{animationDelay:n*.07+"s"}} />)}</span>}
-                  <button type="button" className="studio-ai-icon" disabled={busy} aria-label={dictate.listening?"Stop dictation":"Dictate message"} title={dictate.listening?"Stop dictation":dictate.supported?"Dictate message":"Dictation not available in this browser"} onClick={()=>dictate.listening?dictate.stop():dictate.start(input)}>{dictate.listening?<Square size={15}/>:<Mic size={17}/>}</button>
+                  <button type="button" className="studio-ai-icon" disabled={busy} aria-label={dictate.listening?"Stop dictation":"Dictate message"} title={dictate.listening?"Stop dictation":dictate.supported?"Dictate message":"Dictation not available in this browser"} onClick={()=>dictate.listening?dictate.stop():dictate.start(input,choice==="command"?"en-IN":"hi-IN")}>{dictate.listening?<Square size={15}/>:<Mic size={17}/>}</button>
                   <button type="button" onClick={()=>void send()} disabled={busy||dictate.listening||(!input.trim()&&!attachments.some(a=>a.kind!=="uploading"))} aria-label="Send" className="studio-ai-send"><span>{busy?<Loader2 className="animate-spin" size={19}/>:<ArrowUp size={20}/>}</span></button>
                 </div>
               </div>

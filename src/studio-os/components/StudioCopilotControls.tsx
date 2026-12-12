@@ -1,3 +1,4 @@
+import {romanHindi} from "../../../lib/ai/romanHindi";
 import React,{useEffect,useRef} from "react";
 import {AnimatePresence,motion,useReducedMotion} from "motion/react";
 import {Check,ChevronDown,Command,Sparkles,Stars} from "lucide-react";
@@ -50,14 +51,14 @@ export function useCopilotDictation(setDraft:(value:string)=>void,onError:(messa
  const stop=()=>{if(ref.current){try{ref.current.stop();}catch{}setListening(false);}};
  const abort=()=>{if(ref.current){const r=ref.current;ref.current=null;try{r.abort();}catch{}setListening(false);}};
  useEffect(()=>()=>{const r=ref.current;ref.current=null;if(r)try{r.abort();}catch{}},[]);
- function start(base:string){
+ function start(base:string,language:"hi-IN"|"en-IN"="hi-IN"){
   if(!Constructor){current.current.onError("Dictation isn't supported in this browser.");return;}
   if(ref.current){stop();return;}
   const rec:Rec=new Constructor();ref.current=rec;
-  rec.lang=navigator.language.toLowerCase().startsWith("hi")?"hi-IN":"en-IN";rec.interimResults=true;rec.continuous=true;
+  rec.lang=language;rec.interimResults=true;rec.continuous=true;
   rec.onresult=(event:any)=>{
    if(rec!==ref.current)return;
-   const spoken=Array.from(event.results as ArrayLike<any>).map(result=>String(result[0]?.transcript||"").trim()).filter(Boolean).join(" ");
+   const spoken=Array.from(event.results as ArrayLike<any>).map(result=>romanHindi(String(result[0]?.transcript||"")).trim()).filter(Boolean).join(" ");
    if(spoken)current.current.setDraft((base.trimEnd()+(base?" ":"")+spoken).slice(0,1600));
   };
   rec.onend=()=>{if(ref.current===rec){ref.current=null;setListening(false);}};
