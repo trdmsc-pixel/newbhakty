@@ -142,3 +142,42 @@
 .studio-ai-pane .sos-copilot-sessions{flex:0 0 auto;max-height:min(24svh,170px);overflow-y:auto;overscroll-behavior:contain;
  background:linear-gradient(110deg,var(--studio-ai-card),color-mix(in srgb,var(--studio-ai-c2) 12%,var(--studio-ai-card)));
  animation:studio-ai-reply-in .22s var(--studio-ai-pop) both}
+
+/* Inherit Studio's actual theme and change with its settings, not a standalone palette. */
+.studio-os-root .studio-ai-pane{
+ --studio-ai-surface:var(--sos-surface,#f4f7fc);--studio-ai-ink:var(--sos-text-1,#20263e);
+ --studio-ai-muted:var(--sos-text-2,#535d76);--studio-ai-line:var(--sos-border,#9faed06b);
+ --studio-ai-c1:var(--sos-accent-1,var(--sos-aura-1,#7cbfeb));--studio-ai-c2:var(--sos-accent-2,var(--sos-aura-2,#b3a4ef));
+ --studio-ai-c3:var(--sos-accent-3,var(--sos-aura-3,#edb3dc));
+ --studio-ai-card:color-mix(in srgb,var(--sos-surface,#f4f7fc) 84%,transparent);
+ --studio-ai-bubble-a:color-mix(in srgb,#171c39 58%,var(--studio-ai-c1));
+ --studio-ai-bubble-b:color-mix(in srgb,#171c39 61%,var(--studio-ai-c2));
+ --studio-ai-bubble-c:color-mix(in srgb,#171c39 64%,var(--studio-ai-c3));
+}
+.studio-ai-cursor-field,.studio-ai-cursor-edge{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;display:none}
+.studio-ai-cursor-field{z-index:-1}
+.studio-ai-cursor-edge{z-index:9;border:0 solid transparent;padding:1px;
+ -webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+ mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude}
+.studio-ai-cursor-field i,.studio-ai-cursor-edge i{display:block;position:absolute;left:0;top:0;width:260px;height:260px;border-radius:50%;pointer-events:none}
+.studio-ai-cursor-field i{background:radial-gradient(circle,color-mix(in srgb,var(--studio-ai-c2) 48%,transparent),color-mix(in srgb,var(--studio-ai-c1) 20%,transparent) 47%,transparent 70%)}
+.studio-ai-cursor-edge i{background:radial-gradient(circle,var(--studio-ai-c1) 6%,var(--studio-ai-c2) 39%,transparent 70%)}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ .studio-ai-cursor-field,.studio-ai-cursor-edge{display:block}
+}
+.studio-ai-pane .studio-ai-composer{background:linear-gradient(138deg,var(--studio-ai-card),color-mix(in srgb,var(--studio-ai-card) 77%,var(--studio-ai-c2)));backdrop-filter:blur(9px) saturate(112%)}
+.studio-ai-pane .studio-ai-icon,.studio-ai-pane .studio-ai-model-pill{background:linear-gradient(145deg,var(--studio-ai-card),color-mix(in srgb,var(--studio-ai-card) 82%,var(--studio-ai-c1)))}
+.studio-ai-pane .studio-ai-messages .studio-ai-model-row{background:linear-gradient(155deg,var(--studio-ai-card),color-mix(in srgb,var(--studio-ai-card) 91%,var(--studio-ai-c2)));border-radius:15px}
+.studio-ai-answer [data-heading]{font-weight:660;font-size:12px;color:var(--studio-ai-ink);margin-block:9px 3px}
+.studio-ai-answer-line strong{background:color-mix(in srgb,var(--studio-ai-c2) 24%,transparent);border-radius:4px;padding:1px 3px;
+ -webkit-box-decoration-break:clone;box-decoration-break:clone}
+.studio-ai-answer li{padding-inline-start:3px}
+.studio-ai-answer ol>li::marker{color:var(--studio-ai-muted);font-weight:700}
+.studio-ai-answer[data-reveal=true] .studio-ai-answer-line{animation:studio-ai-line-in .24s var(--studio-ai-pop) both;animation-delay:var(--studio-ai-line-delay,0ms)}
+@keyframes studio-ai-line-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.studio-ai-answer-sources{margin-top:7px;padding-top:6px;border-top:1px solid var(--studio-ai-line);font-size:11px;color:var(--studio-ai-muted)}
+.studio-ai-answer-sources summary{width:fit-content;cursor:pointer;font-weight:640;padding:3px 2px}
+.studio-ai-answer-sources ul{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.studio-ai-answer-sources li{border:1px solid var(--studio-ai-line);border-radius:999px;padding:1px 6px}
+.studio-ai-answer-sources p{margin:5px 0}

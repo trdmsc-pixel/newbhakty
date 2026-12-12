@@ -7,7 +7,7 @@ import {romanHindi} from "../../../lib/ai/romanHindi";
  * files stream browser → Gemini File API and are deleted after the turn.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
 import { ArrowUp, ArrowLeft, Check, FileText, Loader2, Maximize2, Minimize2, Plus, Sparkles, SquareTerminal, Undo2, X, Trash2, MessageSquare, Mic, Square } from "lucide-react";
 import { studioApi, studioGemmaProgress } from "../api";
 import "./StudioCopilotGemma.css";
@@ -50,6 +50,8 @@ interface Msg {
   plan?: { status: "pending" | "applying" | "applied" | "cancelled" | "undone"; selected: string[]; results?: ActionResult[] };
   error?: boolean;
   enteredAt?: number;
+  sources?: string[];
+  scopeNotes?: string[];
 }
 type Attachment =
   | { id: string; kind: "inline"; name: string; mime: string; size: number; data: string }
@@ -59,6 +61,9 @@ type Attachment =
 type CopilotThread={id:string;updatedAt:number;messages:Msg[];title?:string;choice?:CopilotChoice};
 type ThreadState={key:string;active:string;threads:CopilotThread[]};
 const CHAT_LIMIT=25;
+function cleanNotes(value:unknown):string[]|undefined{
+  return Array.isArray(value)?value.filter((v):v is string=>typeof v==="string").slice(0,20).map(v=>v.slice(0,400)):undefined;
+}
 function emptyThread():CopilotThread{return {id:uid(),messages:[],updatedAt:Date.now()};}
 function restoreThreads(key:string):ThreadState{
  const fresh=emptyThread();
@@ -67,7 +72,7 @@ function restoreThreads(key:string):ThreadState{
   const saved=JSON.parse(localStorage.getItem(key)||"null");
   const threads:CopilotThread[]=(Array.isArray(saved?.threads)?saved.threads:[]).slice(0,CHAT_LIMIT).flatMap((c:any)=>{
     if(typeof c?.id!=="string"||!Array.isArray(c.messages))return [];
-    const messages=c.messages.slice(-60).flatMap((m:any)=>typeof m?.id==="string"&&(m.role==="user"||m.role==="model")&&typeof m.text==="string"?[{id:m.id,role:m.role,text:m.text.slice(0,14000),error:Boolean(m.error)}]:[]);
+    const messages=c.messages.slice(-60).flatMap((m:any)=>typeof m?.id==="string"&&(m.role==="user"||m.role==="model")&&typeof m.text==="string"?[{id:m.id,role:m.role,text:m.text.slice(0,14000),error:Boolean(m.error),sources:cleanNotes(m.sources),scopeNotes:cleanNotes(m.scopeNotes)}]:[]);
     return [{id:c.id,updatedAt:Number(c.updatedAt)||0,messages,choice:["gemma","gemini","command"].includes(c.choice)?c.choice:undefined,title:typeof c.title==="string"?c.title.slice(0,70):undefined}];
   });
   if(threads.length)return {key,active:threads.some(c=>c.id===saved.active)?saved.active:threads[0].id,threads};
@@ -144,7 +149,9 @@ function inline(text: string, key: string): React.ReactNode[] {
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
-const Markdown: React.FC<{ text: string }> = ({ text }) => {
+const Markdown: React.FC<{ text: string; reveal?:boolean }> = ({ text,reveal }) => {
+  let order=0;
+  const lineProps=()=>({className:"studio-ai-answer-line",style:{"--studio-ai-line-delay":Math.min(order++,9)*33+"ms"} as React.CSSProperties});
   const blocks: React.ReactNode[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
   const flush = () => {
@@ -153,7 +160,7 @@ const Markdown: React.FC<{ text: string }> = ({ text }) => {
     blocks.push(
       <L key={`l${blocks.length}`} className={`${list.ordered ? "list-decimal" : "list-disc"} pl-5 space-y-1`}>
         {list.items.map((it, i) => (
-          <li key={i}>{inline(it, `li${blocks.length}-${i}`)}</li>
+          <li key={i} {...lineProps()}>{inline(it, `li${blocks.length}-${i}`)}</li>
         ))}
       </L>
     );
@@ -175,11 +182,11 @@ const Markdown: React.FC<{ text: string }> = ({ text }) => {
     }
     flush();
     if (!line.trim()) return;
-    if (head) blocks.push(<p key={idx} className="text-[13px] font-semibold pt-1" style={{ color: "var(--sos-text-1)" }}>{inline(head[1], `h${idx}`)}</p>);
-    else blocks.push(<p key={idx}>{inline(line, `p${idx}`)}</p>);
+    if (head) blocks.push(<p key={idx} {...lineProps()} data-heading>{inline(head[1], `h${idx}`)}</p>);
+    else blocks.push(<p key={idx} {...lineProps()}>{inline(line, `p${idx}`)}</p>);
   });
   flush();
-  return <div className="space-y-2">{blocks}</div>;
+  return <div className="studio-ai-answer space-y-2" data-reveal={reveal||undefined}>{blocks}</div>;
 };
 
 // --- component ---------------------------------------------------------------
@@ -227,6 +234,16 @@ export const StudioCopilot: React.FC = () => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const pointerBounds=useRef<DOMRect|null>(null);
+  const auraX=useMotionValue(0),auraY=useMotionValue(0);
+  const sheenX=useSpring(auraX,{stiffness:205,damping:30,mass:.55}),sheenY=useSpring(auraY,{stiffness:205,damping:30,mass:.55});
+  const auraOpacity=useMotionValue(0),sheenOpacity=useSpring(auraOpacity,{stiffness:170,damping:24});
+  function moveAura(event:React.PointerEvent<HTMLElement>){
+    if(reduce||event.pointerType!=="mouse"||!window.matchMedia("(hover:hover) and (pointer:fine)").matches)return;
+    const rect=pointerBounds.current??event.currentTarget.getBoundingClientRect();
+    pointerBounds.current=rect;
+    auraX.set(event.clientX-rect.left-130);auraY.set(event.clientY-rect.top-130);auraOpacity.set(1);
+  }
   const attachRef = useRef<Attachment[]>([]);
   // Command mode: the command a follow-up question is waiting to complete.
   const pendingCmd = useRef<string | undefined>(undefined);
@@ -235,7 +252,7 @@ export const StudioCopilot: React.FC = () => {
   useEffect(()=>{
     if(!storageKey||threadState.key!==storageKey)return;
     try{
-      localStorage.setItem(storageKey,JSON.stringify({...threadState,threads:threadState.threads.map(t=>({...t,messages:t.messages.slice(-60).map(m=>({id:m.id,role:m.role,text:m.text.slice(0,14000),error:m.error}))}))}));
+      localStorage.setItem(storageKey,JSON.stringify({...threadState,threads:threadState.threads.map(t=>({...t,messages:t.messages.slice(-60).map(m=>({id:m.id,role:m.role,text:m.text.slice(0,14000),error:m.error,sources:m.sources,scopeNotes:m.scopeNotes}))}))}));
     }catch{}
   },[threadState,storageKey]);
   useEffect(() => {
@@ -413,11 +430,11 @@ export const StudioCopilot: React.FC = () => {
               setProgress((stage.rows?stage.rows+" records found"+(sections?" across "+sections:"")+". ":"")+"Gemma is analyzing them…");
             }
           });
-          const sources=r.sources?.length?"\n\nSources: "+r.sources.map(s=>s.source.replace(/^studio_/,"").replaceAll("_"," ")+" ("+s.rows+")").join(" · "):"";
-          const limited=r.partial?"\n\nThis review uses a bounded set of records. Use a project or section for a narrower review.":"";
-          const missing=r.missing?.length?"\n\nUnavailable sections: "+r.missing.join(", ")+".":"";
+          const sources=r.sources?.map(s=>s.source.replace(/^studio_/,"").replaceAll("_"," ")+" ("+s.rows+")");
+          const scopeNotes=[...(r.partial?["This answer uses a limited set of records. For a deeper check, ask about one project or section."]:[]),
+            ...(r.missing?.length?["Unavailable sections: "+r.missing.join(", ")+"."]:[])];
           const actions=r.actions||[],regular=actions.filter(a=>a.tool!=="invoice_review"),invoiceReviews=actions.filter(a=>a.tool==="invoice_review");
-          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer+sources+limited+missing,actions:regular.length?regular:undefined,plan:regular.length?{status:"pending",selected:regular.map(a=>a.id)}:undefined},
+          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer,sources,scopeNotes,actions:regular.length?regular:undefined,plan:regular.length?{status:"pending",selected:regular.map(a=>a.id)}:undefined},
             ...invoiceReviews.map((action):Msg=>({id:uid(),role:"model",text:"",actions:[action],plan:{status:"pending",selected:[action.id]}}))]);
         }catch(e){setMessages(m=>[...m,{id:uid(),role:"model",text:e instanceof Error?e.message:"Gemma could not answer.",error:true}]);}
         finally{setBusy(false);setProgress("");setGemmaConfidential(false);}
@@ -553,6 +570,9 @@ export const StudioCopilot: React.FC = () => {
             aria-label="Studio Copilot"
             aria-modal={focus || undefined}
             data-activity={dictate.listening?"listening":busy?"working":"idle"}
+            onPointerEnter={e=>{pointerBounds.current=null;moveAura(e);}}
+            onPointerMove={moveAura}
+            onPointerLeave={()=>{pointerBounds.current=null;auraOpacity.set(0);}}
             className={
               focus
                 ? "fixed z-[61] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[28px] flex flex-col border shadow-2xl studio-ai-pane"
@@ -571,6 +591,8 @@ export const StudioCopilot: React.FC = () => {
             }}
             {...panelMotion}
           >
+            <div className="studio-ai-cursor-field" aria-hidden="true"><motion.i style={{x:sheenX,y:sheenY,opacity:sheenOpacity}}/></div>
+            <div className="studio-ai-cursor-edge" aria-hidden="true"><motion.i style={{x:sheenX,y:sheenY,opacity:sheenOpacity}}/></div>
             <header className="studio-ai-header">
               <button type="button" aria-label="Back to Studio OS" className="studio-ai-icon studio-ai-back" onClick={()=>setMode("closed")}><ArrowLeft size={18}/><span>Studio OS</span></button>
               <div className="studio-ai-title">
@@ -629,8 +651,13 @@ export const StudioCopilot: React.FC = () => {
                 ) : (
                   <div key={m.id} className="space-y-3 sos-copilot-reply studio-ai-model-row" data-fresh={Date.now()-(m.enteredAt??0)<1500}>
                     <div className={m.error ? "px-3.5 py-2.5 rounded-[14px]" : ""} style={m.error ? { background: "#FFF1E6", color: "#9A3412" } : undefined}>
-                      {m.text&&<Markdown text={m.text} />}
+                      {m.text&&<Markdown text={m.text} reveal={Date.now()-(m.enteredAt??0)<1500} />}
                     </div>
+                    {!!(m.sources?.length||m.scopeNotes?.length)&&<details className="studio-ai-answer-sources">
+                      <summary>{m.sources?.length?"Sources & scope":"Scope of this answer"}</summary>
+                      {!!m.sources?.length&&<ul aria-label="Sources">{m.sources.map((s,i)=><li key={i}>{s}</li>)}</ul>}
+                      {m.scopeNotes?.map((s,i)=><p key={i}>{s}</p>)}
+                    </details>}
                     {m.plan?.status === "applied" && m.actions?.some((a) => a.tool === "create_invoice" || a.tool === "record_payment") && (
                       <button type="button" onClick={() => { setRoute("invoices"); setMode("closed"); }} className="sos-pill-btn h-9 px-4 text-[12.5px] font-semibold border inline-flex items-center gap-1.5" style={{ borderColor: "var(--sos-border)", color: "var(--sos-primary)" }}>
                         <FileText className="w-3.5 h-3.5" /> Open Invoices to review & issue
