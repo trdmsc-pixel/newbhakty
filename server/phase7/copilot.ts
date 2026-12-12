@@ -1,3 +1,4 @@
+import {proposeOnlyRequestedDraft,studioInvoiceTerms} from "../phase3/studioGemmaInvoiceDraft.js";
 /**
  * Studio OS Copilot — owner-only Gemini assistant with workspace context and
  * function calling. Mutations are NEVER executed during chat: the model's tool
@@ -599,11 +600,11 @@ function describe(tool: ToolName, a: any): { title: string; lines: string[] } {
     case "create_client":
       return { title: `Add client ${a.name}`, lines: [a.organisation && `organisation → ${a.organisation}`, a.contact_name && `contact → ${a.contact_name}${a.email ? ` <${a.email}>` : ""}`, !a.contact_name && a.email && `email → ${a.email}`, a.phone && `phone → ${a.phone}`, a.gstin && `GSTIN → ${a.gstin}`, (a.country || a.place_of_supply) && `location → ${[a.place_of_supply, a.country].filter(Boolean).join(", ")}`].filter(Boolean) as string[] };
     case "create_invoice": {
-      const cur = a.currency || "INR";
-      const sum = a.lines.reduce((t: number, l: any) => t + l.amount * (l.quantity || 1), 0);
+      const cur = a.currency;
+      const sum = a.lines.reduce((t: number, l: any) => t + l.amount * (l.quantity), 0);
       return {
         title: `Draft invoice${a.client_name ? ` for ${a.client_name}` : ""}${a.project_code ? ` · ${a.project_code}` : ""}`,
-        lines: [...a.lines.map((l: any) => `${l.name} — ${cur} ${(l.amount * (l.quantity || 1)).toLocaleString("en-IN")}${l.quantity && l.quantity !== 1 ? ` (${l.quantity} × ${l.amount})` : ""}`), `Subtotal ${cur} ${sum.toLocaleString("en-IN")} · GST ${a.gst === "none" ? "none" : "auto"}${a.tds_pct ? ` · TDS ${a.tds_pct}%` : ""} · saved as a draft to review & issue`],
+        lines: [...a.lines.map((l: any) => `${l.name} — ${cur} ${(l.amount * (l.quantity)).toLocaleString("en-IN")}${l.quantity && l.quantity !== 1 ? ` (${l.quantity} × ${l.amount})` : ""}`), `Subtotal ${cur} ${sum.toLocaleString("en-IN")} · GST ${a.gst === "none" ? "none" : "auto"}${a.tds_pct ? ` · TDS ${a.tds_pct}%` : ""} · saved as a draft to review & issue`],
       };
     }
     case "record_payment":
@@ -834,11 +835,12 @@ async function execute(sb: SupabaseClient, tool: ToolName, a: any): Promise<{ me
       const st: any = srow?.data || {};
       const bill: any = crow?.billing || {};
       const ct: any = contacts?.[0] || {};
-      const currency = a.currency || (project as any)?.currency || st.defaultCurrency || "INR";
+      if(!a.currency || a.lines.some((line:any)=>line.quantity===undefined)) throw new Error("Request a new invoice preview with currency and quantity.");
+      const currency = a.currency;
       const customer = { displayName: ct.name || client.name, companyName: bill.companyName || (crow?.organisation && crow.organisation !== ct.name ? crow.organisation : ""), email: ct.email || "", phone: ct.phone || "", gstin: bill.gstin || "", pan: bill.pan || "", billingAddress: bill.billingAddress || "", shippingAddress: bill.shippingAddress || "", country: bill.country || "India", placeOfSupply: bill.placeOfSupply || "" };
       const taxMode = a.gst === "none" ? "NONE" : resolveTaxMode({ country: customer.country, currency, placeOfSupply: customer.placeOfSupply, clientGstin: customer.gstin, issuerStateCode: st.stateCode });
       const gstRate = Number(st.defaultGstRate ?? 18);
-      const lines = a.lines.map((l: any, i: number) => ({ id: crypto.randomUUID(), invoiceId: "", position: i + 1, serviceId: null, name: l.name, description: l.description || "", sacCode: st.defaultSac || "", quantity: l.quantity || 1, rate: l.amount, discountPct: 0, gstRate, amount: 0 }));
+      const lines = a.lines.map((l: any, i: number) => ({ id: crypto.randomUUID(), invoiceId: "", position: i + 1, serviceId: null, name: l.name, description: l.description || "", sacCode: st.defaultSac || "", quantity: l.quantity, rate: l.amount, discountPct: 0, gstRate, amount: 0 }));
       const t = computeTotals({ lines, taxMode, gstRate, tdsPct: a.tds_pct || 0, roundOff: currency === "INR" });
       const today = new Date();
       const issue = today.toISOString().slice(0, 10);
@@ -1071,8 +1073,16 @@ export function registerCopilotRoutes(app: Express) {
           rejected.push(name);
           continue;
         }
-        const d = describe(name, check.data);
-        actions.push({ id: crypto.randomUUID(), tool: name, args: check.data, title: d.title, lines: d.lines });
+        const args=name==="create_invoice"
+          ?proposeOnlyRequestedDraft([{tool:name,args:check.data}],studioInvoiceTerms(last.text||""))[0]?.args
+          :check.data;
+        if(!args){
+          rejected.push(name);
+          text += "\nFor a draft invoice, confirm the currency, unit price, and quantity for each service.";
+          continue;
+        }
+        const d = describe(name, args);
+        actions.push({ id: crypto.randomUUID(), tool: name, args, title: d.title, lines: d.lines });
       }
       if (!text && actions.length) text = "Here's what I'd change — review the plan and apply what you want.";
       if (!text) text = data?.candidates?.[0]?.finishReason === "SAFETY" ? "I can't help with that one." : "I couldn't produce an answer — try rephrasing.";
