@@ -1,14 +1,15 @@
 /**
- * Studio OS Copilot — owner-only Gemini assistant.
+ * Studio OS Copilot — owner-only workspace assistant.
  * Collapsed (top-bar trigger, ⌘/Ctrl+J) → docked drawer (420px, full sheet on
- * mobile) → focus mode (820px centered). Chat lives in sessionStorage only.
+ * mobile) → focus mode (820px centered). Chat sessions are saved per signed-in owner on this device.
  * Attachments are ephemeral context: ≤3 MB inline for one request, larger
  * files stream browser → Gemini File API and are deleted after the turn.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, Check, FileText, Loader2, Maximize2, Minimize2, Paperclip, Plus, Sparkles, SquareTerminal, Undo2, X } from "lucide-react";
-import { studioApi } from "../api";
+import { ArrowUp, Check, FileText, Loader2, Maximize2, Minimize2, Paperclip, Plus, Sparkles, SquareTerminal, Undo2, X, Trash2, MessageSquare } from "lucide-react";
+import { studioApi, studioGemmaProgress } from "../api";
+import "./StudioCopilotGemma.css";
 import { useStudioOS } from "../StudioOSContext";
 import { useInbox } from "../InboxContext";
 import { ActivePill, EASE } from "../motion";
@@ -53,7 +54,24 @@ type Attachment =
   | { id: string; kind: "file"; name: string; mime: string; size: number; uri: string; file_name: string }
   | { id: string; kind: "uploading"; name: string; mime: string; size: number };
 
-const STORE = "sos_copilot_chat_v1";
+type CopilotThread={id:string;updatedAt:number;messages:Msg[];title?:string};
+type ThreadState={key:string;active:string;threads:CopilotThread[]};
+const CHAT_LIMIT=25;
+function emptyThread():CopilotThread{return {id:uid(),messages:[],updatedAt:Date.now()};}
+function restoreThreads(key:string):ThreadState{
+ const fresh=emptyThread();
+ if(!key)return {key,active:fresh.id,threads:[fresh]};
+ try{
+  const saved=JSON.parse(localStorage.getItem(key)||"null");
+  const threads:CopilotThread[]=(Array.isArray(saved?.threads)?saved.threads:[]).slice(0,CHAT_LIMIT).flatMap((c:any)=>{
+    if(typeof c?.id!=="string"||!Array.isArray(c.messages))return [];
+    const messages=c.messages.slice(-60).flatMap((m:any)=>typeof m?.id==="string"&&(m.role==="user"||m.role==="model")&&typeof m.text==="string"?[{id:m.id,role:m.role,text:m.text.slice(0,14000),error:Boolean(m.error)}]:[]);
+    return [{id:c.id,updatedAt:Number(c.updatedAt)||0,messages,title:typeof c.title==="string"?c.title.slice(0,70):undefined}];
+  });
+  if(threads.length)return {key,active:threads.some(c=>c.id===saved.active)?saved.active:threads[0].id,threads};
+ }catch{}
+ return {key,active:fresh.id,threads:[fresh]};
+}
 const INLINE_MAX = 3 * 1024 * 1024; // base64 inflates ~33%; Vercel caps request bodies at 4.5 MB
 const FILE_MAX = 50 * 1024 * 1024;
 const OPEN_EVENT = "sos:copilot-toggle";
@@ -164,7 +182,9 @@ const Markdown: React.FC<{ text: string }> = ({ text }) => {
 
 // --- component ---------------------------------------------------------------
 export const StudioCopilot: React.FC = () => {
-  const { route, selectedProjectId, projects, clients, gates, tasks, reloadFromCloud, pushToast, setRoute } = useStudioOS();
+  const { route, selectedProjectId, projects, clients, gates, tasks, reloadFromCloud, pushToast, setRoute, settings, viewer } = useStudioOS();
+  const isGemma=settings.ai_provider==="gemma",modelLabel=isGemma?"Gemma":"Gemini";
+  const storageKey=viewer?.isOwner&&viewer?.email?"sos_copilot_sessions_v2:"+viewer.email.toLowerCase():"";
   // AI (Gemini, free-form) or Command (instant, rule-based, no AI) — both propose the same approvable plans.
   const [engine, setEngineState] = useState<Engine>(() => {
     try {
@@ -185,13 +205,23 @@ export const StudioCopilot: React.FC = () => {
   const { refresh: refreshInbox } = useInbox();
   const reduce = useReducedMotion();
   const [mode, setMode] = useState<Mode>("closed");
-  const [messages, setMessages] = useState<Msg[]>(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(STORE) || "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [threadState,setThreadState]=useState<ThreadState>(()=>restoreThreads(storageKey));
+  useEffect(()=>{if(threadState.key!==storageKey)setThreadState(restoreThreads(storageKey));},[threadState.key,storageKey]);
+  const activeThread=threadState.key===storageKey?threadState.threads.find(t=>t.id===threadState.active):undefined;
+  const messages=useMemo(()=>activeThread?.messages??[],[activeThread]);
+  const setMessages=useCallback((update:Msg[]|((messages:Msg[])=>Msg[]))=>{
+    setThreadState(s=>{
+      if(s.key!==storageKey)return s;
+      return {...s,threads:s.threads.map(t=>{
+        if(t.id!==s.active)return t;
+        const next=(typeof update==="function"?update(t.messages):update).slice(-60);
+        return {...t,messages:next,updatedAt:Date.now(),title:t.title&&t.title!=="New chat"?t.title:next.find(m=>m.role==="user")?.text.slice(0,70)||t.title};
+      })};
+    });
+  },[storageKey]);
+  const [sessionList,setSessionList]=useState(false);
+  const [gemmaConfidential,setGemmaConfidential]=useState(false);
+  const [progress,setProgress]=useState("");
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -204,14 +234,12 @@ export const StudioCopilot: React.FC = () => {
   const pendingCmd = useRef<string | undefined>(undefined);
   attachRef.current = attachments;
 
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(STORE, JSON.stringify(messages.slice(-60)));
-    } catch {
-      /* storage full / private mode */
-    }
-  }, [messages]);
-
+  useEffect(()=>{
+    if(!storageKey||threadState.key!==storageKey)return;
+    try{
+      localStorage.setItem(storageKey,JSON.stringify({...threadState,threads:threadState.threads.map(t=>({...t,messages:t.messages.slice(-60).map(m=>({id:m.id,role:m.role,text:m.text.slice(0,14000),error:m.error}))}))}));
+    }catch{}
+  },[threadState,storageKey]);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, busy, reduce]);
@@ -256,6 +284,7 @@ export const StudioCopilot: React.FC = () => {
   };
 
   const addFiles = async (files: FileList | File[]) => {
+    if(isGemma&&engine==="ai")return pushToast("Gemma uses Studio records. Use Gemini for attachments.","info");
     for (const f of Array.from(files)) {
       if (f.size > FILE_MAX) {
         pushToast(`${f.name} is over 50 MB`, "warn");
@@ -310,7 +339,8 @@ export const StudioCopilot: React.FC = () => {
     async (textArg?: string) => {
       const text = (textArg ?? input).trim();
       const ready = attachments.filter((a) => a.kind !== "uploading") as Exclude<Attachment, { kind: "uploading" }>[];
-      if (busy || (!text && !ready.length)) return;
+      if (busy || (!text && !ready.length)||!storageKey||threadState.key!==storageKey) return;
+      if(isGemma&&engine==="ai"&&ready.length)return pushToast("Remove attachments or choose Gemini for files.","info");
       if (attachments.some((a) => a.kind === "uploading")) return pushToast("Still uploading…", "info");
       const userMsg: Msg = { id: uid(), role: "user", text: text || "Please analyse the attachment.", files: ready.map((a) => a.name) };
       const history = [...messages, userMsg];
@@ -345,6 +375,24 @@ export const StudioCopilot: React.FC = () => {
         }
         return;
       }
+      if(isGemma){
+        setBusy(true);setProgress("Connecting to Gemma…");
+        try{
+          const r=await studioGemmaProgress({question:text,detailed:true,includeConfidential:gemmaConfidential,...(route==="project_detail"&&viewCode?{projectCode:viewCode}:{})},stage=>{
+            if(stage.stage==="reading_records")setProgress("Reading Studio records you can access…");
+            else {
+              const sections=stage.sections?.slice(0,4).join(", ");
+              setProgress((stage.rows?stage.rows+" records found"+(sections?" across "+sections:"")+". ":"")+"Gemma is analyzing them…");
+            }
+          });
+          const sources=r.sources?.length?"\n\nSources: "+r.sources.map(s=>s.source.replace(/^studio_/,"").replaceAll("_"," ")+" ("+s.rows+")").join(" · "):"";
+          const limited=r.partial?"\n\nThis review uses a bounded set of records. Use a project or section for a narrower review.":"";
+          const missing=r.missing?.length?"\n\nUnavailable sections: "+r.missing.join(", ")+".":"";
+          setMessages(m=>[...m,{id:uid(),role:"model",text:r.answer+sources+limited+missing}]);
+        }catch(e){setMessages(m=>[...m,{id:uid(),role:"model",text:e instanceof Error?e.message:"Gemma could not answer.",error:true}]);}
+        finally{setBusy(false);setProgress("");setGemmaConfidential(false);}
+        return;
+      }
       setAttachments([]); // files are per-turn; the server deletes Gemini uploads after this request
       setBusy(true);
       try {
@@ -376,7 +424,7 @@ export const StudioCopilot: React.FC = () => {
         setBusy(false);
       }
     },
-    [attachments, busy, input, messages, pushToast, route, viewCode, engine, projects, clients, gates, tasks]
+    [attachments, busy, input, messages, pushToast, route, viewCode, engine, projects, clients, gates, tasks, isGemma, gemmaConfidential, storageKey, threadState.key, setMessages]
   );
 
   const patchPlan = (msgId: string, plan: Partial<NonNullable<Msg["plan"]>>) =>
@@ -417,17 +465,31 @@ export const StudioCopilot: React.FC = () => {
     }
   };
 
-  const newChat = () => {
-    pendingCmd.current = undefined;
-    for (const a of attachments) if (a.kind === "file") void deleteRemote(a.file_name);
-    setAttachments([]);
-    setMessages([]);
-    setInput("");
-    try {
-      sessionStorage.removeItem(STORE);
-    } catch {
-      /* ignore */
-    }
+  const applying=messages.some(m=>m.plan?.status==="applying");
+  const lockSessions=busy||applying||attachments.some(a=>a.kind==="uploading");
+  const clearComposer=()=>{
+    pendingCmd.current=undefined;
+    for(const a of attachments)if(a.kind==="file")void deleteRemote(a.file_name);
+    setAttachments([]);setInput("");setGemmaConfidential(false);
+  };
+  const newChat=()=>{
+    if(lockSessions)return;
+    clearComposer();
+    const next=emptyThread();next.title="New chat";
+    setThreadState(s=>({...s,active:next.id,threads:[next,...s.threads.filter(t=>t.messages.length)].slice(0,CHAT_LIMIT)}));
+    setSessionList(false);window.setTimeout(()=>inputRef.current?.focus(),40);
+  };
+  const openThread=(id:string)=>{
+    if(lockSessions)return;
+    clearComposer();setThreadState(s=>s.threads.some(t=>t.id===id)?{...s,active:id}:s);setSessionList(false);
+  };
+  const deleteThread=(id:string)=>{
+    if(lockSessions||!window.confirm("Delete this chat from this device? Studio records and other chats will not change."))return;
+    if(id===threadState.active)clearComposer();
+    setThreadState(s=>{
+      const rest=s.threads.filter(t=>t.id!==id),threads=rest.length?rest:[emptyThread()];
+      return {...s,threads,active:s.active===id?threads[0].id:s.active};
+    });
   };
 
   const focus = mode === "focus";
@@ -483,10 +545,11 @@ export const StudioCopilot: React.FC = () => {
                 </span>
                 <div className="flex-1 min-w-0 leading-tight">
                   <p className="text-[15px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>Studio Copilot</p>
-                  <p className="text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>You approve every change</p>
+                  <p className="text-[11.5px] truncate" style={{ color: "var(--sos-text-3)" }}>{engine==="command"?"Commands · no AI":modelLabel+(isGemma?" · read only":" · you approve changes")}</p>
                 </div>
                 <div className="flex items-center shrink-0">
-                  <button type="button" onClick={newChat} title="New chat" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label="New chat">
+                  <button type="button" aria-label="Saved chats" aria-expanded={sessionList} onClick={()=>setSessionList(v=>!v)} title="Saved chats" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]"><MessageSquare className="w-4 h-4"/></button>
+                  <button type="button" disabled={lockSessions} onClick={newChat} title="New chat" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label="New chat">
                     <Plus className="w-4 h-4" />
                   </button>
                   <button type="button" onClick={() => setMode(focus ? "drawer" : "focus")} title={focus ? "Dock to side" : "Focus mode"} className="hidden md:flex w-9 h-9 rounded-full items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-2)" }} aria-label={focus ? "Dock to side" : "Focus mode"}>
@@ -500,7 +563,7 @@ export const StudioCopilot: React.FC = () => {
               <div className="grid grid-cols-2 p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }} role="tablist" aria-label="Copilot mode">
                 {(
                   [
-                    { id: "ai", label: "AI", sub: "Gemini", icon: <Sparkles className="w-3.5 h-3.5" /> },
+                    { id: "ai", label: "AI", sub: modelLabel, icon: <Sparkles className="w-3.5 h-3.5" /> },
                     { id: "command", label: "Commands", sub: "Instant", icon: <SquareTerminal className="w-3.5 h-3.5" /> },
                   ] as const
                 ).map((o) => (
@@ -516,6 +579,18 @@ export const StudioCopilot: React.FC = () => {
               </div>
             </div>
 
+            {sessionList&&<section className="sos-copilot-sessions px-4 py-3 border-b" aria-label="Chat history" style={{borderColor:"var(--sos-border)"}}>
+              <p className="text-xs pb-2" style={{color:"var(--sos-text-3)"}}>Chats on this device</p>
+              {threadState.key===storageKey&&[...threadState.threads].sort((a,b)=>b.updatedAt-a.updatedAt).map(chat=>(
+                <div key={chat.id} className="sos-copilot-thread flex gap-2 items-center py-1" data-active={chat.id===threadState.active}>
+                  <button type="button" onClick={()=>openThread(chat.id)} disabled={lockSessions} className="min-w-0 flex-1 px-2 text-left">
+                    <span className="block truncate text-[13px] font-medium">{chat.title||"New chat"}</span>
+                    <span className="block text-[11px] opacity-65">{chat.messages.length?new Date(chat.updatedAt).toLocaleString(): "No messages yet"}</span>
+                  </button>
+                  {chat.messages.length>0&&<button type="button" onClick={()=>deleteThread(chat.id)} disabled={lockSessions} aria-label={"Delete "+(chat.title||"chat")} className="w-9 h-9 grid place-items-center rounded-full"><Trash2 className="w-4 h-4"/></button>}
+                </div>
+              ))}
+            </section>}
             {/* Messages */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-[13.5px] leading-relaxed" style={{ color: "var(--sos-text-2)" }} aria-live="polite">
               {messages.length === 0 && (
@@ -524,12 +599,12 @@ export const StudioCopilot: React.FC = () => {
                     <p className="sos-display text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{engine === "ai" ? "What can I take off your plate?" : "Tell Studio OS what to do."}</p>
                     <p className="text-[13px] mt-1" style={{ color: "var(--sos-text-3)" }}>
                       {engine === "ai"
-                        ? "I read your projects, gates, tasks, clients and mail. I'll only propose changes — you decide what's applied."
+                        ? (isGemma?"I can analyze Studio projects, clients, production, approvals and money records. I do not change anything.":"I read your projects, gates, tasks, clients and mail. I only propose changes for you to approve.")
                         : "Plain sentences become actions instantly — tasks, projects, stages, clients, invoices, payments, mail. No AI, nothing leaves Studio OS. Type “help” for everything."}
                     </p>
                   </div>
                   <div className="flex flex-col gap-2">
-                    {(engine === "ai" ? STARTERS : COMMAND_STARTERS).map((s) => (
+                    {(!activeThread?.title?(engine === "ai" ? STARTERS : COMMAND_STARTERS):[]).map((s) => (
                       <button key={s} type="button" onClick={() => send(s)} className="sos-pill-btn text-left px-4 py-3 rounded-[16px] border text-[13px] font-medium" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
                         {s}
                       </button>
@@ -555,7 +630,7 @@ export const StudioCopilot: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div key={m.id} className="space-y-3">
+                  <div key={m.id} className="space-y-3 sos-copilot-reply">
                     <div className={m.error ? "px-3.5 py-2.5 rounded-[14px]" : ""} style={m.error ? { background: "#FFF1E6", color: "#9A3412" } : undefined}>
                       <Markdown text={m.text} />
                     </div>
@@ -570,8 +645,9 @@ export const StudioCopilot: React.FC = () => {
               )}
 
               {busy && (
-                <div className="flex items-center gap-2 text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-                  <Loader2 className="w-4 h-4 animate-spin" /> {engine === "ai" ? "Reading your workspace…" : "Preparing the plan…"}
+                <div className="flex items-center gap-2 text-[12px]" role="status" aria-live="polite" style={{ color: "var(--sos-text-2)" }}>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span className={engine==="ai"&&isGemma?"sos-gemma-progress":""}>{engine==="command"?"Preparing the plan…":isGemma?progress||"Connecting to Gemma…":"Gemini is preparing a reply…"}</span>
                 </div>
               )}
             </div>
@@ -593,7 +669,7 @@ export const StudioCopilot: React.FC = () => {
                 </div>
               )}
               <div data-prism-composer className={`flex items-end gap-1.5 rounded-[20px] border px-2 py-1.5 transition-shadow focus-within:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 18%, transparent)] ${dragOver ? "sos-drop-active" : ""}`} style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface-2)" }}>
-                <button type="button" onClick={() => fileRef.current?.click()} className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Attach a file (not saved)">
+                <button type="button" onClick={() => fileRef.current?.click()} disabled={engine==="ai"&&isGemma} className="disabled:hidden w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Attach a file (not saved)">
                   <Paperclip className="w-4 h-4" />
                 </button>
                 <input
@@ -617,7 +693,7 @@ export const StudioCopilot: React.FC = () => {
                     }
                   }}
                   rows={1}
-                  placeholder={engine === "ai" ? "Ask, or drop a brief/PDF/video…" : "e.g. COM first draft approved · invoice CompoSecure $2500…"}
+                  placeholder={engine === "ai" ? (isGemma?"Ask Gemma about Studio OS…":"Ask, or drop a brief/PDF/video…") : "e.g. COM first draft approved · invoice CompoSecure $2500…"}
                   aria-label="Message Studio Copilot"
                   className="flex-1 bg-transparent outline-none focus-visible:!outline-none resize-none text-[14px] py-2 max-h-40"
                   style={{ color: "var(--sos-text-1)", fieldSizing: "content" } as React.CSSProperties}
@@ -633,8 +709,9 @@ export const StudioCopilot: React.FC = () => {
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}
                 </button>
               </div>
+              {engine==="ai"&&isGemma&&<label className="flex items-center gap-2 px-1 text-[11px]"><input type="checkbox" checked={gemmaConfidential} onChange={e=>setGemmaConfidential(e.target.checked)} disabled={busy}/> Include confidential client or project records for this question</label>}
               <p className="text-[11px] px-1" style={{ color: "var(--sos-text-3)" }}>
-                {engine === "ai" ? "Files are used for this message only and never stored. Emails are saved as drafts, never sent." : "Command mode: runs on Studio OS itself, no AI. Chain commands with a new line, “;” or “then”."}
+                {engine === "ai" ? (isGemma?"Uses relevant Studio records. Does not edit or send anything.":"Files are used for this message only. Emails are saved as drafts, never sent.") : "Command mode: runs on Studio OS itself, no AI. Chain commands with a new line, “;” or “then”."}
               </p>
             </div>
           </motion.aside>

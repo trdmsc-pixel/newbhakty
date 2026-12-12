@@ -48,7 +48,7 @@ export interface CtxProject {
 }
 export interface StudioCtx {
   timezone: string;
-  aiProvider: "claude" | "gemini";
+  aiProvider: "gemma" | "gemini";
   clients: CtxClient[];
   projects: CtxProject[];
   ownerMemberId: string | null;
@@ -81,7 +81,7 @@ export async function loadStudioCtx(sb: SupabaseClient): Promise<StudioCtx> {
 
   return {
     timezone: settingsRes.data?.timezone || "Asia/Kolkata",
-    aiProvider: settingsRes.data?.ai_provider === "claude" ? "claude" : "gemini",
+    aiProvider: ["gemma","claude"].includes(settingsRes.data?.ai_provider || "") ? "gemma" : "gemini",
     clients,
     projects,
     ownerMemberId: owner?.id || null,

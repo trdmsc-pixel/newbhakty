@@ -10,9 +10,9 @@ import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 interface AIStatus {
-  claude: boolean;
+  gemma: boolean;
   gemini: boolean;
-  claudeModel: string;
+  gemmaModel: string;
   geminiModel: string;
   google: boolean;
   hmac: boolean;
@@ -84,6 +84,22 @@ export const AutomationSettings: React.FC = () => {
     }
   };
   const [status, setStatus] = useState<AIStatus | null>(null);
+  const [gemmaQuestion,setGemmaQuestion]=useState("");
+  const [gemmaProject,setGemmaProject]=useState("");
+  const [gemmaArea,setGemmaArea]=useState("overview");
+  const [gemmaDetailed,setGemmaDetailed]=useState(true);
+  const [gemmaConfidential,setGemmaConfidential]=useState(false);
+  const [gemmaBusy,setGemmaBusy]=useState(false);
+  const [gemmaAnswer,setGemmaAnswer]=useState<{answer:string;sources?:Array<{section:string;rows:number;source:string}>;missing?:string[];partial?:boolean}|null>(null);
+  const askGemma=async(test=false)=>{
+    if(gemmaBusy||(!test&&!gemmaQuestion.trim()))return;
+    setGemmaBusy(true);setGemmaAnswer(null);
+    try{
+      const r=await studioApi<{answer:string;sources?:Array<{section:string;rows:number;source:string}>;missing?:string[];partial?:boolean}>("/api/studio-os/ai/gemma",{body:test?{test:true}:{question:gemmaQuestion.trim(),area:gemmaArea,detailed:gemmaDetailed,includeConfidential:gemmaConfidential,...(gemmaProject.trim()?{projectCode:gemmaProject.trim()}:{})}});
+      setGemmaAnswer(r);
+    }catch(e){setGemmaAnswer({answer:e instanceof Error?e.message:"Gemma request failed."});}
+    finally{setGemmaBusy(false);setGemmaConfidential(false);}
+  };
   const [accounts, setAccounts] = useState<GmailAccount[]>([]);
   const [tokens, setTokens] = useState<IngestToken[]>([]);
   const [newToken, setNewToken] = useState<string | null>(null);
@@ -236,32 +252,56 @@ export const AutomationSettings: React.FC = () => {
     <>
       {/* AI provider */}
       <section className="sos-card p-6 space-y-4">
-        {sectionTitle(<Bot className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />, "AI provider", "Used to read emails and messages. Cheapest fast model of each provider; amounts from confidential projects are never sent.")}
+        {sectionTitle(<Bot className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />, "AI provider", "Choose the provider for automation. Existing confidential email redaction stays in place. Ask Gemma below for read-only Studio answers.")}
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex p-1 rounded-full" style={{ background: "var(--sos-surface-2)" }}>
-            {(["gemini", "claude"] as const).map((p) => (
+            {(["gemini", "gemma"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
+                disabled={p==="gemma"&&!status?.gemma}
                 onClick={() => updateSettings({ ai_provider: p })}
-                className="px-4 h-9 rounded-full text-[13px] font-medium"
+                className="px-4 h-9 rounded-full text-[13px] font-medium disabled:opacity-45"
                 style={{ background: settings.ai_provider === p ? "var(--sos-ink)" : "transparent", color: settings.ai_provider === p ? "var(--sos-ink-text)" : "var(--sos-text-2)" }}
               >
-                {p === "gemini" ? "Google Gemini" : "Anthropic Claude"}
+                {p === "gemini" ? "Google Gemini" : "Google Gemma 4"}
               </button>
             ))}
           </div>
           {status && (
             <span className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>
-              {settings.ai_provider === "gemini" ? status.geminiModel : status.claudeModel} ·{" "}
-              {(settings.ai_provider === "gemini" ? status.gemini : status.claude)
+              {settings.ai_provider === "gemini" ? status.geminiModel : status.gemmaModel} ·{" "}
+              {(settings.ai_provider === "gemini" ? status.gemini : status.gemma)
                 ? "key set"
-                : (settings.ai_provider === "gemini" ? status.claude : status.gemini)
-                ? "key missing — will fall back to the other provider"
-                : "no AI key set in Vercel"}
+                : "provider is not configured in Vercel"}
             </span>
           )}
         </div>
+      </section>
+
+      <section className="sos-card p-6 space-y-3">
+        {sectionTitle(<Bot className="w-4 h-4" />, "Ask Gemma about Studio OS", "Gemma reads matching records using your Studio access. It cannot edit records or send messages. A connection test uses fictional data.")}
+        {!status?.gemma&&<p className="text-xs" style={{color:"var(--sos-text-2)"}}>Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the Studio OS Vercel project.</p>}
+        <div className="flex flex-wrap gap-2">
+          <select aria-label="Studio section" className="sos-input px-3 py-2" value={gemmaArea} onChange={e=>setGemmaArea(e.target.value)}>
+            {["overview","projects","clients","tasks","production","assets","writing","approvals","finance","communications"].map(area=><option key={area} value={area}>{area[0].toUpperCase()+area.slice(1)}</option>)}
+          </select>
+          <input aria-label="Project code, optional" className="sos-input px-3 py-2" placeholder="Project code (optional)" value={gemmaProject} onChange={e=>setGemmaProject(e.target.value)} maxLength={32}/>
+          <button type="button" className="sos-pill-btn px-3 py-2 disabled:opacity-45" disabled={gemmaBusy||!status?.gemma} onClick={()=>void askGemma(true)}>Test connection</button>
+        </div>
+        <form className="space-y-2" onSubmit={e=>{e.preventDefault();void askGemma();}}>
+          <textarea aria-label="Question for Gemma" className="sos-input w-full p-3" rows={3} maxLength={1600} placeholder="What did this client approve, and what should I do next?" value={gemmaQuestion} onChange={e=>setGemmaQuestion(e.target.value)}/>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={gemmaDetailed} onChange={e=>setGemmaDetailed(e.target.checked)}/> Detailed analysis</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={gemmaConfidential} onChange={e=>setGemmaConfidential(e.target.checked)}/> Include confidential client or project records for this question</label>
+          <p className="text-xs" style={{color:"var(--sos-text-3)"}}>Matching client and workspace records go to Cloudflare. Keys, credentials, raw emails and attachments are not sent by Ask Gemma.</p>
+          <button type="submit" className="sos-pill-btn px-4 py-2 disabled:opacity-45" disabled={gemmaBusy||!status?.gemma||!gemmaQuestion.trim()}>{gemmaBusy?"Checking…":"Ask Gemma"}</button>
+        </form>
+        {gemmaAnswer&&<div aria-live="polite" className="space-y-2">
+          <p className="text-[13px] whitespace-pre-wrap">{gemmaAnswer.answer}</p>
+          {!!gemmaAnswer.sources?.length&&<p className="text-xs" style={{color:"var(--sos-text-3)"}}>Sources: {gemmaAnswer.sources.map(s=>s.source.replace(/^studio_/,"").replaceAll("_"," ")+" ("+s.rows+")").join(" · ")}</p>}
+          {!!gemmaAnswer.missing?.length&&<p className="text-xs">Not available: {gemmaAnswer.missing.join(", ")}</p>}
+          {gemmaAnswer.partial&&<p className="text-xs">Answer uses a bounded set of records. Choose a project or section for a narrower review.</p>}
+        </div>}
       </section>
 
       {/* Gmail */}

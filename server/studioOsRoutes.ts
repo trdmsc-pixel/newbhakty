@@ -204,7 +204,7 @@ function mapSettings(row: any): StudioSettings {
     takes_per_keeper: Number(row?.takes_per_keeper ?? 3),
     block_seconds: Number(row?.block_seconds ?? 20),
     timezone: row?.timezone || "Asia/Kolkata",
-    ai_provider: row?.ai_provider === "claude" ? "claude" : "gemini",
+    ai_provider: ["gemma","claude"].includes(row?.ai_provider || "") ? "gemma" : "gemini",
     brief_time: String(row?.brief_time || "07:30").slice(0, 5),
     usd_to_inr: Number(row?.usd_to_inr ?? 84.5),
     eur_to_inr: Number(row?.eur_to_inr ?? 91),

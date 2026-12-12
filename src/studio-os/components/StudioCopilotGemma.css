@@ -1,0 +1,10 @@
+.sos-copilot-sessions{flex:0 1 38%;min-height:0;overflow:auto;overscroll-behavior:contain}
+.sos-copilot-thread{border-bottom:1px solid var(--sos-border);color:var(--sos-text-1)}
+.sos-copilot-thread[data-active="true"]{background:var(--sos-surface-2);border-radius:10px}
+.sos-copilot-reply{width:fit-content;max-width:97%;padding:9px 12px;border-radius:16px 16px 16px 5px;border:1px solid var(--sos-border);background:var(--sos-surface-2);overflow-wrap:anywhere}
+.sos-gemma-progress{color:var(--sos-text-2)}
+@supports ((background-clip:text) or (-webkit-background-clip:text)){
+.sos-gemma-progress{background:linear-gradient(100deg,var(--sos-text-2) 25%,var(--sos-primary) 45%,var(--sos-text-1) 52%,var(--sos-text-2) 72%);background-size:250% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:sos-gemma-progress-shine 2s ease-in-out infinite}
+}
+@keyframes sos-gemma-progress-shine{from{background-position:145% 0}to{background-position:-45% 0}}
+@media(prefers-reduced-motion:reduce){.sos-gemma-progress{animation:none;color:var(--sos-text-2);background:none}}

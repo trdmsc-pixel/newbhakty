@@ -1,4 +1,4 @@
-export type AIProviderName = "claude" | "gemini";
+export type AIProviderName = "gemma" | "gemini";
 
 export interface AIImageInput {
   mimeType: string; // image/png, image/jpeg, image/webp

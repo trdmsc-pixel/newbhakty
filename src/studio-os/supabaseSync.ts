@@ -112,7 +112,7 @@ function fromSettingsRow(row: any): StudioSettings {
     takes_per_keeper: Number(row.takes_per_keeper ?? INITIAL_SETTINGS.takes_per_keeper),
     block_seconds: Number(row.block_seconds ?? INITIAL_SETTINGS.block_seconds),
     timezone: row.timezone || INITIAL_SETTINGS.timezone,
-    ai_provider: row.ai_provider === "claude" ? "claude" : "gemini",
+    ai_provider: ["gemma","claude"].includes(row.ai_provider || "") ? "gemma" : "gemini",
     brief_time: toHm(row.brief_time, INITIAL_SETTINGS.brief_time),
     usd_to_inr: Number(row.usd_to_inr ?? INITIAL_SETTINGS.usd_to_inr),
     eur_to_inr: Number(row.eur_to_inr ?? INITIAL_SETTINGS.eur_to_inr),

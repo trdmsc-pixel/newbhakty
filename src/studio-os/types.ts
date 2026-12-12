@@ -61,7 +61,7 @@ export interface StudioSettings {
   takes_per_keeper: number;
   block_seconds: number;
   timezone: string;
-  ai_provider: "gemini" | "claude";
+  ai_provider: "gemini" | "gemma";
   brief_time: string;
   usd_to_inr: number;
   eur_to_inr: number;

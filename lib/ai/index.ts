@@ -10,7 +10,7 @@
  *  - money amounts are redacted when the client/project is confidential
  *  - raw message bodies are never logged
  */
-import { createAnthropicProvider } from "./providers/anthropic.js";
+import { createStudioGemmaProvider, StudioGemmaError, studioGemmaConfig, STUDIO_GEMMA_MODEL } from "./providers/studioGemma.js";
 import { createGeminiProvider } from "./providers/gemini.js";
 import { cleanEmailBody, redactAmounts } from "./sanitize.js";
 import {
@@ -34,21 +34,23 @@ function env(key: string): string {
 
 export function aiStatus() {
   return {
-    claude: Boolean(env("ANTHROPIC_API_KEY")),
+    gemma: Boolean(studioGemmaConfig()),
     gemini: Boolean(env("GEMINI_API_KEY")),
-    claudeModel: env("ANTHROPIC_MODEL") || "claude-haiku-5-5",
+    gemmaModel: STUDIO_GEMMA_MODEL,
     geminiModel: env("GEMINI_MODEL") || "gemini-3.5-flash-lite",
   };
 }
 
-/** Use the preferred provider when its key is set; otherwise fall back to the other one. */
+/** Provider selection controls where data goes. Never silently switch providers. */
 export function resolveProvider(preferred: AIProviderName = "gemini"): AIProvider {
-  const order: AIProviderName[] = preferred === "claude" ? ["claude", "gemini"] : ["gemini", "claude"];
-  for (const name of order) {
-    if (name === "claude" && env("ANTHROPIC_API_KEY")) return createAnthropicProvider(env("ANTHROPIC_API_KEY"));
-    if (name === "gemini" && env("GEMINI_API_KEY")) return createGeminiProvider(env("GEMINI_API_KEY"));
+  if(preferred==="gemma"){
+    const config=studioGemmaConfig();
+    if(!config)throw new StudioGemmaError("setup");
+    return createStudioGemmaProvider(config);
   }
-  throw new AIUnavailableError("No AI provider configured. Set GEMINI_API_KEY or ANTHROPIC_API_KEY.");
+  const gemini=env("GEMINI_API_KEY");
+  if(!gemini)throw new AIUnavailableError("Gemini is not configured.");
+  return createGeminiProvider(gemini);
 }
 
 function parseJsonLoose(raw: string): unknown {
