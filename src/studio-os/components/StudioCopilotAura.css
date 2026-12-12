@@ -77,7 +77,9 @@
 .studio-ai-wave i{display:block;width:2px;height:72%;border-radius:1px;background:var(--studio-ai-c1);animation:studio-ai-voice .84s ease-in-out infinite alternate}
 .studio-ai-wave i:nth-child(3n){background:var(--studio-ai-c3)}
 @keyframes studio-ai-voice{from{transform:scaleY(.2)}to{transform:scaleY(1.2)}}
-.studio-ai-pane :is(button,textarea):focus-visible{outline:2px solid var(--studio-ai-c1);outline-offset:2px}
+.studio-ai-pane button:focus-visible{outline:2px solid var(--studio-ai-c1);outline-offset:2px}
+/* Keep focus visible on the rounded composer, not as a second box around its text. */
+.studio-ai-pane .studio-ai-input:is(:focus,:focus-visible){outline:none;box-shadow:none}
 @media (max-width:767px),(pointer:coarse) and (orientation:portrait) and (max-width:1100px){
  .studio-ai-pane{inset:0!important;width:100vw!important;height:100dvh!important;border:0!important;border-radius:0!important}
  .studio-ai-header{padding-top:max(10px,env(safe-area-inset-top));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}

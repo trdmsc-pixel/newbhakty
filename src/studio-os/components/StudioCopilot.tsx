@@ -223,6 +223,7 @@ export const StudioCopilot: React.FC = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const attachRef = useRef<Attachment[]>([]);
   // Command mode: the command a follow-up question is waiting to complete.
   const pendingCmd = useRef<string | undefined>(undefined);
@@ -256,6 +257,20 @@ export const StudioCopilot: React.FC = () => {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+
+  useEffect(() => {
+    if (mode === "closed") return;
+    const desktop = window.matchMedia("(min-width: 768px) and (pointer: fine)");
+    const dismissOutside = (event: MouseEvent) => {
+      if (!desktop.matches || !panelRef.current || event.composedPath().includes(panelRef.current)) return;
+      // The top-bar launcher toggles the panel itself; don't close then reopen it.
+      if (event.target instanceof Element && event.target.closest('button[aria-label="Open Studio Copilot (Ctrl+J)"]')) return;
+      // Don't cancel the event: the underlying Studio action should still run.
+      setMode("closed");
+    };
+    document.addEventListener("click", dismissOutside, true);
+    return () => document.removeEventListener("click", dismissOutside, true);
+  }, [mode]);
 
   useEffect(()=>{
     if(mode==="closed"){dictate.abort();setModelMenu(false);return;}
@@ -523,14 +538,15 @@ export const StudioCopilot: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              onClick={() => setMode("drawer")}
+              onClick={() => setMode("closed")}
             />
           )}
           <motion.aside
             key={`copilot-${mode}`}
+            ref={panelRef}
             role="dialog"
             aria-label="Studio Copilot"
-            aria-modal={true}
+            aria-modal={focus || undefined}
             className={
               focus
                 ? "fixed z-[61] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[28px] flex flex-col border shadow-2xl studio-ai-pane"
