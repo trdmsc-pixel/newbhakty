@@ -136,3 +136,9 @@
  .studio-ai-user-row[data-fresh=true] .studio-ai-user-message::before{animation:none!important}
  .studio-ai-new-chat:is(:hover,:focus-visible),.studio-ai-new-chat:is(:hover,:focus-visible) svg{transform:none!important}
 }
+
+/* The full Studio shell loads a global focus rule after the Copilot component. */
+.studio-os-root .studio-ai-pane textarea.studio-ai-input:is(:focus,:focus-visible){outline:none;box-shadow:none}
+.studio-ai-pane .sos-copilot-sessions{flex:0 0 auto;max-height:min(24svh,170px);overflow-y:auto;overscroll-behavior:contain;
+ background:linear-gradient(110deg,var(--studio-ai-card),color-mix(in srgb,var(--studio-ai-c2) 12%,var(--studio-ai-card)));
+ animation:studio-ai-reply-in .22s var(--studio-ai-pop) both}
