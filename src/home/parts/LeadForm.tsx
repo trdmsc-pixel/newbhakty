@@ -173,7 +173,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
       ]);
       ok = !error;
       await supabase.from("form_submissions").insert([
-        { full_name: payload.name, email: payload.email, phone: phone || null, company: payload.company || null, grade_selected: type || null, duration: timeline || null, budget: payload.budget || null, project_brief: `${payload.brief}${payload.reference_url ? `\n— Reference: ${payload.reference_url}` : ""}`, source: "website" },
+        { full_name: payload.name, email: payload.email, phone: phone || null, company: payload.company || null, grade_selected: type || null, duration: timeline || null, budget: payload.budget || null, project_brief: `${payload.brief}${payload.reference_url ? `\n— Reference: ${payload.reference_url}` : ""}\n— Entry page: ${attribution.last.entry_path || "/"}`, source: attribution.last.channel || "website" },
       ]);
     }
     setBusy(false);
@@ -184,7 +184,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
     const value = budgetValue(budgetLabel, currency);
     track(
       "Lead",
-      { content_name: "Project brief", content_category: type, currency, ...(value ? { value } : {}), hero_variant: heroVariant, lane },
+      { content_name: "Project brief", content_category: type, lead_channel: attribution.last.channel, entry_page: attribution.last.entry_path, currency, ...(value ? { value } : {}), hero_variant: heroVariant, lane },
       { eventId, userData: { em: f.email.trim().toLowerCase(), ph: phone.replace(/\D/g, "") || undefined, fn: f.name.trim().split(" ")[0]?.toLowerCase() } }
     );
     setDone(true);

@@ -36,8 +36,24 @@
       "destination": "/brand-films.html"
     },
     {
+      "source": "/ai-commercials",
+      "destination": "/ai-commercials.html"
+    },
+    {
+      "source": "/product-videos",
+      "destination": "/product-videos.html"
+    },
+    {
+      "source": "/trailers",
+      "destination": "/trailers.html"
+    },
+    {
       "source": "/epic-cinema",
       "destination": "/epic-cinema.html"
+    },
+    {
+      "source": "/for-agencies",
+      "destination": "/for-agencies.html"
     },
     {
       "source": "/thank-you",

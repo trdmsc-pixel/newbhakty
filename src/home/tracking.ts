@@ -40,6 +40,19 @@ export interface Attribution {
   captured_at: string;
 }
 
+function trafficSource(tags: Dict, host: string): string {
+  const medium = (tags.utm_medium || "").toLowerCase();
+  if (tags.gclid || tags.msclkid || tags.gbraid || tags.wbraid || /^(cpc|ppc|paid.*|display|ads?)$/.test(medium)) return "Paid";
+  if (tags.fbclid || medium === "social") return "Social";
+  if (medium === "email") return "Email";
+  if (medium && medium !== "organic") return "Campaign";
+  if (/^(www\.)?google\.(com|co\.in|co\.uk|com\.au|ca|de|fr|ae|in|sg|co\.jp|com\.sg)$/.test(host) || host === "com.google.android.googlequicksearchbox") return "Organic search · Google";
+  if (/^(www\.)?(bing\.com|duckduckgo\.com|search\.yahoo\.com|ecosia\.org)$/.test(host)) return "Organic search";
+  if (medium === "organic") return "Organic search";
+  if (tags.utm_source || tags.utm_campaign) return "Campaign";
+  return host ? "Referral" : "Direct / unknown";
+}
+
 /** Call once per page load. Keeps first touch forever and last touch per session. */
 export function captureAttribution(): Attribution {
   const w = W();
@@ -51,14 +64,21 @@ export function captureAttribution(): Attribution {
     const v = qs.get(p);
     if (v) current[p] = v.slice(0, 300);
   });
+  let host = "";
+  try {
+    const referringHost = new URL(document.referrer).hostname;
+    if (referringHost.replace(/^www\./, "") !== w.location.hostname.replace(/^www\./, "")) host = referringHost;
+  } catch { /* Empty or unavailable referrer */ }
   const touch = {
+    channel: trafficSource(current, host),
+    entry_path: w.location.pathname.slice(0, 200),
     ...current,
     landing_url: w.location.href.slice(0, 500),
     referrer: (document.referrer || "").slice(0, 500),
     at: now,
   };
   if (!safeGet("local", "tcs_first_touch")) safeSet("local", "tcs_first_touch", JSON.stringify(touch));
-  if (Object.keys(current).length || !safeGet("session", "tcs_last_touch")) safeSet("session", "tcs_last_touch", JSON.stringify(touch));
+  if (host || Object.keys(current).length || !safeGet("session", "tcs_last_touch")) safeSet("session", "tcs_last_touch", JSON.stringify(touch));
   if (current.fbclid) {
     // Meta's click-id cookie format, so the Conversions API can match ad clicks.
     const fbc = `fb.1.${Date.now()}.${current.fbclid}`;

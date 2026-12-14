@@ -159,7 +159,7 @@ function AppContent() {
   }
 
   // Homepage + ad landing variants (/brand-films, /epic-cinema) + /thank-you
-  return <HomePage navigate={navigate} />;
+  return <HomePage key={path} navigate={navigate} />;
 }
 
 export default function App() {

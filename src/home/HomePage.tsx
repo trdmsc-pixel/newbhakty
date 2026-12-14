@@ -1,3 +1,4 @@
+import { services } from "./services";
 import { scrollToY, startSmoothScroll } from "./smoothScroll";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./home.css";
@@ -111,6 +112,7 @@ const setJsonLd = (id: string, data: unknown | null) => {
 export default function HomePage({ navigate }: { navigate: (to: string) => void }) {
   const h = useHome();
   const { portfolioWorks, navigationMenu, testimonials, siteSettings, brandLogos } = useSiteData();
+  const service = useMemo(() => services.find(item => item.path === window.location.pathname.replace(/\/+$/, "")), []);
   const lane = useMemo(laneFromLocation, []);
   // Ad visitors (and the landing pages) get a focused page: no menu links, form right after the work.
   const adMode = useMemo(() => h.b("hp_ad_focus") && (!!lane || isPaidVisit()), [h, lane]);
@@ -119,7 +121,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
   const [variant] = useState(() => heroVariantFor(h.s("hp_hero_ab")));
   const [reelOpen, setReelOpen] = useState(false);
   const [filterRequest, setFilterRequest] = useState<{ value: string; n: number } | null>(null);
-  const [preset, setPreset] = useState<{ type: string; n: number } | null>(() => (lane ? { type: h.s(`hp_v_${lane}_type`), n: 0 } : null));
+  const [preset, setPreset] = useState<{ type: string; n: number } | null>(() => service && !isPaidVisit() ? { type: service.type, n: 0 } : (lane ? { type: h.s(`hp_v_${lane}_type`), n: 0 } : null));
   const [banner, setBanner] = useState(false);
   const [heroEndRef, pastHeroStart] = useInView<HTMLDivElement>({ once: false, rootMargin: "0px", threshold: 0 });
   const [afterHero, setAfterHero] = useState(false);
@@ -214,21 +216,25 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
       mPoster: v("poster") ? "" : base.mPoster,
     };
   }, [h, lane, variant]);
-  const heroCopy: HeroCopy = useMemo(() => (kwHeadline ? { ...heroCopyBase, ...kwHeadline } : heroCopyBase), [heroCopyBase, kwHeadline]);
+  const campaignCopy: HeroCopy = useMemo(() => (kwHeadline ? { ...heroCopyBase, ...kwHeadline } : heroCopyBase), [heroCopyBase, kwHeadline]);
+
+  const heroCopy = service && !kwHeadline && !isPaidVisit()
+    ? { ...campaignCopy, line1: service.heading, line2: "", statement: service.statement }
+    : campaignCopy;
 
   // ── SEO: title, description, canonical, structured data
   useEffect(() => {
-    const title = thanks ? h.s("hp_thankyou_title") : lane ? h.s(`hp_v_${lane}_title`) : h.s("hp_seo_title");
-    const desc = lane ? h.s(`hp_v_${lane}_desc`) : h.s("hp_seo_description");
+    const title = service ? service.heading + " | The Chanting Studio" : thanks ? h.s("hp_thankyou_title") : lane ? h.s(`hp_v_${lane}_title`) : h.s("hp_seo_title");
+    const desc = service ? service.statement : lane ? h.s(`hp_v_${lane}_desc`) : h.s("hp_seo_description");
     if (title) document.title = title;
     setMeta('meta[name="description"]', "content", desc);
     setMeta('meta[property="og:title"]', "content", title);
     setMeta('meta[property="og:description"]', "content", desc);
     setMeta('meta[name="twitter:title"]', "content", title);
     setMeta('meta[name="twitter:description"]', "content", desc);
-    const path = thanks ? "/thank-you" : lane === "brand" ? "/brand-films" : lane === "epic" ? "/epic-cinema" : "/";
+    const path = service ? service.path : thanks ? "/thank-you" : lane === "brand" ? "/brand-films" : lane === "epic" ? "/epic-cinema" : "/";
     setMeta('link[rel="canonical"]', "href", `https://www.thechantingstudio.in${path}`);
-  }, [h, lane, thanks]);
+  }, [h, lane, thanks, service]);
 
   useEffect(() => {
     const faq = faqItems(h);
@@ -409,7 +415,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
         key="work"
         h={h}
         works={works}
-        initialFilter={lane ? h.s(`hp_v_${lane}_filter`) || "all" : "all"}
+        initialFilter={service && !isPaidVisit() ? service.filter : lane ? h.s(`hp_v_${lane}_filter`) || "all" : "all"}
         filterRequest={filterRequest}
         onBrief={briefLike}
       />
@@ -455,6 +461,21 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
         ) : (
           <>
             <Hero h={h} copy={heroCopy} go={go} onReel={openReel} heroEndRef={heroEndRef} />
+            {service && (
+              <section className="hp-wrap hp-service-brief">
+                <div>
+                  <h2>{service.topic}</h2>
+                  <p>{service.example}</p>
+                </div>
+                <div>
+                  <h2>What to send for a quote</h2>
+                  <p>{service.brief}</p>
+                  {show("contact") ? (
+                    <button className="hp-btn hp-btn--primary" onClick={() => go("#contact")}>Request a quote</button>
+                  ) : <a href="mailto:studio@thechantingstudio.in">Email your brief</a>}
+                </div>
+              </section>
+            )}
             {extrasAfter("hero")}
             {order.filter(show).map((id) => (
               <React.Fragment key={id}>
@@ -462,6 +483,12 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void 
                 {extrasAfter(id)}
               </React.Fragment>
             ))}
+            <nav className="hp-wrap hp-service-links" aria-label="Film production services">
+              {service && <a href="/">Studio home</a>}
+              {services.filter(item => item !== service).map(item => (
+                <a key={item.path} href={item.path}>{item.label}</a>
+              ))}
+            </nav>
           </>
         )}
       </main>

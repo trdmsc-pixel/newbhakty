@@ -71,11 +71,13 @@ export const InquiriesTab: React.FC<InquiriesTabProps> = ({
     { id: "all", label: "All Inquiries", count: submissions.length },
     { id: "new", label: "New", count: newCount },
     { id: "replied", label: "Replied", count: repliedCount },
+    { id: "organic", label: "Organic", count: submissions.filter(item => item.source?.startsWith("Organic search")).length },
     { id: "archived", label: "Archived", count: archivedCount },
   ];
 
   const filteredInquiries = useMemo(() => {
     return submissions.filter((item) => {
+      if (activeSegment === "organic" && !item.source?.startsWith("Organic search")) return false;
       // Segment filter
       const st = (item.status || "new").toLowerCase();
       if (activeSegment === "new" && st !== "new" && st !== "pending") return false;
@@ -89,14 +91,14 @@ export const InquiriesTab: React.FC<InquiriesTabProps> = ({
         const matchEmail = item.email?.toLowerCase().includes(q);
         const matchCompany = item.company?.toLowerCase().includes(q);
         const matchBrief = item.project_brief?.toLowerCase().includes(q);
-        if (!matchName && !matchEmail && !matchCompany && !matchBrief) return false;
+        if (!item.source?.toLowerCase().includes(q) && !matchName && !matchEmail && !matchCompany && !matchBrief) return false;
       }
       return true;
     });
   }, [submissions, activeSegment, search]);
 
   const selectedInquiry =
-    submissions.find((s) => s.id === selectedId) || filteredInquiries[0] || null;
+    filteredInquiries.find((s) => s.id === selectedId) || filteredInquiries[0] || null;
 
   const handleCopyEmail = () => {
     if (!selectedInquiry?.email) return;
@@ -243,7 +245,7 @@ export const InquiriesTab: React.FC<InquiriesTabProps> = ({
                   value={getRelativeTime(selectedInquiry.created_at)}
                 />
                 <SubTile
-                  label="Ingestion Source"
+                  label="Traffic source"
                   value={selectedInquiry.source || "Landing Page"}
                 />
                 {selectedInquiry.phone && <SubTile label="WhatsApp / phone" value={selectedInquiry.phone} />}

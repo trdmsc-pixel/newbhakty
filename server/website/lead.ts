@@ -84,10 +84,12 @@ function summary(lead: Lead) {
     ["Company", lead.company],
     ["Reference", lead.reference_url],
     ["Heard from", lead.heard_from],
-    ["Ad source", src],
+    ["Campaign", src],
+    ["Traffic source", String(last.channel || "Unknown").slice(0, 50)],
+    ["Entry page", String(last.entry_path || "/").slice(0, 200)],
     ["Lane", String(a.lane || "")],
     ["Headline", String(a.hero_variant || "")],
-    ["Landing page", String(first.landing_url || a.landing_url || "")],
+    ["First landing page", String(first.entry_path || first.landing_url || a.landing_url || "").split(/[?#]/)[0]],
   ].filter(([, v]) => v) as [string, string][];
 }
 
@@ -193,7 +195,7 @@ export function registerLeadRoutes(app: Express) {
         duration: lead.timeline || null,
         budget: lead.budget || null,
         project_brief: [lead.brief, details.length ? `\n— ${details.join("\n— ")}` : ""].join(""),
-        source: "website",
+        source: String(lead.attribution.last?.channel || "website").slice(0, 50),
       },
     ]);
     if (fsErr) console.warn("[lead] form_submissions insert failed:", fsErr.message);

@@ -1,28 +1,18 @@
+import { services } from './src/home/services';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 
-/**
- * The site is a single-page app, so link previews (WhatsApp, LinkedIn, Meta) and
- * Google mostly read the static HTML. This writes one HTML file per ad landing
- * route with its own title, description and canonical (served by vercel.json).
- * On-page copy for these routes is still edited in the admin.
- */
-const LANDING_PAGES: { file: string; path: string; title: string; description: string; noindex?: boolean }[] = [
-  {
-    file: 'brand-films.html',
-    path: '/brand-films',
-    title: 'Brand Films & AI Commercials — The Chanting Studio',
-    description: 'Brand films, AI commercials and product explainers with cinema-grade craft and AI-speed delivery. Delhi → Worldwide.',
-  },
-  {
-    file: 'epic-cinema.html',
-    path: '/epic-cinema',
-    title: 'Epic & Devotional Cinema — The Chanting Studio',
-    description: 'Photoreal Indian epics — trailers, series, shorts and music videos — made by an AI-native cinematic studio in Delhi.',
-  },
+const LANDING_PAGES = [
+  ...services.map(service => ({
+    file: service.path.slice(1) + '.html',
+    path: service.path,
+    title: service.heading + ' | The Chanting Studio',
+    description: service.statement,
+    noindex: false,
+  })),
   {
     file: 'thank-you.html',
     path: '/thank-you',
@@ -46,9 +36,15 @@ function landingPages(): Plugin {
       const indexPath = path.join(outDir, 'index.html');
       if (!fs.existsSync(indexPath)) return;
       const base = fs.readFileSync(indexPath, 'utf8');
+      const directory = (current: string) => services
+        .filter(service => service.path !== current)
+        .map(service => `<li><a href="${service.path}">${esc(service.label)}</a></li>`)
+        .join('\n');
+      const home = base.replace('<!-- service-links -->', directory('/'));
+      fs.writeFileSync(indexPath, home);
       for (const p of LANDING_PAGES) {
         const url = `https://www.thechantingstudio.in${p.path}`;
-        let html = base
+        let html = home
           .replace(/<title>[^<]*<\/title>/, `<title>${esc(p.title)}</title>`)
           .replace(/(<meta name="description" content=")[^"]*(")/, `$1${esc(p.description)}$2`)
           .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${esc(p.title)}$2`)
@@ -58,6 +54,29 @@ function landingPages(): Plugin {
           .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${url}$2`)
           .replace(/(<meta name="twitter:url" content=")[^"]*(")/, `$1${url}$2`)
           .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${url}$2`);
+        const service = services.find(item => item.path === p.path);
+        if (service) {
+          const schema = {
+            '@context': 'https://schema.org',
+            '@type': 'Service',
+            name: service.heading,
+            url,
+            description: service.statement,
+            provider: { '@id': 'https://www.thechantingstudio.in/#studio' },
+          };
+          const content = `
+            <a href="/">The Chanting Studio</a>
+            <h1>${esc(service.heading)}</h1>
+            <p>${esc(service.statement)}</p>
+            <h2>${esc(service.topic)}</h2>
+            <p>${esc(service.example)}</p>
+            <h2>Request a quote</h2>
+            <p>${esc(service.brief)}</p>
+            <a href="mailto:studio@thechantingstudio.in">Email your brief</a>
+            <nav aria-label="Other services"><ul>${directory(p.path)}</ul></nav>`;
+          html = html.replace(/<header>[\s\S]*?<\/main>/, '<main>' + content + '</main>')
+            .replace('</head>', `<script type="application/ld+json">${JSON.stringify(schema)}</script></head>`);
+        }
         if (p.noindex) html = html.replace('</head>', '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
         fs.writeFileSync(path.join(outDir, p.file), html);
       }
