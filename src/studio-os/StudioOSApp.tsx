@@ -39,7 +39,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { AuraBackdrop, FX_PREFS, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { AuraBackdrop, FX_PREFS, LAYOUT_THEME, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
 const TimelineScreen = lazy(() => import("./screens/TimelineScreen").then((m) => ({ default: m.TimelineScreen })));
@@ -91,6 +91,7 @@ import "./themes.css";
 import "./liquid-glass.css";
 import "./theme-fx.css";
 import "./prism.css";
+import "./signal.css";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
@@ -127,7 +128,7 @@ const StudioOSShell: React.FC<{
     projects,
     selectedProjectId,
     openProject,
-    darkMode,
+    darkMode: darkPref,
     toggleDarkMode,
     searchQuery,
     setSearchQuery,
@@ -145,6 +146,7 @@ const StudioOSShell: React.FC<{
   } = useStudioOS();
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
+  const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const { level: fxLevel, reason: fxReason } = useFxQuality(fx);
   const me = members.find((m) => m.id === viewer.memberId);
@@ -223,7 +225,7 @@ const StudioOSShell: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const prism = theme === "prism";
+  const prism = theme === LAYOUT_THEME; // Signal Deck (it replaced Prism) also swaps the shell layout
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [prismRail, setPrismRail] = useStoredString("sos-prism-rail", "expanded", ["expanded", "compact"] as const);
   const railCompact = prism ? prismRail === "compact" : sidebarCollapsed;

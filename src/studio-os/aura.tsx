@@ -46,8 +46,8 @@ export function useStoredString<T extends string>(key: string, fallback: T, allo
  *  `prev` paints the picker's mini preview for light (l) and dark (d). */
 type Prev = { bg: string; card: string; fill: string; acc: string; line: string };
 export const THEMES = [
-  { id: "prism", name: "Prism", note: "New layout · graphite glass · fluid motion", dots: ["#141521", "#ad8bea", "#eeb68b"],
-    prev: { l: { bg: "#f4f2f8", card: "#ffffff", fill: "#6444b8", acc: "#ca8155", line: "#cbc0de" }, d: { bg: "#101119", card: "#1d1e2a", fill: "#b89aef", acc: "#efb48a", line: "#3f394f" } } },
+  { id: "signal", name: "Signal Deck", note: "Console layout · mono · signal glow", dots: ["#0f0f10", "#FFD23F", "#FF5A1F"],
+    prev: { l: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" }, d: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" } } },
   { id: "liquid", name: "Liquid Glass", note: "Frosted glass · rainbow aura", dots: ["#16132a", "#7254f5", "#5fd4d0"],
     prev: {
       l: { bg: "radial-gradient(70% 70% at 0% 0%,#ffe4d6,transparent 70%),radial-gradient(70% 70% at 100% 30%,#d9cfff,transparent 70%),radial-gradient(70% 70% at 90% 100%,#bdeeea,transparent 70%),#ebe4ee", card: "linear-gradient(150deg,rgba(255,255,255,.85),rgba(255,255,255,.45))", fill: "linear-gradient(180deg,rgba(255,255,255,.4),transparent 50%),linear-gradient(140deg,#9d84ff,#5b3be2)", acc: "linear-gradient(180deg,rgba(255,255,255,.4),transparent 50%),linear-gradient(140deg,#7fe6dc,#1f9aa4)", line: "rgba(80,60,130,.18)" },
@@ -64,7 +64,11 @@ export const THEMES = [
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
 export type ThemeId = (typeof THEMES)[number]["id"];
 export const STUDIO_THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
-export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "prism");
+export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "signal");
+/** The theme that also swaps the Studio OS layout (rail, dock, console workspace). It replaced Prism. */
+export const LAYOUT_THEME = "signal" as const;
+// Anyone who had Prism picked moves to Signal Deck.
+try { if (localStorage.getItem("tcs_studio_os_theme") === "prism") localStorage.setItem("tcs_studio_os_theme", "signal"); } catch { /* private mode */ }
 
 
 /* ---------- Effects quality (GPU budget) ----------
@@ -134,15 +138,36 @@ export interface ThemeState {
 }
 export const ThemeCtx = createContext<ThemeState>({ dark: false, aura: false, toggleDark: () => {}, toggleAura: () => {} });
 
-/** Run a theme change as a single cross-fade (View Transitions when available — one GPU snapshot, no per-element transitions). */
-export function themeChange(fn: () => void, root?: Element | null) {
+/** Run a theme change as a single cross-fade (View Transitions when available — one GPU snapshot, no per-element transitions).
+ *  `deck` (switching into or out of Signal Deck, which changes the layout too): the new look is revealed top-down
+ *  behind a glowing scan line instead of a fade, so the layout swap reads as one deliberate move. */
+export function themeChange(fn: () => void, root?: Element | null, deck = false) {
   const d = document as any;
-  if (typeof d.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (deck && !reduce) { deckSwitch(fn, root); return; }
+  if (typeof d.startViewTransition === "function" && !reduce) {
     d.startViewTransition(() => flushSync(fn));
     return;
   }
   if (root) { root.classList.add("sos-theme-fade"); setTimeout(() => root.classList.remove("sos-theme-fade"), 320); }
   fn();
+}
+function deckSwitch(fn: () => void, root?: Element | null) {
+  const d = document as any;
+  const html = document.documentElement;
+  const scan = document.createElement("div");
+  scan.className = "sos-deck-scan";
+  scan.setAttribute("aria-hidden", "true");
+  if (typeof d.startViewTransition === "function") {
+    html.classList.add("sos-vt-deck");
+    const vt = d.startViewTransition(() => { flushSync(fn); document.body.appendChild(scan); });
+    vt.finished.finally(() => { html.classList.remove("sos-vt-deck"); scan.remove(); });
+    return;
+  }
+  fn();
+  document.body.appendChild(scan);
+  root?.classList.add("sos-deck-arrive");
+  setTimeout(() => { scan.remove(); root?.classList.remove("sos-deck-arrive"); }, 820);
 }
 export const useTheme = () => useContext(ThemeCtx);
 
@@ -200,11 +225,11 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           </div>
           {setTheme && (
             <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
-              {THEMES.filter(t => allowPrism || t.id !== "prism").map((t) => {
+              {THEMES.filter(t => allowPrism || t.id !== "signal").map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "prism" ? " is-feature" : ""}`} data-theme-id={t.id}
-                    onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root)}>
+                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" ? " is-feature" : ""}`} data-theme-id={t.id}
+                    onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root, t.id === "signal" || theme === "signal")}>
                     <span className="sos-theme-prev" aria-hidden style={{ background: pv.bg }}>
                       <span className="sos-theme-prev-card" style={{ background: pv.card, borderColor: pv.line }}>
                         <i style={{ background: pv.line }} /><i style={{ background: pv.line, width: "46%" }} />
@@ -221,10 +246,12 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
               })}
             </div>
           )}
-          <div className="mt-2 p-1 rounded-[14px] flex gap-1" style={{ background: "var(--sos-surface-2)" }}>
+          {theme === "signal" ? (
+            <p className="mt-2 px-2.5 py-2 rounded-[14px] text-[11.5px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>Signal Deck is a dark console — light mode returns with the other themes.</p>
+          ) : <div className="mt-2 p-1 rounded-[14px] flex gap-1" style={{ background: "var(--sos-surface-2)" }}>
             {seg(!dark, "Light", <Sun className="w-3.5 h-3.5" />, () => dark && themeChange(toggleDark, root))}
             {seg(dark, "Dark", <Moon className="w-3.5 h-3.5" />, () => !dark && themeChange(toggleDark, root))}
-          </div>
+          </div>}
           <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
             className="mt-2 w-full flex items-center gap-2.5 px-2.5 h-11 rounded-[14px] text-left transition-colors" style={{ background: "var(--sos-surface-2)" }}>
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />
@@ -265,7 +292,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
 
 /** Sun · Moon · Palette pill. The palette opens the theme menu (or toggles aura where there are no themes). */
 export const ThemeSwitch: React.FC<{ size?: "sm" | "md"; className?: string; compact?: boolean }> = ({ size = "sm", className = "", compact = false }) => {
-  const { dark, aura, toggleDark, toggleAura, setTheme } = useTheme();
+  const { dark, aura, toggleDark, toggleAura, setTheme, theme } = useTheme();
   const [menu, setMenu] = useState(false);
   const palRef = useRef<HTMLButtonElement>(null);
   const box = size === "md" ? "w-9 h-9" : "w-7 h-7";
@@ -291,7 +318,7 @@ export const ThemeSwitch: React.FC<{ size?: "sm" | "md"; className?: string; com
   const root = () => palRef.current?.closest(".studio-os-root") || null;
   return (
     <div className={`inline-flex items-center p-1 rounded-full sos-theme-pill ${className}`} style={{ background: "var(--sos-surface-2)" }}>
-      {!compact && <>
+      {!compact && theme !== "signal" && <>
       {btn(!dark, () => dark && themeChange(toggleDark, root()), "Light mode", <Sun className={ico} />)}
       {btn(dark, () => !dark && themeChange(toggleDark, root()), "Dark mode", <Moon className={ico} />)}
       <span className="w-px h-4 mx-0.5" style={{ background: "var(--sos-border)" }} />

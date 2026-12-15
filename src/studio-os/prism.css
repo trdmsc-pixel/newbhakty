@@ -1,29 +1,29 @@
 /* Opt-in Studio OS only. The extra shell attribute is intentionally absent from client portals. */
-[data-sos-theme=prism][data-prism-rail] {
-  --sos-bg: #f4f1f7; --sos-canvas: #f4f1f7; --sos-surface: #fefcff; --sos-surface-2: #efebf6;
-  --sos-text-1: #231b32; --sos-text-2: #4e425f; --sos-text-3: #675c76;
-  --sos-border: #ddd4ea; --sos-primary: #6340a9; --sos-primary-fill: #6541ae; --sos-on-primary: #fff;
-  --sos-violet-soft: #eee4fa; --sos-ink: #e8dcf6; --sos-ink-text: #3b2460;
-  --sos-grad: linear-gradient(130deg,#744ebd,#5b379c);
-  --sos-soft-grad: linear-gradient(150deg,#efe4fd,#f1ecf8);
-  --prism-chrome: #faf7fe; --prism-edge: #b190d2; --prism-glow: #8954c353; --prism-warm: #c8764a;
-  --prism-done: #266d50; --prism-curve: cubic-bezier(.21,.82,.28,1);
-  --prism-rail: 246px; --prism-gap: clamp(14px,2vw,28px);
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  background: radial-gradient(ellipse 55% 24% at 62% 0%,#bfa6e530,transparent 95%),var(--sos-canvas);
+/* Shell layout for the layout theme — today Signal Deck (it replaced Prism; the prism-* names are the layout's).
+   Signal Deck is always dark, so both blocks carry the same console palette. */
+[data-sos-theme=signal][data-prism-rail], [data-sos-theme=signal][data-prism-rail].studio-os-dark {
+  --sos-bg: #0c0c0d; --sos-canvas: #0c0c0d; --sos-canvas-gradient: #0c0c0d; --sos-surface: #151516; --sos-surface-2: #1e1e20;
+  --sos-text-1: #f3f1ea; --sos-text-2: #c8c5bc; --sos-text-3: #94918a;
+  --sos-border: #2b2b2e; --sos-primary: #ffd23f; --sos-primary-fill: #ffd23f; --sos-on-primary: #141414;
+  --sos-violet-soft: #2b2614; --sos-ink: #ffd23f; --sos-ink-text: #141414;
+  --sos-grad: linear-gradient(180deg,#ffdc5c,#f7c51d); --sos-grad-x: linear-gradient(90deg,#ffdc5c,#f7c51d);
+  --sos-soft-grad: linear-gradient(150deg,#2a2514,#1e1e20);
+  --sos-ok-bg: #10372a; --sos-ok-text: #3ee8a8; --sos-warn-bg: #3a2f0e; --sos-warn-text: #ffd23f;
+  --sos-danger-bg: #3b1513; --sos-danger-text: #ff8a7a; --sos-info-bg: #3a1c10; --sos-info-text: #ff9b6b;
+  --sos-glow: #ffd23f; --sos-brand: #ffd23f; --sos-select: #ffd23f44;
+  --deck-yellow: #ffd23f; --deck-orange: #ff5a1f; --deck-green: #2ee6a0; --deck-red: #e5322d;
+  --deck-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --deck-sans: "Space Grotesk", "Manrope", system-ui, sans-serif;
+  --prism-chrome: #121213; --prism-edge: #ffd23f; --prism-glow: #ffd23f55; --prism-warm: #ff5a1f;
+  --prism-done: #2ee6a0; --prism-curve: cubic-bezier(.21,.82,.28,1);
+  --prism-rail: 246px; --prism-gap: clamp(14px,2vw,26px);
+  font-family: var(--deck-sans);
+  background: var(--sos-canvas);
+  color-scheme: dark;
 }
-[data-sos-theme=prism][data-prism-rail].studio-os-dark {
-  --sos-bg: #101119; --sos-canvas: #101119; --sos-surface: #191b26; --sos-surface-2: #242636;
-  --sos-text-1: #f4effa; --sos-text-2: #d2c8df; --sos-text-3: #aa9fbc;
-  --sos-border: #3b364b; --sos-primary: #ceb1ff; --sos-primary-fill: #754db9; --sos-on-primary: #fff;
-  --sos-violet-soft: #30243f; --sos-ink: #332645; --sos-ink-text: #f0defc;
-  --sos-grad: linear-gradient(135deg,#7c54bc,#60409d);
-  --sos-soft-grad: linear-gradient(150deg,#382a49,#242437);
-  --prism-chrome: #191922; --prism-edge: #8262aa; --prism-glow: #aa69e768; --prism-warm: #f4bb95; --prism-done: #8de2b2;
-}
-[data-sos-theme=prism][data-prism-rail=compact] { --prism-rail: 68px; }
+[data-sos-theme=signal][data-prism-rail=compact] { --prism-rail: 68px; }
 [data-prism-rail] :is(button,input,select,textarea) { font-family: inherit; }
-[data-prism-rail] :is(h1,h2,h3,.sos-display) { font-family: "Outfit",system-ui,sans-serif; }
+[data-prism-rail] :is(h1,h2,h3,.sos-display) { font-family: var(--deck-sans); }
 [data-prism-rail] .sos-shell-main h1 { font-size: clamp(1.68rem,calc(1.32rem + 1.14vw),2.7rem); line-height: 1.08; font-weight: 600; letter-spacing: -.035em; overflow-wrap: anywhere; }
 [data-prism-rail] .sos-gradient-text { background: none; color: var(--sos-text-1); -webkit-text-fill-color: currentColor; }
 [data-prism-rail] .sos-card { border-color: var(--sos-border); border-radius: 19px; box-shadow: 0 1px 0 #fff1 inset; }
@@ -123,17 +123,7 @@
   [data-prism-rail] .prism-mail-grid>* { grid-column:auto; }
   [data-prism-rail] .prism-client-grid { grid-template-columns:minmax(240px,.65fr) minmax(0,1.35fr); }
 }
-[data-prism-rail] .sos-panel-full > .sos-shell-rail {
-  --sos-ink: #e8dcf6; --sos-ink-text:#3b2460;
-  --sos-text-1:#231b32; --sos-text-2:#4e425f; --sos-text-3:#675c76;
-  --sos-primary:#6340a9; --sos-surface:#faf7fe; --sos-surface-2:#efebf6; --sos-border:#ddd4ea;
-  --fx-glow-on:0 0 12px -4px var(--prism-glow);
-}
-[data-prism-rail].studio-os-dark .sos-panel-full > .sos-shell-rail {
-  --sos-ink:#332645; --sos-ink-text:#f0defc;
-  --sos-text-1:#f4effa; --sos-text-2:#d2c8df; --sos-text-3:#aa9fbc;
-  --sos-primary:#ceb1ff; --sos-surface:#191922; --sos-surface-2:#242636; --sos-border:#3b364b;
-}
+[data-prism-rail] .sos-panel-full > .sos-shell-rail { --fx-glow-on: 0 0 14px -3px var(--prism-glow); }
 [data-prism-rail] .sos-panel-full > .sos-shell-rail button[aria-current=page] { color:var(--sos-ink-text)!important; }
 
 

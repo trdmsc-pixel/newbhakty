@@ -36,6 +36,9 @@ import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
+import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
+import { useTheme } from "../aura";
+import { isVideoUrl } from "../components/MediaLibrary";
 
 /* ---------- data ---------- */
 type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
@@ -159,6 +162,11 @@ export const WorkspaceScreen: React.FC = () => {
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
   const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived">("prompts");
+  const [section, setSectionRaw] = useState<DeckSection>(() => { try { return (localStorage.getItem("sos-ws-section") as DeckSection) || "studio"; } catch { return "studio"; } });
+  const setSection = (s: DeckSection) => { setSectionRaw(s); try { localStorage.setItem("sos-ws-section", s); } catch {} };
+  const deckPrefs = useDeckPrefs();
+  const { theme: visualTheme } = useTheme();
+  const deck = visualTheme === "signal";
   const [cat, setCat] = useState<Cat | "all">("all");
   const [tagF, setTagF] = useState<string>("");
   const [kind, setKind] = useState<"all" | Kind>("all");
@@ -189,13 +197,14 @@ export const WorkspaceScreen: React.FC = () => {
   useEffect(() => { load(Boolean(promptCache)); }, [load]);
   // Claude pushes prompts from outside — keep the panel live.
   useEffect(() => {
+    if (!deckPrefs.autoSync) return; // Settings → Auto-sync off: refresh by hand
     let queued: ReturnType<typeof setTimeout> | null = null;
     const bump = () => { if (queued) return; queued = setTimeout(() => { queued = null; load(true); }, 400); };
     // a fresh channel per mount — reusing one name while the old one is still closing stalls the subscribe
     const ch = supabase.channel(`studio-prompts-live-${Math.random().toString(36).slice(2, 8)}`).on("postgres_changes", { event: "*", schema: "public", table: "studio_prompts" }, bump).subscribe();
     const t = setInterval(() => document.visibilityState === "visible" && load(true), 30000);
     return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
-  }, [load]);
+  }, [load, deckPrefs.autoSync]);
 
   const allProjects: StudioProject[] = projects || [];
   const clientName = useCallback((id?: string) => (clients || []).find((c: any) => c.id === id)?.name || "", [clients]);
@@ -617,14 +626,20 @@ export const WorkspaceScreen: React.FC = () => {
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide">
-      {/* Header — full on desktop, one compact line on tablet / phone */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight"><span className="sos-gradient-text">Workspace</span></h1>
-          <p className="hidden min-[1400px]:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>
-            Pick a project, work its prompts, generate through your MCPs. Prompts Claude writes land here live.
-          </p>
+    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
+      {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
+      <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
+        <div className="min-w-0 flex items-start gap-3">
+          {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
+          <div className="min-w-0">
+            <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight">
+              {deck ? <span className="uppercase tracking-[-0.01em]" style={{ color: "var(--sos-text-1)" }}>{current ? `${current.title.split(/[·:—-]/)[0].trim()} console` : "Studio console"}</span> : <span className="sos-gradient-text">Workspace</span>}
+            </h1>
+            <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>
+          </div>
+        </div>
+        <div className="order-last w-full min-[1400px]:order-none min-[1400px]:w-auto min-w-0">
+          <DeckTabs value={section} onChange={setSection} files={library.length} pct={(() => { const l = projectAll.filter(inEp); return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />
         </div>
         {/* Tablet: MCPs + projects as one horizontal strip in the header (desktop keeps its left column) */}
         <div className="sos-ws-tablet-only hidden md:flex min-w-0 flex-1 justify-center">
@@ -723,11 +738,39 @@ export const WorkspaceScreen: React.FC = () => {
           </div>
       )}
 
+      {current && (() => {
+                  const ap = approveFor && projectAll.find((x) => x.id === approveFor.id);
+                  return ap ? (
+                    <ApproveToHub open={!!ap} onClose={() => setApproveFor(null)} p={ap} projectCode={current.code} episodeCount={series ? epCount : 0}
+                      assets={hub.assets} gates={hub.gates} portalReady={!!current.portal_visible} initialIndex={approveFor?.index}
+                      onDone={(msg, a) => { hub.reload(); if (ap.status !== "approved") patch(ap.id, { status: "approved" }); pushToast?.(msg, "success", a ? { label: "Open in Hub", onClick: () => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` }) } : undefined); }} />
+                  ) : null;
+                })()}
+      {section !== "studio" && current && (
+        <DeckPane id={section}>
+          {section === "files" ? (
+            <FilesView items={series && ep !== "all" ? library.filter((it) => { const p = projectAll.find((x) => x.id === it.promptId); return p ? inEp(p) : true; }) : library}
+              prompts={projectAll as unknown as DeckPrompt[]} hub={hub.assets} projectCode={current.code} episodeLabel={series && ep !== "all" ? (ep === 0 ? "Unassigned" : `Ep ${ep} active`) : "All episodes"}
+              activePrompt={(projectAll.find((x) => x.id === focusedId) || null) as unknown as DeckPrompt | null}
+              onSetRefs={(id, refs) => patch(id, { references: refs })} onMarkRef={(it, on) => updateResult(it, { ref: on ?? !it.ref })}
+              onOpen={(it) => { setSection("studio"); goToPrompt(it); }} onApprove={(it) => setApproveFor({ id: it.promptId, index: it.index })}
+              onAddSample={(id, url, label) => { const p = projectAll.find((x) => x.id === id); if (!p) return Promise.resolve(false); return patch(id, { results: [...(p.results || []), { url, at: new Date().toISOString(), label: label || undefined, ref: true, kind: isVideoUrl(url) ? "video" : "image", tool: "library" } as any] }); }}
+              toast={pushToast} />
+          ) : section === "analytics" ? (
+            <AnalyticsView prompts={projectAll as unknown as DeckPrompt[]} epPrompts={projectAll.filter(inEp) as unknown as DeckPrompt[]} ep={series ? (ep as any) : "all"} epCount={epCount} series={!!series} hub={hub.assets} tasks={pTasks.length}
+              project={current as any} onOpenEpisode={(e) => { if (series) setEp(e as EpisodeSel); setSection("studio"); setTab("prompts"); }} onOpenPrompt={(id) => { setSection("studio"); setTab("prompts"); focusPrompt(id); }} />
+          ) : (
+            <SettingsView toast={pushToast} mcpPanel={<StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />} />
+          )}
+        </DeckPane>
+      )}
+      {section !== "studio" && !current && <div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div>}
+
       {/* Desktop: three columns. Tablet: a collapsible tools rail + the prompts. Phone: the prompts. */}
-      <div className="grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
+      {section === "studio" && <div className="grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
         {/* Left — connectors + projects (desktop) */}
         <div className="hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
-          <StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />
+          <McpSummary onManage={() => setSection("settings")} />
           <aside className="sos-card p-3">
             <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
             {projectFilters}
@@ -753,14 +796,6 @@ export const WorkspaceScreen: React.FC = () => {
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-3 xl:space-y-4">
                 {series && <EpisodeBar count={epCount} value={ep} onChange={setEp} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
-                {(() => {
-                  const ap = approveFor && projectAll.find((x) => x.id === approveFor.id);
-                  return ap ? (
-                    <ApproveToHub open={!!ap} onClose={() => setApproveFor(null)} p={ap} projectCode={current.code} episodeCount={series ? epCount : 0}
-                      assets={hub.assets} gates={hub.gates} portalReady={!!current.portal_visible} initialIndex={approveFor?.index}
-                      onDone={(msg, a) => { hub.reload(); if (ap.status !== "approved") patch(ap.id, { status: "approved" }); pushToast?.(msg, "success", a ? { label: "Open in Hub", onClick: () => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` }) } : undefined); }} />
-                  ) : null;
-                })()}
                 {/* Group related controls without combining their independent filter state. */}
                 <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
                   <div className="sos-ws-filter-tabs"><Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} /></div>
@@ -803,7 +838,7 @@ export const WorkspaceScreen: React.FC = () => {
                     <AnimatePresence initial={false}>
                       {adding && (
                         <motion.section key="new" initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={library} />
+                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={library} initial={composerDefaults(deckPrefs)} />
                         </motion.section>
                       )}
                     </AnimatePresence>
@@ -872,7 +907,7 @@ export const WorkspaceScreen: React.FC = () => {
             </AnimatePresence>
           )}
         </div>
-      </div>
+      </div>}
       {current && (
         <>
           <ScriptPanel open={scriptOpen} onClose={() => setScriptOpen(false)} projectId={current.id} projectCode={current.code} episode={scriptEp} series={series}
@@ -885,6 +920,29 @@ export const WorkspaceScreen: React.FC = () => {
         </>
       )}
     </div>
+  );
+};
+
+/* ---------- MCP connectors summary (managing them lives in Settings) ---------- */
+const McpSummary: React.FC<{ onManage: () => void }> = ({ onManage }) => {
+  const { servers } = useMcpCatalog();
+  return (
+    <aside className="sos-card deck-card p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] deck-mono" style={{ color: "var(--sos-text-3)" }}>MCP connectors</p>
+        <span className="deck-chip g">{servers.length} live</span>
+      </div>
+      <div className="mt-2.5 space-y-1">
+        {servers.length === 0 && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No generation MCPs connected.</p>}
+        {servers.map((s) => (
+          <div key={s.id} className="flex items-center gap-2 text-[12.5px] px-1 py-1">
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--sos-ok-text)", boxShadow: "0 0 8px var(--sos-ok-text)" }} />
+            <span className="truncate deck-mono" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
+          </div>
+        ))}
+      </div>
+      <button type="button" onClick={onManage} className="deck-btn w-full mt-2.5 !h-9"><Plug className="w-4 h-4" /> Manage in Settings</button>
+    </aside>
   );
 };
 

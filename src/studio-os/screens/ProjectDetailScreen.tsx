@@ -519,7 +519,7 @@ export const ProjectDetailScreen: React.FC = () => {
       <button
         type="button"
         onClick={() => {
-          if (allowPrism && visualTheme === "prism") {
+          if (allowPrism && visualTheme === "signal") {
             // Use Studio OS navigation immediately instead of waiting for a history traversal.
             setRoute("projects");
           } else if (window.history.state?.sosRoute && window.history.length > 1) window.history.back();
@@ -670,7 +670,7 @@ export const ProjectDetailScreen: React.FC = () => {
           </div>
         ) : null}
 
-        {allowPrism && visualTheme === "prism" && <div className="relative z-[1] mt-5"><PrismProjectProgress gates={projectGates} onOpen={() => setTab("approvals")} /></div>}
+        {allowPrism && visualTheme === "signal" && <div className="relative z-[1] mt-5"><PrismProjectProgress gates={projectGates} onOpen={() => setTab("approvals")} /></div>}
         {/* Project Tabs */}
         <div className="relative z-[1] mt-6">
           <div className="sos-tabbar" role="tablist">
