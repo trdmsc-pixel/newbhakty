@@ -72,7 +72,7 @@ interface PromptRow {
   id: string; code: string; project_id: string; title: string; kind: Kind; tool: Tool; prompt: string; negative: string | null;
   settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
   generation?: Generation | null;
-  source: "studio" | "claude"; created_at: string; updated_at: string;
+  source: string; created_at: string; updated_at: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
   episode?: number | null;
   script_beat?: string | null; script_version?: number | null;
@@ -571,6 +571,8 @@ export const WorkspaceScreen: React.FC = () => {
   const [sheet, setSheet] = useState(false);
   const [mcpSheet, setMcpSheet] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1400px)").matches);
+  useEffect(() => { const mq = window.matchMedia("(min-width: 1400px)"); const on = () => setWide(mq.matches); mq.addEventListener("change", on); return () => mq.removeEventListener("change", on); }, []);
   const claudeDrawer = useWorkspaceDrawer(claudeOpen);
   const openScript = () => { setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); };
   const openClaude = () => { setScriptOpen(false); setClaudeOpen(true); };
@@ -689,24 +691,24 @@ export const WorkspaceScreen: React.FC = () => {
     observer.observe(topbar);
     return () => observer.disconnect();
   }, []);
+  const tabsEl = <DeckTabs value={section} onChange={setSection} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
   return (
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
-      <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
-        <div className="min-w-0 flex items-start gap-3">
+      <div className={`flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
+      <div className="sos-ws-head-row flex flex-nowrap items-center gap-3 min-w-0">
+        <div className="min-w-0 flex-1 flex items-start gap-3">
           {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
           <div className="min-w-0">
-            <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight">
+            <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight truncate">
               {deck ? <span className="uppercase tracking-[-0.01em]" style={{ color: "var(--sos-text-1)" }}>{current ? `${current.title.split(/[·:—-]/)[0].trim()} console` : "Studio console"}</span> : <span className="sos-gradient-text">Workspace</span>}
             </h1>
             <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>
           </div>
         </div>
-        <div className="order-last w-full min-[1400px]:order-none min-[1400px]:w-auto min-w-0">
-          <DeckTabs value={section} onChange={setSection} files={library.length} pct={(() => { const l = projectAll.filter(inEp); return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />
-        </div>
+        {wide && <div className="min-w-0 shrink-0">{tabsEl}</div>}
         {/* Tablet: MCPs + projects as one horizontal strip in the header (desktop keeps its left column) */}
-        <div className="sos-ws-tablet-only hidden md:flex min-w-0 flex-1 justify-center">
+        <div className="sos-ws-tablet-only hidden md:flex min-w-0 flex-[2] justify-center">
           <div className="sos-card min-w-0 max-w-full p-1 flex items-center gap-1 !rounded-[18px]">
             <button type="button" onClick={() => setMcpSheet(true)} className="shrink-0 h-10 pl-2.5 pr-3 rounded-[14px] inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }} aria-label="MCP connectors" title="MCP connectors">
               <Plug className="w-4 h-4" /><span className="hidden lg:inline">MCPs</span>
@@ -728,13 +730,13 @@ export const WorkspaceScreen: React.FC = () => {
             <button type="button" onClick={() => setSheet(true)} className="shrink-0 w-10 h-10 rounded-[14px] grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Find a project" title="Find a project"><Search className="w-4 h-4" /></button>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 ml-auto">
           {current && section === "studio" && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
-          <span className="inline-flex items-center gap-2 h-9 px-3 xl:px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }} title="Prompts Claude writes land here live">
-            <span className="sos-live-dot" /><span className="hidden min-[1400px]:inline">Live with Claude</span><span className="min-[1400px]:hidden">Live</span>
-          </span>
+          <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />
           <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
         </div>
+      </div>
+        {!wide && <div className="min-w-0">{tabsEl}</div>}
       </div>
 
       {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
@@ -1335,13 +1337,13 @@ const PromptCard: React.FC<{
         <h3 className="sos-ws-prompt-title">{p.title}</h3>
         <div className="sos-ws-prompt-identifiers">
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
-            {aiOf(p.source) && <Chip bg="var(--sos-soft-grad)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</Chip>}
+            {aiOf(p.source) && <span className="inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
             <RevisionBadge p={p} />
             <BeatChip beat={p.script_beat} beats={beats} onShow={onShowBeat}
               stale={!!p.script_beat && (p.script_version || 0) < scriptVersion && !!(beats.find((b) => b.id === p.script_beat) as any)?.changed}
               onPick={(id) => onPatch({ script_beat: id, script_version: id ? scriptVersion || null : null })} />
             {episodes > 1 && (
-              <label className="relative inline-flex items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold cursor-pointer" style={{ background: p.episode ? "var(--sos-violet-soft)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
+              <label className="relative inline-flex shrink-0 items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold whitespace-nowrap cursor-pointer" style={{ background: p.episode ? "var(--sos-violet-soft)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
                 {p.episode ? `Ep ${p.episode}` : "No episode"}
                 <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none" />
                 <select value={p.episode || ""} onChange={(e) => onPatch({ episode: e.target.value ? Number(e.target.value) : null })} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Episode">
@@ -1350,7 +1352,7 @@ const PromptCard: React.FC<{
                 </select>
               </label>
             )}
-          <StatusPicker value={p.status} onChange={(s) => onPatch({ status: s })} />
+          <StatusBadge value={p.status} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
           {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: CLAUDE_REV.fg }} aria-label="Fix with Claude" title="Results not right? Fix with Claude"><Wand2 className="w-4 h-4" /></button>}
@@ -1644,32 +1646,35 @@ const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onR
   );
 };
 
-const StatusPicker: React.FC<{ value: PStatus; onChange: (s: PStatus) => void }> = ({ value, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const st = STATUS[value];
+/** Which AI pushed this episode's / project's prompts into Studio OS (replaces the old "Live with Claude" pill). */
+const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope }) => {
+  const counts = new Map<string, number>();
+  rows.forEach((r) => { if (aiOf(r.source)) counts.set(r.source, (counts.get(r.source) || 0) + 1); });
+  const list = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (!list.length) return null;
+  const top = aiOf(list[0][0])!;
+  const names = list.map(([k]) => aiOf(k)!.label);
+  const title = `${scope ? scope + ": " : ""}${list.map(([k, n]) => `${n} prompt${n === 1 ? "" : "s"} pushed by ${aiOf(k)!.label}`).join(", ")}`;
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} onBlur={() => setTimeout(() => setOpen(false), 120)}
-        className="inline-flex items-center gap-1 h-6 pl-2.5 pr-1.5 rounded-full text-[11.5px] font-semibold transition-transform active:scale-95" style={{ background: st.bg, color: st.fg }}>
-        {value === "generating" && <span className="sos-live-dot !w-1.5 !h-1.5" />}
-        {st.label}<ChevronDown className="w-3 h-3" />
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div initial={{ opacity: 0, y: -4, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.97 }} transition={{ duration: 0.16, ease: EASE }}
-            className="absolute z-20 left-0 mt-1 p-1 rounded-2xl border min-w-[150px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", boxShadow: "var(--sos-shadow-hover)" }}>
-            {STATUS_ORDER.map((s) => (
-              <button key={s} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(s); setOpen(false); }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-1)" }}>
-                <span className="w-2 h-2 rounded-full" style={{ background: STATUS[s].fg }} />{STATUS[s].label}{s === value && <Check className="w-3.5 h-3.5 ml-auto" />}
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap max-w-[46vw] sm:max-w-none" style={{ background: top.bg, color: top.fg }} title={title} aria-label={title}>
+      <Bot className="w-3.5 h-3.5 shrink-0" />
+      <span className="hidden lg:inline truncate">{scope ? `${scope} · ` : ""}pushed by {names.join(" + ")}</span>
+      <span className="lg:hidden truncate">{names.join(" + ")}</span>
+    </span>
   );
 };
+
+/** The prompt's status — shown, not picked (it follows generation and approval). */
+const StatusBadge: React.FC<{ value: PStatus }> = ({ value }) => {
+  const st = STATUS[value] || STATUS.ready;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}`}>
+      {value === "generating" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
+      {st.label}
+    </span>
+  );
+};
+
 
 
 /* ---------- archived prompts ---------- */

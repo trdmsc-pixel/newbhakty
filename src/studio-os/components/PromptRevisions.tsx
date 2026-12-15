@@ -50,21 +50,15 @@ const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][(n % 100 >= 11 &&
 
 /* ---------- badge ---------- */
 export const RevisionBadge: React.FC<{ p: RevisablePrompt }> = ({ p }) => {
-  const open = isWaiting(p);
   const ai = aiOf(p.revised_by);
   return (
     <>
       {!!p.revision && p.revision > 0 && (
-        <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap"
+        <span className="inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap"
           style={ai ? { background: ai.bg, color: ai.fg } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
           title={`${ai ? `${ai.label} revision ${p.revision}` : `${ordinal(p.revision)} revision`}${p.revised_at ? ` · ${new Date(p.revised_at).toLocaleString()}` : ""}${p.revision_note ? `\n${p.revision_note}` : ""}`}>
           {ai ? <Bot className="w-3 h-3" /> : <History className="w-3 h-3" />}
           {ai ? `${ai.label} revision ${p.revision}` : `${ordinal(p.revision)} revision`}
-        </span>
-      )}
-      {open && (
-        <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} title={p.revision_request?.feedback}>
-          <Clock3 className="w-3 h-3" /> Waiting on AI fix
         </span>
       )}
     </>

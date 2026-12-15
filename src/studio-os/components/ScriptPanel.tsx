@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, BookOpen, Camera, Check, Clock, FileText, Film, Loader2, MapPin, ScrollText, Upload, Users, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Camera, Check, Clock, FileText, Film, Loader2, MapPin, ScrollText, Upload, Users, X, ChevronDown } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { autoMatch, coverLabel, isShotPrompt, coverage, linesFromItems, parseScript, type ParsedScript, type ScriptBeat, type Treatment } from "../scripts/parseScript";
@@ -476,10 +476,10 @@ export const BeatChip: React.FC<{ beat?: string | null; beats: ScriptBeat[]; sta
   if (!beats.length) return null;
   const b = beats.find((x) => x.id === beat);
   return (
-    <span className="inline-flex items-center rounded-full overflow-hidden text-[11.5px] font-semibold" style={stale ? { background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" } : b ? { background: "#EAF6EF", color: "#067647" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>
-      {b && onShow && <button type="button" onClick={() => onShow(b.id)} className="h-6 pl-2.5 pr-1 inline-flex items-center gap-1" title={b.direction || b.vo}><ScrollText className="w-3 h-3" />{b.id}{stale ? " · script changed" : ""}</button>}
-      <label className="relative h-6 inline-flex items-center pl-1.5 pr-2.5 cursor-pointer" title="Which script beat this prompt makes">
-        {!b && <><ScrollText className="w-3 h-3 mr-1" />Link to script</>}{b && "▾"}
+    <span className="inline-flex shrink-0 items-center h-6 rounded-full overflow-hidden text-[11.5px] font-semibold whitespace-nowrap" style={stale ? { background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" } : b ? { background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>
+      {b && onShow && <button type="button" onClick={() => onShow(b.id)} className="h-6 pl-2.5 pr-1.5 inline-flex items-center gap-1 whitespace-nowrap" title={`${stale ? "The script changed since this prompt was written. " : ""}${b.direction || b.vo}`}><ScrollText className="w-3 h-3 shrink-0" />{b.id}{stale && <span className="opacity-80">· script changed</span>}</button>}
+      <label className={`relative h-6 inline-flex items-center cursor-pointer whitespace-nowrap ${b ? "px-1.5 border-l" : "pl-2.5 pr-2.5"}`} style={b ? { borderColor: "color-mix(in srgb, currentColor 25%, transparent)" } : undefined} title="Which script beat this prompt makes">
+        {!b && <><ScrollText className="w-3 h-3 mr-1" />Link to script</>}{b && <ChevronDown className="w-3 h-3" />}
         <select value={beat || ""} onChange={(e) => onPick(e.target.value || null)} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Script beat">
           <option value="">Not linked</option>
           {beats.filter((x) => x.treatment !== "skip").map((x) => <option key={x.id} value={x.id}>{x.id} · {(x.direction || x.vo).slice(0, 60)}</option>)}

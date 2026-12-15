@@ -158,13 +158,8 @@
     grid-template-areas: "icon title actions" ". ids ids";
   }
 }
-@container sos-prompt-card (min-width: 785px) {
-  .sos-ws-prompt-heading {
-    grid-template-columns: auto minmax(175px, 1fr) auto auto;
-    grid-template-areas: "icon title ids actions";
-  }
-  .sos-ws-prompt-identifiers { flex-wrap: nowrap; }
-}
+/* Identifiers always get their own row under the title, so chips never squeeze or break mid-word. */
+.sos-ws-prompt-identifiers > * { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 767px) {
   .sos-ws-drawer-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sos-ws-drawer-badge { position: absolute; right: 0; top: 1px; }
