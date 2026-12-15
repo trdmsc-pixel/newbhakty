@@ -21,7 +21,7 @@ import { Btn, CopyTextButton, MentionText, Pills, PromptComposer, ReferenceTray,
 import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
-import { refreshBalance } from "../components/mcpBalance";
+import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
 import { MediaTab, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
@@ -835,7 +835,7 @@ export const WorkspaceScreen: React.FC = () => {
       {section === "studio" && <div className="grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
         {/* Left — connectors + projects (desktop) */}
         <div className="hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
-          <McpSummary onManage={() => setSection("settings")} />
+          <McpSummary onManage={() => setSection("settings")} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
           <aside className="sos-card p-3">
             <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
             {projectFilters}
@@ -989,24 +989,50 @@ export const WorkspaceScreen: React.FC = () => {
 };
 
 /* ---------- MCP connectors summary (managing them lives in Settings) ---------- */
-const McpSummary: React.FC<{ onManage: () => void }> = ({ onManage }) => {
+const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | null; model?: string | null } }> = ({ onManage, active }) => {
   const { servers } = useMcpCatalog();
+  const { balances, refresh } = useMcpBalances(servers.map((x) => x.id));
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("sos-ws-mcp-open") !== "0"; } catch { return true; } });
+  const toggle = () => setOpen((o) => { try { localStorage.setItem("sos-ws-mcp-open", o ? "0" : "1"); } catch { /* */ } return !o; });
+  const key = String(active?.mcp || "").toLowerCase();
+  const cur = key ? servers.find((x) => x.id.toLowerCase() === key || x.name.toLowerCase() === key || x.name.toLowerCase().replace(/\s+/g, "") === key.replace(/[\s_-]+/g, "")) : undefined;
+  const credit = (id: string) => { const b = balances[id]; return b ? (b.balance != null ? fmtCredits(b.balance) : "—") : "…"; };
   return (
     <aside data-ai-target="mcp" className="sos-card deck-card p-3.5">
-      <div className="flex items-center justify-between gap-2">
+      <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
         <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] deck-mono" style={{ color: "var(--sos-text-3)" }}>MCP connectors</p>
-        <span className="deck-chip g">{servers.length} live</span>
-      </div>
-      <div className="mt-2.5 space-y-1">
-        {servers.length === 0 && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No generation MCPs connected.</p>}
-        {servers.map((s) => (
-          <div key={s.id} className="flex items-center gap-2 text-[12.5px] px-1 py-1">
-            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--sos-ok-text)", boxShadow: "0 0 8px var(--sos-ok-text)" }} />
-            <span className="truncate deck-mono" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
-          </div>
-        ))}
-      </div>
-      <button type="button" onClick={onManage} className="deck-btn w-full mt-2.5 !h-9"><Plug className="w-4 h-4" /> Manage in Settings</button>
+        <span className="flex items-center gap-1.5">
+          <span className="deck-chip g">{servers.length} live</span>
+          <ChevronDown className="w-4 h-4 transition-transform" style={{ color: "var(--sos-text-3)", transform: open ? "rotate(180deg)" : "none" }} />
+        </span>
+      </button>
+      {cur && (
+        <div className="mt-2.5 rounded-xl px-2.5 py-2 flex items-center gap-2" style={{ background: "var(--sos-ok-bg)" }} title={`The prompt you're on uses ${cur.name}${active?.model && active.model !== "any" ? ` · ${modelName(String(active.model))}` : ""}`}>
+          <span className="w-1.5 h-1.5 rounded-full shrink-0 sos-live-dot" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12.5px] font-semibold truncate deck-mono" style={{ color: "var(--sos-ok-text)" }}>{cur.name}</span>
+            {active?.model && active.model !== "any" && <span className="block text-[11px] truncate" style={{ color: "var(--sos-text-2)" }}>{modelName(String(active.model))}</span>}
+          </span>
+          <button type="button" onClick={() => refresh(cur.id)} className="shrink-0 inline-flex items-center gap-1 text-[12px] font-bold sos-tabular" style={{ color: "var(--sos-ok-text)" }} title="Credits left · tap to refresh"><Coins className="w-3.5 h-3.5" />{credit(cur.id)}</button>
+        </div>
+      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
+            <div className="mt-2 space-y-0.5">
+              {servers.length === 0 && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No generation MCPs connected.</p>}
+              {servers.map((s) => (
+                <div key={s.id} className="flex items-center gap-2 text-[12.5px] px-1 py-1 rounded-lg" style={cur?.id === s.id ? { background: "var(--sos-surface-2)" } : undefined}>
+                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--sos-ok-text)", boxShadow: "0 0 8px var(--sos-ok-text)" }} />
+                  <span className="truncate deck-mono flex-1 min-w-0" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
+                  <button type="button" onClick={() => refresh(s.id)} className="shrink-0 inline-flex items-center gap-1 text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-2)" }} title={balances[s.id]?.balance != null ? `Credits left on ${s.name} · tap to refresh` : `${s.name} doesn't report a balance`}><Coins className="w-3 h-3" />{credit(s.id)}</button>
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={onManage} className="deck-btn w-full mt-2.5 !h-9"><Plug className="w-4 h-4" /> Manage in Settings</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </aside>
   );
 };
