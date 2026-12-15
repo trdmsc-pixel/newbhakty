@@ -198,14 +198,42 @@ export const WorkspaceScreen: React.FC = () => {
   }, []);
   // cached rows show instantly on return; refresh quietly behind them
   useEffect(() => { load(Boolean(promptCache)); }, [load]);
-  // Claude pushes prompts from outside — keep the panel live.
+  // ChatGPT / Claude / Gemini push prompts from outside — keep the panel live in real time:
+  // each change is applied the moment it arrives, and a 1-second check catches anything the socket missed.
   useEffect(() => {
-    if (!deckPrefs.autoSync) return; // Settings → Auto-sync off: refresh by hand
+    if (!deckPrefs.autoSync) return; // Settings → Live sync off: refresh by hand
     let queued: ReturnType<typeof setTimeout> | null = null;
-    const bump = () => { if (queued) return; queued = setTimeout(() => { queued = null; load(true); }, 400); };
+    const bump = () => { if (queued) return; queued = setTimeout(() => { queued = null; load(true); }, 120); };
+    const apply = (m: any) => {
+      const row = m.new as PromptRow | undefined;
+      const gone = m.eventType === "DELETE" || (row && (row as any).archived_at);
+      const id = (m.old as any)?.id || row?.id;
+      if (!id) return bump();
+      setPrompts((list) => {
+        if (gone) return list.filter((x) => x.id !== id);
+        if (!row?.prompt && m.eventType !== "INSERT") { bump(); return list; } // partial payload: fetch it
+        const i = list.findIndex((x) => x.id === id);
+        const next = i >= 0 ? list.map((x) => (x.id === id ? { ...x, ...row } : x)) : [...list, row as PromptRow];
+        return i >= 0 ? next : next.sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || String(a.created_at).localeCompare(String(b.created_at)));
+      });
+      setSyncedAt(Date.now());
+    };
     // a fresh channel per mount — reusing one name while the old one is still closing stalls the subscribe
-    const ch = supabase.channel(`studio-prompts-live-${Math.random().toString(36).slice(2, 8)}`).on("postgres_changes", { event: "*", schema: "public", table: "studio_prompts" }, bump).subscribe();
-    const t = setInterval(() => document.visibilityState === "visible" && load(true), 30000);
+    const ch = supabase.channel(`studio-prompts-live-${Math.random().toString(36).slice(2, 8)}`).on("postgres_changes", { event: "*", schema: "public", table: "studio_prompts" }, apply).subscribe();
+    let mark = "";
+    let busy = false;
+    let shown = Date.now();
+    const tick = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const { data, count } = await supabase.from("studio_prompts").select("updated_at", { count: "exact" }).is("archived_at", null).order("updated_at", { ascending: false }).limit(1);
+        const now = `${count}|${(data as any)?.[0]?.updated_at || ""}`;
+        if (mark && now !== mark) await load(true); else if (Date.now() - shown > 15000) { shown = Date.now(); setSyncedAt(shown); } // checked, nothing new
+        mark = now;
+      } finally { busy = false; }
+    };
+    const t = setInterval(tick, 1000);
     return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
   }, [load, deckPrefs.autoSync]);
 

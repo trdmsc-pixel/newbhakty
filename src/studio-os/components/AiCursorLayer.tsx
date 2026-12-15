@@ -7,6 +7,7 @@ import { Check, Loader2, X } from "lucide-react";
 import { AI_SOURCES } from "./PromptRevisions";
 import { useDeckPrefs } from "./WorkspaceDeck";
 import { onAiTransition, openAiTarget, type AiEvent } from "./AiPresence";
+import { useAiRemote } from "./AiRemote";
 
 const tone = (c: string) => AI_SOURCES[c] || AI_SOURCES.mcp;
 const LINGER = 4200; // ms a cursor stays after its call ends
@@ -131,6 +132,7 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
 
 /** Mounted once in the shell (owner only). */
 const AiCursorLayer: React.FC = () => {
+  useAiRemote(); // AI remote control (studio_ui) runs here, whatever the cursor setting
   const prefs = useDeckPrefs();
   const [live, setLive] = useState<Record<string, Live>>({});
   const before = useRef(new Map<string, Set<string | null>>());

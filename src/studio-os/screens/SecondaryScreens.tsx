@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { studioApi } from "../api";
+import { AnimatePresence, motion } from "motion/react";
 import { AutomationSettings } from "../components/AutomationSettings";
 import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
 import { getMcpConsentId } from "../mcpConsent";
@@ -8,6 +9,7 @@ import {
   Bell,
   BellOff,
   Calendar,
+  ChevronDown,
   Download,
   Globe,
   Inbox,
@@ -40,6 +42,30 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 export { ClientsScreen } from "./ClientsScreen";
+
+/** Settings → AI control: what ChatGPT, Claude and Gemini may do in Studio OS (collapsed by default). */
+const AiControlCard: React.FC = () => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <section className="sos-card p-5 md:p-6">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between gap-3 text-left">
+        <span className="min-w-0">
+          <span className="block text-[17px] font-semibold" style={{ color: "var(--sos-text-1)" }}>AI control</span>
+          <span className="block text-[13px] mt-0.5" style={{ color: "var(--sos-text-2)" }}>Choose what ChatGPT, Claude and Gemini can do in every part of Studio OS through the connector: workspace, renders, money, invoices, tasks, projects, mail, Drive, search, Copilot, notifications and pressing buttons.</span>
+        </span>
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.22 }} style={{ color: "var(--sos-text-3)" }}><ChevronDown className="w-5 h-5" /></motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+            <div className="pt-4"><React.Suspense fallback={null}><AiControlPanelLazy /></React.Suspense></div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+};
+const AiControlPanelLazy = React.lazy(() => import("../components/AiControlPanel"));
 
 export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA?: boolean }> = ({
   onInstallPWA,
@@ -235,6 +261,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
       {isOwner && (
         <>
       <StudioMcpSettings />
+      <AiControlCard />
       {/* Forecast & Calibration Form */}
       <form onSubmit={handleSave} className="sos-card p-6 space-y-5">
         <div

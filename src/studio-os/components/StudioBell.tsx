@@ -44,6 +44,7 @@ export const StudioBell: React.FC = () => {
         onClick={() => setOpen((v) => !v)}
         className="relative w-9 h-9 rounded-full flex items-center justify-center border"
         style={{ borderColor: unread ? "#B42318" : "var(--sos-border)", color: unread ? "#B42318" : "var(--sos-text-2)" }}
+        data-ai-ui="bell"
         aria-label={unread ? `${unread} new client updates` : "Notifications"}
         aria-expanded={open}
       >

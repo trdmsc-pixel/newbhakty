@@ -266,9 +266,21 @@ async function findServer(sb: any, p: any) {
   return list.find((s: any) => s.id === p.settings?.mcp) || list.find((s: any) => p.tool !== "any" && s.name.toLowerCase().includes(p.tool)) || list[0] || null;
 }
 
+let generateImpl: (req: any, res: any) => Promise<any> = async (_req, res) => res.status(503).json({ error: "Generation isn't ready on this server." });
+/** Press Generate for a prompt from the server itself (the connector's generate_prompt tool). Same path as the button. */
+export async function generatePromptNow(promptId: string): Promise<{ status: number; body: any }> {
+  let status = 200; let body: any = null;
+  const res = { status(c: number) { status = c; return res; }, json(b: any) { body = b; return res; } };
+  await generateImpl({ body: { prompt_id: promptId }, query: {}, headers: {} }, res);
+  return { status, body };
+}
+
 export function registerPromptGenerateRoutes(app: Express) {
   app.post("/api/studio-os/prompts/generate", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    return generateImpl(req, res);
+  });
+  generateImpl = async (req: any, res: any) => {
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
     const { data: p } = await sb.from("studio_prompts").select("*").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
@@ -468,7 +480,7 @@ export function registerPromptGenerateRoutes(app: Express) {
     } catch (e: any) {
       return fail(e.message || "Generation failed.", e.status || 502);
     }
-  });
+  };
 
   /*
    * KreatorFlow through Kiryu, its own AI director (ask_kiryu): takes up to 6 images/clips as attachments, so a prompt with

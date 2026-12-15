@@ -410,8 +410,20 @@ const StudioOSShell: React.FC<{
   useEffect(() => {
     const go = (e: Event) => { const id = (e as CustomEvent).detail; if (typeof id === "string") selectRoute(id as typeof route); };
     const proj = (e: Event) => { const code = String((e as CustomEvent).detail || "").toUpperCase(); const p = projects.find((x: any) => String(x.code || "").toUpperCase() === code); if (p) openProject(p.id); };
+    // AI remote control (studio_ui): type into search, open New task.
+    const search = (e: Event) => {
+      const el = searchRef.current; if (!el) return;
+      const v = String((e as CustomEvent).detail || "");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, v);
+      el.dispatchEvent(new Event("input", { bubbles: true })); el.focus();
+    };
+    const add = () => setQuickAddOpen(true);
     window.addEventListener("sos:route", go); window.addEventListener("sos:open-project-code", proj);
-    return () => { window.removeEventListener("sos:route", go); window.removeEventListener("sos:open-project-code", proj); };
+    window.addEventListener("sos:search", search); window.addEventListener("sos:quick-add", add);
+    return () => {
+      window.removeEventListener("sos:route", go); window.removeEventListener("sos:open-project-code", proj);
+      window.removeEventListener("sos:search", search); window.removeEventListener("sos:quick-add", add);
+    };
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const prismGroups = navGroups.map(g => ({ group: g.group, items: g.items.map(item => ({ id: item.id, label: item.label, icon: item.icon, badge: item.badge, active: item.matches ? item.matches.includes(route) : route === item.id, run: () => selectRoute(item.id) })) }));
   const prismShortcuts = [

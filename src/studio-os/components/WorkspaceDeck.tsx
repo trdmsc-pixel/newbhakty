@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { applyDefaultsToPending, changedKinds } from "../applyDefaults";
+import { AiControlPanel } from "./AiControlPanel";
 import { nextKey, type PromptRef } from "../prompts/models";
 import { isVideoUrl, type LibItem } from "./MediaLibrary";
 import type { HubAsset } from "./WorkspaceHub";
@@ -52,6 +53,8 @@ export const setDeckPrefs = (p: DeckPrefs) => {
   emit(clean);
   if (rowId) supabase.from("studio_settings").update({ workspace_prefs: clean }).eq("id", rowId).then(() => {}, () => {});
 };
+/** The latest saved settings, outside React. */
+export const readDeckPrefs = () => read();
 export const useDeckPrefs = () => { startSync(); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read); };
 /** Starting values for a new prompt from Settings → Generation matrix (per kind). */
 export const composerDefaults = (p: DeckPrefs) => kindDefaults(p, p.kind);
@@ -523,8 +526,18 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
   const [sec, setSec] = useState(() => { try { return localStorage.getItem("sos-ws-settings-sec") || "sync"; } catch { return "sync"; } });
   const [ping, setPing] = useState<Record<string, number | "down" | "…">>({});
   const [presetName, setPresetName] = useState("");
-  useEffect(() => setD(saved), [saved]);
-  const dirty = JSON.stringify(d) !== JSON.stringify(saved);
+  // AI control saves instantly on its own; it must never reset (or be reverted by) the unsaved draft.
+  const strip = (x: DeckPrefs) => JSON.stringify({ ...x, aiControl: null });
+  const lastSaved = React.useRef(saved);
+  useEffect(() => {
+    setD((prev) => (strip(prev) === strip(lastSaved.current) ? saved : { ...prev, aiControl: saved.aiControl }));
+    lastSaved.current = saved;
+  }, [saved]);
+  const dirty = strip(d) !== strip(saved);
+  useEffect(() => {
+    const on = (e: Event) => { const s = String((e as CustomEvent).detail || ""); if (s) { setSec(s); try { localStorage.setItem("sos-ws-settings-sec", s); } catch {} } };
+    window.addEventListener("sos:ws-settings-sec", on); return () => window.removeEventListener("sos:ws-settings-sec", on);
+  }, []);
   const g = d[d.kind];
   const setG = (patch: Partial<GenDefaults>) => setD({ ...d, [d.kind]: { ...g, ...patch }, preset: "" });
   const server = servers.find((s) => s.id === g.engine);
@@ -548,7 +561,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
     </div>
   );
   const nav = [
-    { id: "sync", label: "MCP & Claude sync", icon: <Radio className="w-3.5 h-3.5" /> },
+    { id: "sync", label: "MCP sync & AI control", icon: <Radio className="w-3.5 h-3.5" /> },
     { id: "gen", label: "Generation matrix", icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
     { id: "mcp", label: "MCP connectors", icon: <Zap className="w-3.5 h-3.5" /> },
     { id: "glow", label: "Glow & halos", icon: <Sparkles className="w-3.5 h-3.5" /> },
@@ -559,7 +572,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
   const savePreset = () => {
     const name = presetName.trim() || `${d.kind === "image" ? "Image" : "Video"} · ${model?.label || engineName(g.engine)} ${g.aspect}`;
     const p: DeckPreset = { id: Math.random().toString(36).slice(2, 9), name, kind: d.kind, ...g };
-    const next = { ...d, presets: [...d.presets, p], preset: p.id }; setD(next); setDeckPrefs(next); setPresetName(""); toast?.(`Preset “${name}” saved`, "success");
+    const next = { ...d, presets: [...d.presets, p], preset: p.id }; setD(next); setDeckPrefs({ ...next, aiControl: readDeckPrefs().aiControl }); setPresetName(""); toast?.(`Preset “${name}” saved`, "success");
   };
   const curPreset = d.presets.find((p) => p.id === d.preset);
   const Pill: React.FC<{ on: boolean; onClick: () => void; children: React.ReactNode; tone?: "o" }> = ({ on, onClick, children, tone }) => (
@@ -583,7 +596,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
                   <p className="text-[13px] font-semibold" style={{ color: d.preset === p.id ? "var(--deck-acc-text)" : "var(--sos-text-1)" }}>{p.name}</p>
                   <p className="deck-mono text-[11px]" style={{ color: "var(--sos-text-3)" }}>{p.kind === "image" ? "Image" : "Video"} · {engineName(p.engine)}{p.model ? ` · ${p.model}` : ""} · {p.aspect} · {p.resolution}</p>
                 </button>
-                <button type="button" aria-label={`Delete ${p.name}`} onClick={() => { const next = { ...d, presets: d.presets.filter((x) => x.id !== p.id), preset: d.preset === p.id ? "" : d.preset }; setD(next); setDeckPrefs(next); }}
+                <button type="button" aria-label={`Delete ${p.name}`} onClick={() => { const next = { ...d, presets: d.presets.filter((x) => x.id !== p.id), preset: d.preset === p.id ? "" : d.preset }; setD(next); setDeckPrefs({ ...next, aiControl: readDeckPrefs().aiControl }); }}
                   className="absolute top-2 right-2 w-6 h-6 rounded grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ color: "var(--sos-danger-text)" }}><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             ))}
@@ -602,8 +615,13 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
             <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Workflow automation</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Switches apply across the whole workspace</p></div>
             <span className="deck-chip g">{saved.autoSync ? "Live" : "Manual"}</span>
           </div>
-          <Toggle k="autoSync" title="Auto-sync Claude revisions" body="Prompts and revisions Claude writes through the Studio OS connector stream into the workspace live. Off: updates arrive when you press Refresh." />
+          <Toggle k="autoSync" title="Live sync (real time)" body="Prompts, revisions and settings that ChatGPT, Claude or Gemini write through the Studio OS connector appear instantly, checked every second. Off: updates arrive when you press Refresh." />
           <Toggle k="autoLock" title="Auto-lock composition references" body="Files you patch into a prompt from Files are also locked as references, so @image slots stay pickable across revision rounds." />
+          <div className="pt-3">
+            <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>What AI can control</p>
+            <p className="text-[12.5px] mt-0.5 mb-2.5" style={{ color: "var(--sos-text-2)" }}>Choose, per AI, what ChatGPT, Claude and Gemini may do through the Studio OS connector: revise prompts, start renders, change settings, move around the app, press buttons and every Studio OS section. Open a group to see each switch.</p>
+            <AiControlPanel compact />
+          </div>
         </div>
 
         <div id="deck-set-gen" hidden={sec !== "gen"} data-ai-target="settings settings:image settings:video" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-4">
@@ -680,7 +698,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
         </div>
         <button type="button" className="deck-btn y w-full !h-11" disabled={!dirty} onClick={() => {
           const kinds = changedKinds(saved, normalizeDeckPrefs(d));
-          setDeckPrefs(d);
+          setDeckPrefs({ ...d, aiControl: readDeckPrefs().aiControl });
           if (!kinds.length) { toast?.("Settings applied", "success"); return; }
           toast?.("Settings applied — updating prompts that aren't generated yet…", "success");
           applyDefaultsToPending(supabase, normalizeDeckPrefs(d), kinds).then((n) => toast?.(n ? `${n} prompt${n === 1 ? "" : "s"} not generated yet now use the new ${kinds.join(" and ")} defaults` : "No prompts waiting to be generated needed a change", "success"), () => toast?.("Couldn't update the waiting prompts", "error"));

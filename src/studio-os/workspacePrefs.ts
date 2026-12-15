@@ -2,6 +2,8 @@
 // Stored studio-wide in studio_settings.workspace_prefs so ChatGPT / Claude can read and change them.
 // Image and video each keep their own generation defaults; `kind` is the one new prompts start as.
 
+import { AI_CONTROL_DEFAULTS, normalizeAiControl, type AiControl } from "./aiControl.js";
+
 export type DeckKind = "image" | "video";
 export interface GenDefaults { engine: string; model: string; aspect: string; resolution: string }
 export interface DeckPreset extends GenDefaults { id: string; name: string; kind: DeckKind }
@@ -9,13 +11,15 @@ export interface DeckPrefs {
   autoSync: boolean; halos: boolean; autoLock: boolean; motion: boolean;
   /** Live AI presence: ghost cursor, target glow, auto-scroll to what the AI touches. */
   aiCursor: boolean; aiGlow: boolean; aiFollow: boolean;
+  /** Per area, per AI: what ChatGPT / Claude / Gemini may do through the connector. Only the owner edits this. */
+  aiControl: AiControl;
   kind: DeckKind; image: GenDefaults; video: GenDefaults; presets: DeckPreset[]; preset: string;
 }
 export const GEN_DEFAULTS: Record<DeckKind, GenDefaults> = {
   image: { engine: "", model: "", aspect: "16:9", resolution: "2k" },
   video: { engine: "", model: "", aspect: "16:9", resolution: "720p" },
 };
-export const DECK_DEFAULTS: DeckPrefs = { autoSync: true, halos: true, autoLock: false, motion: true, aiCursor: true, aiGlow: true, aiFollow: false, kind: "video", image: { ...GEN_DEFAULTS.image }, video: { ...GEN_DEFAULTS.video }, presets: [], preset: "" };
+export const DECK_DEFAULTS: DeckPrefs = { autoSync: true, halos: true, autoLock: false, motion: true, aiCursor: true, aiGlow: true, aiFollow: false, aiControl: AI_CONTROL_DEFAULTS, kind: "video", image: { ...GEN_DEFAULTS.image }, video: { ...GEN_DEFAULTS.video }, presets: [], preset: "" };
 export const DECK_ASPECTS = ["21:9", "16:9", "9:16", "1:1", "4:3", "3:4"];
 export const DECK_RESOLUTIONS = ["480p", "720p", "1080p", "1k", "2k", "4k"];
 
@@ -44,6 +48,7 @@ export function normalizeDeckPrefs(raw: unknown): DeckPrefs {
   return {
     autoSync: b(r.autoSync, d.autoSync), halos: b(r.halos, d.halos), autoLock: b(r.autoLock, d.autoLock), motion: b(r.motion, d.motion),
     aiCursor: b(r.aiCursor, d.aiCursor), aiGlow: b(r.aiGlow, d.aiGlow), aiFollow: b(r.aiFollow, d.aiFollow),
+    aiControl: normalizeAiControl(r.aiControl),
     kind, image, video, presets, preset: presets.some((p) => p.id === preset) ? preset : "",
   };
 }

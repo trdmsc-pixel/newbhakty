@@ -25,6 +25,7 @@ import { MCP_INVOICE_CONFIG_TOOLS, callMcpInvoiceConfig } from "./mcpInvoiceConf
 import { MCP_MONEY_VIEW_TOOLS, callMcpMoneyView } from "./mcpMoneyViews.js";
 import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
+import { MCP_CONTROL_TOOLS, assertAiAllowed, callMcpControl } from "./mcpControl.js";
 import { withActivity } from "./aiActivity.js";
 import { normalizeDeckPrefs } from "../../src/studio-os/workspacePrefs.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
@@ -997,6 +998,9 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   set_file_reference: "workspace.write",
   add_sample_file: "workspace.write",
   manage_mcp_server: "workspace.write",
+  quote_prompt_generation: "workspace.read",
+  generate_prompt: "workspace.write",
+  studio_ui: "workspace.write",
   money_list_accounts: "finance.read",
   money_list_receipts: "finance.read",
   money_list_open_invoices: "finance.read",
@@ -1033,7 +1037,7 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
 });
 export function scopedMcpTools(scopes: readonly string[]) {
   const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
     const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
@@ -1046,7 +1050,7 @@ export function scopedMcpTools(scopes: readonly string[]) {
 }
 export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string }) {
   const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
-  return withActivity(sb, label, name, args, () => runScopedMcpTool(sb, name, args, label, grant));
+  return withActivity(sb, label, name, args, async () => { await assertAiAllowed(sb, label, name, args); return runScopedMcpTool(sb, name, args, label, grant); });
 }
 async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, label: string, grant?: { clientId: string; grantId: string }) {
   if (name === "update_project" && (args.stage_status === "waiting_on_client" || args.complete_earlier_stages === true)) {
@@ -1058,12 +1062,13 @@ async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, lab
   if (MCP_MONEY_VIEW_TOOLS.some((t) => t.name === name)) return callMcpMoneyView(sb, name, args);
   if (MCP_WORKSPACE_TOOLS.some((t) => t.name === name)) return callMcpWorkspace(sb, name, args);
   if (MCP_DECK_TOOLS.some((t) => t.name === name)) return callMcpDeck(sb, name, args);
+  if (MCP_CONTROL_TOOLS.some((t) => t.name === name)) return callMcpControl(sb, name, args, label);
   if (isMoneyTool(name)) return callMoneyTool(sb, name, args);
   return callTool(sb, name, args, label);
 }
 
 const INSTRUCTIONS =
-  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
+  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
 
 /** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
 async function probeMcp(url: string) {
@@ -1130,12 +1135,12 @@ export function registerClaudeMcpRoutes(app: Express) {
         case "ping":
           return reply({});
         case "tools/list":
-          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS] });
+          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS] });
         case "tools/call": {
           const name = String(msg.params?.name || "");
-          if (!TOOLS.some((t) => t.name === name) && !MONEY_TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
+          if (![...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS].some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
           try {
-            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => isMoneyTool(name) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : callTool(sb, name, msg.params?.arguments || {}));
+            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => (await assertAiAllowed(sb, "Claude", name, msg.params?.arguments || {}), isMoneyTool(name)) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : MCP_CONTROL_TOOLS.some((t) => t.name === name) ? callMcpControl(sb, name, msg.params?.arguments || {}, "Claude") : callTool(sb, name, msg.params?.arguments || {}));
             if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
             return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
           } catch (err: any) {

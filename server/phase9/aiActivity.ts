@@ -38,6 +38,9 @@ const VERBS: Record<string, string> = {
   manage_mcp_server: 'Updating an MCP server',
   ping_mcp_servers: 'Pinging MCP servers',
   list_studios: 'Reading MCP servers',
+  generate_prompt: 'Generating',
+  quote_prompt_generation: 'Checking a render',
+  studio_ui: 'Using Studio OS',
 };
 const pretty = (tool: string) => tool.replace(/^studio_/, '').replace(/_/g, ' ');
 
