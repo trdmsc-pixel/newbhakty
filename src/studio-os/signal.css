@@ -238,3 +238,8 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 /* AI activity panel: opaque enough to read over anything, in every theme. */
 .sos-ai-panel { background: color-mix(in srgb, var(--sos-surface) 94%, var(--sos-bg, #fff)); border-color: var(--sos-border);
   -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 24px 60px -24px rgba(16,24,40,.45), 0 0 0 1px rgba(255,255,255,.04) inset; }
+
+/* AI cursor press: a ripple where the AI clicks */
+.sos-ai-click { position: absolute; left: -10px; top: -10px; width: 24px; height: 24px; border-radius: 999px; border: 2px solid var(--ai-ring); pointer-events: none; animation: sos-ai-click .55s cubic-bezier(.22,1,.36,1) forwards; }
+@keyframes sos-ai-click { 0% { transform: scale(.3); opacity: .95; } 100% { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sos-ai-click { animation-duration: .01s; } }

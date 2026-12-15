@@ -12,6 +12,7 @@ const root = () => (document.querySelector(".studio-os-root") as HTMLElement) ||
 // AI control switches (and anything marked data-ai-noclick) are never pressable by an AI.
 const visible = (el: Element) => (el as HTMLElement).getClientRects().length > 0 && !(el as HTMLElement).closest("[aria-hidden='true'], .sos-ai-layer, [data-ai-noclick]");
 const nameOf = (el: Element) => ((el.getAttribute("aria-label") || (el as HTMLElement).innerText || el.getAttribute("title") || "").replace(/\s+/g, " ").trim());
+const aiPoint = (client: string, el: HTMLElement, click = false) => window.dispatchEvent(new CustomEvent("sos:ai-point", { detail: { client, el, click } }));
 const flash = (el: HTMLElement, client: string) => {
   el.style.setProperty("--ai-ring", (AI_SOURCES[client] || AI_SOURCES.mcp).ring);
   el.setAttribute("data-ai-state", "done");
@@ -42,11 +43,13 @@ async function run(c: Cmd): Promise<string> {
     case "open_copilot": {
       const b = root().querySelector('button[aria-label="Open Studio Copilot (Ctrl+J)"]') as HTMLElement | null;
       if (!b) throw new Error("Studio Copilot isn't available on this screen.");
+      aiPoint(c.client, b as HTMLElement); await wait(700); aiPoint(c.client, b as HTMLElement, true); await wait(180);
       b.click(); return "Opened Studio Copilot.";
     }
     case "open_notifications": {
       const b = root().querySelector('[data-ai-ui="bell"]') as HTMLElement | null;
       if (!b) throw new Error("Notifications aren't available on this screen.");
+      aiPoint(c.client, b as HTMLElement); await wait(700); aiPoint(c.client, b as HTMLElement, true); await wait(180);
       b.click(); return "Opened notifications.";
     }
     case "scroll": {
@@ -66,7 +69,9 @@ async function run(c: Cmd): Promise<string> {
       const el = loose[0] as HTMLElement;
       const label = nameOf(el);
       if (UNSAFE_CLICK.test(label) || UNSAFE_CLICK.test(want)) throw new Error(`"${label}" is a button AI can't press. Ask the owner to do it.`);
-      el.scrollIntoView({ block: "center", behavior: "smooth" }); await wait(200);
+      el.scrollIntoView({ block: "center", behavior: "smooth" }); await wait(250);
+      aiPoint(c.client, el); await wait(750);
+      aiPoint(c.client, el, true); await wait(180);
       flash(el, c.client); el.click();
       return `Pressed "${label}".`;
     }

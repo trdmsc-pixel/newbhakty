@@ -53,6 +53,24 @@ function flyChip(from: { x: number; y: number }, to: HTMLElement, color: string)
 
 interface Live { row: AiEvent; at: number }
 
+/** Point an AI's cursor at an exact element (used by remote clicks): it glides there, then shows a click. */
+export function aiPoint(client: string, el: HTMLElement, click = false) {
+  window.dispatchEvent(new CustomEvent("sos:ai-point", { detail: { client, el, click } }));
+}
+const READ_TOOL = /^(get_prompt_context|list_prompts|get_script|get_stage_history|list_revision_requests|quote_prompt_generation)$/;
+const btnByText = (root: HTMLElement, re: RegExp) =>
+  [...root.querySelectorAll("button")].find((b) => b.getClientRects().length && re.test(((b.getAttribute("aria-label") || "") + " " + b.innerText).trim())) as HTMLElement | undefined;
+/** The exact part of the target an AI is using for this tool. */
+function pickPart(found: HTMLElement, tool: string): { el: HTMLElement; scan?: boolean } {
+  if (/^(generate_prompt|quote_prompt_generation)$/.test(tool)) { const b = btnByText(found, /\b(re)?generate\b/i); if (b) return { el: b }; }
+  if (/patch_file_into_prompt|set_file_reference|remove_prompt_reference/.test(tool)) { const r = found.querySelector("[data-ai-refs]") as HTMLElement | null; if (r) return { el: r }; }
+  if (/^(revise_prompt|update_prompt)$/.test(tool) || READ_TOOL.test(tool)) {
+    const t = found.querySelector("[data-ai-text]") as HTMLElement | null;
+    if (t) return { el: t, scan: true };
+  }
+  return { el: found };
+}
+
 const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boolean }> = ({ live, smooth, glow, follow }) => {
   const { row } = live;
   const t = tone(row.client);
@@ -64,6 +82,26 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
   const el = useRef<HTMLElement | null>(null);
   const followed = useRef<string>("");
   const placed = useRef(false);
+  const over = useRef<{ el: HTMLElement; until: number } | null>(null);
+  const [clicking, setClicking] = useState(0);
+  const clicked = useRef("");
+  const t0 = useRef(performance.now());
+
+  // Remote clicks: glide to the exact button, then show the press.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail as { client: string; el: HTMLElement; click?: boolean };
+      if (d.client !== row.client) return;
+      over.current = { el: d.el, until: Date.now() + 2600 };
+      if (d.click) setClicking((n) => n + 1);
+    };
+    window.addEventListener("sos:ai-point", on);
+    return () => window.removeEventListener("sos:ai-point", on);
+  }, [row.client]);
+  // A generation started from a prompt card: press its Generate button once the call goes through.
+  useEffect(() => {
+    if (row.tool === "generate_prompt" && row.status === "done" && clicked.current !== row.id) { clicked.current = row.id; setClicking((n) => n + 1); }
+  }, [row.id, row.status, row.tool]);
 
   // Track the target every frame (it can scroll, re-render or appear after a project switch).
   useEffect(() => {
@@ -78,9 +116,25 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
       if (found && write && row.status === "running" && found.getAttribute("data-ai-state") !== "working") setState(found, "working", t.ring);
       let px: number, py: number, angle: number | null = null;
       const W = window.innerWidth, H = window.innerHeight;
-      if (found) {
-        const r = found.getBoundingClientRect();
-        px = r.left + Math.min(r.width * 0.72, Math.max(16, r.width - 28)); py = r.top + Math.min(26, r.height / 2);
+      const ov = over.current && over.current.until > Date.now() && over.current.el.isConnected ? over.current.el : null;
+      if (ov) {
+        const r = ov.getBoundingClientRect();
+        px = r.left + Math.min(r.width / 2, 40); py = r.top + r.height / 2;
+      } else if (found) {
+        const part = pickPart(found, row.tool);
+        const r = part.el.getBoundingClientRect();
+        if (part.scan && row.status === "running") {
+          // Reading / rewriting: sweep line by line through the visible part of the text.
+          const top = Math.max(r.top, 64), bot = Math.min(r.bottom, H - 24);
+          const span = Math.max(0, bot - top - 12);
+          const k = ((performance.now() - t0.current) % 3600) / 3600;
+          const line = Math.floor(k * Math.max(1, span / 26));
+          px = r.left + 24 + ((k * 7) % 1) * Math.min(r.width - 48, 520); py = top + 8 + Math.min(span, line * 26);
+        } else if (part.el !== found) {
+          px = r.left + Math.min(r.width / 2, 48); py = r.top + Math.min(r.height / 2, 22);
+        } else {
+          px = r.left + Math.min(r.width * 0.72, Math.max(16, r.width - 28)); py = r.top + Math.min(26, r.height / 2);
+        }
         if (r.bottom < 56 || r.top > H - 8 || r.right < 0 || r.left > W) {
           const cx = Math.min(W - EDGE - 30, Math.max(EDGE, px)), cy = Math.min(H - EDGE - 30, Math.max(64, py));
           angle = Math.atan2(py - cy, px - cx) * (180 / Math.PI);
@@ -97,6 +151,7 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
           followed.current = row.id; openAiTarget(row);
         }
       }
+      if (ov) angle = null;
       if (!placed.current) { rx.jump(px); ry.jump(py); sx.jump(px); sy.jump(py); placed.current = true; }
       else if (Math.abs(rx.get() - px) > 0.5 || Math.abs(ry.get() - py) > 0.5) { rx.set(px); ry.set(py); }
       setEdge((a) => (a === angle || (a != null && angle != null && Math.abs(a - angle) < 2) ? a : angle));
@@ -114,9 +169,10 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
     <motion.div className="sos-ai-cursor" data-client={row.client} style={{ x, y, "--ai-ring": t.ring } as any}
       initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.35 } }}>
       {edge == null ? (
-        <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden className="sos-ai-pointer">
+        <>{clicking > 0 && <span key={clicking} className="sos-ai-click" aria-hidden />}
+        <motion.svg key={`p${clicking}`} animate={clicking ? { scale: [1, 0.78, 1] } : undefined} transition={{ duration: 0.32 }} width="20" height="22" viewBox="0 0 20 22" aria-hidden className="sos-ai-pointer">
           <path d="M2 1.5 18 10.2l-7.2 1.7L7.4 19.6z" fill={t.ring} stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
-        </svg>
+        </motion.svg></>
       ) : (
         <button type="button" className="sos-ai-edge" onClick={() => { openAiTarget(row); el.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" }); }}
           aria-label={`Show what ${t.label} is working on`} title={`Show: ${row.summary}`} style={{ rotate: `${edge}deg` }}>
@@ -147,6 +203,14 @@ const AiCursorLayer: React.FC = () => {
     const pr = p.current;
     const t = tone(row.client);
     if (row.tool === "add_prompts" && row.status === "running") before.current.set(row.id, promptCodes());
+    // Reading or rewriting a prompt: open its full text, like a person would.
+    if (row.status === "running" && pr.aiCursor && (READ_TOOL.test(row.tool) || /^(revise_prompt|update_prompt)$/.test(row.tool))) {
+      window.setTimeout(() => {
+        const target = findAiTarget(row);
+        const more = target && btnByText(target, /^show all$/i);
+        if (more) { aiPoint(row.client, more, true); window.setTimeout(() => more.isConnected && more.click(), 520); }
+      }, 700);
+    }
     if (row.status !== "running") {
       const target = findAiTarget(row);
       const write = row.kind === "write";
