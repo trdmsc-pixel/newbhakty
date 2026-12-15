@@ -52,6 +52,7 @@ const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").the
 import { useNewInquiryCount } from "./inquiries";
 const WorkspaceScreen = lazy(() => import("./screens/WorkspaceScreen").then((m) => ({ default: m.WorkspaceScreen })));
 const InvoicesScreen = lazy(() => import("./screens/InvoicesScreen").then((m) => ({ default: m.InvoicesScreen })));
+const AiCursorLayer = lazy(() => import("./components/AiCursorLayer"));
 const McpInvoiceApproval = lazy(() => import("./components/McpInvoiceApproval"));
 function McpInvoicesEntry() {
   const intent = parseMcpInvoiceIntent(window.location.search);
@@ -619,6 +620,7 @@ const StudioOSShell: React.FC<{
               </div>
 
               {isOwner && <AiPresence />}
+              {isOwner && <Suspense fallback={null}><AiCursorLayer /></Suspense>}
               {isOwner && (
                 <button
                   type="button"

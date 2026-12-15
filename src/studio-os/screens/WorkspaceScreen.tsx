@@ -625,7 +625,7 @@ export const WorkspaceScreen: React.FC = () => {
               const pc = promptCount[p.id] || 0;
               return (
                 <motion.button
-                  key={p.id} type="button" onClick={() => { setProjectId(p.id); setAdding(false); setSheet(false); setMView("prompts"); }}
+                  key={p.id} type="button" data-ai-target={`project:${String(p.code || "").toUpperCase()}`} onClick={() => { setProjectId(p.id); setAdding(false); setSheet(false); setMView("prompts"); }}
                   initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.24, ease: EASE, delay: Math.min(i, 10) * 0.025 }}
                   className="relative w-full text-left px-3 py-2.5 rounded-[14px] group"
                 >
@@ -688,7 +688,7 @@ export const WorkspaceScreen: React.FC = () => {
               {list.map((p) => {
                 const on = current?.id === p.id;
                 return (
-                  <button key={p.id} type="button" onClick={() => { setProjectId(p.id); setAdding(false); }} title={`${p.title}${clientName(p.client_id) ? " · " + clientName(p.client_id) : ""}`}
+                  <button key={p.id} type="button" data-ai-target={`project:${String(p.code || "").toUpperCase()}`} onClick={() => { setProjectId(p.id); setAdding(false); }} title={`${p.title}${clientName(p.client_id) ? " · " + clientName(p.client_id) : ""}`}
                     className="relative shrink-0 h-10 min-w-10 px-2.5 rounded-[14px] inline-flex items-center justify-center text-[11px] font-bold transition-colors"
                     style={{ color: on ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)", background: on ? "transparent" : "var(--sos-surface-2)" }}>
                     {on && <ActivePill layoutId="ws-strip-project" className="!rounded-[14px]" style={{ background: "var(--sos-grad)", borderRadius: 14, boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" }} />}
@@ -962,7 +962,7 @@ export const WorkspaceScreen: React.FC = () => {
 const McpSummary: React.FC<{ onManage: () => void }> = ({ onManage }) => {
   const { servers } = useMcpCatalog();
   return (
-    <aside className="sos-card deck-card p-3.5">
+    <aside data-ai-target="mcp" className="sos-card deck-card p-3.5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] deck-mono" style={{ color: "var(--sos-text-3)" }}>MCP connectors</p>
         <span className="deck-chip g">{servers.length} live</span>
@@ -1293,7 +1293,7 @@ const PromptCard: React.FC<{
   const refs = p.references || [];
 
   return (
-    <motion.article id={`prompt-${p.id}`}
+    <motion.article id={`prompt-${p.id}`} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
       initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
       transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
       className="sos-card p-3.5 sm:p-4 md:p-5 group"
@@ -1340,13 +1340,13 @@ const PromptCard: React.FC<{
       </div>
 
       {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {refs.length > 0 && <div className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact /></div>}
+      {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact /></div>}
       {(
         <>
         {aiOf(p.revised_by) && p.revision_note && !shown && (
           <p className="mt-3 text-[12px] rounded-xl px-3 py-2 inline-flex items-start gap-1.5" style={{ background: aiOf(p.revised_by)!.bg, color: aiOf(p.revised_by)!.fg }}><Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span><b>{aiOf(p.revised_by)!.label} revision {p.revision} · fix:</b> {p.revision_note}</span></p>
         )}
-        <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
+        <div data-ai-text className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute top-2.5 right-2.5" />
           <Collapsible open={expanded || !long} collapsedHeight={115}>
             <MentionText text={shown ? shown.text : p.prompt} refs={refs} className="pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }} />

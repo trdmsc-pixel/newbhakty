@@ -184,3 +184,57 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 @keyframes sos-ai-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sos-primary) 0%, transparent); } 25% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sos-primary) 55%, transparent), 0 0 40px -6px var(--sos-primary); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .sos-ai-flash { animation: sos-ai-flash 1.8s cubic-bezier(.22, 1, .36, 1) 1; }
 @media (prefers-reduced-motion: reduce) { .sos-ai-flash { animation-duration: .01s; } }
+
+/* ---------- Live AI presence, phase 3: cursors and target states (AiCursorLayer.tsx) ---------- */
+.sos-ai-layer { position: fixed; inset: 0; pointer-events: none; z-index: 80; }
+.sos-ai-cursor { position: fixed; left: 0; top: 0; display: flex; align-items: flex-start; gap: 4px; will-change: transform; }
+.sos-ai-pointer { filter: drop-shadow(0 2px 4px rgba(16,24,40,.35)); }
+.sos-ai-edge { pointer-events: auto; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; background: var(--ai-ring); border: 2px solid #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ai-ring) 25%, transparent), 0 6px 18px -6px var(--ai-ring); cursor: pointer; animation: sos-ai-nudge 1.4s ease-in-out infinite; }
+@keyframes sos-ai-nudge { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--ai-ring) 12%, transparent), 0 6px 18px -6px var(--ai-ring); } }
+.sos-ai-tag { margin-top: 14px; display: inline-flex; align-items: center; gap: 5px; max-width: min(300px, 60vw); padding: 3px 9px 3px 7px; border-radius: 999px 999px 999px 4px;
+  color: #fff; font: 600 11.5px/1.35 var(--sos-font, inherit); box-shadow: 0 6px 18px -8px rgba(16,24,40,.5); white-space: nowrap; }
+.sos-ai-tag b { font-weight: 700; }
+.sos-ai-tag-sum { overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: .92; }
+.sos-ai-tag[data-status="failed"] { background: var(--sos-danger-text, #D92D20) !important; }
+
+[data-ai-state] { outline: 2px solid var(--ai-ring, var(--sos-primary)); outline-offset: 3px; transition: outline-color .3s; }
+[data-ai-state="working"] { animation: sos-ai-work 1.6s ease-in-out infinite; }
+[data-ai-state="done"] { animation: sos-ai-done 1.8s cubic-bezier(.22,1,.36,1) 1 forwards; }
+[data-ai-state="failed"] { outline-color: var(--sos-danger-text, #D92D20); animation: sos-ai-fail .5s cubic-bezier(.36,.07,.19,.97) 2; }
+@keyframes sos-ai-work { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ai-ring) 0%, transparent), 0 0 24px -12px var(--ai-ring) !important; outline-color: color-mix(in srgb, var(--ai-ring) 55%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ai-ring) 16%, transparent), 0 0 36px -8px var(--ai-ring) !important; outline-color: var(--ai-ring); } }
+@keyframes sos-ai-done { 0% { box-shadow: 0 0 0 0 transparent; } 20% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ai-ring) 45%, transparent), 0 0 44px -6px var(--ai-ring); }
+  100% { box-shadow: 0 0 0 0 transparent; outline-color: transparent; } }
+@keyframes sos-ai-fail { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+[data-ai-state="done"]::before { content: "✓"; position: absolute; z-index: 5; margin: -10px 0 0 -10px; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center;
+  font: 700 11px/1 system-ui; color: #fff; background: var(--ai-ring); animation: sos-ai-pop 1.8s cubic-bezier(.22,1,.36,1) forwards; pointer-events: none; }
+@keyframes sos-ai-pop { 0% { transform: scale(0); opacity: 0; } 15% { transform: scale(1.15); opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { opacity: 0; } }
+
+/* Shimmer over the prompt text while it is being rewritten, then a sweep when the new text lands. */
+[data-ai-state="working"] [data-ai-text], [data-ai-text][data-ai-sweep] { overflow: hidden; }
+[data-ai-state="working"] [data-ai-text]::after, [data-ai-text][data-ai-sweep]::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--ai-ring, var(--sos-primary)) 22%, transparent) 50%, transparent 80%); background-size: 220% 100%; }
+[data-ai-state="working"] [data-ai-text]::after { animation: sos-ai-shimmer 1.3s linear infinite; }
+[data-ai-text][data-ai-sweep]::after { animation: sos-ai-shimmer .9s cubic-bezier(.22,1,.36,1) 1 forwards; }
+@keyframes sos-ai-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+/* New cards from add_prompts slide in one after another. */
+[data-ai-new] { animation: sos-ai-in .7s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--ai-i, 0) * 90ms); outline: 2px solid color-mix(in srgb, var(--ai-ring) 60%, transparent); outline-offset: 3px; }
+@keyframes sos-ai-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* A file chip flying into a prompt's references. */
+.sos-ai-chip { position: fixed; z-index: 81; pointer-events: none; padding: 3px 9px; border-radius: 8px; font: 600 11px/1.3 system-ui; color: #fff; background: var(--ai-ring);
+  box-shadow: 0 8px 22px -8px var(--ai-ring); }
+
+/* Glow off (Settings → Glow & halos): keep the outline, drop the halos. */
+:root[data-ai-soft] [data-ai-state="working"], :root[data-ai-soft] [data-ai-state="done"] { animation: none; box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ai-state="working"], [data-ai-state="done"], [data-ai-state="failed"], [data-ai-new], .sos-ai-edge, [data-ai-state="done"]::before { animation: none !important; }
+  [data-ai-state="working"] [data-ai-text]::after, [data-ai-text][data-ai-sweep]::after { animation: none; background: color-mix(in srgb, var(--ai-ring, var(--sos-primary)) 10%, transparent); }
+}
+
+/* AI activity panel: opaque enough to read over anything, in every theme. */
+.sos-ai-panel { background: color-mix(in srgb, var(--sos-surface) 94%, var(--sos-bg, #fff)); border-color: var(--sos-border);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 24px 60px -24px rgba(16,24,40,.45), 0 0 0 1px rgba(255,255,255,.04) inset; }

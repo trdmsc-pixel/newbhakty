@@ -55,7 +55,20 @@ export function describeCall(tool: string, args: any) {
   return { target_type, target_key, summary: summary.slice(0, 160), kind: READ.test(tool) ? 'read' : 'write' };
 }
 
-let lastPrune = 0;
+/** Only the latest few calls are kept; older finished rows are deleted automatically. */
+export const AI_ACTIVITY_KEEP = 6;
+function pruneActivity(sb: SupabaseClient) {
+  try { pruneNow(sb); } catch { /* logging never breaks a call */ }
+}
+function pruneNow(sb: SupabaseClient) {
+  sb.from('studio_ai_activity').select('id,status').order('created_at', { ascending: false }).range(AI_ACTIVITY_KEEP, AI_ACTIVITY_KEEP + 199)
+    .then(({ data }) => {
+      const ids = (data || []).filter((r: any) => r.status !== 'running').map((r: any) => r.id);
+      // Stuck "running" rows older than a day go too.
+      if (ids.length) sb.from('studio_ai_activity').delete().in('id', ids).then(() => {}, () => {});
+      sb.from('studio_ai_activity').delete().eq('status', 'running').lt('created_at', new Date(Date.now() - 864e5).toISOString()).then(() => {}, () => {});
+    }, () => {});
+}
 /** Run a tool call and record it live. Logging never blocks or breaks the call itself. */
 export async function withActivity<T>(sb: SupabaseClient, label: string, tool: string, args: unknown, run: () => Promise<T>): Promise<T> {
   const started = Date.now();
@@ -64,10 +77,6 @@ export async function withActivity<T>(sb: SupabaseClient, label: string, tool: s
   const finish = (patch: Record<string, unknown>) => row
     ? sb.from('studio_ai_activity').update({ ...patch, ms: Date.now() - started, finished_at: new Date().toISOString() }).eq('id', row).then(() => {}, () => {})
     : Promise.resolve();
-  if (Date.now() - lastPrune > 6 * 3600e3) { // keep about a week
-    lastPrune = Date.now();
-    sb.from('studio_ai_activity').delete().lt('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).then(() => {}, () => {});
-  }
   try {
     const out = await run();
     await finish({ status: 'done' });
@@ -75,5 +84,7 @@ export async function withActivity<T>(sb: SupabaseClient, label: string, tool: s
   } catch (e: any) {
     await finish({ status: 'failed', error: String(e?.message || e).slice(0, 200) });
     throw e;
+  } finally {
+    pruneActivity(sb);
   }
 }

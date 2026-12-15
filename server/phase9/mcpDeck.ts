@@ -16,6 +16,9 @@ const update = z.object({
   auto_sync: z.boolean().optional().describe('Live-refresh the workspace when prompts change.'),
   auto_lock: z.boolean().optional().describe('Lock new results as @references automatically.'),
   halos: z.boolean().optional().describe('Glow on buttons and panels.'),
+  ai_cursor: z.boolean().optional().describe('Show a labelled AI cursor on whatever ChatGPT / Claude / Gemini is touching.'),
+  ai_glow: z.boolean().optional().describe('Shimmer the item an AI is changing, flash when done, shake on failure.'),
+  ai_follow: z.boolean().optional().describe('Auto-scroll the workspace to what an AI is working on.'),
   motion: z.boolean().optional().describe('Animated tab switching.'),
   kind: z.enum(['image', 'video']).optional().describe('The kind new prompts start as.'),
   defaults_for: z.enum(['image', 'video']).optional().describe('Which kind the engine/model/aspect/resolution below apply to. Image and video keep separate defaults. Defaults to kind if given, else the current kind.'),
@@ -144,6 +147,9 @@ export async function callMcpDeck(sb: SupabaseClient, name: string, input: unkno
       if (a.auto_sync !== undefined) next.autoSync = a.auto_sync;
       if (a.auto_lock !== undefined) next.autoLock = a.auto_lock;
       if (a.halos !== undefined) next.halos = a.halos;
+      if (a.ai_cursor !== undefined) next.aiCursor = a.ai_cursor;
+      if (a.ai_glow !== undefined) next.aiGlow = a.ai_glow;
+      if (a.ai_follow !== undefined) next.aiFollow = a.ai_follow;
       if (a.motion !== undefined) next.motion = a.motion;
       if (a.kind) next.kind = a.kind;
       const k = a.defaults_for || a.kind || next.kind;

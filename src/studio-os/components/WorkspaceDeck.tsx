@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { differenceInCalendarDays, format, parseISO, subDays } from "date-fns";
 import {
   AlertTriangle, ArrowUpRight, BarChart3, Check, Clapperboard, Download, Film, Folder, FolderOpen, Gauge, Image as ImageIcon, LayoutGrid, Link2, List, Lock, Plus,
-  Radio, Search, Settings2, SlidersHorizontal, Sparkles, Trash2, Wand2, X, Zap,
+  Bot, Radio, Search, Settings2, SlidersHorizontal, Sparkles, Trash2, Wand2, X, Zap,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { nextKey, type PromptRef } from "../prompts/models";
@@ -540,7 +540,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
       catch { setPing((p) => ({ ...p, [s.id]: "down" })); } finally { clearTimeout(to); }
     }));
   };
-  const Toggle = ({ k, title, body }: { k: "autoSync" | "halos" | "autoLock" | "motion"; title: string; body: string }) => (
+  const Toggle = ({ k, title, body }: { k: "autoSync" | "halos" | "autoLock" | "motion" | "aiCursor" | "aiGlow" | "aiFollow"; title: string; body: string }) => (
     <div className="flex items-center justify-between gap-4 px-3.5 py-3 rounded-[12px]" style={{ boxShadow: "0 0 0 1px var(--deck-ln)" }}>
       <div><p className="text-[13.5px] font-semibold deck-up" style={{ color: "var(--sos-text-1)" }}>{title}</p><p className="text-[12.5px] mt-0.5 max-w-xl" style={{ color: "var(--sos-text-2)" }}>{body}</p></div>
       <button type="button" role="switch" aria-checked={d[k]} aria-label={title} className="deck-toggle" onClick={() => setD({ ...d, [k]: !d[k] })} />
@@ -551,6 +551,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
     { id: "gen", label: "Generation matrix", icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
     { id: "mcp", label: "MCP connectors", icon: <Zap className="w-3.5 h-3.5" /> },
     { id: "glow", label: "Glow & halos", icon: <Sparkles className="w-3.5 h-3.5" /> },
+    { id: "ai", label: "AI presence", icon: <Bot className="w-3.5 h-3.5" /> },
   ];
   const go = (id: string) => { setSec(id); try { localStorage.setItem("sos-ws-settings-sec", id); } catch {} };
   const applyPreset = (p: DeckPreset) => setD({ ...d, kind: p.kind, [p.kind]: { engine: p.engine, model: p.model, aspect: p.aspect, resolution: p.resolution }, preset: p.id });
@@ -595,7 +596,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
 
       <AnimatePresence mode="wait" initial={false}>
       <motion.section key={sec} className="min-w-0 space-y-4" initial={d.motion ? { opacity: 0, y: 10, filter: "blur(4px)" } : false} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={d.motion ? { opacity: 0, y: -6, filter: "blur(3px)" } : undefined} transition={{ duration: 0.24, ease: EASE }}>
-        <div id="deck-set-sync" hidden={sec !== "sync"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
+        <div id="deck-set-sync" hidden={sec !== "sync"} data-ai-target="settings" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
             <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Workflow automation</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Switches apply across the whole workspace</p></div>
             <span className="deck-chip g">{saved.autoSync ? "Live" : "Manual"}</span>
@@ -604,7 +605,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           <Toggle k="autoLock" title="Auto-lock composition references" body="Files you patch into a prompt from Files are also locked as references, so @image slots stay pickable across revision rounds." />
         </div>
 
-        <div id="deck-set-gen" hidden={sec !== "gen"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-4">
+        <div id="deck-set-gen" hidden={sec !== "gen"} data-ai-target="settings settings:image settings:video" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-4">
           <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Default generation matrix</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Image and video keep separate defaults. New prompts start with the set for their kind — change them per prompt any time.</p></div>
           <div><p className="deck-cap mb-2">Editing defaults for</p><div className="flex gap-1.5">
             <Pill on={d.kind === "image"} onClick={() => setD({ ...d, kind: "image" })}><ImageIcon className="w-3.5 h-3.5" /> Image</Pill>
@@ -630,7 +631,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           </AnimatePresence>
         </div>
 
-        <div id="deck-set-mcp" hidden={sec !== "mcp"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-3">
+        <div id="deck-set-mcp" hidden={sec !== "mcp"} data-ai-target="mcp" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connected MCP endpoints ({servers.length})</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Add, edit, pause and sync your generation MCPs.</p></div>
             <button type="button" className="deck-btn" onClick={pingAll} disabled={!servers.length}><Radio className="w-4 h-4" /> Ping all</button>
@@ -656,6 +657,14 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           <p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Glow &amp; halos</p>
           <Toggle k="halos" title="Status glow & halos" body="Glow on buttons, tabs, chips and status badges across the workspace. Off for a flat, quiet look." />
           <Toggle k="motion" title="Fluid section transitions" body="Animate between Prompt Studio, Files, Analytics and Settings." />
+        </div>
+
+        <div id="deck-set-ai" hidden={sec !== "ai"} data-ai-target="settings" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
+          <p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>AI presence</p>
+          <p className="text-[12.5px] -mt-1" style={{ color: "var(--sos-text-2)" }}>See ChatGPT, Claude and Gemini work in Studio OS as it happens. Follows your Glow and Motion settings, and your device's reduce-motion setting.</p>
+          <Toggle k="aiCursor" title="AI cursors" body="A labelled cursor in each AI's colour glides to the prompt, project or setting it is touching. An edge arrow points to work happening off screen." />
+          <Toggle k="aiGlow" title="Working glow" body="The item an AI is changing shimmers while it works, flashes with a check when done and shakes red if it failed." />
+          <Toggle k="aiFollow" title="Follow mode" body="Scroll to whatever an AI is working on. Off: only the edge arrow shows it." />
         </div>
       </motion.section>
       </AnimatePresence>

@@ -7,13 +7,15 @@ export interface GenDefaults { engine: string; model: string; aspect: string; re
 export interface DeckPreset extends GenDefaults { id: string; name: string; kind: DeckKind }
 export interface DeckPrefs {
   autoSync: boolean; halos: boolean; autoLock: boolean; motion: boolean;
+  /** Live AI presence: ghost cursor, target glow, auto-scroll to what the AI touches. */
+  aiCursor: boolean; aiGlow: boolean; aiFollow: boolean;
   kind: DeckKind; image: GenDefaults; video: GenDefaults; presets: DeckPreset[]; preset: string;
 }
 export const GEN_DEFAULTS: Record<DeckKind, GenDefaults> = {
   image: { engine: "", model: "", aspect: "16:9", resolution: "2k" },
   video: { engine: "", model: "", aspect: "16:9", resolution: "720p" },
 };
-export const DECK_DEFAULTS: DeckPrefs = { autoSync: true, halos: true, autoLock: false, motion: true, kind: "video", image: { ...GEN_DEFAULTS.image }, video: { ...GEN_DEFAULTS.video }, presets: [], preset: "" };
+export const DECK_DEFAULTS: DeckPrefs = { autoSync: true, halos: true, autoLock: false, motion: true, aiCursor: true, aiGlow: true, aiFollow: false, kind: "video", image: { ...GEN_DEFAULTS.image }, video: { ...GEN_DEFAULTS.video }, presets: [], preset: "" };
 export const DECK_ASPECTS = ["21:9", "16:9", "9:16", "1:1", "4:3", "3:4"];
 export const DECK_RESOLUTIONS = ["480p", "720p", "1080p", "1k", "2k", "4k"];
 
@@ -41,6 +43,7 @@ export function normalizeDeckPrefs(raw: unknown): DeckPrefs {
   const preset = s(r.preset, 24);
   return {
     autoSync: b(r.autoSync, d.autoSync), halos: b(r.halos, d.halos), autoLock: b(r.autoLock, d.autoLock), motion: b(r.motion, d.motion),
+    aiCursor: b(r.aiCursor, d.aiCursor), aiGlow: b(r.aiGlow, d.aiGlow), aiFollow: b(r.aiFollow, d.aiFollow),
     kind, image, video, presets, preset: presets.some((p) => p.id === preset) ? preset : "",
   };
 }
