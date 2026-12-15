@@ -25,6 +25,7 @@ import { MCP_INVOICE_CONFIG_TOOLS, callMcpInvoiceConfig } from "./mcpInvoiceConf
 import { MCP_MONEY_VIEW_TOOLS, callMcpMoneyView } from "./mcpMoneyViews.js";
 import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
+import { withActivity } from "./aiActivity.js";
 import { normalizeDeckPrefs } from "../../src/studio-os/workspacePrefs.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
 
@@ -1044,6 +1045,10 @@ export function scopedMcpTools(scopes: readonly string[]) {
   });
 }
 export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string }) {
+  const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
+  return withActivity(sb, label, name, args, () => runScopedMcpTool(sb, name, args, label, grant));
+}
+async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, label: string, grant?: { clientId: string; grantId: string }) {
   if (name === "update_project" && (args.stage_status === "waiting_on_client" || args.complete_earlier_stages === true)) {
     throw new Error("Send a stage for client approval or bulk approve earlier stages in Studio OS directly.");
   }
@@ -1054,7 +1059,6 @@ export async function executeScopedMcpTool(sb: SupabaseClient, name: string, arg
   if (MCP_WORKSPACE_TOOLS.some((t) => t.name === name)) return callMcpWorkspace(sb, name, args);
   if (MCP_DECK_TOOLS.some((t) => t.name === name)) return callMcpDeck(sb, name, args);
   if (isMoneyTool(name)) return callMoneyTool(sb, name, args);
-  const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
   return callTool(sb, name, args, label);
 }
 
@@ -1131,7 +1135,7 @@ export function registerClaudeMcpRoutes(app: Express) {
           const name = String(msg.params?.name || "");
           if (!TOOLS.some((t) => t.name === name) && !MONEY_TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
           try {
-            const out = isMoneyTool(name) ? await callMoneyTool(sb, name, msg.params?.arguments || {}) : MCP_DECK_TOOLS.some((t) => t.name === name) ? await callMcpDeck(sb, name, msg.params?.arguments || {}) : await callTool(sb, name, msg.params?.arguments || {});
+            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => isMoneyTool(name) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : callTool(sb, name, msg.params?.arguments || {}));
             if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
             return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
           } catch (err: any) {

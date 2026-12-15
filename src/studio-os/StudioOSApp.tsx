@@ -92,6 +92,7 @@ import "./liquid-glass.css";
 import "./theme-fx.css";
 import "./prism.css";
 import "./signal.css";
+import { AiPresence } from "./components/AiPresence";
 
 const OWNER_EMAILS = new Set([
   "shyam@thechantingstudio.in",
@@ -404,6 +405,13 @@ const StudioOSShell: React.FC<{
     .filter((g) => g.items.length);
   const pinnedProjects = projects.filter((p) => p.pinned);
   const selectRoute = (id: typeof route) => { setMobileMenuOpen(false); setRoute(id); };
+  // AI activity feed → jump to what the AI touched.
+  useEffect(() => {
+    const go = (e: Event) => { const id = (e as CustomEvent).detail; if (typeof id === "string") selectRoute(id as typeof route); };
+    const proj = (e: Event) => { const code = String((e as CustomEvent).detail || "").toUpperCase(); const p = projects.find((x: any) => String(x.code || "").toUpperCase() === code); if (p) openProject(p.id); };
+    window.addEventListener("sos:route", go); window.addEventListener("sos:open-project-code", proj);
+    return () => { window.removeEventListener("sos:route", go); window.removeEventListener("sos:open-project-code", proj); };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const prismGroups = navGroups.map(g => ({ group: g.group, items: g.items.map(item => ({ id: item.id, label: item.label, icon: item.icon, badge: item.badge, active: item.matches ? item.matches.includes(route) : route === item.id, run: () => selectRoute(item.id) })) }));
   const prismShortcuts = [
     { id: "today", label: "Today", icon: <CalendarCheck2 />, active: route === "today", run: () => selectRoute("today") },
@@ -610,6 +618,7 @@ const StudioOSShell: React.FC<{
                 />
               </div>
 
+              {isOwner && <AiPresence />}
               {isOwner && (
                 <button
                   type="button"

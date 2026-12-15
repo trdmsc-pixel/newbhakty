@@ -179,3 +179,8 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 @keyframes sos-spin-refresh { to { transform: rotate(360deg); } }
 .sos-spin-refresh { animation: sos-spin-refresh .7s cubic-bezier(.45, .05, .35, 1) infinite; }
 @media (prefers-reduced-motion: reduce) { .sos-spin-refresh { animation-duration: 2s; animation-timing-function: linear; } }
+
+/* AI presence: a card the activity feed jumps to glows briefly. */
+@keyframes sos-ai-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sos-primary) 0%, transparent); } 25% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sos-primary) 55%, transparent), 0 0 40px -6px var(--sos-primary); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.sos-ai-flash { animation: sos-ai-flash 1.8s cubic-bezier(.22, 1, .36, 1) 1; }
+@media (prefers-reduced-motion: reduce) { .sos-ai-flash { animation-duration: .01s; } }

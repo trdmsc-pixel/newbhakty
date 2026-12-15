@@ -163,6 +163,7 @@ export const WorkspaceScreen: React.FC = () => {
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
   const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived">("prompts");
   const [section, setSectionRaw] = useState<DeckSection>(() => { try { return (localStorage.getItem("sos-ws-section") as DeckSection) || "studio"; } catch { return "studio"; } });
+  const [aiFocus, setAiFocus] = useState<{ id: string; project: string } | null>(null); // AI-feed jump in progress
   const setSection = (s: DeckSection) => { setSectionRaw(s); try { localStorage.setItem("sos-ws-section", s); } catch {} };
   const deckPrefs = useDeckPrefs();
   const { theme: visualTheme } = useTheme();
@@ -294,6 +295,39 @@ export const WorkspaceScreen: React.FC = () => {
     if (view === "pages" && i >= 0) { setDir(i > page ? 1 : -1); setPage(i); }
     if (i < 0) { setKind("all"); setCat("all"); setTagF(""); }
   };
+  // finish an AI-feed jump once the prompt's project is the open one
+  useEffect(() => {
+    if (!aiFocus || current?.id !== aiFocus.project) return;
+    const id = aiFocus.id;
+    setAiFocus(null);
+    focusPrompt(id);
+    setTimeout(() => {
+      const el = document.getElementById(`prompt-${id}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.remove("sos-ai-flash"); void el.offsetWidth; el.classList.add("sos-ai-flash");
+    }, 180);
+  }, [aiFocus, current?.id, pPrompts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // AI activity feed → open the prompt an AI touched (handed over by code, then glow the card).
+  const [pendingTick, setPendingTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setPendingTick((n) => n + 1);
+    const sec = (e: Event) => { const s = (e as CustomEvent).detail; if (s) setSection(s); };
+    window.addEventListener("sos:pending-focus", bump); window.addEventListener("sos:ws-section", sec);
+    return () => { window.removeEventListener("sos:pending-focus", bump); window.removeEventListener("sos:ws-section", sec); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let code: string | null = null;
+    try { code = localStorage.getItem("sos-ws-pending-focus"); } catch { /* */ }
+    if (!code || !prompts.length) return;
+    const hit = prompts.find((x) => String(x.code).toUpperCase() === code);
+    try { localStorage.removeItem("sos-ws-pending-focus"); } catch { /* */ }
+    if (!hit) { pushToast?.(`${code} isn't in the workspace (archived or removed)`, "warn"); return; }
+    setSection("studio");
+    if (projectId !== hit.project_id) setProjectId(hit.project_id);
+    setAiFocus({ id: hit.id, project: hit.project_id });
+  }, [pendingTick, prompts.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 1) Account known → which project and prompt to reopen. Switching project later reopens that project's last prompt.
   useEffect(() => {
