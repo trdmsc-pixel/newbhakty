@@ -133,3 +133,13 @@ test("HTTP integration returns Gemini DCR, preserves exact callback binding, and
     for (const [name, v] of Object.entries(original)) if (v === undefined) delete process.env[name]; else process.env[name] = v;
   }
 });
+
+test("owner-pasted redirect URIs: https only, no credentials, fragments or local hosts", async () => {
+  const { ownerRedirect } = await import("../mcpAccess");
+  assert.equal(ownerRedirect("https://gemini.google.com/mcp/oauth/callback", "gemini")?.provider, "gemini");
+  assert.equal(ownerRedirect("https://oauth-redirect.googleusercontent.com/r/abc?x=1", "gemini")?.host, "oauth-redirect.googleusercontent.com");
+  assert.equal(ownerRedirect("https://example.com/cb", "evil")?.provider, "other");
+  for (const bad of ["http://gemini.google.com/cb", "https://user:pw@gemini.google.com/cb", "https://gemini.google.com/cb#x", "https://localhost/cb", "https://127.0.0.1/cb", "javascript:alert(1)", "https://" + "a".repeat(600) + ".com"]) {
+    assert.equal(ownerRedirect(bad, "gemini"), null, bad);
+  }
+});

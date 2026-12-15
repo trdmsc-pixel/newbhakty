@@ -15,7 +15,7 @@ const panel = { background: "var(--sos-surface-2)", borderColor: "var(--sos-bord
 const PROVIDERS = [
   { id: "chatgpt", name: "ChatGPT", steps: "On ChatGPT web, look for Plugins → Add custom MCP server. If available, enter the URL, choose OAuth, scan tools, and approve access in Studio OS. OpenAI lists full MCP read/write for eligible Business and Enterprise/Edu workspaces; other accounts may not offer these controls.", docs: "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" },
   { id: "claude", name: "Claude", steps: "Open Claude → Settings → Connectors → Add custom connector. Paste the URL, choose OAuth, then Connect to approve access in Studio OS. Your existing legacy links are separate.", docs: "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" },
-  { id: "gemini", name: "Gemini", steps: "On Gemini web, open Settings → Connected Apps → Custom apps → Add a custom app. Paste the server URL, click Next, and approve the OAuth permissions in Studio OS. Gemini CLI is another option.", docs: "https://support.google.com/gemini/answer/17209137" },
+  { id: "gemini", name: "Gemini", steps: "On Gemini web, add a custom MCP server and paste the server URL. If Gemini asks for a client ID and secret, press “Copy redirect URI” in Gemini, paste it below, create the credentials here, and paste them back into Gemini. Then approve the permissions in Studio OS.", docs: "https://support.google.com/gemini/answer/17209137" },
   { id: "other", name: "Other MCP clients", steps: "Add the URL to a remote MCP client that supports Streamable HTTP and the server’s OAuth registration and redirect requirements. Approve access in Studio OS.", docs: "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization" },
 ] as const;
 const SCOPE_DETAILS: Readonly<Record<string, { label: string; detail: string }>> = {
@@ -193,6 +193,7 @@ export function StudioMcpSettings() {
             <button type="button" className={BUTTON} style={secondary} onClick={() => void copy()}><Copy className="w-3.5 h-3.5" /> Copy URL</button>
           </div>
         )}
+        {provider !== "other" && <ManualClient provider={provider} />}
         <div className="flex flex-wrap gap-3">
           <a href={activeProvider.docs} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold underline" style={{ color: "var(--sos-primary)" }}>Official setup guide <ExternalLink className="w-3 h-3" /></a>
           {provider === "gemini" && <a href="https://geminicli.com/docs/tools/mcp-server/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold underline" style={{ color: "var(--sos-primary)" }}>Gemini CLI setup <ExternalLink className="w-3 h-3" /></a>}
@@ -228,5 +229,59 @@ export function StudioMcpSettings() {
         </div>
       )}
     </section>
+  );
+}
+
+type ManualCreds = { client_id: string; client_secret: string; redirect_uri: string };
+
+/** Owner-made client ID/secret for AI apps whose connect dialog asks for them (Gemini web). */
+function ManualClient({ provider }: { provider: string }) {
+  const { pushToast } = useStudioOS();
+  const [open, setOpen] = useState(provider === "gemini");
+  const [uri, setUri] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [creds, setCreds] = useState<ManualCreds | null>(null);
+  useEffect(() => { setOpen(provider === "gemini"); setCreds(null); setUri(""); }, [provider]);
+  const valid = /^https:\/\/[^\s/]+\.[^\s]+$/.test(uri.trim());
+  const create = async () => {
+    setBusy(true);
+    try {
+      const out = await studioApi<ManualCreds>(MANAGEMENT + "/manual", { method: "POST", body: { redirect_uri: uri.trim(), provider, name: providerName(provider) } });
+      setCreds(out);
+      pushToast("Client ID and secret created", "success");
+    } catch {
+      pushToast("Could not create credentials. Check the redirect URI and try again.", "warn");
+    } finally { setBusy(false); }
+  };
+  const copy = async (text: string, what: string) => {
+    try { await navigator.clipboard.writeText(text); pushToast(what + " copied", "success"); }
+    catch { pushToast("Could not copy. Select it and copy manually.", "warn"); }
+  };
+  if (!open) return <button type="button" className="text-[12px] font-semibold underline" style={{ color: "var(--sos-primary)" }} onClick={() => setOpen(true)}>App asks for a client ID and secret?</button>;
+  return (
+    <div className="rounded-[14px] border p-3 space-y-2" style={{ borderColor: "var(--sos-border)" }}>
+      <p className="text-[12px] font-semibold">Client ID and secret{provider === "gemini" ? " for Gemini" : ""}</p>
+      {!creds ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grow min-w-0 text-[11px] font-medium">Redirect URI from {providerName(provider)}
+            <input value={uri} onChange={(e) => setUri(e.target.value)} placeholder="https://…" spellCheck={false} autoComplete="off" className="block w-full mt-1 rounded-xl px-3 min-h-10 border font-mono text-[12px]" style={secondary} />
+          </label>
+          <button type="button" className={BUTTON} style={primary} disabled={busy || !valid} onClick={() => void create()}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />} Create credentials</button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {([["Client ID", creds.client_id], ["Client secret", creds.client_secret]] as const).map(([label, v]) => (
+            <div key={label} className="flex flex-wrap items-end gap-2">
+              <label className="grow min-w-0 text-[11px] font-medium">{label}
+                <input value={v} readOnly onFocus={(e) => e.currentTarget.select()} className="block w-full mt-1 rounded-xl px-3 min-h-10 border font-mono text-[12px]" style={secondary} />
+              </label>
+              <button type="button" className={BUTTON} style={secondary} onClick={() => void copy(v, label)}><Copy className="w-3.5 h-3.5" /> Copy</button>
+            </div>
+          ))}
+          <p className="text-[11px]" style={quiet}>Paste both into {providerName(provider)} and press Connect. The secret is shown only once; create new credentials if you lose it. Each set works only with the redirect URI you pasted.</p>
+          <button type="button" className={BUTTON} style={secondary} onClick={() => { setCreds(null); setUri(""); }}>Done</button>
+        </div>
+      )}
+    </div>
   );
 }

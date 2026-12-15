@@ -157,6 +157,16 @@ function presentedClient(req: Request) {
   } catch { return null; }
 }
 
+/** A redirect URI the owner pasted from an AI app's own setup screen (signed in, owner-only). */
+export function ownerRedirect(redirect: string, provider = "other") {
+  try {
+    const u = new URL(redirect);
+    if (redirect.length > 500 || u.protocol !== "https:" || u.username || u.password || u.hash || !u.hostname.includes(".")) return null;
+    if (/^(localhost|\d+\.\d+\.\d+\.\d+)$/.test(u.hostname)) return null;
+    return { provider: ["chatgpt", "claude", "gemini"].includes(provider) ? provider : "other", host: u.host };
+  } catch { return null; }
+}
+
 export function registerMcpAccessRoutes(app: Express) {
   app.use((req, res, next) => {
     if (!PUBLIC_OAUTH.some((p) => req.path === p || req.path.startsWith(p + "/"))) return next();
@@ -243,9 +253,9 @@ export function registerMcpAccessRoutes(app: Express) {
     if (isRateLimited("token:" + client.id, 45)) return oauthError(res, "slow_down", 429);
     const sb = getServiceSupabase();
     if (!sb) return oauthError(res, "temporarily_unavailable", 503);
-    const { data: c, error } = await sb.from(CLIENTS).select("id,redirect_uri,redirect_uris,auth_method,secret_hash,revoked_at").eq("id", client.id).maybeSingle();
+    const { data: c, error } = await sb.from(CLIENTS).select("id,redirect_uri,redirect_uris,auth_method,secret_hash,revoked_at,owner_created").eq("id", client.id).maybeSingle();
     if (error) return oauthError(res, "temporarily_unavailable", 503);
-    if (!c || c.revoked_at || client.method !== c.auth_method || (c.auth_method !== "none" && !safeCompare(sha(client.secret), c.secret_hash || ""))) return oauthError(res, "invalid_client", 401);
+    if (!c || c.revoked_at || (client.method !== c.auth_method && !(c.owner_created && client.method !== "none")) || (c.auth_method !== "none" && !safeCompare(sha(client.secret), c.secret_hash || ""))) return oauthError(res, "invalid_client", 401);
     const grant = value(input.grant_type), code = value(input.code), verifier = value(input.code_verifier), refresh = value(input.refresh_token);
     if (grant !== "authorization_code" && grant !== "refresh_token") return oauthError(res, "unsupported_grant_type");
     const initial = grant === "authorization_code";
@@ -268,6 +278,22 @@ export function registerMcpAccessRoutes(app: Express) {
     const { data, error } = await sb.from(CLIENTS).select(PUBLIC_CLIENT).not("approved_by", "is", null).order("created_at", { ascending: false }).limit(100);
     if (error) return res.status(503).json({ error: "Studio MCP access storage is unavailable." });
     return res.json({ endpoint: mcpAccessOrigin() + "/api/mcp", clients: data, scopes: ACCESS_SCOPES });
+  });
+
+  /** Owner creates a client ID/secret for AI apps that ask for them (Gemini web's manual option). */
+  app.post("/api/studio-os/mcp-access/manual", async (req, res) => {
+    if (!await owner(req, res)) return;
+    const uri = value(req.body?.redirect_uri).trim();
+    const provider = value(req.body?.provider) || "gemini";
+    const target = ownerRedirect(uri, provider);
+    if (!target) return res.status(400).json({ error: "Paste the full https redirect URI from the AI app." });
+    const name = (value(req.body?.name).trim().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 90)) || (target.provider === "gemini" ? "Gemini" : "AI app");
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Studio MCP access is not configured." });
+    const id = nonce(), secret = nonce();
+    const { error } = await sb.from(CLIENTS).insert({ id, name, provider: target.provider, redirect_uri: uri, redirect_uris: [uri], auth_method: "client_secret_post", secret_hash: sha(secret), owner_created: true });
+    if (error) return res.status(503).json({ error: "Studio MCP access storage is unavailable." });
+    return res.status(201).json({ client_id: id, client_secret: secret, redirect_uri: uri, endpoint: mcpAccessOrigin() + "/api/mcp" });
   });
 
   app.patch("/api/studio-os/mcp-access/:id", async (req, res) => {
@@ -305,11 +331,11 @@ export function registerMcpAccessRoutes(app: Express) {
     const { data: r, error } = await sb.from(REQUESTS).select("client_id,state,requested_scopes,redirect_uri").eq("id", id).is("decided_at", null).gt("expires_at", now()).maybeSingle();
     if (error) return res.status(503).json({ error: "Studio MCP access storage is unavailable." });
     if (!r) return res.status(404).json({ error: "This connection request has expired or was already handled." });
-    const c = await sb.from(CLIENTS).select("name,provider,redirect_uri,redirect_uris").eq("id", r.client_id).is("revoked_at", null).maybeSingle();
+    const c = await sb.from(CLIENTS).select("name,provider,redirect_uri,redirect_uris,owner_created").eq("id", r.client_id).is("revoked_at", null).maybeSingle();
     if (c.error) return res.status(503).json({ error: "Studio MCP access storage is unavailable." });
     if (!c.data) return res.status(404).json({ error: "This connection is no longer active." });
     const uri = value(r.redirect_uri);
-    const target = registeredRedirect(c.data, uri) ? mcpAccessRedirect(uri, c.data.name) : null;
+    const target = !registeredRedirect(c.data, uri) ? null : c.data.owner_created ? ownerRedirect(uri, c.data.provider) : mcpAccessRedirect(uri, c.data.name);
     if (!target) return res.status(400).json({ error: "The callback is no longer allowed." });
     if (!decide) return res.json({ id, name: c.data.name, provider: c.data.provider, scopes: r.requested_scopes, default_scopes: DEFAULT_SCOPES.filter((s) => r.requested_scopes.includes(s)), redirect_host: target.host });
     const allow = req.body?.allow;
