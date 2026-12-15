@@ -160,3 +160,17 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 }
 [data-sos-theme=signal] .sos-shell-rail :is(.sos-shell-link-label, p, span) { font-family: var(--deck-sans); }
 [data-sos-theme=signal] .sos-shell-rail p[class*=uppercase] { font-family: var(--deck-mono); letter-spacing: .1em; }
+
+/* ---- motion polish: sliding glow pill on section tabs, softer state blends ---- */
+.deck-card[hidden] { display: none !important; }
+.deck-tab-slide[aria-selected=true] { background: transparent; box-shadow: none; }
+.deck-tab-slide.deck-tab-o[aria-selected=true] { background: transparent; box-shadow: none; }
+.deck-tab-pill { position: absolute; inset: 0; border-radius: inherit; background: var(--deck-acc); box-shadow: 0 0 0 1px var(--deck-acc), 0 6px 22px -6px color-mix(in srgb, var(--deck-acc) 85%, transparent); z-index: 0; }
+.deck-tab-in { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; }
+.deck-tab, .deck-btn, .deck-row, .deck-chip, .deck-asset { transition-duration: .28s; transition-timing-function: cubic-bezier(.22, 1, .36, 1); }
+.deck-btn { transition-property: box-shadow, filter, transform, background-color, color; }
+.deck-tab { transition-property: color, box-shadow, background-color, transform; }
+.deck-tab:active { transform: scale(.97); }
+.deck-asset:hover { transform: translateY(-2px); }
+.deck-card { transition: box-shadow .3s cubic-bezier(.22, 1, .36, 1); }
+@media (prefers-reduced-motion: reduce) { .deck-tab, .deck-btn, .deck-asset, .deck-card { transition: none !important; } .deck-asset:hover { transform: none; } }

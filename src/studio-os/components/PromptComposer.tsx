@@ -497,7 +497,7 @@ export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => 
 };
 
 /* ---------- full composer ---------- */
-export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void; library?: LibItem[]; onChange?: (v: ComposerValue) => void; notice?: React.ReactNode }> = ({ initial, codeLabel, heading, saveLabel, onSave, onCancel, library = [], onChange, notice }) => {
+export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDefaults?: Partial<Record<"image" | "video", Partial<ComposerValue>>>; codeLabel: string; heading: string; saveLabel: string; onSave: (v: ComposerValue) => Promise<void> | void; onCancel: () => void; library?: LibItem[]; onChange?: (v: ComposerValue) => void; notice?: React.ReactNode }> = ({ initial, kindDefaults, codeLabel, heading, saveLabel, onSave, onCancel, library = [], onChange, notice }) => {
   const [v, setV] = useState<ComposerValue>({ title: "", kind: "video", tool: "any", prompt: "", negative: "", model: "seedance_2_5", aspect: "16:9", duration: "5s", resolution: "720p", references: [], mcp: "", ...initial });
   // report every change (the Workspace keeps it as a local draft — nothing is saved until Save)
   const onChangeRef = useRef(onChange);
@@ -663,7 +663,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; codeLa
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="grid lg:grid-cols-[1fr_auto] gap-2.5 items-center">
           <input value={v.title} onChange={(e) => set("title", e.target.value)} placeholder="Title — e.g. Opening wide shot" className={inputCls} style={inputStyle} />
-          <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => ({ ...x, kind: k }))} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
+          <Pills id={`${codeLabel}-kind`} value={v.kind} onChange={(k) => setV((x) => { const kd = kindDefaults?.[k as "image" | "video"]; if (!kd) return { ...x, kind: k }; const s = kd.mcp ? servers.find((y) => y.id === kd.mcp) : undefined; return { ...x, ...kd, kind: k, ...(kd.mcp ? { tool: toolFor(s?.name) } : {}) }; })} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
         </div>
 
         <div className="rounded-2xl p-3 grid grid-cols-[minmax(0,1fr)] gap-2.5" style={{ background: "var(--sos-surface-2)" }}>

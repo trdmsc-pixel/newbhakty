@@ -46,8 +46,12 @@
 .sos-ws-claude-shell[hidden] { display: none; }
 .sos-ws-drawer { width: calc(100% - 24px); }
 .sos-ws-claude-drawer { max-width: 420px; }
-.sos-ws-script-drawer { max-width: 460px; }
-@media (min-width: 1280px) { .sos-ws-script-drawer { max-width: 500px; } }
+.sos-ws-script-drawer { max-width: 420px; }
+/* Desktop: a floating panel inset from the edges, so it never sprawls across the workspace. */
+@media (min-width: 768px) {
+  .sos-ws-script-drawer { top: 12px !important; bottom: 12px !important; right: 12px !important; width: min(420px, calc(100vw - 32px)); border-radius: 18px; border: 1px solid var(--sos-border) !important; overflow: hidden; }
+}
+@media (min-width: 1440px) { .sos-ws-script-drawer { width: 440px; max-width: 440px; } }
 @media (min-width: 1400px) { .sos-ws-tablet-only { display: none; } }
 
 .sos-ws-filter-bar {

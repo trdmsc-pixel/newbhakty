@@ -13,28 +13,48 @@ import { isVideoUrl, type LibItem } from "./MediaLibrary";
 import type { HubAsset } from "./WorkspaceHub";
 import { modelsFor, useMcpCatalog } from "./PromptComposer";
 import { EASE } from "../motion";
+import { DECK_ASPECTS, DECK_DEFAULTS, DECK_RESOLUTIONS, kindDefaults, normalizeDeckPrefs, type DeckKind, type DeckPrefs, type DeckPreset, type GenDefaults } from "../workspacePrefs";
 
 export type DeckSection = "studio" | "files" | "analytics" | "settings";
 
-/* ---------- prefs (localStorage, shared across hook instances) ---------- */
-export interface DeckPreset { id: string; name: string; engine: string; kind: "image" | "video"; model: string; aspect: string; resolution: string }
-export interface DeckPrefs {
-  autoSync: boolean; halos: boolean; autoLock: boolean; motion: boolean;
-  engine: string; kind: "image" | "video"; model: string; aspect: string; resolution: string; presets: DeckPreset[]; preset: string;
-}
-export const DECK_DEFAULTS: DeckPrefs = { autoSync: true, halos: true, autoLock: false, motion: true, engine: "", kind: "video", model: "", aspect: "16:9", resolution: "720p", presets: [], preset: "" };
+/* ---------- prefs: studio-wide in studio_settings.workspace_prefs (MCP-editable), cached locally ---------- */
+export type { DeckPrefs, DeckPreset, GenDefaults } from "../workspacePrefs";
+export { DECK_DEFAULTS } from "../workspacePrefs";
 const KEY = "sos-ws-deck-prefs";
 let cache: DeckPrefs | null = null;
+let rowId: string | null = null;
+let started = false;
 const subs = new Set<() => void>();
+const emit = (p: DeckPrefs) => { cache = p; try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} subs.forEach((f) => f()); };
 const read = (): DeckPrefs => {
   if (cache) return cache;
-  try { cache = { ...DECK_DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { cache = { ...DECK_DEFAULTS }; }
+  try { cache = normalizeDeckPrefs(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { cache = { ...DECK_DEFAULTS }; }
   return cache!;
 };
-export const setDeckPrefs = (p: DeckPrefs) => { cache = p; try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} subs.forEach((f) => f()); };
-export const useDeckPrefs = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read);
-/** Starting values for a new prompt from Settings → Generation matrix. */
-export const composerDefaults = (p: DeckPrefs) => ({ kind: p.kind, aspect: p.aspect, resolution: p.resolution, ...(p.engine ? { mcp: p.engine } : {}), ...(p.model ? { model: p.model } : {}) });
+/** Load the studio's saved settings once, then follow changes made in other tabs or by ChatGPT / Claude. */
+function startSync() {
+  if (started) return; started = true;
+  supabase.from("studio_settings").select("id,workspace_prefs").is("archived_at", null).limit(1).maybeSingle().then(({ data, error }) => {
+    if (error || !data) return; // column not migrated yet: stay on the local copy
+    rowId = data.id;
+    const remote = data.workspace_prefs && Object.keys(data.workspace_prefs).length ? normalizeDeckPrefs(data.workspace_prefs) : null;
+    if (remote) emit(remote);
+    else supabase.from("studio_settings").update({ workspace_prefs: read() }).eq("id", rowId).then(() => {}, () => {});
+    supabase.channel("sos-ws-prefs").on("postgres_changes", { event: "UPDATE", schema: "public", table: "studio_settings", filter: `id=eq.${rowId}` }, (m: any) => {
+      const w = m.new?.workspace_prefs;
+      if (w && JSON.stringify(normalizeDeckPrefs(w)) !== JSON.stringify(cache)) emit(normalizeDeckPrefs(w));
+    }).subscribe();
+  }, () => {});
+}
+export const setDeckPrefs = (p: DeckPrefs) => {
+  const clean = normalizeDeckPrefs(p);
+  emit(clean);
+  if (rowId) supabase.from("studio_settings").update({ workspace_prefs: clean }).eq("id", rowId).then(() => {}, () => {});
+};
+export const useDeckPrefs = () => { startSync(); return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, read); };
+/** Starting values for a new prompt from Settings → Generation matrix (per kind). */
+export const composerDefaults = (p: DeckPrefs) => kindDefaults(p, p.kind);
+export const composerKindDefaults = (p: DeckPrefs) => ({ image: kindDefaults(p, "image"), video: kindDefaults(p, "video") });
 
 const download = (name: string, body: string, type: string) => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -60,8 +80,9 @@ export const DeckTabs: React.FC<{ value: DeckSection; onChange: (s: DeckSection)
   return (
     <div role="tablist" aria-label="Workspace sections" className="flex items-center gap-1.5 overflow-x-auto max-w-full py-1 px-0.5" style={{ scrollbarWidth: "none" }}>
       {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)} className="deck-tab">
-          <span className="deck-n deck-num">{t.n}.</span>{t.icon}<span>{t.label}</span>{t.extra && <span className="deck-n">({t.extra})</span>}
+        <button key={t.id} type="button" role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)} className="deck-tab deck-tab-slide">
+          {value === t.id && <motion.span layoutId="deck-tab-pill" className="deck-tab-pill" transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.8 }} aria-hidden />}
+          <span className="deck-tab-in"><span className="deck-n deck-num">{t.n}.</span>{t.icon}<span>{t.label}</span>{t.extra && <span className="deck-n">({t.extra})</span>}</span>
         </button>
       ))}
     </div>
@@ -492,20 +513,22 @@ export const AnalyticsView: React.FC<{
 };
 
 /* ================= SETTINGS ================= */
-const ASPECTS = ["21:9", "16:9", "9:16", "1:1", "4:3", "3:4"];
-const RESOS = ["480p", "720p", "1080p", "2k", "4k"];
+const ASPECTS = DECK_ASPECTS;
+const RESOS = DECK_RESOLUTIONS;
 export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpPanel: React.ReactNode }> = ({ toast, mcpPanel }) => {
   const saved = useDeckPrefs();
   const { servers, rows } = useMcpCatalog();
   const [d, setD] = useState<DeckPrefs>(saved);
-  const [sec, setSec] = useState("sync");
+  const [sec, setSec] = useState(() => { try { return localStorage.getItem("sos-ws-settings-sec") || "sync"; } catch { return "sync"; } });
   const [ping, setPing] = useState<Record<string, number | "down" | "…">>({});
   const [presetName, setPresetName] = useState("");
   useEffect(() => setD(saved), [saved]);
   const dirty = JSON.stringify(d) !== JSON.stringify(saved);
-  const server = servers.find((s) => s.id === d.engine);
+  const g = d[d.kind];
+  const setG = (patch: Partial<GenDefaults>) => setD({ ...d, [d.kind]: { ...g, ...patch }, preset: "" });
+  const server = servers.find((s) => s.id === g.engine);
   const models = server ? modelsFor(server, rows, d.kind) : [];
-  const model = models.find((m) => m.id === d.model);
+  const model = models.find((m) => m.id === g.model);
   const resos = model?.resolutions?.length ? model.resolutions : RESOS;
   const engineName = (id: string) => servers.find((s) => s.id === id)?.name || "Any MCP";
 
@@ -529,11 +552,11 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
     { id: "mcp", label: "MCP connectors", icon: <Zap className="w-3.5 h-3.5" /> },
     { id: "glow", label: "Glow & halos", icon: <Sparkles className="w-3.5 h-3.5" /> },
   ];
-  const go = (id: string) => { setSec(id); document.getElementById(`deck-set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
-  const applyPreset = (p: DeckPreset) => setD({ ...d, engine: p.engine, kind: p.kind, model: p.model, aspect: p.aspect, resolution: p.resolution, preset: p.id });
+  const go = (id: string) => { setSec(id); try { localStorage.setItem("sos-ws-settings-sec", id); } catch {} };
+  const applyPreset = (p: DeckPreset) => setD({ ...d, kind: p.kind, [p.kind]: { engine: p.engine, model: p.model, aspect: p.aspect, resolution: p.resolution }, preset: p.id });
   const savePreset = () => {
-    const name = presetName.trim() || `${model?.label || engineName(d.engine)} ${d.aspect}`;
-    const p: DeckPreset = { id: Math.random().toString(36).slice(2, 9), name, engine: d.engine, kind: d.kind, model: d.model, aspect: d.aspect, resolution: d.resolution };
+    const name = presetName.trim() || `${d.kind === "image" ? "Image" : "Video"} · ${model?.label || engineName(g.engine)} ${g.aspect}`;
+    const p: DeckPreset = { id: Math.random().toString(36).slice(2, 9), name, kind: d.kind, ...g };
     const next = { ...d, presets: [...d.presets, p], preset: p.id }; setD(next); setDeckPrefs(next); setPresetName(""); toast?.(`Preset “${name}” saved`, "success");
   };
   const curPreset = d.presets.find((p) => p.id === d.preset);
@@ -556,7 +579,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
               <div key={p.id} className="group relative">
                 <button type="button" onClick={() => applyPreset(p)} className="deck-row !block !py-2.5" aria-current={d.preset === p.id}>
                   <p className="text-[13px] font-semibold" style={{ color: d.preset === p.id ? "var(--deck-acc-text)" : "var(--sos-text-1)" }}>{p.name}</p>
-                  <p className="deck-mono text-[11px]" style={{ color: "var(--sos-text-3)" }}>{engineName(p.engine)}{p.model ? ` · ${p.model}` : ""} · {p.aspect} · {p.resolution}</p>
+                  <p className="deck-mono text-[11px]" style={{ color: "var(--sos-text-3)" }}>{p.kind === "image" ? "Image" : "Video"} · {engineName(p.engine)}{p.model ? ` · ${p.model}` : ""} · {p.aspect} · {p.resolution}</p>
                 </button>
                 <button type="button" aria-label={`Delete ${p.name}`} onClick={() => { const next = { ...d, presets: d.presets.filter((x) => x.id !== p.id), preset: d.preset === p.id ? "" : d.preset }; setD(next); setDeckPrefs(next); }}
                   className="absolute top-2 right-2 w-6 h-6 rounded grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ color: "var(--sos-danger-text)" }}><Trash2 className="w-3.5 h-3.5" /></button>
@@ -570,8 +593,9 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
         </aside>
       </div>
 
-      <section className="min-w-0 space-y-4">
-        <div id="deck-set-sync" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.section key={sec} className="min-w-0 space-y-4" initial={d.motion ? { opacity: 0, y: 10, filter: "blur(4px)" } : false} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={d.motion ? { opacity: 0, y: -6, filter: "blur(3px)" } : undefined} transition={{ duration: 0.24, ease: EASE }}>
+        <div id="deck-set-sync" hidden={sec !== "sync"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
             <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Workflow automation</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Switches apply across the whole workspace</p></div>
             <span className="deck-chip g">{saved.autoSync ? "Live" : "Manual"}</span>
@@ -580,29 +604,33 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           <Toggle k="autoLock" title="Auto-lock composition references" body="Files you patch into a prompt from Files are also locked as references, so @image slots stay pickable across revision rounds." />
         </div>
 
-        <div id="deck-set-gen" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-4">
-          <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Default generation matrix</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>New prompts start with these settings — change them per prompt any time.</p></div>
+        <div id="deck-set-gen" hidden={sec !== "gen"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-4">
+          <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Default generation matrix</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Image and video keep separate defaults. New prompts start with the set for their kind — change them per prompt any time.</p></div>
+          <div><p className="deck-cap mb-2">Editing defaults for</p><div className="flex gap-1.5">
+            <Pill on={d.kind === "image"} onClick={() => setD({ ...d, kind: "image" })}><ImageIcon className="w-3.5 h-3.5" /> Image</Pill>
+            <Pill on={d.kind === "video"} onClick={() => setD({ ...d, kind: "video" })}><Film className="w-3.5 h-3.5" /> Video</Pill>
+          </div><p className="text-[11.5px] mt-1.5" style={{ color: "var(--sos-text-3)" }}>The kind selected here is also what a new prompt starts as.</p></div>
+          <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={d.kind} initial={d.motion ? { opacity: 0, x: d.kind === "image" ? -14 : 14, filter: "blur(3px)" } : false} animate={{ opacity: 1, x: 0, filter: "blur(0px)" }} exit={d.motion ? { opacity: 0, x: d.kind === "image" ? 14 : -14, filter: "blur(3px)" } : undefined} transition={{ duration: 0.22, ease: EASE }} className="space-y-4">
           <div><p className="deck-cap mb-2">Primary engine</p><div className="flex flex-wrap gap-1.5">
-            <Pill on={!d.engine} onClick={() => setD({ ...d, engine: "", model: "", preset: "" })}>Any MCP</Pill>
-            {servers.map((s) => <Pill key={s.id} on={d.engine === s.id} onClick={() => setD({ ...d, engine: s.id, model: "", preset: "" })}>{s.name}</Pill>)}
+            <Pill on={!g.engine} onClick={() => setG({ engine: "", model: "" })}>Any MCP</Pill>
+            {servers.map((s) => <Pill key={s.id} on={g.engine === s.id} onClick={() => setG({ engine: s.id, model: "" })}>{s.name}</Pill>)}
           </div></div>
           <div className="grid sm:grid-cols-2 gap-4 pt-3 border-t" style={{ borderColor: "var(--sos-border)" }}>
-            <div><p className="deck-cap mb-2">Kind</p><div className="flex gap-1.5">
-              <Pill on={d.kind === "image"} onClick={() => setD({ ...d, kind: "image", model: "", preset: "" })}><ImageIcon className="w-3.5 h-3.5" /> Image</Pill>
-              <Pill on={d.kind === "video"} onClick={() => setD({ ...d, kind: "video", model: "", preset: "" })}><Film className="w-3.5 h-3.5" /> Video</Pill>
-            </div></div>
             <div><p className="deck-cap mb-2">Model</p>
-              <select className="deck-input !pl-3 appearance-auto" value={d.model} onChange={(e) => setD({ ...d, model: e.target.value, preset: "" })} disabled={!server}>
+              <select className="deck-input !pl-3 appearance-auto" value={g.model} onChange={(e) => setG({ model: e.target.value })} disabled={!server}>
                 <option value="">{server ? "Prompt decides" : "Pick an engine first"}</option>
                 {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </div>
-            <div><p className="deck-cap mb-2">Aspect ratio</p><div className="flex flex-wrap gap-1.5">{ASPECTS.map((a) => <Pill key={a} tone="o" on={d.aspect === a} onClick={() => setD({ ...d, aspect: a, preset: "" })}>{a}</Pill>)}</div></div>
-            <div><p className="deck-cap mb-2">Resolution</p><div className="flex flex-wrap gap-1.5">{resos.map((r) => <Pill key={r} on={d.resolution === r} onClick={() => setD({ ...d, resolution: r, preset: "" })}>{r}</Pill>)}</div></div>
+            <div><p className="deck-cap mb-2">Aspect ratio</p><div className="flex flex-wrap gap-1.5">{ASPECTS.map((a) => <Pill key={a} tone="o" on={g.aspect === a} onClick={() => setG({ aspect: a })}>{a}</Pill>)}</div></div>
+            <div><p className="deck-cap mb-2">Resolution</p><div className="flex flex-wrap gap-1.5">{resos.map((r) => <Pill key={r} on={g.resolution === r} onClick={() => setG({ resolution: r })}>{r}</Pill>)}</div></div>
           </div>
+          </motion.div>
+          </AnimatePresence>
         </div>
 
-        <div id="deck-set-mcp" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-3">
+        <div id="deck-set-mcp" hidden={sec !== "mcp"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connected MCP endpoints ({servers.length})</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Add, edit, pause and sync your generation MCPs.</p></div>
             <button type="button" className="deck-btn" onClick={pingAll} disabled={!servers.length}><Radio className="w-4 h-4" /> Ping all</button>
@@ -624,27 +652,29 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           <div className="pt-1">{mcpPanel}</div>
         </div>
 
-        <div id="deck-set-glow" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
+        <div id="deck-set-glow" hidden={sec !== "glow"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
           <p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Glow &amp; halos</p>
           <Toggle k="halos" title="Status glow & halos" body="Glow on buttons, tabs, chips and status badges across the workspace. Off for a flat, quiet look." />
           <Toggle k="motion" title="Fluid section transitions" body="Animate between Prompt Studio, Files, Analytics and Settings." />
         </div>
-      </section>
+      </motion.section>
+      </AnimatePresence>
 
       <aside className="deck-card p-4 space-y-3 lg:col-span-2 xl:col-span-1 xl:sticky xl:top-4" style={{ boxShadow: "0 0 0 1px color-mix(in srgb, var(--deck-acc) 40%, var(--deck-ln))" }}>
         <div className="flex items-center justify-between"><p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Active config</p><span className={`deck-chip ${dirty ? "o" : "y"}`}>{dirty ? "Unsaved" : "Saved"}</span></div>
         <div className="rounded-[12px] p-3 deck-mono text-[12px] space-y-1.5" style={{ boxShadow: "0 0 0 1px var(--deck-ln)" }}>
-          <p className="font-bold" style={{ color: "var(--deck-acc-text)" }}>{curPreset ? curPreset.name + " · " : ""}{engineName(d.engine)}{d.model ? ` · ${model?.label || d.model}` : ""} · {d.aspect} · {d.resolution}</p>
-          <p style={{ color: "var(--sos-text-2)" }}>{d.kind === "video" ? "Video" : "Image"} · Ref lock: {d.autoLock ? "on" : "off"} · Auto-sync: {d.autoSync ? "on" : "off"}</p>
+          {curPreset && <p className="font-bold" style={{ color: "var(--deck-acc-text)" }}>{curPreset.name}</p>}
+          {(["image", "video"] as DeckKind[]).map((k) => <p key={k} style={{ color: d.kind === k ? "var(--deck-acc-text)" : "var(--sos-text-2)", fontWeight: d.kind === k ? 700 : 400 }}>{k === "image" ? "Image" : "Video"}{d.kind === k ? " ▸" : ""} {engineName(d[k].engine)}{d[k].model ? ` · ${d[k].model}` : ""} · {d[k].aspect} · {d[k].resolution}</p>)}
+          <p style={{ color: "var(--sos-text-2)" }}>Ref lock: {d.autoLock ? "on" : "off"} · Auto-sync: {d.autoSync ? "on" : "off"}</p>
           <p style={{ color: "var(--sos-text-2)" }}>Halos: {d.halos ? "on" : "off"} · Motion: {d.motion ? "on" : "off"}</p>
         </div>
         <button type="button" className="deck-btn y w-full !h-11" disabled={!dirty} onClick={() => { setDeckPrefs(d); toast?.("Settings applied", "success"); }}><Check className="w-4 h-4" /> Apply settings</button>
         <button type="button" className="deck-btn w-full" onClick={() => download(`studio-os-workspace-settings.json`, JSON.stringify({ ...saved, version: 1 }, null, 2), "application/json")}><Download className="w-4 h-4" /> Export settings JSON</button>
         <label className="deck-btn w-full cursor-pointer">Import settings JSON
-          <input type="file" accept="application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const next = { ...DECK_DEFAULTS, ...j }; delete (next as any).version; setD(next); toast?.("Loaded — press Apply to keep it", "info"); } catch { toast?.("That file isn't a settings export", "warn"); } e.target.value = ""; }} />
+          <input type="file" accept="application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const j = JSON.parse(await f.text()); setD(normalizeDeckPrefs(j)); toast?.("Loaded — press Apply to keep it", "info"); } catch { toast?.("That file isn't a settings export", "warn"); } e.target.value = ""; }} />
         </label>
         <button type="button" className="deck-btn w-full" onClick={() => setD({ ...DECK_DEFAULTS, presets: d.presets })}>Reset to defaults</button>
-        <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Saved on this device and used in every theme.</p>
+        <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Saved for the whole studio and used in every theme. ChatGPT and Claude can change these through the Studio OS connector.</p>
       </aside>
     </div>
   );
@@ -655,7 +685,7 @@ export const DeckPane: React.FC<{ id: string; children: React.ReactNode }> = ({ 
   const { motion: on } = useDeckPrefs();
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={id} initial={on ? { opacity: 0, y: 12, filter: "blur(4px)" } : false} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={on ? { opacity: 0, y: -8, filter: "blur(3px)" } : undefined} transition={{ duration: 0.26, ease: EASE }}>
+      <motion.div key={id} initial={on ? { opacity: 0, y: 14, scale: 0.995, filter: "blur(6px)" } : false} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transition: { duration: 0.34, ease: EASE } }} exit={on ? { opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.16, ease: "easeIn" } } : undefined}>
         {children}
       </motion.div>
     </AnimatePresence>

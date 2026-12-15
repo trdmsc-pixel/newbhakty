@@ -36,7 +36,7 @@ import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
-import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
+import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
 import { isVideoUrl } from "../components/MediaLibrary";
 
@@ -557,7 +557,7 @@ export const WorkspaceScreen: React.FC = () => {
         <IconAct label="New prompt" tone="primary" onClick={() => { setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
         {where === "phone" && <IconAct label="MCP connectors" onClick={() => setMcpSheet(true)}><Plug className="w-[18px] h-[18px]" /></IconAct>}
         <div className="sos-ws-drawer-actions" role="group" aria-label="Workspace assistants">
-          {drawerAct("script")}
+          {section === "studio" && drawerAct("script")}
           {drawerAct("claude")}
         </div>
         {where === "tablet" && <IconAct label="Open project" className="hidden lg:grid" onClick={() => openProject(current.id)}><ArrowUpRight className="w-[18px] h-[18px]" /></IconAct>}
@@ -665,7 +665,7 @@ export const WorkspaceScreen: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {current && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
+          {current && section === "studio" && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
           <span className="inline-flex items-center gap-2 h-9 px-3 xl:px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }} title="Prompts Claude writes land here live">
             <span className="sos-live-dot" /><span className="hidden min-[1400px]:inline">Live with Claude</span><span className="min-[1400px]:hidden">Live</span>
           </span>
@@ -838,7 +838,7 @@ export const WorkspaceScreen: React.FC = () => {
                     <AnimatePresence initial={false}>
                       {adding && (
                         <motion.section key="new" initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={library} initial={composerDefaults(deckPrefs)} />
+                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={library} initial={composerDefaults(deckPrefs)} kindDefaults={composerKindDefaults(deckPrefs)} />
                         </motion.section>
                       )}
                     </AnimatePresence>
@@ -910,7 +910,7 @@ export const WorkspaceScreen: React.FC = () => {
       </div>}
       {current && (
         <>
-          <ScriptPanel open={scriptOpen} onClose={() => setScriptOpen(false)} projectId={current.id} projectCode={current.code} episode={scriptEp} series={series}
+          <ScriptPanel open={scriptOpen && section === "studio"} onClose={() => setScriptOpen(false)} projectId={current.id} projectCode={current.code} episode={scriptEp} series={series}
             script={sc.script} loading={sc.loading} onChanged={(s) => sc.setScript(s)}
             prompts={projectAll.filter(inEp).map((p) => ({ id: p.id, code: p.code, title: p.title, script_beat: p.script_beat, script_version: p.script_version, status: p.status, kind: p.kind, tags: p.tags, prompt: p.prompt }))}
             onLink={(m) => { for (const [id, b] of Object.entries(m) as [string, string][]) patch(id, { script_beat: b, script_version: sc.script?.version || null }); }}

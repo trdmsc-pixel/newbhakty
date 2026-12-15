@@ -24,6 +24,8 @@ import { MCP_INVOICE_TOOLS, callMcpInvoices } from "./mcpInvoices.js";
 import { MCP_INVOICE_CONFIG_TOOLS, callMcpInvoiceConfig } from "./mcpInvoiceConfig.js";
 import { MCP_MONEY_VIEW_TOOLS, callMcpMoneyView } from "./mcpMoneyViews.js";
 import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
+import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
+import { normalizeDeckPrefs } from "../../src/studio-os/workspacePrefs.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
 
 /** Link an episode's unlinked shot prompts to its current script's beats (story order + content). */
@@ -680,6 +682,13 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
         return verCache.get(k)!;
       };
       for (const x of list) if (typeof x?.beat === "string" && x.beat.trim()) x._sv = await scriptVer(epOf(x));
+      // Workspace Settings → generation defaults fill in whatever the prompt leaves out, per kind.
+      const prefs = await sb.from("studio_settings").select("workspace_prefs").is("archived_at", null).limit(1).maybeSingle().then((r) => (r.error ? null : normalizeDeckPrefs(r.data?.workspace_prefs)), () => null);
+      const withDefaults = (kind: "image" | "video", s: Record<string, string>) => {
+        const g = prefs?.[kind];
+        if (!g) return s;
+        return { ...(g.model ? { model: g.model } : {}), ...(g.aspect ? { aspect: g.aspect } : {}), ...(g.resolution ? { resolution: g.resolution } : {}), ...s };
+      };
       const rows = list.filter((x: any) => full(x?.prompt) && clean(x?.title, 160)).map((x: any) => ({
         episode: epOf(x),
         script_beat: typeof x.beat === "string" && x.beat.trim() ? x.beat.trim().toUpperCase().slice(0, 12) : null,
@@ -689,7 +698,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
         ref_needs: cleanNeeds(x.attach),
         kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
         negative: clean(x.negative, 2000) || null, tags: Array.isArray(x.tags) ? x.tags.filter((t: any) => typeof t === "string").slice(0, 12) : [],
-        settings: Object.fromEntries(["model", "aspect", "duration", "resolution"].map((k) => [k, clean(x[k], 60)]).filter(([, v]) => v)),
+        settings: withDefaults(x.kind === "video" ? "video" : "image", Object.fromEntries(["model", "aspect", "duration", "resolution"].map((k) => [k, clean(x[k], 60)]).filter(([, v]) => v)) as Record<string, string>),
         position: ++pos, source: "claude", status: "ready",
       }));
       const { data, error } = await sb.from("studio_prompts").insert(rows).select("code, title");
@@ -974,6 +983,17 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   revise_prompt: "workspace.write",
   save_prompt_result: "workspace.write",
   studio_update_internal_asset_description: "workspace.write",
+  get_workspace_settings: "workspace.read",
+  list_workspace_files: "workspace.read",
+  get_workspace_analytics: "workspace.read",
+  ping_mcp_servers: "workspace.read",
+  update_workspace_settings: "workspace.write",
+  manage_workspace_presets: "workspace.write",
+  patch_file_into_prompt: "workspace.write",
+  remove_prompt_reference: "workspace.write",
+  set_file_reference: "workspace.write",
+  add_sample_file: "workspace.write",
+  manage_mcp_server: "workspace.write",
   money_list_accounts: "finance.read",
   money_list_receipts: "finance.read",
   money_list_open_invoices: "finance.read",
@@ -1010,7 +1030,7 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
 });
 export function scopedMcpTools(scopes: readonly string[]) {
   const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
     const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
@@ -1030,13 +1050,14 @@ export async function executeScopedMcpTool(sb: SupabaseClient, name: string, arg
   if (MCP_INVOICE_CONFIG_TOOLS.some((t) => t.name === name)) return callMcpInvoiceConfig(sb, name, args);
   if (MCP_MONEY_VIEW_TOOLS.some((t) => t.name === name)) return callMcpMoneyView(sb, name, args);
   if (MCP_WORKSPACE_TOOLS.some((t) => t.name === name)) return callMcpWorkspace(sb, name, args);
+  if (MCP_DECK_TOOLS.some((t) => t.name === name)) return callMcpDeck(sb, name, args);
   if (isMoneyTool(name)) return callMoneyTool(sb, name, args);
   const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
   return callTool(sb, name, args, label);
 }
 
 const INSTRUCTIONS =
-  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
+  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
 
 /** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
 async function probeMcp(url: string) {
@@ -1103,12 +1124,12 @@ export function registerClaudeMcpRoutes(app: Express) {
         case "ping":
           return reply({});
         case "tools/list":
-          return reply({ tools: [...TOOLS, ...MONEY_TOOLS] });
+          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS] });
         case "tools/call": {
           const name = String(msg.params?.name || "");
           if (!TOOLS.some((t) => t.name === name) && !MONEY_TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
           try {
-            const out = isMoneyTool(name) ? await callMoneyTool(sb, name, msg.params?.arguments || {}) : await callTool(sb, name, msg.params?.arguments || {});
+            const out = isMoneyTool(name) ? await callMoneyTool(sb, name, msg.params?.arguments || {}) : MCP_DECK_TOOLS.some((t) => t.name === name) ? await callMcpDeck(sb, name, msg.params?.arguments || {}) : await callTool(sb, name, msg.params?.arguments || {});
             if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
             return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
           } catch (err: any) {
