@@ -143,3 +143,10 @@ test("owner-pasted redirect URIs: https only, no credentials, fragments or local
     assert.equal(ownerRedirect(bad, "gemini"), null, bad);
   }
 });
+
+test("resource matching tolerates trailing slash and apex host only", async () => {
+  const { resourceOK } = await import("../mcpAccess");
+  const r = "https://www.thechantingstudio.in/api/mcp";
+  for (const ok of [r, r + "/", "https://thechantingstudio.in/api/mcp", "https://www.thechantingstudio.in"]) assert.ok(resourceOK(ok, r), ok);
+  for (const bad of ["https://evil.example/api/mcp", "https://www.thechantingstudio.in/api/other", "http://www.thechantingstudio.in/api/mcp"]) assert.ok(!resourceOK(bad, r), bad);
+});

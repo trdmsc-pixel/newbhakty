@@ -158,6 +158,12 @@ function presentedClient(req: Request) {
 }
 
 /** A redirect URI the owner pasted from an AI app's own setup screen (signed in, owner-only). */
+/** The MCP resource, with or without a trailing slash, on either the www or apex host. */
+export function resourceOK(given: string, resource: string) {
+  const strip = (v: string) => v.replace(/\/+$/, "").replace(/^https:\/\/www\./, "https://");
+  return strip(given) === strip(resource) || strip(given) === strip(resource.replace(/\/api\/mcp$/, ""));
+}
+
 export function ownerRedirect(redirect: string, provider = "other") {
   try {
     const u = new URL(redirect);
@@ -221,17 +227,25 @@ export function registerMcpAccessRoutes(app: Express) {
     const { issuer, resource } = startOptions(req);
     if (isRateLimited("authorize:" + (req.get("x-vercel-ip-address") || req.ip), 45)) return oauthError(res, "slow_down", 429);
     const id = value(req.query.client_id);
-    const uri = value(req.query.redirect_uri);
     const state = value(req.query.state);
     const challenge = value(req.query.code_challenge);
-    if (!CODE_VALUES.test(id) || !uri || !state || state.length > 512) return oauthError(res, "invalid_request");
+    const why = (reason: string, extra: Record<string, unknown> = {}) => {
+      console.warn("[mcp-oauth] authorize rejected", JSON.stringify({ reason, client: id.slice(0, 8), keys: Object.keys(req.query), state_len: state.length, ...extra }));
+      return oauthError(res, "invalid_request");
+    };
+    if (!CODE_VALUES.test(id)) return why("client_id");
+    if (state.length > 4096) return why("state_length");
     const sb = getServiceSupabase();
     if (!sb) return oauthError(res, "temporarily_unavailable", 503);
     const { data: c, error } = await sb.from(CLIENTS).select("id,redirect_uri,redirect_uris,revoked_at").eq("id", id).maybeSingle();
     if (error) return oauthError(res, "temporarily_unavailable", 503);
-    if (!c || !registeredRedirect(c, uri) || c.revoked_at) return oauthError(res, "invalid_request");
-    const resourceGiven = req.query.resource !== undefined;
-    const paramsOk = req.query.response_type === "code" && req.query.code_challenge_method === "S256" && CODE_VALUES.test(challenge) && (!resourceGiven || req.query.resource === resource);
+    if (!c || c.revoked_at) return why(c ? "revoked" : "unknown_client");
+    // OAuth lets a client omit redirect_uri when it registered exactly one.
+    const only = [...new Set([c.redirect_uri, ...(c.redirect_uris || [])].filter(Boolean))];
+    const uri = value(req.query.redirect_uri) || (only.length === 1 ? only[0] : "");
+    if (!uri || !registeredRedirect(c, uri)) return why("redirect_uri", { sent: value(req.query.redirect_uri).slice(0, 200), registered: only.map((r) => r.slice(0, 200)) });
+    const paramsOk = req.query.response_type === "code" && req.query.code_challenge_method === "S256" && CODE_VALUES.test(challenge) && (req.query.resource === undefined || resourceOK(value(req.query.resource), resource));
+    if (!paramsOk) console.warn("[mcp-oauth] authorize params", JSON.stringify({ response_type: req.query.response_type, method: req.query.code_challenge_method, challenge_len: challenge.length, resource: value(req.query.resource).slice(0, 200) }));
     if (!paramsOk) return res.redirect(303, redirectResult(uri, state, { error: "invalid_request" }));
     const requested = req.query.scope === undefined || req.query.scope === "" ? [...ACCESS_SCOPES] : normalizeMcpScopes(value(req.query.scope).split(/\s+/).filter(Boolean));
     if (!requested?.length) return res.redirect(303, redirectResult(uri, state, { error: "invalid_scope" }));
@@ -247,7 +261,7 @@ export function registerMcpAccessRoutes(app: Express) {
     if (!req.is("application/x-www-form-urlencoded")) return oauthError(res, "invalid_request", 415);
     const { resource } = startOptions(req);
     const input = req.body || {};
-    if (input.resource !== undefined && input.resource !== resource) return oauthError(res, "invalid_target");
+    if (input.resource !== undefined && !resourceOK(value(input.resource), resource)) return oauthError(res, "invalid_target");
     const client = presentedClient(req);
     if (!client || !CODE_VALUES.test(client.id)) return oauthError(res, "invalid_client", 401);
     if (isRateLimited("token:" + client.id, 45)) return oauthError(res, "slow_down", 429);
@@ -259,15 +273,20 @@ export function registerMcpAccessRoutes(app: Express) {
     const grant = value(input.grant_type), code = value(input.code), verifier = value(input.code_verifier), refresh = value(input.refresh_token);
     if (grant !== "authorization_code" && grant !== "refresh_token") return oauthError(res, "unsupported_grant_type");
     const initial = grant === "authorization_code";
-    if (initial && (!CODE_VALUES.test(code) || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !registeredRedirect(c, value(input.redirect_uri)))) return oauthError(res, "invalid_grant");
+    const regs = [...new Set([c.redirect_uri, ...(c.redirect_uris || [])].filter(Boolean))];
+    const tokenUri = value(input.redirect_uri) || (regs.length === 1 ? regs[0] : "");
+    if (initial && (!CODE_VALUES.test(code) || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !registeredRedirect(c, tokenUri))) {
+      console.warn("[mcp-oauth] token rejected", JSON.stringify({ code_ok: CODE_VALUES.test(code), verifier_len: verifier.length, redirect_ok: registeredRedirect(c, tokenUri) }));
+      return oauthError(res, "invalid_grant");
+    }
     if (!initial && (!CODE_VALUES.test(refresh) || input.scope !== undefined)) return oauthError(res, "invalid_grant");
     const access = nonce(), nextRefresh = nonce();
     const out = await sb.rpc("studio_mcp_access_exchange", {
-      p_client: c.id, p_resource: resource, p_code: initial ? sha(code) : null, p_challenge: initial ? sha(pkce(verifier) + "\n" + value(input.redirect_uri)) : null,
+      p_client: c.id, p_resource: resource, p_code: initial ? sha(code) : null, p_challenge: initial ? sha(pkce(verifier) + "\n" + tokenUri) : null,
       p_refresh: initial ? null : sha(refresh), p_access_next: sha(access), p_refresh_next: sha(nextRefresh),
     });
     if (out.error) return oauthError(res, "temporarily_unavailable", 503);
-    if (!out.data?.length) return oauthError(res, "invalid_grant");
+    if (!out.data?.length) { console.warn("[mcp-oauth] token exchange found no grant", JSON.stringify({ grant })); return oauthError(res, "invalid_grant"); }
     return res.json({ access_token: access, token_type: "Bearer", expires_in: 900, refresh_token: nextRefresh, scope: out.data.join(" ") });
   });
 
