@@ -2,6 +2,7 @@
 // readable and editable from ChatGPT, Claude and the Studio OS connector.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { applyDefaultsToPending, changedKinds } from '../../src/studio-os/applyDefaults.js';
 import { normalizeDeckPrefs, DECK_ASPECTS, DECK_RESOLUTIONS, type DeckPrefs } from '../../src/studio-os/workspacePrefs.js';
 import { nextKey, type PromptRef } from '../../src/studio-os/prompts/models.js';
 import { logActivity } from '../phase3/studioData.js';
@@ -169,7 +170,12 @@ export async function callMcpDeck(sb: SupabaseClient, name: string, input: unkno
       if (a.resolution) g.resolution = a.resolution;
       next[k] = g;
       next.preset = '';
-      return { updated: true, settings: await savePrefs(sb, row.id, normalizeDeckPrefs(next)) };
+      const clean = normalizeDeckPrefs(next);
+      const saved = await savePrefs(sb, row.id, clean);
+      // New defaults also apply to every prompt not generated yet (all projects and episodes).
+      const kinds = changedKinds(normalizeDeckPrefs(row.prefs), clean);
+      const pending_prompts_updated = kinds.length ? await applyDefaultsToPending(sb, clean, kinds).catch(() => 0) : 0;
+      return { updated: true, settings: saved, pending_prompts_updated, note: 'Prompts already generated keep the settings they were made with.' };
     }
     case 'manage_workspace_presets': {
       const p = presets.safeParse(input); if (!p.success) bad('Pass action (save/apply/delete) and name.');
@@ -186,7 +192,10 @@ export async function callMcpDeck(sb: SupabaseClient, name: string, input: unkno
       if (!hit) bad(`No preset "${pname}". Saved: ${prefs.presets.map((x) => x.name).join(', ') || 'none'}.`);
       if (action === 'apply') {
         const { engine, kind, model, aspect, resolution } = hit!;
-        return { applied: hit!.name, settings: await savePrefs(sb, row.id, normalizeDeckPrefs({ ...prefs, kind, [kind]: { engine, model, aspect, resolution }, preset: hit!.id })) };
+        const clean = normalizeDeckPrefs({ ...prefs, kind, [kind]: { engine, model, aspect, resolution }, preset: hit!.id });
+        const saved = await savePrefs(sb, row.id, clean);
+        const kinds = changedKinds(normalizeDeckPrefs(prefs), clean);
+        return { applied: hit!.name, settings: saved, pending_prompts_updated: kinds.length ? await applyDefaultsToPending(sb, clean, kinds).catch(() => 0) : 0 };
       }
       return { deleted: hit!.name, settings: await savePrefs(sb, row.id, normalizeDeckPrefs({ ...prefs, presets: prefs.presets.filter((x) => x.id !== hit!.id) })) };
     }

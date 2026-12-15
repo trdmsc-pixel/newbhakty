@@ -8,6 +8,7 @@ import {
   Bot, Radio, Search, Settings2, SlidersHorizontal, Sparkles, Trash2, Wand2, X, Zap,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { applyDefaultsToPending, changedKinds } from "../applyDefaults";
 import { nextKey, type PromptRef } from "../prompts/models";
 import { isVideoUrl, type LibItem } from "./MediaLibrary";
 import type { HubAsset } from "./WorkspaceHub";
@@ -677,7 +678,13 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           <p style={{ color: "var(--sos-text-2)" }}>Ref lock: {d.autoLock ? "on" : "off"} · Auto-sync: {d.autoSync ? "on" : "off"}</p>
           <p style={{ color: "var(--sos-text-2)" }}>Halos: {d.halos ? "on" : "off"} · Motion: {d.motion ? "on" : "off"}</p>
         </div>
-        <button type="button" className="deck-btn y w-full !h-11" disabled={!dirty} onClick={() => { setDeckPrefs(d); toast?.("Settings applied", "success"); }}><Check className="w-4 h-4" /> Apply settings</button>
+        <button type="button" className="deck-btn y w-full !h-11" disabled={!dirty} onClick={() => {
+          const kinds = changedKinds(saved, normalizeDeckPrefs(d));
+          setDeckPrefs(d);
+          if (!kinds.length) { toast?.("Settings applied", "success"); return; }
+          toast?.("Settings applied — updating prompts that aren't generated yet…", "success");
+          applyDefaultsToPending(supabase, normalizeDeckPrefs(d), kinds).then((n) => toast?.(n ? `${n} prompt${n === 1 ? "" : "s"} not generated yet now use the new ${kinds.join(" and ")} defaults` : "No prompts waiting to be generated needed a change", "success"), () => toast?.("Couldn't update the waiting prompts", "error"));
+        }}><Check className="w-4 h-4" /> Apply settings</button>
         <button type="button" className="deck-btn w-full" onClick={() => download(`studio-os-workspace-settings.json`, JSON.stringify({ ...saved, version: 1 }, null, 2), "application/json")}><Download className="w-4 h-4" /> Export settings JSON</button>
         <label className="deck-btn w-full cursor-pointer">Import settings JSON
           <input type="file" accept="application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const j = JSON.parse(await f.text()); setD(normalizeDeckPrefs(j)); toast?.("Loaded — press Apply to keep it", "info"); } catch { toast?.("That file isn't a settings export", "warn"); } e.target.value = ""; }} />

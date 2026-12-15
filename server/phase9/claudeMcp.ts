@@ -690,7 +690,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       const withDefaults = (kind: "image" | "video", s: Record<string, string>) => {
         const g = prefs?.[kind];
         if (!g) return s;
-        return { ...(g.model ? { model: g.model } : {}), ...(g.aspect ? { aspect: g.aspect } : {}), ...(g.resolution ? { resolution: g.resolution } : {}), ...s };
+        return { ...(g.engine ? { mcp: g.engine } : {}), ...(g.model ? { model: g.model } : {}), ...(g.aspect ? { aspect: g.aspect } : {}), ...(g.resolution ? { resolution: g.resolution } : {}), ...s };
       };
       const rows = list.filter((x: any) => full(x?.prompt) && clean(x?.title, 160)).map((x: any) => ({
         episode: epOf(x),
