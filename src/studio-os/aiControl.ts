@@ -62,7 +62,7 @@ export function areaForUi(action: string, args: any): AiArea | null {
   if (action === "open_screen") return AI_AREAS.find((a) => a.screen && a.screen === args?.screen) || (args?.screen === "workspace" ? AI_AREAS.find((a) => a.id === "ws.navigate")! : null);
   if (["workspace_tab", "settings_section", "open_project", "open_prompt"].includes(action)) return AI_AREAS.find((a) => a.id === "ws.navigate")!;
   if (action === "new_task") return AI_AREAS.find((a) => a.id === "tasks")!;
-  const id = ({ search: "search", open_copilot: "copilot", open_notifications: "notifications", click: "click", scroll: "click" } as Record<string, string>)[action];
+  const id = ({ search: "search", open_copilot: "copilot", open_notifications: "notifications", click: "click", scroll: "click", select: "click", type: "click" } as Record<string, string>)[action];
   return id ? AI_AREAS.find((a) => a.id === id)! : null;
 }
 

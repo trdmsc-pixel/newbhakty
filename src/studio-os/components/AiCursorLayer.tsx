@@ -54,9 +54,17 @@ function flyChip(from: { x: number; y: number }, to: HTMLElement, color: string)
 interface Live { row: AiEvent; at: number }
 
 /** Point an AI's cursor at an exact element (used by remote clicks): it glides there, then shows a click. */
-export function aiPoint(client: string, el: HTMLElement, click = false) {
-  window.dispatchEvent(new CustomEvent("sos:ai-point", { detail: { client, el, click } }));
+export type AiAct = "click" | "type" | "select" | "scroll" | "read" | "open";
+export function aiPoint(client: string, el: HTMLElement, click = false, label?: string, mode?: AiAct) {
+  window.dispatchEvent(new CustomEvent("sos:ai-point", { detail: { client, el, click, label, mode } }));
 }
+/** What the AI is doing, in words, for the label under its cursor. */
+const ACT_WORD: Record<string, string> = {
+  get_prompt_context: "Reading", list_prompts: "Looking through prompts", get_script: "Reading the script", get_stage_history: "Checking history",
+  list_revision_requests: "Checking fix requests", quote_prompt_generation: "Checking the render", generate_prompt: "Pressing Generate",
+  revise_prompt: "Rewriting", update_prompt: "Editing", patch_file_into_prompt: "Attaching a file", set_file_reference: "Setting a reference",
+  remove_prompt_reference: "Removing a reference", add_prompts: "Adding prompts", update_workspace_settings: "Changing settings", studio_ui: "Using Studio OS",
+};
 const READ_TOOL = /^(get_prompt_context|list_prompts|get_script|get_stage_history|list_revision_requests|quote_prompt_generation)$/;
 const btnByText = (root: HTMLElement, re: RegExp) =>
   [...root.querySelectorAll("button")].find((b) => b.getClientRects().length && re.test(((b.getAttribute("aria-label") || "") + " " + b.innerText).trim())) as HTMLElement | undefined;
@@ -64,6 +72,7 @@ const btnByText = (root: HTMLElement, re: RegExp) =>
 function pickPart(found: HTMLElement, tool: string): { el: HTMLElement; scan?: boolean } {
   if (/^(generate_prompt|quote_prompt_generation)$/.test(tool)) { const b = btnByText(found, /\b(re)?generate\b/i); if (b) return { el: b }; }
   if (/patch_file_into_prompt|set_file_reference|remove_prompt_reference/.test(tool)) { const r = found.querySelector("[data-ai-refs]") as HTMLElement | null; if (r) return { el: r }; }
+  if (tool === "update_prompt") { const m = found.querySelector(".sos-ws-prompt-meta") as HTMLElement | null; if (m) return { el: m }; }
   if (/^(revise_prompt|update_prompt)$/.test(tool) || READ_TOOL.test(tool)) {
     const t = found.querySelector("[data-ai-text]") as HTMLElement | null;
     if (t) return { el: t, scan: true };
@@ -84,16 +93,21 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
   const placed = useRef(false);
   const over = useRef<{ el: HTMLElement; until: number } | null>(null);
   const [clicking, setClicking] = useState(0);
+  const [act, setAct] = useState<{ label?: string; mode?: AiAct; at: number } | null>(null);
+  const bx = useMotionValue(0), by = useMotionValue(-100), bw = useMotionValue(0);
+  const [band, setBand] = useState(false);
+  const [flip, setFlip] = useState(false);
   const clicked = useRef("");
   const t0 = useRef(performance.now());
 
   // Remote clicks: glide to the exact button, then show the press.
   useEffect(() => {
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail as { client: string; el: HTMLElement; click?: boolean };
+      const d = (e as CustomEvent).detail as { client: string; el: HTMLElement; click?: boolean; label?: string; mode?: AiAct };
       if (d.client !== row.client) return;
       over.current = { el: d.el, until: Date.now() + 2600 };
       if (d.click) setClicking((n) => n + 1);
+      if (d.label || d.mode) setAct({ label: (d as any).label, mode: (d as any).mode, at: Date.now() });
     };
     window.addEventListener("sos:ai-point", on);
     return () => window.removeEventListener("sos:ai-point", on);
@@ -106,6 +120,8 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
   // Track the target every frame (it can scroll, re-render or appear after a project switch).
   useEffect(() => {
     let raf = 0;
+    let bandOn = false;
+    let flipRef = false;
     const loop = () => {
       const found = findAiTarget(row);
       if (found !== el.current) {
@@ -120,6 +136,7 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
       if (ov) {
         const r = ov.getBoundingClientRect();
         px = r.left + Math.min(r.width / 2, 40); py = r.top + r.height / 2;
+        if (py < 56 || py > H - 8) { const cy = Math.min(H - EDGE - 30, Math.max(64, py)); angle = py < cy ? -90 : 90; py = cy; }
       } else if (found) {
         const part = pickPart(found, row.tool);
         const r = part.el.getBoundingClientRect();
@@ -130,6 +147,9 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
           const k = ((performance.now() - t0.current) % 3600) / 3600;
           const line = Math.floor(k * Math.max(1, span / 26));
           px = r.left + 24 + ((k * 7) % 1) * Math.min(r.width - 48, 520); py = top + 8 + Math.min(span, line * 26);
+          bx.set(r.left + 8); by.set(py - 4); bw.set(Math.max(0, r.width - 16));
+          const shown = r.bottom > 72 && r.top < H - 30;
+          if (shown !== bandOn) { bandOn = shown; setBand(shown); }
         } else if (part.el !== found) {
           px = r.left + Math.min(r.width / 2, 48); py = r.top + Math.min(r.height / 2, 22);
         } else {
@@ -151,7 +171,8 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
           followed.current = row.id; openAiTarget(row);
         }
       }
-      if (ov) angle = null;
+      if (bandOn && !(found && row.status === "running" && !ov && pickPart(found, row.tool).scan)) { bandOn = false; setBand(false); }
+      const f = px > W - 250; if (f !== flipRef) { flipRef = f; setFlip(f); }
       if (!placed.current) { rx.jump(px); ry.jump(py); sx.jump(px); sy.jump(py); placed.current = true; }
       else if (Math.abs(rx.get() - px) > 0.5 || Math.abs(ry.get() - py) > 0.5) { rx.set(px); ry.set(py); }
       setEdge((a) => (a === angle || (a != null && angle != null && Math.abs(a - angle) < 2) ? a : angle));
@@ -159,14 +180,20 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [row, glow, follow, smooth, t.ring, rx, ry, sx, sy]);
+  }, [row, glow, follow, smooth, t.ring, rx, ry, sx, sy, bx, by, bw]);
+  useEffect(() => { if (!act) return; const id = window.setTimeout(() => setAct(null), 2400); return () => window.clearTimeout(id); }, [act]);
 
   // Leave the target clean when this cursor goes away.
   useEffect(() => () => { if (el.current?.getAttribute("data-ai-state") === "working") setState(el.current, null); }, []);
 
+  const mode: AiAct | undefined = act?.mode || (row.status === "running" ? (READ_TOOL.test(row.tool) ? "read" : /revise_prompt|update_prompt/.test(row.tool) ? "type" : undefined) : undefined);
+  const doing = act?.label || (row.status === "running" ? ACT_WORD[row.tool] : undefined);
+  const idle = row.status === "running" && !el.current && !over.current;
   const Icon = row.status === "running" ? <Loader2 className="w-3 h-3 animate-spin" /> : row.status === "failed" ? <X className="w-3 h-3" /> : <Check className="w-3 h-3" />;
   return (
-    <motion.div className="sos-ai-cursor" data-client={row.client} style={{ x, y, "--ai-ring": t.ring } as any}
+    <>
+    {band && <motion.div className="sos-ai-readband" aria-hidden style={{ x: bx, y: by, width: bw, "--ai-ring": t.ring } as any} />}
+    <motion.div className="sos-ai-cursor" data-client={row.client} data-mode={mode || ""} data-idle={idle ? "" : undefined} data-flip={flip ? "" : undefined} style={{ x, y, "--ai-ring": t.ring } as any}
       initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.35 } }}>
       {edge == null ? (
         <>{clicking > 0 && <span key={clicking} className="sos-ai-click" aria-hidden />}
@@ -179,10 +206,25 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M2 7h9M7.5 3 11.5 7l-4 4" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       )}
-      <span className="sos-ai-tag" data-status={row.status} style={{ background: t.ring }}>
-        {Icon}<b>{t.label}</b><span className="sos-ai-tag-sum">{row.status === "failed" ? "couldn't finish" : row.summary}</span>
+      <span className="sos-ai-stack">
+        <span className="sos-ai-tag" data-status={row.status} style={{ background: t.ring }}>
+          {Icon}<b>{t.label}</b><span className="sos-ai-tag-sum">{row.status === "failed" ? "couldn't finish" : row.summary}</span>
+        </span>
+        <AnimatePresence mode="popLayout">
+          {doing && row.status === "running" && (
+            <motion.span key={doing} className="sos-ai-doing" initial={{ opacity: 0, y: -4, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.94 }} transition={{ duration: 0.2 }}>
+              {mode === "type" ? <span className="sos-ai-keys" aria-hidden><i /><i /><i /></span>
+                : mode === "scroll" ? <span className="sos-ai-wheel" aria-hidden><i /></span>
+                : mode === "read" ? <span className="sos-ai-eye" aria-hidden /> 
+                : mode === "select" ? <span className="sos-ai-caret" aria-hidden>▾</span>
+                : <span className="sos-ai-dot" aria-hidden />}
+              {doing}
+            </motion.span>
+          )}
+        </AnimatePresence>
       </span>
     </motion.div>
+    </>
   );
 };
 
@@ -208,7 +250,8 @@ const AiCursorLayer: React.FC = () => {
       window.setTimeout(() => {
         const target = findAiTarget(row);
         const more = target && btnByText(target, /^show all$/i);
-        if (more) { aiPoint(row.client, more, true); window.setTimeout(() => more.isConnected && more.click(), 520); }
+        const mr = more?.getBoundingClientRect();
+        if (more && mr && mr.top > 60 && mr.bottom < window.innerHeight - 10) { aiPoint(row.client, more, true); window.setTimeout(() => more.isConnected && more.click(), 520); }
       }, 700);
     }
     if (row.status !== "running") {

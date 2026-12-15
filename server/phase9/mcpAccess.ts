@@ -35,7 +35,13 @@ export function mcpAccessRedirect(redirect: string, label: string, trustedRedire
   if (redirect.length > 1000) return null;
   try {
     const u = new URL(redirect);
-    if (u.username || u.password || u.search || u.hash || u.href !== redirect) return null;
+    if (u.username || u.password || u.hash || u.href !== redirect) return null;
+    // Google (Gemini web app and its OAuth relay): any https callback on a Google-owned host.
+    if (u.protocol === "https:" && !u.port && ((u.hostname === "gemini.google.com" && u.pathname.length > 1 && !/%2f|%5c/i.test(u.pathname))
+      || (u.hostname === "oauth-redirect.googleusercontent.com" && !u.search && /^\/(r|a)\/[A-Za-z0-9._~-]{1,500}$/.test(u.pathname)))) {
+      return { provider: "gemini", host: u.host };
+    }
+    if (u.search) return null;
     if (redirect === "https://chatgpt.com/connector_platform_oauth_redirect") return { provider: "chatgpt", host: u.host };
     if (redirect === "https://claude.ai/api/mcp/auth_callback") return { provider: "claude", host: u.host };
     // Google's documented production relay; only a single normalized opaque
@@ -76,6 +82,24 @@ function noStore(res: Response) {
 function oauthError(res: Response, code: string, status = 400) {
   noStore(res);
   return res.status(status).json({ error: code });
+}
+
+/** Browser-based MCP clients (Gemini web app) register and fetch metadata/tokens cross-origin. */
+const PUBLIC_OAUTH = ["/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/api/mcp-oauth/register", "/api/mcp-oauth/token", "/api/mcp"];
+function publicCors(req: Request, res: Response) {
+  const o = req.get("origin");
+  if (!o) return;
+  res.set("Access-Control-Allow-Origin", o).set("Vary", "Origin")
+    .set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    .set("Access-Control-Allow-Headers", "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID")
+    .set("Access-Control-Expose-Headers", "WWW-Authenticate, Mcp-Session-Id")
+    .set("Access-Control-Max-Age", "600");
+}
+
+/** Token and MCP calls are protected by PKCE / bearer tokens; browser AI apps may call them from their own origin. */
+function aiOriginOK(req: Request) {
+  const o = req.get("origin");
+  return !o || o === mcpAccessOrigin() || /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com|chatgpt\.com|openai\.com|claude\.ai)$/i.test(o);
 }
 
 function originOK(req: Request) {
@@ -134,6 +158,12 @@ function presentedClient(req: Request) {
 }
 
 export function registerMcpAccessRoutes(app: Express) {
+  app.use((req, res, next) => {
+    if (!PUBLIC_OAUTH.some((p) => req.path === p || req.path.startsWith(p + "/"))) return next();
+    publicCors(req, res);
+    if (req.method === "OPTIONS") return res.status(204).end();
+    next();
+  });
   app.get(["/.well-known/oauth-protected-resource/api/mcp", "/.well-known/oauth-protected-resource"], (req, res) => {
     const { issuer, resource } = startOptions(req);
     res.json({ resource, resource_name: "Studio OS", authorization_servers: [issuer], bearer_methods_supported: ["header"], scopes_supported: ACCESS_SCOPES });
@@ -150,7 +180,6 @@ export function registerMcpAccessRoutes(app: Express) {
 
   app.post("/api/mcp-oauth/register", async (req, res) => {
     noStore(res);
-    if (!originOK(req)) return oauthError(res, "invalid_request", 403);
     if (isRateLimited("register:" + (req.get("x-vercel-ip-address") || req.ip), 30)) return oauthError(res, "slow_down", 429);
     const data = req.body;
     const name = value(data?.client_name).trim().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 90) || "MCP client";
@@ -159,7 +188,10 @@ export function registerMcpAccessRoutes(app: Express) {
     const allowed = [...new Set(redirects.map(value))];
     const uri = allowed[0];
     const target = mcpAccessRedirect(uri, name);
-    if (!target || allowed.some((r) => mcpAccessRedirect(r, name)?.provider !== target.provider)) return oauthError(res, "invalid_redirect_uri");
+    if (!target || allowed.some((r) => mcpAccessRedirect(r, name)?.provider !== target.provider)) {
+      console.warn("[mcp-oauth] rejected redirect_uris", JSON.stringify({ name, redirects: allowed.map((r) => r.slice(0, 200)) }));
+      return oauthError(res, "invalid_redirect_uri");
+    }
     const method = value(data?.token_endpoint_auth_method) || "client_secret_basic";
     if (!ALLOWED_METHODS.includes(method)) return oauthError(res, "invalid_client_metadata");
     if (data?.grant_types !== undefined && (!Array.isArray(data.grant_types) || !data.grant_types.includes("authorization_code") || data.grant_types.some((g: unknown) => g !== "authorization_code" && g !== "refresh_token"))) return oauthError(res, "invalid_client_metadata");
@@ -201,7 +233,7 @@ export function registerMcpAccessRoutes(app: Express) {
 
   app.post("/api/mcp-oauth/token", express.urlencoded({ extended: false, limit: "8kb", parameterLimit: 10 }), async (req, res) => {
     noStore(res);
-    if (!originOK(req)) return oauthError(res, "invalid_request", 403);
+    if (!aiOriginOK(req)) return oauthError(res, "invalid_request", 403);
     if (!req.is("application/x-www-form-urlencoded")) return oauthError(res, "invalid_request", 415);
     const { resource } = startOptions(req);
     const input = req.body || {};
@@ -296,7 +328,7 @@ export function registerMcpAccessRoutes(app: Express) {
   app.delete("/api/mcp", (_req, res) => res.status(405).set("Allow", "POST").end());
   app.post("/api/mcp", async (req, res) => {
     noStore(res);
-    if (!originOK(req)) return res.status(403).json({ error: "Origin not allowed." });
+    if (!aiOriginOK(req)) return res.status(403).json({ error: "Origin not allowed." });
     const { issuer, resource } = startOptions(req);
     const challenge = (invalid = false) => res.status(401).set("WWW-Authenticate", 'Bearer resource_metadata="' + issuer + '/.well-known/oauth-protected-resource/api/mcp"' + (invalid ? ', error="invalid_token"' : "")).json({ error: "Studio OS authorization required." });
     const presented = extractBearerToken(req);

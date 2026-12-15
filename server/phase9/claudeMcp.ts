@@ -319,13 +319,14 @@ const TOOLS = [
   },
   {
     name: "update_prompt",
-    description: "Update a Workspace prompt by code (e.g. ABC-P3): title, prompt, negative, status or references (replaces the list).",
+    description: "Update a Workspace prompt by code (e.g. ABC-P3): title, prompt, negative, status, references (replaces the list), and its generation settings — engine (which MCP renders it), model, aspect, duration, resolution. This is the same as opening the prompt editor, changing fields and pressing Save; it is saved immediately and the open Studio OS updates live. Prefer this over clicking through the editor with studio_ui.",
     inputSchema: {
       type: "object",
       required: ["prompt_code"],
       properties: {
         prompt_code: str("Prompt code"), title: str("Title"), prompt: str("Prompt text"), negative: str("Negative prompt"),
         status: str("Status", { enum: ["draft", "ready", "generating", "generated", "approved"] }), references: REF_SCHEMA,
+        engine: str("Generation engine: the MCP server that renders it — its id or name as get_workspace_settings / list_mcp_servers show it (e.g. Higgsfield, PixVerse, Magnific, Runway, KREATOR FLOW). Same as picking the engine in the prompt editor; the change is saved."),
         model: str("Studio OS model id, e.g. seedance-2.5"), aspect: str("e.g. 16:9"), duration: str("e.g. 8s"), resolution: str("e.g. 1080p"),
         episode: { type: "integer", minimum: 1, maximum: 500, description: "Series: move the prompt to this episode" },
         tags: { type: "array", items: { type: "string" }, description: "Replaces the tags" },
@@ -735,6 +736,15 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
         } else patch.script_version = null;
       }
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
+      if (typeof a.engine === "string" && a.engine.trim()) {
+        const want = a.engine.trim().toLowerCase().replace(/[\s_-]+/g, "");
+        const { data: servers } = await sb.from("studio_mcp_servers").select("id,name");
+        const srv = ((servers as any[]) || []).find((x) => String(x.id).toLowerCase() === a.engine.trim().toLowerCase() || String(x.name).toLowerCase().replace(/[\s_-]+/g, "") === want)
+          || ((servers as any[]) || []).find((x) => String(x.name).toLowerCase().replace(/[\s_-]+/g, "").includes(want));
+        if (!srv) throw new Error(`No generation engine "${a.engine}". Connected: ${((servers as any[]) || []).map((x) => x.name).join(", ")}`);
+        set.mcp = srv.id;
+        patch.tool = /higgsfield/i.test(srv.name) ? "higgsfield" : /pixverse/i.test(srv.name) ? "pixverse" : "any";
+      }
       if (Object.keys(set).length) {
         const { data: cur } = await sb.from("studio_prompts").select("settings").eq("code", String(a.prompt_code || "").toUpperCase()).maybeSingle();
         patch.settings = { ...((cur as any)?.settings || {}), ...set };

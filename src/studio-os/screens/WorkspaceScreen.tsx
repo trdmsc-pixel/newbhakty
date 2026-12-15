@@ -571,8 +571,21 @@ export const WorkspaceScreen: React.FC = () => {
   const [sheet, setSheet] = useState(false);
   const [mcpSheet, setMcpSheet] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(false);
-  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1400px)").matches);
-  useEffect(() => { const mq = window.matchMedia("(min-width: 1400px)"); const on = () => setWide(mq.matches); mq.addEventListener("change", on); return () => mq.removeEventListener("change", on); }, []);
+  // Horizontal scrollers fade at the edge that has more to scroll (like the episode bar).
+  useEffect(() => {
+    const upd = (el: Element) => {
+      const e = el as HTMLElement;
+      e.toggleAttribute("data-fl", e.scrollLeft > 4);
+      e.toggleAttribute("data-fr", e.scrollLeft + e.clientWidth < e.scrollWidth - 4);
+    };
+    const all = () => document.querySelectorAll(".sos-fade-x").forEach(upd);
+    const onScroll = (ev: Event) => { const t = ev.target as Element; if (t instanceof Element && t.classList.contains("sos-fade-x")) upd(t); };
+    document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", all);
+    const iv = window.setInterval(all, 700);
+    all();
+    return () => { document.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", all); window.clearInterval(iv); };
+  }, []);
   const claudeDrawer = useWorkspaceDrawer(claudeOpen);
   const openScript = () => { setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); };
   const openClaude = () => { setScriptOpen(false); setClaudeOpen(true); };
@@ -706,7 +719,6 @@ export const WorkspaceScreen: React.FC = () => {
             <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>
           </div>
         </div>
-        {wide && <div className="min-w-0 shrink-0">{tabsEl}</div>}
         {/* Tablet: MCPs + projects as one horizontal strip in the header (desktop keeps its left column) */}
         <div className="sos-ws-tablet-only hidden md:flex min-w-0 flex-[2] justify-center">
           <div className="sos-card min-w-0 max-w-full p-1 flex items-center gap-1 !rounded-[18px]">
@@ -714,7 +726,7 @@ export const WorkspaceScreen: React.FC = () => {
               <Plug className="w-4 h-4" /><span className="hidden lg:inline">MCPs</span>
             </button>
             <span className="w-px h-6 mx-0.5 shrink-0" style={{ background: "var(--sos-border)" }} />
-            <div className="min-w-0 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+            <div className="sos-fade-x min-w-0 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
               {list.map((p) => {
                 const on = current?.id === p.id;
                 return (
@@ -736,7 +748,7 @@ export const WorkspaceScreen: React.FC = () => {
           <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
         </div>
       </div>
-        {!wide && <div className="min-w-0">{tabsEl}</div>}
+        <div className="min-w-0">{tabsEl}</div>
       </div>
 
       {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
@@ -863,9 +875,9 @@ export const WorkspaceScreen: React.FC = () => {
                 {series && <EpisodeBar count={epCount} value={ep} onChange={setEp} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
                 {/* Group related controls without combining their independent filter state. */}
                 <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
-                  <div className="sos-ws-filter-tabs"><Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} /></div>
+                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} /></div>
                   {tab === "prompts" && allForProject.length > 0 && (
-                    <div className="sos-ws-categories" role="group" aria-label="Prompt category" data-no-swipe>
+                    <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
                     {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
                       <button key={c.id} type="button" onClick={() => setCat(c.id)} aria-pressed={cat === c.id} className="sos-ws-filter-touch shrink-0 h-8 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
                         style={cat === c.id ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
@@ -1091,7 +1103,7 @@ const PromptPager: React.FC<{
     <div className="space-y-3">
       <div className="sos-card sos-ws-pager flex items-center">
         {view === "pages" && <Arrow d={-1} />}
-        <div ref={strip} className="flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
+        <div ref={strip} className="sos-fade-x flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
           {prompts.map((p, i) => {
             const active = view === "pages" && i === page;
             return (

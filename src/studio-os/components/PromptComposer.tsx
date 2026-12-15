@@ -653,7 +653,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
   );
 
   return (
-    <div data-no-swipe className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
+    <div data-no-swipe data-ai-editor className="sos-card sos-aurora relative overflow-hidden p-4 md:p-5">
       <span className="sos-orb" style={{ width: 200, height: 200, right: -70, top: -90, background: "color-mix(in srgb, var(--sos-primary-fill) 25%, transparent)" }} />
       <div className="flex items-center justify-between mb-3">
         <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{heading} <span className="text-[12px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{codeLabel}</span></h3>

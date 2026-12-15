@@ -35,19 +35,22 @@ const code = z.string().min(2).describe('Prompt code, e.g. JOS-P3.');
 const genIn = z.object({ prompt_code: code, confirm: z.boolean().optional().describe('true only after the user saw the preview (model, settings, references) and said go. Generations spend credits on the generation MCP.') });
 const SCREENS = ['today', 'workspace', 'table', 'mail', 'drive', 'projects', 'client_feedback', 'inquiries', 'clients', 'overview', 'weekly_review', 'invoices', 'money', 'settings'] as const;
 const uiIn = z.object({
-  action: z.enum(['open_screen', 'workspace_tab', 'settings_section', 'open_project', 'open_prompt', 'search', 'new_task', 'open_copilot', 'open_notifications', 'click', 'scroll']),
+  action: z.enum(['open_screen', 'workspace_tab', 'settings_section', 'open_project', 'open_prompt', 'search', 'new_task', 'open_copilot', 'open_notifications', 'click', 'scroll', 'select', 'type']),
   screen: z.enum(SCREENS).optional().describe('open_screen: which screen.'),
   tab: z.enum(['studio', 'files', 'analytics', 'settings']).optional().describe('workspace_tab: Prompt Studio, Files, Analytics or Settings.'),
   section: z.enum(['sync', 'gen', 'mcp', 'glow', 'ai']).optional().describe('settings_section in workspace Settings.'),
   code: z.string().optional().describe('open_project: project code (JOS). open_prompt: prompt code (JOS-P3).'),
-  text: z.string().max(200).optional().describe('search: what to type. click: the visible name of the button or link to press.'),
+  text: z.string().max(4000).optional().describe('search: what to type. click: the visible name of the button or link to press (e.g. Edit, Higgsfield, Save changes). type: the text to put in the field.'),
+  field: z.string().max(80).optional().describe('select / type: the field\'s label or placeholder, e.g. Model, Aspect, Resolution, Duration, Title.'),
+  value: z.string().max(200).optional().describe('select: the option to pick, by its visible text or id (e.g. Seedance 2.5, 16:9, 1080p).'),
+  within: z.string().max(40).optional().describe('Limit click / select / type to one prompt card (its code, e.g. JOS-P51) or to the open prompt editor ("editor"). When the prompt editor is open it is searched first anyway.'),
   to: z.enum(['top', 'bottom']).optional().describe('scroll: where to.'),
 });
 
 export const MCP_CONTROL_TOOLS = [
   tool('quote_prompt_generation', 'Preview what pressing Generate in Prompt Studio would run for one prompt: generation MCP, model, aspect, duration, resolution, references and whether it is already generating. Nothing is sent or charged.', z.object({ prompt_code: code }), true),
   tool('generate_prompt', 'Press Generate for a prompt in Prompt Studio — the same as the owner clicking it. Without confirm: true it only returns the preview. Set the model and settings first with update_prompt (settings) or update_workspace_settings; generations spend credits on the generation MCP account, so show the preview and get a yes first.', genIn, false),
-  tool('studio_ui', "Drive the owner's open Studio OS live: open a screen, switch the workspace tab or Settings section, open a project or prompt, type into search, open New task / Studio Copilot / notifications, scroll, or press a button by its visible name. Works only while Studio OS is open on one of the owner's screens; each kind of action can be switched off by the owner. Destructive buttons (delete, archive, send, issue, pay…) are never pressed.", uiIn, false),
+  tool('studio_ui', "Drive the owner's open Studio OS live: open a screen, switch the workspace tab or Settings section, open a project or prompt, type into search, open New task / Studio Copilot / notifications, scroll, press a button by its visible name, pick an option in a dropdown (select) or fill a text field (type). To edit a prompt on screen: open_prompt, click \"Edit\" within that prompt, click the engine (e.g. \"Higgsfield\") within \"editor\", select Model / Aspect / Resolution, then click the editor's save button (e.g. \"Save changes\"). For plain setting changes update_prompt is faster and saves directly. Works only while Studio OS is open on one of the owner's screens; each kind of action can be switched off by the owner. Destructive buttons (delete, archive, send, issue, pay…) are never pressed.", uiIn, false),
 ];
 
 async function promptByCode(sb: SupabaseClient, c: string) {
@@ -75,7 +78,9 @@ async function runUi(sb: SupabaseClient, label: string, a: z.infer<typeof uiIn>)
   if (a.action === 'workspace_tab') need('tab', 'Pass tab.');
   if (a.action === 'settings_section') need('section', 'Pass section.');
   if (a.action === 'open_project' || a.action === 'open_prompt') need('code', 'Pass code.');
-  if (a.action === 'search' || a.action === 'click') need('text', 'Pass text.');
+  if (a.action === 'search' || a.action === 'click' || a.action === 'type') need('text', 'Pass text.');
+  if (a.action === 'select') { need('field', 'Pass field.'); need('value', 'Pass value.'); }
+  if (a.action === 'type') need('field', 'Pass field.');
   const client = clientOf(label);
   const { data: row, error } = await sb.from('studio_ai_commands').insert({ client, action: a.action, args: a }).select('id').single();
   if (error || !row) bad('Remote control is not set up yet (migration 20261266_studio_ai_commands.sql).');
