@@ -187,11 +187,13 @@ export const WorkspaceScreen: React.FC = () => {
 
   // fresh: true once rows came from the server this visit (cached rows can be stale — never judge "deleted" from them)
   const [fresh, setFresh] = useState(false);
+  const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const load = useCallback(async (quiet = false) => {
     if (!quiet && !promptCache) setLoading(true);
     const { data, error } = await supabase.from("studio_prompts").select("*").is("archived_at", null).order("position").order("created_at");
-    if (!error && data) { setPrompts(data as PromptRow[]); setFresh(true); }
+    if (!error && data) { setPrompts(data as PromptRow[]); setFresh(true); setSyncedAt(Date.now()); }
     setLoading(false);
+    return !error;
   }, []);
   // cached rows show instantly on return; refresh quietly behind them
   useEffect(() => { load(Boolean(promptCache)); }, [load]);
@@ -669,8 +671,7 @@ export const WorkspaceScreen: React.FC = () => {
           <span className="inline-flex items-center gap-2 h-9 px-3 xl:px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }} title="Prompts Claude writes land here live">
             <span className="sos-live-dot" /><span className="hidden min-[1400px]:inline">Live with Claude</span><span className="min-[1400px]:hidden">Live</span>
           </span>
-          <button type="button" onClick={() => load()} aria-label="Refresh" title="Refresh" className="sos-jelly sos-jelly-ghost min-[1400px]:hidden w-9 h-9 grid place-items-center"><RefreshCw className="w-4 h-4" /></button>
-          <span className="hidden min-[1400px]:inline-flex"><Btn icon={<RefreshCw className="w-4 h-4" />} onClick={() => load()} aria-label="Refresh">Refresh</Btn></span>
+          <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
         </div>
       </div>
 
@@ -1628,3 +1629,42 @@ const ArchivedList: React.FC<{ rows: PromptRow[]; onRestore: (r: PromptRow) => v
       ))}
     </div>
   );
+
+/** Refresh with visible status: the icon spins while loading, then confirms ("Refreshed") or reports a failure. */
+const RefreshButton: React.FC<{ onRefresh: () => Promise<boolean>; syncedAt: number | null }> = ({ onRefresh, syncedAt }) => {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "fail">("idle");
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (state !== "done" && state !== "fail") return; const t = setTimeout(() => setState("idle"), 2200); return () => clearTimeout(t); }, [state]);
+  const run = async () => {
+    if (state === "busy") return;
+    setState("busy");
+    const started = Date.now();
+    let ok = false;
+    try { ok = await onRefresh(); } catch { ok = false; }
+    await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started)))); // long enough to see the spin
+    setState(ok ? "done" : "fail");
+  };
+  const ago = syncedAt ? Math.round((Date.now() - syncedAt) / 60000) : null;
+  const when = ago === null ? "" : ago < 1 ? "just now" : `${ago}m ago`;
+  const label = state === "busy" ? "Refreshing…" : state === "done" ? "Refreshed" : state === "fail" ? "Couldn't refresh" : "Refresh";
+  const tone = state === "done" ? "var(--sos-ok-text)" : state === "fail" ? "var(--sos-danger-text)" : undefined;
+  const icon = (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span key={state === "done" ? "ok" : state === "fail" ? "x" : "r"} className="grid place-items-center" initial={{ scale: 0.5, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} exit={{ scale: 0.5, opacity: 0 }} transition={{ duration: 0.18 }}>
+        {state === "done" ? <Check className="w-4 h-4" /> : state === "fail" ? <X className="w-4 h-4" /> : <RefreshCw className={`w-4 h-4 ${state === "busy" ? "sos-spin-refresh" : ""}`} />}
+      </motion.span>
+    </AnimatePresence>
+  );
+  const title = `${label}${when ? ` · last updated ${when}` : ""}`;
+  return (
+    <>
+      <button type="button" onClick={run} aria-label={label} title={title} aria-busy={state === "busy"} className="sos-jelly sos-jelly-ghost min-[1400px]:hidden w-9 h-9 grid place-items-center" style={{ color: tone }}>{icon}</button>
+      <span className="hidden min-[1400px]:inline-flex" title={title} aria-live="polite">
+        <Btn icon={icon} onClick={run} aria-label={label} aria-busy={state === "busy"} style={tone ? { color: tone } : undefined}>
+          <span className="inline-flex items-baseline gap-1.5">{label}{state === "idle" && when && <span className="text-[11px] font-medium opacity-60">· {when}</span>}</span>
+        </Btn>
+      </span>
+    </>
+  );
+};

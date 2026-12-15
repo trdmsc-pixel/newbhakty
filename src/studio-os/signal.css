@@ -174,3 +174,8 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 .deck-asset:hover { transform: translateY(-2px); }
 .deck-card { transition: box-shadow .3s cubic-bezier(.22, 1, .36, 1); }
 @media (prefers-reduced-motion: reduce) { .deck-tab, .deck-btn, .deck-asset, .deck-card { transition: none !important; } .deck-asset:hover { transform: none; } }
+
+/* Refresh: the icon rolls while the workspace reloads. */
+@keyframes sos-spin-refresh { to { transform: rotate(360deg); } }
+.sos-spin-refresh { animation: sos-spin-refresh .7s cubic-bezier(.45, .05, .35, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .sos-spin-refresh { animation-duration: 2s; animation-timing-function: linear; } }
