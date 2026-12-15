@@ -21,6 +21,16 @@ interface Version { id: string; version: number; title: string | null; prompt: s
 /** Claude's revision colour (teal) — distinct from the violet used for "written by Claude". */
 export const CLAUDE_REV = { bg: "color-mix(in srgb, #14B8A6 16%, transparent)", fg: "#0F9F8F", ring: "#14B8A6" };
 
+/** AI clients that write or fix prompts through the Studio OS connector, each with its own label and colour. */
+export const AI_SOURCES: Record<string, { label: string; bg: string; fg: string; ring: string }> = {
+  claude: { label: "Claude", ...CLAUDE_REV },
+  chatgpt: { label: "ChatGPT", bg: "color-mix(in srgb, #10A37F 16%, transparent)", fg: "#0E8C6D", ring: "#10A37F" },
+  gemini: { label: "Gemini", bg: "color-mix(in srgb, #4F7DF3 16%, transparent)", fg: "#3D6AE0", ring: "#4F7DF3" },
+  mcp: { label: "AI", bg: "color-mix(in srgb, #8B5CF6 16%, transparent)", fg: "#7C4DEB", ring: "#8B5CF6" },
+};
+export const aiOf = (src?: string | null) => (src ? AI_SOURCES[src] : undefined);
+export const isAI = (src?: string | null) => !!aiOf(src);
+
 const ago = (d?: string | null) => {
   if (!d) return "";
   const m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
@@ -28,7 +38,7 @@ const ago = (d?: string | null) => {
 };
 /** Claude already pushed a revision after this request was made (covers fixes made with any connector tool). */
 const answered = (x: RevisablePrompt) =>
-  x.revised_by === "claude" && !!x.revised_at && !!x.revision_request?.at && new Date(x.revised_at).getTime() > new Date(x.revision_request.at).getTime();
+  isAI(x.revised_by) && !!x.revised_at && !!x.revision_request?.at && new Date(x.revised_at).getTime() > new Date(x.revision_request.at).getTime();
 export const isWaiting = (x: RevisablePrompt) => x.revision_request?.status === "open" && !answered(x);
 const isFixed = (x: RevisablePrompt) => {
   const r = x.revision_request;
@@ -41,19 +51,20 @@ const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][(n % 100 >= 11 &&
 /* ---------- badge ---------- */
 export const RevisionBadge: React.FC<{ p: RevisablePrompt }> = ({ p }) => {
   const open = isWaiting(p);
+  const ai = aiOf(p.revised_by);
   return (
     <>
       {!!p.revision && p.revision > 0 && (
         <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap"
-          style={p.revised_by === "claude" ? { background: CLAUDE_REV.bg, color: CLAUDE_REV.fg } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-          title={`${ordinal(p.revision)} revision${p.revised_by === "claude" ? " — by Claude" : ""}${p.revised_at ? ` · ${new Date(p.revised_at).toLocaleString()}` : ""}${p.revision_note ? `\n${p.revision_note}` : ""}`}>
-          {p.revised_by === "claude" ? <Bot className="w-3 h-3" /> : <History className="w-3 h-3" />}
-          {ordinal(p.revision)} revision{p.revised_by === "claude" ? " · Claude" : ""}
+          style={ai ? { background: ai.bg, color: ai.fg } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
+          title={`${ai ? `${ai.label} revision ${p.revision}` : `${ordinal(p.revision)} revision`}${p.revised_at ? ` · ${new Date(p.revised_at).toLocaleString()}` : ""}${p.revision_note ? `\n${p.revision_note}` : ""}`}>
+          {ai ? <Bot className="w-3 h-3" /> : <History className="w-3 h-3" />}
+          {ai ? `${ai.label} revision ${p.revision}` : `${ordinal(p.revision)} revision`}
         </span>
       )}
       {open && (
         <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} title={p.revision_request?.feedback}>
-          <Clock3 className="w-3 h-3" /> Waiting on Claude
+          <Clock3 className="w-3 h-3" /> Waiting on AI fix
         </span>
       )}
     </>
@@ -122,7 +133,7 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
     const ver = versions.find((x) => x.version === v);
     onShow(v == null || v === latest ? null : ver?.prompt || null, ver?.negative);
   };
-  const label = (v: Version) => `v${v.version} · ${v.version === 1 ? "Original" : v.source === "claude" ? "Claude" : "Edited"} · ${ago(v.created_at)}${v.version === latest ? " (current)" : ""}`;
+  const label = (v: Version) => `v${v.version} · ${v.version === 1 ? "Original" : aiOf(v.source) ? `${aiOf(v.source)!.label} revision` : "Edited"} · ${ago(v.created_at)}${v.version === latest ? " (current)" : ""}`;
   const viewing = sel != null && sel !== latest ? versions.find((x) => x.version === sel) : null;
 
   return (
@@ -152,14 +163,14 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
               <button type="button" disabled={pair <= 0} onClick={() => setPair((x) => x - 1)} className="p-1.5 rounded-full disabled:opacity-30" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Earlier pair"><ChevronLeft className="w-4 h-4" /></button>
               <p className="flex-1 text-center text-[12px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
                 v{a.version} <span style={{ color: "var(--sos-text-3)" }}>→</span> v{b.version}
-                <span className="ml-2 font-normal" style={{ color: b.source === "claude" ? CLAUDE_REV.fg : "var(--sos-text-3)" }}>{b.source === "claude" ? "by Claude" : b.version === 1 ? "original" : "edited in Studio OS"} · {ago(b.created_at)}</span>
+                <span className="ml-2 font-normal" style={{ color: aiOf(b.source)?.fg || "var(--sos-text-3)" }}>{aiOf(b.source) ? `by ${aiOf(b.source)!.label}` : b.version === 1 ? "original" : "edited in Studio OS"} · {ago(b.created_at)}</span>
               </p>
               <button type="button" disabled={pair >= versions.length - 2} onClick={() => setPair((x) => x + 1)} className="p-1.5 rounded-full disabled:opacity-30" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Later pair"><ChevronRight className="w-4 h-4" /></button>
             </div>
             {(b.note || b.feedback) && (
-              <div className="mt-2 rounded-xl px-3 py-2 text-[12px] space-y-0.5" style={{ background: b.source === "claude" ? CLAUDE_REV.bg : "var(--sos-surface-2)" }}>
+              <div className="mt-2 rounded-xl px-3 py-2 text-[12px] space-y-0.5" style={{ background: aiOf(b.source)?.bg || "var(--sos-surface-2)" }}>
                 {b.feedback && <p style={{ color: "var(--sos-text-2)" }}><b>Your notes:</b> {b.feedback}</p>}
-                {b.note && <p style={{ color: b.source === "claude" ? CLAUDE_REV.fg : "var(--sos-text-2)" }}><b>{b.source === "claude" ? "Claude's fix:" : "Change:"}</b> {b.note}</p>}
+                {b.note && <p style={{ color: aiOf(b.source)?.fg || "var(--sos-text-2)" }}><b>{aiOf(b.source) ? `${aiOf(b.source)!.label}'s fix:` : "Change:"}</b> {b.note}</p>}
               </div>
             )}
             <div data-no-swipe className="sos-diff-box mt-2 rounded-xl p-3 pb-4 max-h-[340px] overflow-y-auto sos-scroll-thin break-words" style={{ background: "var(--sos-surface-2)", overscrollBehavior: "contain" }}>
@@ -241,7 +252,7 @@ export const FixWithClaude: React.FC<{
       <p className="mt-2 text-[10.5px]" style={{ color: "var(--sos-text-3)" }}>The fix arrives here live as a new version, marked in teal with its revision number. Every version stays in the card's history.</p>
       {waiting.length > 0 && (
         <div className="mt-3 pt-3 border-t space-y-1.5" style={{ borderColor: "var(--sos-border)" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Waiting on Claude</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Waiting on an AI fix</p>
           {waiting.map((w) => (
             <div key={w.id} className="flex items-center gap-2 text-[12px]">
               <button type="button" onClick={() => setFocusId(w.id)} className="min-w-0 flex-1 text-left truncate" style={{ color: "var(--sos-text-1)" }} title={w.revision_request?.feedback}><b className="sos-tabular">{w.code}</b> · {w.revision_request?.feedback}</button>
@@ -255,13 +266,13 @@ export const FixWithClaude: React.FC<{
         {fixed.length > 0 && (
           <motion.div key="fixed" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25, ease: EASE }} className="overflow-hidden">
             <div className={`${waiting.length ? "mt-2.5" : "mt-3 pt-3 border-t"} space-y-1.5`} style={{ borderColor: "var(--sos-border)" }}>
-              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: CLAUDE_REV.fg }}>Fixed by Claude</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Fixed</p>
               <AnimatePresence initial={false}>
                 {fixed.map((w) => (
                   <motion.div key={w.id} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.2, ease: EASE }} className="flex items-center gap-2 text-[12px]">
-                    <span className="w-4 h-4 rounded-full grid place-items-center shrink-0 text-white" style={{ background: CLAUDE_REV.ring }}><Check className="w-3 h-3" /></span>
+                    <span className="w-4 h-4 rounded-full grid place-items-center shrink-0 text-white" style={{ background: (aiOf(w.revised_by) || AI_SOURCES.claude).ring }}><Check className="w-3 h-3" /></span>
                     <button type="button" onClick={() => setFocusId(w.id)} className="min-w-0 flex-1 text-left truncate line-through decoration-1" style={{ color: "var(--sos-text-2)", textDecorationColor: "var(--sos-text-3)" }} title={w.revision_note || w.revision_request?.feedback}><b className="sos-tabular no-underline" style={{ color: "var(--sos-text-1)" }}>{w.code}</b> · {w.revision_request?.feedback}</button>
-                    <span className="shrink-0 text-[11px] font-semibold" style={{ color: CLAUDE_REV.fg }}>{w.revision ? `${ordinal(w.revision)} rev` : "Fixed"} · {ago(w.revision_request?.done_at || w.revised_at)}</span>
+                    <span className="shrink-0 text-[11px] font-semibold" style={{ color: (aiOf(w.revised_by) || AI_SOURCES.claude).fg }}>{aiOf(w.revised_by) ? `${aiOf(w.revised_by)!.label} rev ${w.revision || ""}`.trim() : w.revision ? `${ordinal(w.revision)} rev` : "Fixed"} · {ago(w.revision_request?.done_at || w.revised_at)}</span>
                     <button type="button" onClick={() => onRequest(w.id, { ...(w.revision_request as RevisionRequest), status: "seen" })} className="p-0.5 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label={`Dismiss ${w.code}`}><X className="w-3.5 h-3.5" /></button>
                   </motion.div>
                 ))}

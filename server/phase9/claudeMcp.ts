@@ -463,6 +463,8 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
   const ctx = await loadStudioCtx(sb);
   const byCode = (code: string) => ctx.projects.find((p) => p.code.toUpperCase() === String(code || "").toUpperCase());
   const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName, entityType, entityId, action });
+  // Which AI client is acting: stored on prompts and revisions so the panel can say "ChatGPT revision 2".
+  const aiSource = ({ claude: "claude", chatgpt: "chatgpt", gemini: "gemini" } as Record<string, string>)[actorName.toLowerCase().replace(/\s+/g, "")] || "mcp";
 
   switch (name) {
     case "get_studio_overview":
@@ -699,7 +701,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
         kind: x.kind === "video" ? "video" : "image", tool: ["higgsfield", "pixverse"].includes(x.tool) ? x.tool : "any",
         negative: clean(x.negative, 2000) || null, tags: Array.isArray(x.tags) ? x.tags.filter((t: any) => typeof t === "string").slice(0, 12) : [],
         settings: withDefaults(x.kind === "video" ? "video" : "image", Object.fromEntries(["model", "aspect", "duration", "resolution"].map((k) => [k, clean(x[k], 60)]).filter(([, v]) => v)) as Record<string, string>),
-        position: ++pos, source: "claude", status: "ready",
+        position: ++pos, source: aiSource, status: "ready",
       }));
       const { data, error } = await sb.from("studio_prompts").insert(rows).select("code, title");
       if (error) throw new Error(error.message);
@@ -736,8 +738,8 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
         patch.settings = { ...((cur as any)?.settings || {}), ...set };
       }
       if (!Object.keys(patch).length) throw new Error("Nothing to update");
-      // A text change from Claude is a Claude revision (versioned by the database trigger).
-      if (patch.prompt || patch.negative) Object.assign(patch, { revised_at: new Date().toISOString(), revised_by: "claude", revision_note: "Updated by Claude" });
+      // A text change from an AI client is that client's revision (versioned by the database trigger).
+      if (patch.prompt || patch.negative) Object.assign(patch, { revised_at: new Date().toISOString(), revised_by: aiSource, revision_note: `Updated by ${actorName}` });
       const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) throw new Error(`No prompt ${a.prompt_code}`);
@@ -866,12 +868,12 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       const code = String(a.prompt_code || "").toUpperCase();
       const text = typeof a.prompt === "string" ? a.prompt.trim() : "";
       if (!text) throw new Error("prompt is required");
-      const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : "Revised by Claude";
+      const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : `Revised by ${actorName}`;
       const { data: cur } = await sb.from("studio_prompts").select("id, project_id, settings, revision_request, prompt, negative").eq("code", code).is("archived_at", null).maybeSingle();
       if (!cur) throw new Error(`No prompt ${code}`);
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
       const patch: Record<string, unknown> = {
-        prompt: text, status: "ready", revised_at: new Date().toISOString(), revised_by: "claude", revision_note: note,
+        prompt: text, status: "ready", revised_at: new Date().toISOString(), revised_by: aiSource, revision_note: note,
         ...(typeof a.negative === "string" ? { negative: a.negative.trim() || null } : {}),
         ...(typeof a.title === "string" && a.title.trim() ? { title: a.title.trim().slice(0, 160) } : {}),
         ...(Object.keys(set).length ? { settings: { ...((cur as any).settings || {}), ...set } } : {}),

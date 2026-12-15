@@ -31,7 +31,7 @@ import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptPanel, useScript } from "../components/ScriptPanel";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, useGenPercent } from "../components/GenProgress";
-import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, type RevisionRequest } from "../components/PromptRevisions";
+import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, aiOf, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
@@ -1262,7 +1262,7 @@ const PromptCard: React.FC<{
       initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
       transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
       className="sos-card p-3.5 sm:p-4 md:p-5 group"
-      style={p.revised_by === "claude" && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${CLAUDE_REV.ring}, 0 10px 30px -18px ${CLAUDE_REV.ring}` } : undefined}
+      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
     >
       <div className="sos-ws-prompt-card">
       <div className="sos-ws-prompt-heading">
@@ -1272,7 +1272,7 @@ const PromptCard: React.FC<{
         <h3 className="sos-ws-prompt-title">{p.title}</h3>
         <div className="sos-ws-prompt-identifiers">
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
-            {p.source === "claude" && <Chip bg="var(--sos-soft-grad)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> Claude</Chip>}
+            {aiOf(p.source) && <Chip bg="var(--sos-soft-grad)" fg="var(--sos-primary)"><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</Chip>}
             <RevisionBadge p={p} />
             <BeatChip beat={p.script_beat} beats={beats} onShow={onShowBeat}
               stale={!!p.script_beat && (p.script_version || 0) < scriptVersion && !!(beats.find((b) => b.id === p.script_beat) as any)?.changed}
@@ -1308,8 +1308,8 @@ const PromptCard: React.FC<{
       {refs.length > 0 && <div className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact /></div>}
       {(
         <>
-        {p.revised_by === "claude" && p.revision_note && !shown && (
-          <p className="mt-3 text-[12px] rounded-xl px-3 py-2 inline-flex items-start gap-1.5" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span><b>Claude's fix:</b> {p.revision_note}</span></p>
+        {aiOf(p.revised_by) && p.revision_note && !shown && (
+          <p className="mt-3 text-[12px] rounded-xl px-3 py-2 inline-flex items-start gap-1.5" style={{ background: aiOf(p.revised_by)!.bg, color: aiOf(p.revised_by)!.fg }}><Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span><b>{aiOf(p.revised_by)!.label} revision {p.revision} · fix:</b> {p.revision_note}</span></p>
         )}
         <div className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute top-2.5 right-2.5" />
