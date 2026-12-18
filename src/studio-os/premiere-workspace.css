@@ -1,0 +1,12 @@
+.sos-premiere { min-height:100dvh; }
+.sos-premiere-panel { width:100%; min-height:100dvh; padding:8px 12px 20px; }
+.sos-premiere-account { display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-bottom:6px; color:var(--sos-text-2); font-size:12px; }
+.sos-premiere .sos-workspace-wide { max-width:none; width:100%; margin:0; }
+.sos-premiere-toasts { position:fixed; z-index:90; right:12px; bottom:12px; max-width:calc(100% - 24px); pointer-events:none; }
+.sos-premiere-toasts>div { margin-top:6px; padding:9px 12px; color:var(--sos-text-1); background:var(--sos-surface); border:1px solid var(--sos-border); border-radius:10px; }
+.sos-premiere-signin { background:#24252b; min-height:100dvh; padding:20px; display:grid; place-items:center; color:#fafafa; }
+.sos-premiere-signin form { color:inherit; background:#303139; width:min(100%,360px); padding:20px; border-radius:12px; display:grid; gap:12px; }
+.sos-premiere-signin h1 { font-size:21px; }
+.sos-premiere-signin label { display:grid; gap:4px; }
+.sos-premiere-signin input { padding:7px 9px; border:1px solid #676978; border-radius:6px; background:#24252b; color:white; }
+.sos-premiere-signin button { justify-self:start; padding:7px 12px; background:#6453d1; border-radius:7px; }

@@ -275,7 +275,7 @@ function loadInitialState(): PersistedState {
   return getSeedState();
 }
 
-export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOnly?: boolean }> = ({ children, workspaceOnly = false }) => {
   const [state, setState] = useState<PersistedState>(loadInitialState);
   const stateRef = useRef<PersistedState>(state);
   stateRef.current = state;
@@ -504,6 +504,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Browser / phone back button moves between Studio OS screens.
   const fromPop = useRef(false);
   useEffect(() => {
+    if (workspaceOnly) return;
     const onPop = (e: PopStateEvent) => {
       const st = e.state as { sosRoute?: StudioRoute; pid?: string | null } | null;
       const fromUrl = routeFromPath(window.location.pathname);
@@ -522,6 +523,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    if (workspaceOnly) return;
     if (fromPop.current) {
       fromPop.current = false;
       return;
@@ -532,7 +534,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     window.history.pushState({ sosRoute: route, pid }, "", pathForRoute(route, pid));
     // A new screen starts at the top instead of inheriting the last screen's scroll position.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [route, selectedProjectId]);
+  }, [route, selectedProjectId, workspaceOnly]);
 
   const [projectFocus, setProjectFocus] = useState<(ProjectFocus & { n: number }) | null>(null);
   const openProject = useCallback((projectId: string, opts?: ProjectFocus) => {

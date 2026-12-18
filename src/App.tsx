@@ -8,6 +8,7 @@ import { supabase, isSupabaseConfigured } from "./lib/supabase";
 
 // Code-split heavy administrative and client-portal bundles
 const AdminPanel = lazy(() => import("./components/AdminPanel"));
+const PremiereWorkspaceApp = lazy(() => import("./studio-os/PremiereWorkspaceApp"));
 const StudioOSApp = lazy(() => import("./studio-os/StudioOSApp"));
 const PortalApp = lazy(() => import("./portal/PortalApp"));
 
@@ -93,6 +94,11 @@ function AppContent() {
   };
 
   // Route Dispatcher
+  // The Premiere panel has its own entry point, not a hidden StudioOSApp sidebar.
+  if (path === "/studio-os/workspace" && typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("premiere") === "1") {
+    return <Suspense fallback={<div role="status">Opening Premiere Workspace…</div>}><PremiereWorkspaceApp /></Suspense>;
+  }
   if (path === "/privacy" || hash === "#privacy") {
     return <LegalPage type="privacy" onBack={() => navigate("/")} />;
   }

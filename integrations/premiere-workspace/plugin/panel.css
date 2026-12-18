@@ -1,0 +1,8 @@
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;color:#eee;background:#1c1d21;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column}header{padding:10px 12px;background:#23242a;border-bottom:1px solid #41414a;flex-shrink:0}strong{font-size:15px}#project,#status{margin:5px 0;color:#c5c6cf}button{border:1px solid #5b5d6b;border-radius:5px;background:#343540;color:#fff;padding:5px 8px;margin-right:4px}button:disabled{opacity:.4}.actions{display:flex;flex-wrap:wrap}#tray{display:flex;flex-wrap:wrap;max-height:120px;overflow:auto}.tile{margin:3px 5px 3px 0;padding:7px;border:1px solid #8e86dc;border-radius:6px;cursor:grab;color:#eee;background:#383451}webview{width:100%;flex:1;min-height:150px}
+
+header{display:flex;flex-direction:column;align-items:stretch;width:100%}
+header>label{display:flex;flex-direction:row;align-items:center;font-size:11px}
+.actions{flex-direction:row;justify-content:flex-start}
+button{font-size:11px;padding:3px 5px}
+webview{visibility:hidden}
+webview.is-app-ready{visibility:visible}

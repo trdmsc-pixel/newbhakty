@@ -95,16 +95,7 @@ import "./prism.css";
 import "./signal.css";
 import { AiPresence } from "./components/AiPresence";
 
-const OWNER_EMAILS = new Set([
-  "shyam@thechantingstudio.in",
-  "studio@thechantingstudio.in",
-  "accounts@thechantingstudio.in",
-]);
-
-function isOwnerEmail(email?: string | null): boolean {
-  if (!email) return false;
-  return OWNER_EMAILS.has(email.trim().toLowerCase());
-}
+import { isOwnerEmail } from "./studioAccess";
 
 const MobileThemeRow: React.FC = () => {
   const ref = React.useRef<HTMLButtonElement>(null);

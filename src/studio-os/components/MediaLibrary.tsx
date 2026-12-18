@@ -1,3 +1,4 @@
+import { PrepareForPremiere } from "../premiereBridge";
 /**
  * Generated media — the results of prompt generations, shown as a gallery on each prompt card,
  * as a project-wide Media tab, and as a reference shelf inside the composer.
@@ -251,7 +252,10 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
   const refIdx = items.map((x) => !!x.ref).lastIndexOf(true);
   const defIdx = refIdx >= 0 ? refIdx : items.length - 1;
   const countRef = React.useRef(items.length);
-  useEffect(() => { if (countRef.current > 0 && items.length > countRef.current) setCur(items.length - 1); countRef.current = items.length; }, [items.length]);
+  const initialUrls = React.useRef(new Set(items.map((i) => i.url)));
+  const justArrived = items.length > countRef.current ? items[items.length - 1]?.url : undefined;
+  const [newest, setNewest] = useState<string | undefined>();
+  useEffect(() => { if (justArrived) { setCur(items.length - 1); setNewest(justArrived); } countRef.current = items.length; }, [items.length, justArrived]);
   const shownIdx = cur == null || cur >= items.length ? defIdx : cur;
   const shownUrl = items[shownIdx]?.url;
   useEffect(() => { if (stage && items[shownIdx]) onShow?.(items[shownIdx], shownIdx === items.length - 1); }, [shownUrl, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -283,6 +287,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
               {stage.meta && <span className="sos-ws-stage-meta">{stage.meta}</span>}
               {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{stage.approveLabel || "Approve to Hub"}</button>}
+              <React.Fragment key={it.url}><PrepareForPremiere url={it.url} name={fileName(it, `${it.promptCode}-${it.index + 1}`)} video={isVideoUrl(it.url,it.kind)} isNew={!initialUrls.current.has(it.url) && (justArrived === it.url || newest === it.url)} /></React.Fragment>
               <span className="sos-ws-stage-tools">
                 <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
                 <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`), it.original_drive_url); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>

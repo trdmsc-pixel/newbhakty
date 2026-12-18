@@ -1,3 +1,4 @@
+import { PremiereProject, usePremiereLinkedWorkspace } from "../premiereBridge";
 /**
  * Workspace — where the actual production work happens.
  * Left: clients → projects (with prompt + open-task counts).
@@ -182,8 +183,8 @@ const persistPrompts = (rows: PromptRow[]) => {
   }, 1500);
 };
 
-export const WorkspaceScreen: React.FC = () => {
-  const { projects, clients, tasks, openProject, toggleTaskDone, pushToast, isOwner } = useStudioOS() as any;
+export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspaceOnly = false }) => {
+  const { projects, clients, tasks, openProject: openStudioProject, toggleTaskDone, pushToast, isOwner } = useStudioOS() as any;
   const { copied, copy } = useCopy();
   const [prompts, setPromptsRaw] = useState<PromptRow[]>(() => promptCache || []);
   const [loading, setLoading] = useState(() => !promptCache);
@@ -300,9 +301,19 @@ export const WorkspaceScreen: React.FC = () => {
     return (clients || []).filter((c: any) => ids.has(c.id));
   }, [allProjects, clients]);
 
+  const choosePremiereProject = useCallback((id: string) => {
+    if (allProjects.some((p) => p.id === id)) setProjectId(id);
+  }, [allProjects]);
+  usePremiereLinkedWorkspace(choosePremiereProject);
   const current = allProjects.find((p) => p.id === projectId) || list[0] || null;
   useEffect(() => { if (current) try { localStorage.setItem("sos-workspace-project", current.id); } catch { /* */ } }, [current]);
   // Series: prompts belong to episodes. The episode tab scopes everything in the centre column.
+  const openProject = (id: string, options?: {tab?:string; focus?:string}) => {
+    if (!workspaceOnly) return openStudioProject(id,options);
+    setProjectId(id);
+    if (options?.tab === "assets") setTab("media");
+    else if (options?.focus) setTab("tasks");
+  };
   const currentId = current?.id;
   const projectAll = useMemo(() => currentId ? prompts.filter((p) => p.project_id === currentId) : [], [prompts, currentId]);
   const epCount = useMemo(() => projectAll.reduce((max, p) => Math.max(max, p.episode || 0), current?.episode_count || 0), [current?.episode_count, projectAll]);
@@ -749,6 +760,7 @@ export const WorkspaceScreen: React.FC = () => {
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const tabsEl = <DeckTabs value={section} onChange={(v) => startTransition(() => setSection(v))} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
   return (
+    <PremiereProject id={current?.id} code={current?.code}>
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
       <div className={`flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
@@ -1046,6 +1058,7 @@ export const WorkspaceScreen: React.FC = () => {
         </>
       )}
     </div>
+    </PremiereProject>
   );
 };
 
