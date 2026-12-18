@@ -22,7 +22,7 @@ import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../pro
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
-import { MediaTab, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { MediaTab, ResultHero, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
@@ -1364,8 +1364,18 @@ const PromptCard: React.FC<{
   const model = modelById(p.settings?.model);
   const refs = p.references || [];
 
+  const mine = library.filter((it) => it.promptId === p.id);
+  const heroItem = mine.length ? mine[mine.length - 1] : null;
+  const chips = (
+    <>
+      {tool && <Chip bg="color-mix(in srgb, var(--sos-accent-2) 13%, var(--sos-surface-2))" fg="var(--sos-text-1)">{tool.label}</Chip>}
+      {p.settings?.model && p.settings.model !== "any" && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-text-1)">{modelName(String(p.settings.model))}</Chip>}
+      {settingsLine(p.settings) && <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-1)">{settingsLine(p.settings)}</Chip>}
+      {(p.tags || []).slice(0, 4).map((t) => <Chip key={t} bg="transparent" fg="var(--sos-text-3)">#{t}</Chip>)}
+    </>
+  );
   return (
-    <motion.article id={`prompt-${p.id}`} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
+    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
       initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
       transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
       className="sos-card p-3.5 sm:p-4 md:p-5 group"
@@ -1402,17 +1412,17 @@ const PromptCard: React.FC<{
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
       </div>
-      <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">
-        {tool && <Chip bg="color-mix(in srgb, var(--sos-accent-2) 13%, var(--sos-surface-2))" fg="var(--sos-text-1)">{tool.label}</Chip>}
-        {p.settings?.model && p.settings.model !== "any" && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-text-1)">{modelName(String(p.settings.model))}</Chip>}
-        {settingsLine(p.settings) && <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-1)">{settingsLine(p.settings)}</Chip>}
-        {(p.tags || []).slice(0, 4).map((t) => <Chip key={t} bg="transparent" fg="var(--sos-text-3)">#{t}</Chip>)}
-      </div>
+      {refs.length === 0 && <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">{chips}</div>}
 
       </div>
 
       {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact /></div>}
+      {heroItem && (
+        <ResultHero it={heroItem} aspect={p.settings?.aspect} title={p.title}
+          meta={<>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</>}
+          onOpen={() => document.getElementById(`results-${p.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+      )}
+      {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact aside={chips} /></div>}
       {(
         <>
         {aiOf(p.revised_by) && p.revision_note && !shown && (
@@ -1436,11 +1446,11 @@ const PromptCard: React.FC<{
       <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
 
       {results.length > 0 && (
-        <ResultsGallery
+        <div id={`results-${p.id}`}><ResultsGallery
           items={library.filter((it) => it.promptId === p.id)}
           aspect={p.settings?.aspect}
           onUpdate={onUpdateResult} onRemove={onRemoveResult}
-        />
+        /></div>
       )}
 
       {results.length > 0 && onApprove && (

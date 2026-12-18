@@ -355,7 +355,7 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
-export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false }) => {
+export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside }) => {
   const [adding, setAdding] = useState<RefType | null>(null);
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -394,8 +394,9 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
           );
         })}
         <span className="text-[11.5px] sos-tabular" style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
-          {model.total != null ? `${u.total}/${model.total} total · ` : ""}{model.label}{!model.verified ? " (check limits)" : ""}
+          {model.total != null ? `${u.total}/${model.total} total · ` : ""}{aside ? "" : model.label}{!model.verified ? (aside ? "check limits" : " (check limits)") : ""}
         </span>
+        {aside && <div className="sos-ws-ref-aside">{aside}</div>}
       </div>
 
       <AnimatePresence initial={false}>

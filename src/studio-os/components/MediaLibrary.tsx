@@ -303,3 +303,44 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
     </div>
   );
 };
+
+/** Supabase-hosted files: never streamed just for a preview (storage egress). */
+const onSupabase = (u?: string) => !!u && /\.supabase\.co\/storage\//i.test(u);
+
+/**
+ * The latest result as a cinematic hero, with the card's title over it.
+ * Images reuse the gallery thumbnail's exact URL (one download, then cache). Videos play only from a free source —
+ * the published compressed preview or the provider's own link — and only while on screen; a video stored only in
+ * Supabase shows its poster and is never streamed here.
+ */
+export const ResultHero: React.FC<{ it: MediaResult; aspect?: string; title: React.ReactNode; meta?: React.ReactNode; onOpen?: () => void }> = ({ it, aspect, title, meta, onOpen }) => {
+  const video = isVideoUrl(it.url, it.kind);
+  const prev = video ? studioVideoPreview(it.url) : undefined;
+  const src = prev?.url || (video && !onSupabase(it.url) ? it.url : undefined);
+  const poster = prev?.poster || (it.thumb && it.thumb !== it.url ? it.thumb : undefined);
+  const ref = React.useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || typeof IntersectionObserver === "undefined") return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !reduce) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.35 });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [src]);
+  return (
+    <div className="sos-ws-hero" style={{ aspectRatio: aspectCss(aspect) }}>
+      {video ? (
+        src ? <video ref={ref} key={src} src={src} poster={poster} muted loop playsInline preload="metadata" className="sos-ws-hero-media" />
+          : <VideoPoster thumb={poster} className="sos-ws-hero-media" />
+      ) : (
+        <img src={it.thumb || it.url} alt={it.label || ""} loading="lazy" decoding="async" className="sos-ws-hero-media" />
+      )}
+      <span aria-hidden className="sos-ws-hero-scrim" />
+      {onOpen && <button type="button" onClick={onOpen} className="absolute inset-0 z-[1]" aria-label="Open the results" />}
+      <div className="sos-ws-hero-foot">
+        <h3 className="sos-ws-hero-title">{title}</h3>
+        {meta && <span className="sos-ws-hero-meta">{meta}</span>}
+      </div>
+    </div>
+  );
+};
