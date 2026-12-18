@@ -22,7 +22,7 @@ import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../pro
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
-import { MediaTab, ResultHero, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { MediaTab, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
@@ -1391,14 +1391,7 @@ const PromptCard: React.FC<{
       {(p.tags || []).slice(0, 4).map((t) => <Chip key={t} bg="transparent" fg="var(--sos-text-3)">#{t}</Chip>)}
     </>
   );
-  return (
-    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
-      initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
-      transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
-      className="sos-card p-3.5 sm:p-4 md:p-5 group"
-      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
-    >
-      <div className="sos-ws-prompt-card">
+  const heading = (
       <div className="sos-ws-prompt-heading">
         <span className="sos-ws-prompt-icon w-10 h-10 rounded-xl place-items-center shrink-0" style={p.kind === "video" ? { background: "var(--sos-soft-grad)", color: "var(--sos-brand)" } : { background: "linear-gradient(135deg,#FFF2E2,#FFE7EC)", color: "#C2410C" }}>
           {p.kind === "video" ? <Film className="w-[18px] h-[18px]" /> : <ImageIcon className="w-[18px] h-[18px]" />}
@@ -1429,18 +1422,28 @@ const PromptCard: React.FC<{
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
       </div>
-      {refs.length === 0 && <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">{chips}</div>}
+  );
+  return (
+    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
+      initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
+      transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
+      className="sos-card p-3.5 sm:p-4 md:p-5 group"
+      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
+    >
+      <div className="sos-ws-prompt-card">
+      {!heroItem && heading}
+      {refs.length === 0 && !heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">{chips}</div>}
 
       </div>
 
       {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       {heroItem && (
-        <ResultHero it={heroItem} aspect={p.settings?.aspect} title={p.title}
-          meta={<>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</>}
-          onOpen={() => document.getElementById(`results-${p.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult}
+          stage={{ top: heading, title: p.title, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
       {/* Live generation sits with the preview, not at the bottom of the card. */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
+      {refs.length === 0 && heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">{chips}</div>}
       {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact aside={chips} /></div>}
       {(
         <>
@@ -1463,7 +1466,7 @@ const PromptCard: React.FC<{
       )}
 
 
-      {results.length > 0 && (
+      {results.length > 0 && !heroItem && (
         <div id={`results-${p.id}`}><ResultsGallery
           items={library.filter((it) => it.promptId === p.id)}
           aspect={p.settings?.aspect}

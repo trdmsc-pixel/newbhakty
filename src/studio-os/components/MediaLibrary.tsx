@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Play, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
@@ -213,10 +213,67 @@ export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex:
 };
 
 /** Results on a prompt card. */
-export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void }> = ({ items, aspect, onUpdate, onRemove }) => {
+/** A title that fits: smaller as it grows, at most two lines, breaking cleanly at _ and / in long names. */
+const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
+  if (typeof title !== "string") return <h3 className="sos-ws-stage-title">{title}</h3>;
+  const n = title.length;
+  const size = n <= 36 ? "l" : n <= 64 ? "m" : "s";
+  const soft = title.replace(/([_/·|])/g, "$1\u200b");
+  return <h3 className="sos-ws-stage-title" data-size={size} title={title}>{soft}</h3>;
+};
+
+/** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
+export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode }
+
+export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage }> = ({ items, aspect, onUpdate, onRemove, stage }) => {
   const [open, setOpen] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [cur, setCur] = useState<number | null>(null);
   if (!items.length) return null;
   const wide = /^(21:9|16:9|2:1|3:2)$/.test(aspect || "16:9");
+  if (stage) {
+    const n = items.length;
+    // newest first; a new result arriving moves the stage to it
+    const last = cur == null || cur >= n ? n - 1 : cur;
+    const it = items[last];
+    const step = (d: number) => setCur((last + d + n) % n);
+    return (
+      <div className="sos-ws-stage-wrap">
+        <figure className="sos-ws-stage group/tile" onClick={() => setOpen(last)}>
+          <div className="sos-ws-stage-top" onClick={(e) => e.stopPropagation()}>{stage.top}</div>
+          <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(aspect || it.aspect) }}>
+            <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal /></motion.div></AnimatePresence>
+          <span aria-hidden className="sos-ws-stage-scrim" />
+          {isVideoUrl(it.url, it.kind) && <button type="button" className="sos-ws-stage-play" onClick={(e) => { e.stopPropagation(); setOpen(last); }} aria-label="Play the video"><Play className="w-5 h-5 fill-current" /></button>}
+          {n > 1 && (
+            <>
+              <button type="button" data-no-swipe className="sos-ws-stage-arrow is-prev" onClick={(e) => { e.stopPropagation(); step(-1); }} aria-label="Previous result"><ChevronLeft className="w-5 h-5" /></button>
+              <button type="button" data-no-swipe className="sos-ws-stage-arrow is-next" onClick={(e) => { e.stopPropagation(); step(1); }} aria-label="Next result"><ChevronRight className="w-5 h-5" /></button>
+              <div className="sos-ws-stage-dots" onClick={(e) => e.stopPropagation()} data-no-swipe>
+                <span className="sos-tabular">{last + 1} / {n}</span>
+                {n <= 12 && items.map((_, i) => <button key={i} type="button" aria-label={`Result ${i + 1}`} aria-current={i === last} onClick={() => setCur(i)} className="sos-ws-stage-dot" />)}
+              </div>
+            </>
+          )}
+          </div>
+          <div className="sos-ws-stage-foot">
+            <StageTitle title={stage.title} />
+            <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
+              {stage.meta && <span className="sos-ws-stage-meta">{stage.meta}</span>}
+              <span className="sos-ws-stage-tools">
+                {it.ref && <span className="h-7 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(16,185,129,.92)" }}><BookmarkCheck className="w-3 h-3" /> Reference</span>}
+                <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
+                <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`), it.original_drive_url); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>
+                <IconBtn label="View" onClick={() => setOpen(last)}><Maximize2 className="w-4 h-4" /></IconBtn>
+              </span>
+            </div>
+          </div>
+        </figure>
+
+        <AnimatePresence>{open != null && <MediaLightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onUpdate={onUpdate} onRemove={(x) => { onRemove(x); setOpen(null); }} />}</AnimatePresence>
+      </div>
+    );
+  }
   return (
     <div className="mt-3">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 mb-2">
@@ -299,47 +356,6 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
             </button>
           );
         })}
-      </div>
-    </div>
-  );
-};
-
-/** Supabase-hosted files: never streamed just for a preview (storage egress). */
-const onSupabase = (u?: string) => !!u && /\.supabase\.co\/storage\//i.test(u);
-
-/**
- * The latest result as a cinematic hero, with the card's title over it.
- * Images reuse the gallery thumbnail's exact URL (one download, then cache). Videos play only from a free source —
- * the published compressed preview or the provider's own link — and only while on screen; a video stored only in
- * Supabase shows its poster and is never streamed here.
- */
-export const ResultHero: React.FC<{ it: MediaResult; aspect?: string; title: React.ReactNode; meta?: React.ReactNode; onOpen?: () => void }> = ({ it, aspect, title, meta, onOpen }) => {
-  const video = isVideoUrl(it.url, it.kind);
-  const prev = video ? studioVideoPreview(it.url) : undefined;
-  const src = prev?.url || (video && !onSupabase(it.url) ? it.url : undefined);
-  const poster = prev?.poster || (it.thumb && it.thumb !== it.url ? it.thumb : undefined);
-  const ref = React.useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const v = ref.current;
-    if (!v || typeof IntersectionObserver === "undefined") return;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !reduce) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.35 });
-    io.observe(v);
-    return () => io.disconnect();
-  }, [src]);
-  return (
-    <div className="sos-ws-hero" style={{ aspectRatio: aspectCss(aspect) }}>
-      {video ? (
-        src ? <video ref={ref} key={src} src={src} poster={poster} muted loop playsInline preload="metadata" className="sos-ws-hero-media" />
-          : <VideoPoster thumb={poster} className="sos-ws-hero-media" />
-      ) : (
-        <img src={it.thumb || it.url} alt={it.label || ""} loading="lazy" decoding="async" className="sos-ws-hero-media" />
-      )}
-      <span aria-hidden className="sos-ws-hero-scrim" />
-      {onOpen && <button type="button" onClick={onOpen} className="absolute inset-0 z-[1]" aria-label="Open the results" />}
-      <div className="sos-ws-hero-foot">
-        <h3 className="sos-ws-hero-title">{title}</h3>
-        {meta && <span className="sos-ws-hero-meta">{meta}</span>}
       </div>
     </div>
   );
