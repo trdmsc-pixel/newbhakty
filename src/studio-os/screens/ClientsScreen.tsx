@@ -152,6 +152,9 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
             )}
             {a.live && (
               <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => a.onEditContact(ct.client_id, ct)} className={smallBtn} style={softStyle} aria-label={`Edit ${ct.name}`}>
+                  <Pencil className="w-3 h-3" /> {ct.email ? "Edit" : "Add email"}
+                </button>
                 <button type="button" onClick={() => a.onLogin(ct)} className={smallBtn} style={softStyle}>
                   <KeyRound className="w-3 h-3" /> {ct.portal_login_id && ct.is_portal_user ? "Reset password" : "Create portal login"}
                 </button>

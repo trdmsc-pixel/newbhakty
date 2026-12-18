@@ -190,7 +190,7 @@ export interface ApproveSource { id: string; code: string; title: string; tags?:
 export const ApproveToHub: React.FC<{
   open: boolean; onClose: () => void; p: ApproveSource; projectCode: string; episodeCount: number; assets: HubAsset[]; gates: Gate[];
   portalReady: boolean; initialIndex?: number;
-  onDone: (msg: string, asset?: { id: string; name: string }) => void;
+  onDone: (msg: string, asset?: { id: string; name: string; index: number; url: string; sent: boolean }) => void;
 }> = ({ open, onClose, p, projectCode, episodeCount, assets, gates, portalReady, initialIndex, onDone }) => {
   const results = p.results || [];
   const [pick, setPick] = useState<number>(initialIndex ?? Math.max(0, results.length - 1));
@@ -200,6 +200,18 @@ export const ApproveToHub: React.FC<{
   const [eps, setEps] = useState<number[]>(p.episode ? [p.episode] : []);
   const [gate, setGate] = useState<string>("");
   const [share, setShare] = useState<"hub" | "notify" | "quiet">("hub");
+  const [hasEmail, setHasEmail] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!open || !supabase) return;
+    let off = false;
+    (async () => {
+      const { data: pr } = await supabase.from("studio_projects").select("client_id").eq("id", p.project_id).maybeSingle();
+      if (!pr?.client_id) { if (!off) setHasEmail(false); return; }
+      const { data: cs } = await supabase.from("studio_client_contacts").select("email").eq("client_id", pr.client_id).eq("is_portal_user", true).is("archived_at", null);
+      if (!off) setHasEmail((cs || []).some((c: any) => /@/.test(String(c.email || ""))));
+    })();
+    return () => { off = true; };
+  }, [open, p.project_id]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -256,7 +268,7 @@ export const ApproveToHub: React.FC<{
       }
       onDone(
         share === "hub" ? `${name.trim()} v${v} is in the Creative Hub` : share === "quiet" ? `${name.trim()} v${v} shared with the client quietly` : `${name.trim()} v${v} sent to the client for approval`,
-        { id: id!, name: name.trim() },
+        { id: id!, name: name.trim(), index: pick, url: r.url, sent: share !== "hub" },
       );
       onClose();
     } catch (e: any) {
@@ -344,12 +356,12 @@ export const ApproveToHub: React.FC<{
                     ["notify", <Mail key="m" className="w-4 h-4" />, "Send to client for approval", "Shows in their portal + an email"],
                     ["quiet", <Send key="s" className="w-4 h-4" />, "Share quietly for approval", "Shows in their portal notifications, no email"],
                   ] as const).map(([id, icon, label, sub]) => {
-                    const on = share === id; const blocked = id !== "hub" && !portalReady;
+                    const on = share === id; const noEmail = id === "notify" && hasEmail === false; const blocked = (id !== "hub" && !portalReady) || noEmail;
                     return (
                       <button key={id} type="button" disabled={blocked} onClick={() => setShare(id)} className="relative text-left rounded-2xl px-3 py-2.5 flex items-center gap-2.5 disabled:opacity-45 transition-colors"
                         style={{ background: on ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", boxShadow: on ? "inset 0 0 0 1.5px var(--sos-primary)" : "none" }}>
                         <span style={{ color: on ? "var(--sos-primary)" : "var(--sos-text-2)" }}>{icon}</span>
-                        <span className="min-w-0 flex-1"><span className="block text-[12.5px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{label}</span><span className="block text-[11px]" style={{ color: "var(--sos-text-3)" }}>{blocked ? "Turn on this project's client portal first" : sub}</span></span>
+                        <span className="min-w-0 flex-1"><span className="block text-[12.5px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{label}</span><span className="block text-[11px]" style={{ color: "var(--sos-text-3)" }}>{noEmail ? "No client email on file — add it in Clients → contact, then send" : blocked ? "Turn on this project's client portal first" : sub}</span></span>
                         {on && <Check className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />}
                       </button>
                     );

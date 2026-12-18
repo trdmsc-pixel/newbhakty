@@ -13,7 +13,7 @@ import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
-  Infinity as InfinityIcon, Moon, ScrollText, Plug,
+  Infinity as InfinityIcon, Moon, ScrollText, Plug, Send, Layers,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
@@ -866,7 +866,10 @@ export const WorkspaceScreen: React.FC = () => {
                   return ap ? (
                     <ApproveToHub open={!!ap} onClose={() => setApproveFor(null)} p={ap} projectCode={current.code} episodeCount={series ? epCount : 0}
                       assets={hub.assets} gates={hub.gates} portalReady={!!current.portal_visible} initialIndex={approveFor?.index}
-                      onDone={(msg, a) => { hub.reload(); if (ap.status !== "approved") patch(ap.id, { status: "approved" }); pushToast?.(msg, "success", a ? { label: "Open in Hub", onClick: () => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` }) } : undefined); }} />
+                      onDone={(msg, a) => {
+                        hub.reload();
+                        const results = a ? (ap.results || []).map((r, i) => (i === a.index && r.url === a.url ? { ...r, hub_asset_id: a.id } : r)) : undefined;
+                        if (ap.status !== "approved" || results) patch(ap.id, { ...(ap.status !== "approved" ? { status: "approved" } : {}), ...(results ? { results } : {}) }); pushToast?.(msg, "success", a ? { label: "Open in Hub", onClick: () => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` }) } : undefined); }} />
                   ) : null;
                 })()}
       {section !== "studio" && current && (
@@ -1378,7 +1381,7 @@ const PromptCard: React.FC<{
   const [tagsOpen, setTagsOpen] = useState(false);
   const [shownRes, setShownRes] = useState<{ it: LibItem; latest: boolean } | null>(null);
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "swap"; key: string } | null>(null);
-  const mine = library.filter((it) => it.promptId === p.id);
+  const mine = useMemo(() => library.filter((it) => it.promptId === p.id).sort((a, b) => a.index - b.index), [library, p.id]);
   // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
   const genLive = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
   const startCount = React.useRef<number | null>(null);
@@ -1500,7 +1503,12 @@ const PromptCard: React.FC<{
       {genShow && gen && <GenStage gen={gen} kind={p.kind === "image" ? "image" : "video"} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
-          stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
+          stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+            const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
+            if (!a) return null;
+            const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
+            return <button type="button" className={`sos-ws-mark ${st.cls}`} onClick={() => onOpenHub?.(a)} title={`${a.name} — open in the Creative Hub`}>{a.portal_visible ? <Send className="w-3 h-3" /> : <Layers className="w-3 h-3" />}{st.label}</button>;
+          }, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>

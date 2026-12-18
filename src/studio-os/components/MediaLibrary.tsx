@@ -12,7 +12,7 @@ import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
 
-export interface MediaResult { url: string; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
+export interface MediaResult { url: string; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean; hub_asset_id?: string }
 export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; aspect?: string }
 
 export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
@@ -241,24 +241,26 @@ const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode; onApprove?: (it: LibItem) => void; approveLabel?: string }
+export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode; onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
 
 export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow }) => {
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [cur, setCur] = useState<number | null>(null);
-  // A new result always takes the stage.
+  // Opens on the locked reference (else the newest); a result arriving later takes the stage.
+  const refIdx = items.map((x) => !!x.ref).lastIndexOf(true);
+  const defIdx = refIdx >= 0 ? refIdx : items.length - 1;
   const countRef = React.useRef(items.length);
-  useEffect(() => { if (items.length > countRef.current) setCur(null); countRef.current = items.length; }, [items.length]);
-  const shownIdx = cur == null || cur >= items.length ? items.length - 1 : cur;
+  useEffect(() => { if (countRef.current > 0 && items.length > countRef.current) setCur(items.length - 1); countRef.current = items.length; }, [items.length]);
+  const shownIdx = cur == null || cur >= items.length ? defIdx : cur;
   const shownUrl = items[shownIdx]?.url;
   useEffect(() => { if (stage && items[shownIdx]) onShow?.(items[shownIdx], shownIdx === items.length - 1); }, [shownUrl, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!items.length) return null;
   const wide = /^(21:9|16:9|2:1|3:2)$/.test(aspect || "16:9");
   if (stage) {
     const n = items.length;
-    // newest first; a new result arriving moves the stage to it
-    const last = cur == null || cur >= n ? n - 1 : cur;
+    const last = shownIdx;
+    const badge = stage.badge?.(items[last]);
     const it = items[last];
     const step = (d: number) => setCur((last + d + n) % n);
     return (
@@ -268,16 +270,11 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
           <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(aspect || it.aspect), ["--ws-ar-n" as any]: aspectNum(aspect || it.aspect) }}>
             <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal /></motion.div></AnimatePresence>
           <span aria-hidden className="sos-ws-stage-scrim" />
-          {n > 1 && last === n - 1 && <span className="sos-ws-stage-latest">Latest</span>}
           {isVideoUrl(it.url, it.kind) && <button type="button" className="sos-ws-stage-play" onClick={(e) => { e.stopPropagation(); setOpen(last); }} aria-label="Play the video"><Play className="w-5 h-5 fill-current" /></button>}
           {n > 1 && (
             <>
               <button type="button" data-no-swipe className="sos-ws-stage-arrow is-prev" onClick={(e) => { e.stopPropagation(); step(-1); }} aria-label="Previous result"><ChevronLeft className="w-5 h-5" /></button>
               <button type="button" data-no-swipe className="sos-ws-stage-arrow is-next" onClick={(e) => { e.stopPropagation(); step(1); }} aria-label="Next result"><ChevronRight className="w-5 h-5" /></button>
-              <div className="sos-ws-stage-dots" onClick={(e) => e.stopPropagation()} data-no-swipe>
-                <span className="sos-tabular">{last + 1} / {n}</span>
-                {n <= 12 && items.map((_, i) => <button key={i} type="button" aria-label={`Result ${i + 1}`} aria-current={i === last} onClick={() => setCur(i)} className="sos-ws-stage-dot" />)}
-              </div>
             </>
           )}
           </div>
@@ -287,7 +284,6 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
               {stage.meta && <span className="sos-ws-stage-meta">{stage.meta}</span>}
               {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{stage.approveLabel || "Approve to Hub"}</button>}
               <span className="sos-ws-stage-tools">
-                {it.ref && <span className="h-7 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(16,185,129,.92)" }}><BookmarkCheck className="w-3 h-3" /> Reference</span>}
                 <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
                 <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`), it.original_drive_url); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>
                 <IconBtn label="View" onClick={() => setOpen(last)}><Maximize2 className="w-4 h-4" /></IconBtn>
@@ -295,6 +291,21 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
             </div>
           </div>
         </figure>
+        {(n > 1 || it.ref || badge) && (
+          <div className="sos-ws-stage-bar" data-no-swipe>
+            {n > 1 && (
+              <span className="sos-ws-stage-dots">
+                <span className="sos-tabular">{last + 1} / {n}</span>
+                {n <= 12 && items.map((x, i) => <button key={i} type="button" aria-label={`Result ${i + 1}${x.ref ? " (reference)" : ""}`} aria-current={i === last} data-ref={x.ref || undefined} onClick={() => setCur(i)} className="sos-ws-stage-dot" />)}
+              </span>
+            )}
+            <span className="sos-ws-stage-marks">
+              {n > 1 && last === n - 1 && <span className="sos-ws-mark is-latest">Latest</span>}
+              {it.ref && <span className="sos-ws-mark is-ref"><BookmarkCheck className="w-3 h-3" /> Reference</span>}
+              {badge}
+            </span>
+          </div>
+        )}
 
         <AnimatePresence>{open != null && <MediaLightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onUpdate={onUpdate} onRemove={(x) => { onRemove(x); setOpen(null); }} />}</AnimatePresence>
       </div>
