@@ -33,27 +33,48 @@ function verifyPreview(bytes: Uint8Array, unused: unknown, expected: number) {
 const REF=/^[a-zA-Z0-9_.:/-]{8,300}$/;
 const KEY=/^[a-f0-9]{32}$/i;
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const MODEL=/^seedance_2_[56](?:_flash)?$/;
-const RES=new Set(["720p","1080p","4k"]);
+const MODEL=/^[a-z0-9][a-z0-9_-]{2,79}$/i;
+
+function resolveEditSpec(model: any, requested: string){
+ const options=(p:any)=>Array.isArray(p?.options)?p.options:Array.isArray(p?.enum)?p.enum:[];
+ const p=model?.parameters;
+ const params=Array.isArray(p)?Object.fromEntries(p.filter((v:any)=>typeof v?.name==="string").map((v:any)=>[v.name,v])):p||{};
+ const roles=(Array.isArray(model?.medias)?model.medias:[]).flatMap((v:any)=>Array.isArray(v?.roles)?v.roles:[]);
+ const tags=Array.isArray(model?.tags)?model.tags:[];
+ const id=String(model?.id||model?.model_id||"").toLowerCase();
+ if(model?.output_type!=="video"||!MODEL.test(id)||/(voice|dub|lip.?sync|upscale|relight|restyle|motion.control|extend)/i.test(id))throw Error("This model is not a supported video-to-video editor.");
+ const explicitRole=["source_video","input_video","edit_video","video_to_edit"].find(x=>roles.includes(x)||x in params);
+ const mode=["video_edit","video-edit","edit"].find(x=>options(params.mode).includes(x));
+ if(!roles.includes("video_references")&&!roles.includes("reference_videos")&&!roles.includes("video_reference")&&!explicitRole)throw Error("This model cannot take the selected cut as input.");
+ const dedicated=/(?:^|_)(?:video_edit|edit_video|videoshop_edit)(?:_|$)/.test(id)||tags.some((x:any)=>/^(video[-_]edit|video[-_]to[-_]video)$/i.test(String(x)));
+ if(!mode&&!explicitRole&&!dedicated) throw Error("This model has reference input but does not expose an edit mode.");
+ const slot=["resolution","quality"].find(key=>key in params && options(params[key]).length>0);
+ const res=slot?options(params[slot!]).filter((v:any)=>typeof v==="string"&&/^(?:[1-9]\d{2,3}p|[1-9]k)$/i.test(v)&&v!=="480p"):[];
+ if(requested!=="default"&&!res.includes(requested))throw Error("Choose an output resolution supported by this model.");
+ if(requested==="default"&&res.length)throw Error("Choose an output resolution before quoting.");
+ return {editMode:mode||null,videoRole:explicitRole||"video_references",resolutionParam:requested==="default"?null:slot};
+}
+
+const RES=/^(?:default|[1-9]\d{2,3}p|[1-9]k)$/i;
 const unbox=r=>{
  if(r?.isError)throw Error("Higgsfield rejected the request.");
  if(r?.structuredContent)return r.structuredContent;
  for(const c of r?.content||[]){if(c?.type==="text"){try{return JSON.parse(c.text);}catch{}}}
  return r;
 };
-function prepareEditParams({clipId,model,resolution,prompt,references=[]}){
- if(!UUID.test(clipId)||!MODEL.test(model)||!RES.has(resolution)||typeof prompt!=="string"||!prompt.trim()||prompt.length>12000||!Array.isArray(references)||references.length>10||
+function prepareEditParams({clipId,model,resolution,prompt,references=[],editSpec}){
+ if(!UUID.test(clipId)||!MODEL.test(model)||!RES.test(resolution)||!editSpec||typeof prompt!=="string"||!prompt.trim()||prompt.length>12000||!Array.isArray(references)||references.length>10||
     references.some(r=>!["image","audio"].includes(r?.type)||!UUID.test(r?.media_id)))throw Error("Set a confirmed cut, compatible edit model, resolution and prompt.");
- return {model,mode:"video_edit",prompt:prompt.trim(),resolution,count:1,generate_audio:false,use_unlim:false,use_credits:true,
+ return {model,...(editSpec.editMode?{mode:editSpec.editMode}:{}),prompt:prompt.trim(),...(editSpec.resolutionParam?{[editSpec.resolutionParam]:resolution}:{}),count:1,use_unlim:false,use_credits:true,
    medias:[{role:"video",value:clipId},...references.map(r=>({role:r.type,value:r.media_id}))]};
 }
 function fingerprint(params){
  return createHash("sha256").update(JSON.stringify(params)).digest("hex");
 }
-function checkedQuote(result){
+function checkedQuote(result,videoRole){
  const q=unbox(result),cost=q?.cost;
  if(q?.error||!REF.test(q?.quote_ref)||!Number.isSafeInteger(cost?.credits)||cost.credits<0||!Number.isFinite(cost?.credits_exact)||cost.credits_exact<0||
-   q?.input_check?.required_media_present===false||Object.entries(q?.adjustments||{}).some(([key,value]: [string,any])=> !/^medias\[\d+\]\.role$/.test(key) || !["video","image","audio"].includes(value?.requested) || value?.used!==value.requested+"_references"))throw Error("Higgsfield did not return an unadjusted, confirmable credit quote.");
+   q?.input_check?.required_media_present===false||Object.entries(q?.adjustments||{}).some(([key,value]: [string,any])=> !/^medias\[\d+\]\.role$/.test(key) || !["video","image","audio"].includes(value?.requested) || value?.used!==value.requested+"_references"&&!(value?.requested==="video"&&value?.used===videoRole)))throw Error("Higgsfield did not return an unadjusted, confirmable credit quote.");
  return {ref:q.quote_ref,credits:cost.credits,exactCredits:cost.credits_exact};
 }
 function createQuoteFlow({call,loadRun,storeQuote,claim,saveResult,clock=Date.now}){
@@ -63,7 +84,7 @@ function createQuoteFlow({call,loadRun,storeQuote,claim,saveResult,clock=Date.no
    const row=await loadRun(owner,requestId);
    if(!row||!["uploaded","quoted"].includes(row.state)||!row.uploadConfirmed||!UUID.test(row.serverId))throw Error("Private upload has not been confirmed.");
    const params=prepareEditParams(row);
-   const q=checkedQuote(await call(row.serverId,"estimate_video_cost",{params,context:"Quote the selected Premiere video edit"}));
+   const q=checkedQuote(await call(row.serverId,"estimate_video_cost",{params,context:"Quote the selected Premiere video edit"}),row.editSpec?.videoRole);
    const hash=fingerprint(params),expiresAt=clock()+120000;
    await storeQuote(owner,requestId,{fingerprint:hash,quoteRef:q.ref,credits:q.credits,exactCredits:q.exactCredits,expiresAt});
    return {state:"quoted",requestId,credits:q.credits,exactCredits:q.exactCredits,expiresAt};
@@ -89,7 +110,7 @@ function createQuoteFlow({call,loadRun,storeQuote,claim,saveResult,clock=Date.no
  };
 }
 const TABLE="studio_premiere_edit_runs";
-const safeInput=(x)=>Object.fromEntries(["model","resolution","prompt","references","duration"].filter(k=>x[k]!==undefined).map(k=>[k,x[k]]));
+const safeInput=(x)=>Object.fromEntries(["model","resolution","prompt","references","duration","editSpec"].filter(k=>x[k]!==undefined).map(k=>[k,x[k]]));
 function clean(out,mention){if(out.error)throw Error(mention);return out.data;}
 function createRunStore(db,now=()=>new Date()){
  const select=(owner,requestId)=>db.from(TABLE).select("state,server_id,project_id,input,input_fingerprint,upload_confirmed,clip_id,quote_ref,quote_fingerprint,credits,credits_exact,quote_expires_at,provider_job_id").eq("owner_id",owner).eq("request_id",requestId).maybeSingle();
@@ -162,9 +183,9 @@ export function registerPremierePrivateEdit(app: Express) {
         typeof b.video_base64 !== "string" || b.video_base64.length> Math.ceil(small/3)*4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.video_base64) ||
         !Number.isFinite(b.cut_seconds) || b.cut_seconds<=0 || b.cut_seconds>15) return res.status(400).json({error:"Choose a valid exported cut. This build accepts private cuts up to 1.3 MB without altering their quality."});
     const bytes = Buffer.from(b.video_base64,"base64");
-    const input = {model:b.model,resolution:b.resolution,prompt:b.prompt,references:b.references||[],duration:b.cut_seconds};
+    const input = {model:b.model,resolution:b.resolution,prompt:b.prompt,references:b.references||[],duration:b.cut_seconds,editSpec:null as any};
     try { if(bytes.length>small)throw Error("Cut exceeds the preview relay limit.");
-      verifyPreview(bytes,undefined,b.cut_seconds);prepareEditParams({...input,clipId:"00000000-0000-0000-0000-000000000000"});
+      verifyPreview(bytes,undefined,b.cut_seconds);prepareEditParams({...input,editSpec:{},clipId:"00000000-0000-0000-0000-000000000000"});
     } catch(e:any){return res.status(400).json({error:String(e.message).slice(0,200)});}
     const hosts=uploadHosts();
     if(!hosts.size)return res.status(503).json({error:"The private Higgsfield upload destination is not configured."});
@@ -174,6 +195,11 @@ export function registerPremierePrivateEdit(app: Express) {
     ]);
     if(project.error||server.error)return res.status(503).json({error:"Could not check project or connector."});
     if(!project.data||server.data?.url?.replace(/\/+$/,"")!=="https://mcp.higgsfield.ai/mcp")return res.status(404).json({error:"Choose a valid project and its signed-in Higgsfield connector."});
+    try {
+      const model=unwrap(await mcpCall(b.server_id,"models_get",{model_id:input.model,context:"Verify the chosen Premiere edit model"}));
+      if(String(model?.id||model?.model_id||"")!==input.model)throw Error("The connector did not verify that model.");
+      input.editSpec=resolveEditSpec(model,input.resolution);
+    } catch(e:any){return res.status(400).json({error:String(e.message||"Could not verify edit capability.").slice(0,175)});}
     // Auxiliary media must already be part of this same project.
     if(input.references.length){
       const {data,error}=await sb.from("studio_prompts").select("references").eq("project_id",b.project_id).is("archived_at",null).limit(900);

@@ -484,7 +484,7 @@ export async function syncModels(serverId: string) {
       report.catalog_tools.push(`${paged.name}${JSON.stringify(result.args)} → ${result.models.length}`);
       if (!result.complete) {
         partialCatalog = true;
-        report.errors.push(`${paged.name}: ${result.error}`);
+        report.errors.push(`${paged.name}: ${"error" in result ? result.error : "Catalog pagination did not complete."}`);
       }
     }
   }
