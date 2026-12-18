@@ -667,3 +667,10 @@
 .sos-ws-spec-seg.is-tags .sos-ws-tag { height: 20px; }
 .sos-ws-spec.is-open { height: auto !important; flex-wrap: wrap; border-radius: 18px; }
 .sos-ws-spec.is-open .sos-ws-spec-seg.is-tags { flex-wrap: wrap; padding-block: 5px; }
+
+/* Generated chip: details shrink with the space (full text on hover / long-press) */
+.sos-ws-status { min-width: 0; max-width: 100%; }
+.sos-ws-status-detail { min-width: 0; text-transform: none; }
+@container sos-prompt-card (max-width: 640px) { .sos-ws-status-detail { max-width: 26ch; } }
+@container sos-prompt-card (max-width: 460px) { .sos-ws-status-detail { max-width: 16ch; } }
+@container ws-stage (max-width: 520px) { .sos-ws-stage-top .sos-ws-status-detail { max-width: 15ch; } }

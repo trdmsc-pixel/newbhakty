@@ -1443,8 +1443,9 @@ const PromptCard: React.FC<{
     const r = shownRes?.it || heroItem;
     if (!r) return undefined;
     const fromNote = String(r.note || "").split("·").map((x) => x.trim()).filter(Boolean);
-    const engine = (r.tool && r.tool !== "library" && r.tool !== "studio" ? (TOOLS as any)[r.tool]?.label || r.tool : "") || fromNote[0] || "";
-    const model = r.model ? modelName(String(r.model)) : fromNote[1] || "";
+    const cap = (x: string) => x.replace(/\b([a-z])/g, (c) => c.toUpperCase());
+    const engine = cap((r.tool && r.tool !== "library" && r.tool !== "studio" ? (TOOLS as any)[r.tool]?.label || r.tool : "") || fromNote[0] || "");
+    const model = r.model ? modelName(String(r.model)) : fromNote[1] ? modelName(fromNote[1]) : "";
     const latest = shownRes ? shownRes.latest : true;
     const credits = r.credits ?? (latest ? gen?.credits_used : undefined);
     return [engine, model, credits != null ? `${credits} cr` : ""].filter(Boolean).join(" · ") || undefined;
@@ -1503,7 +1504,7 @@ const PromptCard: React.FC<{
           stage={{ top: heading, title: p.title, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
-      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
+      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 ? (
         <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
       ) : library.length > 0 && (
@@ -1846,7 +1847,7 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
 const StatusBadge: React.FC<{ value: ShownStatus; detail?: string }> = ({ value, detail }) => {
   const st = statusView(value);
   return (
-    <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}`}>
+    <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}${detail ? ` · ${detail}` : ""}`}>
       {value === "generating" || value === "processing" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
       {st.label}
       {detail && <span className="sos-ws-status-detail">{detail}</span>}
