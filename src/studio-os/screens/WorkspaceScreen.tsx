@@ -22,7 +22,8 @@ import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../pro
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
-import { MediaTab, ResultsGallery, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { ThemedSelect } from "../components/ThemedSelect";
+import { MediaTab, PromptTitleText, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
@@ -669,10 +670,10 @@ export const WorkspaceScreen: React.FC = () => {
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a project" className={`${inputCls} pl-9 !py-2 !rounded-full`} style={inputStyle} />
             </div>
             <div className="relative">
-              <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={`${inputCls} !py-2 !rounded-full appearance-none pr-9 font-medium`} style={inputStyle}>
+              <ThemedSelect bare value={clientId} onChange={(e) => setClientId(e.target.value)} className={`${inputCls} !py-2 !rounded-full pr-9 font-medium w-full`} style={inputStyle} aria-label="Client">
                 <option value="all">All clients</option>
                 {clientOptions.map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.organisation && c.organisation !== c.name ? ` · ${c.organisation}` : ""}</option>)}
-              </select>
+              </ThemedSelect>
               <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--sos-text-3)" }} />
             </div>
           </div>
@@ -722,6 +723,8 @@ export const WorkspaceScreen: React.FC = () => {
     observer.observe(topbar);
     return () => observer.disconnect();
   }, []);
+  const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
+  useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const tabsEl = <DeckTabs value={section} onChange={setSection} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
   return (
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
@@ -760,13 +763,16 @@ export const WorkspaceScreen: React.FC = () => {
             <button type="button" onClick={() => setSheet(true)} className="shrink-0 w-10 h-10 rounded-[14px] grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Find a project" title="Find a project"><Search className="w-4 h-4" /></button>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
-          {current && section === "studio" && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
-          <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />
-          <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
+        <div className="shrink-0 ml-auto flex flex-col items-end gap-2 min-w-0">
+          <div className="flex items-center gap-2">
+            {current && section === "studio" && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
+            <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />
+            <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
+          </div>
+          {wideHead && <div className="sos-ws-section-tabs min-w-0 max-w-full">{tabsEl}</div>}
         </div>
       </div>
-        <div className="min-w-0">{tabsEl}</div>
+        {!wideHead && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
       </div>
 
       {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
@@ -907,10 +913,10 @@ export const WorkspaceScreen: React.FC = () => {
                   {tab === "prompts" && (
                     <div className="sos-ws-filter-right">
                     {allTags.length > 0 && (
-                      <select value={tagF} onChange={(e) => setTagF(e.target.value)} className="sos-ws-tags sos-ws-filter-touch h-8 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
+                      <ThemedSelect value={tagF} onChange={(e) => setTagF(e.target.value)} className="sos-ws-tags sos-ws-filter-touch h-8 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
                         <option value="">Tags</option>
                         {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
-                      </select>
+                      </ThemedSelect>
                     )}
                     <div className="sos-ws-kind inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }} role="group" aria-label="Video or image">
                       {(["all", "video", "image"] as const).map((k) => (
@@ -1382,13 +1388,34 @@ const PromptCard: React.FC<{
   const refs = p.references || [];
 
   const mine = library.filter((it) => it.promptId === p.id);
+  // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
+  const genLive = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const startCount = React.useRef<number | null>(null);
+  const [waitDone, setWaitDone] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  useEffect(() => {
+    if (genLive) { if (startCount.current == null) startCount.current = mine.length; setWaitDone(false); return; }
+    if (startCount.current == null) return;
+    if (gen?.status !== "completed") { startCount.current = null; return; }
+    const t = setTimeout(() => { startCount.current = null; setWaitDone(true); }, 20000);
+    return () => clearTimeout(t);
+  }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const landed = startCount.current != null && gen?.status === "completed" && mine.length > startCount.current;
+  useEffect(() => {
+    if (!landed) return;
+    startCount.current = null;
+    setReveal(true);
+    const t = setTimeout(() => setReveal(false), 1600);
+    return () => clearTimeout(t);
+  }, [landed]);
+  const genShow = genLive || (gen?.status === "completed" && startCount.current != null && !landed && !waitDone);
   const heroItem = mine.length ? mine[mine.length - 1] : null;
   const chips = (
     <>
       {tool && <Chip bg="color-mix(in srgb, var(--sos-accent-2) 13%, var(--sos-surface-2))" fg="var(--sos-text-1)">{tool.label}</Chip>}
       {p.settings?.model && p.settings.model !== "any" && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-text-1)">{modelName(String(p.settings.model))}</Chip>}
       {settingsLine(p.settings) && <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-1)">{settingsLine(p.settings)}</Chip>}
-      {(p.tags || []).slice(0, 4).map((t) => <Chip key={t} bg="transparent" fg="var(--sos-text-3)">#{t}</Chip>)}
+      {(p.tags || []).slice(0, 4).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
     </>
   );
   const heading = (
@@ -1396,7 +1423,7 @@ const PromptCard: React.FC<{
         <span className="sos-ws-prompt-icon w-10 h-10 rounded-xl place-items-center shrink-0" style={p.kind === "video" ? { background: "var(--sos-soft-grad)", color: "var(--sos-brand)" } : { background: "linear-gradient(135deg,#FFF2E2,#FFE7EC)", color: "#C2410C" }}>
           {p.kind === "video" ? <Film className="w-[18px] h-[18px]" /> : <ImageIcon className="w-[18px] h-[18px]" />}
         </span>
-        <h3 className="sos-ws-prompt-title">{p.title}</h3>
+        <h3 className="sos-ws-prompt-title" title={p.title}><PromptTitleText text={p.title} /></h3>
         <div className="sos-ws-prompt-identifiers">
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {aiOf(p.source) && <span className="inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
@@ -1405,14 +1432,12 @@ const PromptCard: React.FC<{
               stale={!!p.script_beat && (p.script_version || 0) < scriptVersion && !!(beats.find((b) => b.id === p.script_beat) as any)?.changed}
               onPick={(id) => onPatch({ script_beat: id, script_version: id ? scriptVersion || null : null })} />
             {episodes > 1 && (
-              <label className="relative inline-flex shrink-0 items-center h-6 pl-2.5 pr-6 rounded-full text-[11.5px] font-semibold whitespace-nowrap cursor-pointer" style={{ background: p.episode ? "var(--sos-violet-soft)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }} title="Which episode this prompt is for">
-                {p.episode ? `Ep ${p.episode}` : "No episode"}
-                <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none" />
-                <select value={p.episode || ""} onChange={(e) => onPatch({ episode: e.target.value ? Number(e.target.value) : null })} className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Episode">
-                  <option value="">No episode</option>
-                  {Array.from({ length: episodes }, (_, i) => <option key={i + 1} value={i + 1}>Episode {i + 1}</option>)}
-                </select>
-              </label>
+<ThemedSelect value={p.episode || ""} onChange={(e) => onPatch({ episode: e.target.value ? Number(e.target.value) : null })} aria-label="Episode" title="Which episode this prompt is for"
+                display={() => (p.episode ? `Ep ${p.episode}` : "No episode")}
+                className="shrink-0 h-6 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: p.episode ? "var(--sos-violet-soft)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }}>
+                <option value="">No episode</option>
+                {Array.from({ length: episodes }, (_, i) => <option key={i + 1} value={i + 1}>Episode {i + 1}</option>)}
+              </ThemedSelect>
             )}
           <StatusBadge value={shownStatus(p as any, gen)} />
         </div>
@@ -1430,20 +1455,20 @@ const PromptCard: React.FC<{
       style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
     >
       <div className="sos-ws-prompt-card">
-      {!heroItem && heading}
-      {refs.length === 0 && !heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">{chips}</div>}
+      {(!heroItem || genShow) && heading}
 
       </div>
 
       {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {heroItem && (
-        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult}
+      {genShow && gen && <GenStage gen={gen} kind={p.kind === "image" ? "image" : "video"} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+      {heroItem && !genShow && (
+        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal}
           stage={{ top: heading, title: p.title, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
-      {/* Live generation sits with the preview, not at the bottom of the card. */}
-      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
-      {refs.length === 0 && heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center gap-1.5 mt-1.5">{chips}</div>}
-      {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact aside={chips} /></div>}
+      <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
+      {/* Failed / finished notes (the live run itself plays inside the stage above). */}
+      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
+      {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact /></div>}
       {(
         <>
         {aiOf(p.revised_by) && p.revision_note && !shown && (
@@ -1617,6 +1642,38 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
       {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
     </span>
+  );
+};
+
+/** The live run, playing inside the stage where the result will appear: fluid glow, light sweep, live progress. */
+const GenStage: React.FC<{ gen: Generation; kind: "video" | "image"; aspect?: string; poster?: LibItem | null; onCheck?: () => void }> = ({ gen, kind, aspect, poster, onCheck }) => {
+  const { pct, real, secs } = useGenPercent(gen, kind);
+  const idx = GEN_STEPS.findIndex((x) => x.id === gen.status);
+  const done = gen.status === "completed";
+  const preview = (gen.previews || []).find((u) => !isVideoUrl(u)) || (poster && !isVideoUrl(poster.url, poster.kind) ? poster.thumb || poster.url : undefined);
+  const label = done ? "Bringing it in" : gen.progress || GEN_STEPS[idx]?.label || "Working";
+  const m = Math.floor(secs / 60), sec = String(Math.floor(secs % 60)).padStart(2, "0");
+  return (
+    <div className="sos-ws-stage-wrap">
+      <div className={`sos-ws-genstage${done ? " is-done" : ""}`} style={{ aspectRatio: aspectCss(aspect), ["--ws-ar-n" as any]: aspectNum(aspect) }} role="status" aria-live="polite" aria-label={`${label} ${Math.round(pct)}%`}>
+        {preview && <img src={preview} alt="" aria-hidden className="sos-ws-genstage-ghost" />}
+        <span aria-hidden className="sos-ws-gen-blob b1" />
+        <span aria-hidden className="sos-ws-gen-blob b2" />
+        <span aria-hidden className="sos-ws-gen-blob b3" />
+        <span aria-hidden className="sos-ws-gen-sweep" />
+        <span aria-hidden className="sos-ws-gen-grain" />
+        <div className="sos-ws-gen-center">
+          <span className="sos-ws-gen-pct sos-tabular">{Math.round(pct)}<small>%</small></span>
+          <span className="sos-ws-gen-label">{label}{real ? <em> · live</em> : null}</span>
+          <span className="sos-ws-gen-sub sos-tabular">{gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""} · {m}:{sec}</span>
+        </div>
+        <div className="sos-ws-gen-steps">
+          {GEN_STEPS.map((x, i) => <span key={x.id} className={i < idx || done ? "is-done" : i === idx ? "is-on" : ""}>{x.label}</span>)}
+          {onCheck && !done && <button type="button" onClick={onCheck} className="sos-ws-gen-check">Check now</button>}
+        </div>
+        <span aria-hidden className="sos-ws-gen-bar"><i style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, pct / 100))})` }} /></span>
+      </div>
+    </div>
   );
 };
 

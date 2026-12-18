@@ -5,6 +5,7 @@
  *  - RevisionBadge: "Rev 3 · Claude" on the card, in Claude's colour when Claude made the latest change.
  *  - VersionBar: every version of the prompt in a dropdown, view / use any of them, and compare neighbours word by word.
  */
+import { ThemedSelect } from "./ThemedSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeftRight, Bot, Check, ChevronLeft, ChevronRight, Clock3, Copy, ExternalLink, History, RotateCcw, Wand2, X } from "lucide-react";
@@ -134,9 +135,9 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
     <div className="sos-ws-versions mt-3 rounded-2xl border p-2.5" style={{ borderColor: "var(--sos-border)" }}>
       <div className="sos-ws-versions-row flex flex-wrap items-center gap-2">
         <History className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-text-3)" }} />
-        <select value={sel ?? latest} onChange={(e) => pick(Number(e.target.value))} className="h-8 rounded-full pl-3 pr-7 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version">
+        <ThemedSelect value={sel ?? latest} onChange={(e) => pick(Number(e.target.value))} className="h-8 rounded-full pl-3 pr-2.5 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version">
           {[...versions].reverse().map((v) => <option key={v.id} value={v.version}>{label(v)}</option>)}
-        </select>
+        </ThemedSelect>
         <button type="button" onClick={() => setCompare((c) => !c)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5"
           style={compare ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
           <ArrowLeftRight className="w-3.5 h-3.5" /> Compare
@@ -222,9 +223,9 @@ export const FixWithClaude: React.FC<{
           <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Results not right? Claude revises it in place.</p>
         </div>
       </div>
-      <select value={p.id} onChange={(e) => setFocusId(e.target.value)} className="mt-3 w-full h-9 rounded-xl px-2.5 text-[12.5px] font-semibold outline-none border" style={field} aria-label="Prompt to fix">
+      <ThemedSelect value={p.id} onChange={(e) => setFocusId(e.target.value)} className="mt-3 w-full h-9 rounded-xl px-2.5 text-[12.5px] font-semibold outline-none border" style={field} aria-label="Prompt to fix">
         {prompts.map((x) => <option key={x.id} value={x.id}>{x.code} — {x.title}{x.revision ? ` (rev ${x.revision})` : ""}</option>)}
-      </select>
+      </ThemedSelect>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {ISSUES.map((i) => {
           const on = issues.includes(i);

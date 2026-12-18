@@ -121,6 +121,16 @@ const Dialog: React.FC<{ o: Opts; done: (v: any) => void }> = ({ o, done }) => {
 function open<T>(o: Opts): Promise<T> {
   return new Promise((resolve) => {
     const host = document.createElement("div");
+    // Inside Studio OS, the dialog takes the active theme's colours (it is mounted outside the themed root).
+    const themed = document.querySelector<HTMLElement>(".studio-os-root");
+    if (themed) {
+      const cs = getComputedStyle(themed);
+      for (const k of ["--sos-grad", "--sos-glow", "--sos-primary", "--sos-primary-fill", "--sos-on-primary", "--sos-surface", "--sos-surface-2", "--sos-text-1", "--sos-text-2", "--sos-border", "--sos-accent-1", "--sos-accent-2", "--sos-accent-3"]) {
+        const v = cs.getPropertyValue(k).trim();
+        if (v) host.style.setProperty(k, v);
+      }
+      host.className = "tcs-dlg-themed";
+    }
     document.body.appendChild(host);
     const root = createRoot(host);
     root.render(

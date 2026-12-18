@@ -16,6 +16,8 @@ export interface MediaResult { url: string; original_drive_url?: string; thumb?:
 export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; aspect?: string }
 
 export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
+/** Width ÷ height of an "a:b" aspect (16:9 when unknown). */
+export const aspectNum = (a?: string) => { const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(a || ""); return m ? Number(m[1]) / Number(m[2]) : 16 / 9; };
 export const aspectCss = (a?: string) => {
   const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(a || "");
   return m ? `${m[1]} / ${m[2]}` : "16 / 9";
@@ -213,19 +215,35 @@ export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex:
 };
 
 /** Results on a prompt card. */
+/** "Ep8 · E8-B1 Three days to Gaya" → { eyebrow: "EP 8 · BEAT 1", main: "Three days to Gaya" }: what it is, then its name. */
+export function splitPromptTitle(t: string): { eyebrow: string; main: string } {
+  let rest = t.trim();
+  const tags: string[] = [];
+  const ep = /^ep\s*0*(\d+)\s*[·:|\-–—]?\s*/i.exec(rest);
+  if (ep) { tags.push(`EP ${ep[1]}`); rest = rest.slice(ep[0].length); }
+  const beat = /^E0*(\d+)\s*[-–]\s*B0*(\d+)\b\s*[·:|\-–—]?\s*/i.exec(rest);
+  if (beat) { if (!ep) tags.push(`EP ${beat[1]}`); tags.push(`BEAT ${beat[2]}`); rest = rest.slice(beat[0].length); }
+  const sh = /^(?:S|SH|SHOT)\s*0*(\d+)\b\s*[·:|\-–—]?\s*/i.exec(rest);
+  if (sh && tags.length) { tags.push(`SHOT ${sh[1]}`); rest = rest.slice(sh[0].length); }
+  return { eyebrow: tags.join(" · "), main: rest.trim() || t.trim() };
+}
+export const PromptTitleText: React.FC<{ text: string }> = ({ text }) => {
+  const { eyebrow, main } = splitPromptTitle(text);
+  return <>{eyebrow && <span className="sos-ws-title-eyebrow">{eyebrow}</span>}<span className="sos-ws-title-main">{main.replace(/([_/])/g, "$1\u200b")}</span></>;
+};
+
 /** A title that fits: smaller as it grows, at most two lines, breaking cleanly at _ and / in long names. */
 const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
   if (typeof title !== "string") return <h3 className="sos-ws-stage-title">{title}</h3>;
-  const n = title.length;
-  const size = n <= 36 ? "l" : n <= 64 ? "m" : "s";
-  const soft = title.replace(/([_/·|])/g, "$1\u200b");
-  return <h3 className="sos-ws-stage-title" data-size={size} title={title}>{soft}</h3>;
+  const n = splitPromptTitle(title).main.length;
+  const size = n <= 30 ? "l" : n <= 56 ? "m" : "s";
+  return <h3 className="sos-ws-stage-title" data-size={size} title={title}><PromptTitleText text={title} /></h3>;
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
 export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode }
 
-export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage }> = ({ items, aspect, onUpdate, onRemove, stage }) => {
+export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean }> = ({ items, aspect, onUpdate, onRemove, stage, reveal }) => {
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [cur, setCur] = useState<number | null>(null);
@@ -238,10 +256,10 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
     const it = items[last];
     const step = (d: number) => setCur((last + d + n) % n);
     return (
-      <div className="sos-ws-stage-wrap">
+      <div className={`sos-ws-stage-wrap${reveal ? " is-reveal" : ""}`}>
         <figure className="sos-ws-stage group/tile" onClick={() => setOpen(last)}>
           <div className="sos-ws-stage-top" onClick={(e) => e.stopPropagation()}>{stage.top}</div>
-          <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(aspect || it.aspect) }}>
+          <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(aspect || it.aspect), ["--ws-ar-n" as any]: aspectNum(aspect || it.aspect) }}>
             <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal /></motion.div></AnimatePresence>
           <span aria-hidden className="sos-ws-stage-scrim" />
           {isVideoUrl(it.url, it.kind) && <button type="button" className="sos-ws-stage-play" onClick={(e) => { e.stopPropagation(); setOpen(last); }} aria-label="Play the video"><Play className="w-5 h-5 fill-current" /></button>}
