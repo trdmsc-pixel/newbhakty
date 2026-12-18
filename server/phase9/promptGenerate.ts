@@ -11,7 +11,7 @@
  */
 import { isRunway, runwayArgs, runwayCatalog, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
 import type { Express, Request, Response } from "express";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
 import { balanceOf, creditTotal, refWarnings } from "./mcpModels.js";
@@ -52,10 +52,21 @@ async function mirrorRef(sb: any, url: string, projectId: string, type: string, 
   }
   const kind = ct.split("/")[0];
   const bucket = kind === "image" ? "images" : "videos";
+  let body: Buffer = buf;
+  // Images: a compressed copy (≤2560 px, high-quality JPEG) is plenty for a reference and ~10× smaller than a 4K PNG.
+  if (kind === "image" && !/gif|svg/.test(ct) && buf.length > 1.5 * 1024 * 1024) {
+    try {
+      const sharp = (await import("sharp")).default;
+      const small = await sharp(buf).rotate().resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+      if (small.length < buf.length) { body = small; ct = "image/jpeg"; }
+    } catch { /* keep the original */ }
+  }
   const ext = (ct.split("/")[1] || "bin").replace("jpeg", "jpg").replace("quicktime", "mov").replace("mpeg", "mp3").replace(/[^a-z0-9]/g, "").slice(0, 5);
-  const path = `studio-refs/${String(projectId || "misc").replace(/[^\w-]/g, "").slice(0, 40)}/${randomUUID()}.${ext}`;
-  const { error } = await sb.storage.from(bucket).upload(path, buf, { contentType: ct, upsert: false });
-  if (error) throw new Error(`couldn't store a copy (${error.message})`);
+  // Content-addressed: the same reference copied again reuses its file instead of adding another.
+  const hash = createHash("sha1").update(buf).digest("hex").slice(0, 32);
+  const path = `studio-refs/${String(projectId || "misc").replace(/[^\w-]/g, "").slice(0, 40)}/${hash}.${ext}`;
+  const { error } = await sb.storage.from(bucket).upload(path, body, { contentType: ct, upsert: false });
+  if (error && !/exist|duplicate/i.test(error.message)) throw new Error(`couldn't store a copy (${error.message})`);
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl as string;
 }
 
@@ -81,9 +92,9 @@ async function fitForImport(sb: any, url: string, projectId: string): Promise<st
       .flatten({ background: "#ffffff" }).jpeg({ quality: q, mozjpeg: true }).toBuffer();
     if (out.length <= IMPORT_MAX_BYTES) break;
   }
-  const path = `studio-refs/${String(projectId || "misc").replace(/[^\w-]/g, "").slice(0, 40)}/${randomUUID()}-fit.jpg`;
+  const path = `studio-refs/${String(projectId || "misc").replace(/[^\w-]/g, "").slice(0, 40)}/${createHash("sha1").update(buf).digest("hex").slice(0, 32)}-fit.jpg`;
   const { error } = await sb.storage.from("images").upload(path, out, { contentType: "image/jpeg", upsert: false });
-  if (error) throw new Error(`couldn't store a resized copy (${error.message})`);
+  if (error && !/exist|duplicate/i.test(error.message)) throw new Error(`couldn't store a resized copy (${error.message})`);
   return sb.storage.from("images").getPublicUrl(path).data.publicUrl as string;
 }
 

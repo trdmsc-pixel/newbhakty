@@ -28,7 +28,7 @@ export const UpdateBanner: React.FC = () => {
       }
     };
     // Check every minute, whenever the tab/app comes back to the front, and when the network returns.
-    const t = window.setInterval(check, 60 * 1000);
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") check(); }, 60 * 1000);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     window.addEventListener("online", check);

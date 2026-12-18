@@ -190,7 +190,7 @@ const StudioOSShell: React.FC<{
         .then((r) => alive && setMailCount(r.unread_important || 0))
         .catch(() => {});
     tick();
-    const t = setInterval(tick, 180_000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") tick(); }, 180_000);
     return () => {
       alive = false;
       clearInterval(t);

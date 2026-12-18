@@ -115,7 +115,7 @@ export const InboxProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     refresh();
     if (!available) return;
-    const t = setInterval(refresh, 60_000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
     const onFocus = () => refresh();
     window.addEventListener("focus", onFocus);
     return () => {

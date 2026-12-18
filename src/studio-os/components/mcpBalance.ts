@@ -31,7 +31,7 @@ export function useMcpBalances(ids: (string | undefined | null)[]) {
   useEffect(() => {
     if (!list.length) return;
     fetchBalances(list);
-    const t = setInterval(() => fetchBalances(list), 120_000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") fetchBalances(list); }, 120_000);
     return () => clearInterval(t);
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = useCallback((id?: string) => fetchBalances(id ? [id] : list, true), [sig]); // eslint-disable-line react-hooks/exhaustive-deps

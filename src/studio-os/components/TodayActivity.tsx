@@ -127,7 +127,7 @@ const TodayActivityInner: React.FC = () => {
 
   useEffect(() => {
     load();
-    const t = window.setInterval(load, 120_000);
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 120_000);
     return () => window.clearInterval(t);
   }, [load]);
 

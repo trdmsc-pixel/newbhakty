@@ -252,7 +252,8 @@ export const WorkspaceScreen: React.FC = () => {
         mark = now;
       } finally { busy = false; }
     };
-    const t = setInterval(tick, 1000);
+    // Realtime delivers changes instantly; this is only a safety net, so it runs every 10s (not every second).
+    const t = setInterval(tick, 10_000);
     return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
   }, [load, deckPrefs.autoSync]);
 

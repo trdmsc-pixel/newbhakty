@@ -107,7 +107,7 @@ export function ClientFeedbackProvider({children}: {children: React.ReactNode}) 
     check();
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
-    const timer = window.setInterval(check, 45000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") check(); }, 45000);
     return () => {
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
