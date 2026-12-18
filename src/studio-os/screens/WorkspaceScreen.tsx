@@ -1475,7 +1475,6 @@ const PromptCard: React.FC<{
         <div className="sos-ws-prompt-identifiers">
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {aiOf(p.source) && <span className="inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
-            <RevisionBadge p={p} />
           <StatusBadge value={shownStatus(p as any, gen)} detail={shownStatus(p as any, gen) === "generated" || shownStatus(p as any, gen) === "approved" ? resultDetail : undefined} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
