@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { createHash } from "node:crypto";
 import { verifyOwnerJwt, extractBearerToken, getServiceSupabase } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
+import { findPremiereEditModel } from "./premiereEditCatalog.js";
 const MEDIA=/^[a-f0-9-]{20,64}$/i;
 
 function verifyPreview(bytes: Uint8Array, unused: unknown, expected: number) {
@@ -196,7 +197,7 @@ export function registerPremierePrivateEdit(app: Express) {
     if(project.error||server.error)return res.status(503).json({error:"Could not check project or connector."});
     if(!project.data||server.data?.url?.replace(/\/+$/,"")!=="https://mcp.higgsfield.ai/mcp")return res.status(404).json({error:"Choose a valid project and its signed-in Higgsfield connector."});
     try {
-      const model=unwrap(await mcpCall(b.server_id,"models_get",{model_id:input.model,context:"Verify the chosen Premiere edit model"}));
+      const model=await findPremiereEditModel(b.server_id,input.model);
       if(String(model?.id||model?.model_id||"")!==input.model)throw Error("The connector did not verify that model.");
       input.editSpec=resolveEditSpec(model,input.resolution);
     } catch(e:any){return res.status(400).json({error:String(e.message||"Could not verify edit capability.").slice(0,175)});}
