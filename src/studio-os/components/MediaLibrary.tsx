@@ -366,15 +366,84 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
         {list.map((it) => {
           const on = used.includes(it.url);
           return (
-            <button key={it.url + it.promptId} type="button" disabled={on} onClick={() => onAdd(it)} title={on ? "Already attached" : `Add ${it.label || it.promptCode} as a reference`}
+            <button key={it.url + it.promptId} type="button" disabled={on} onClick={() => onAdd(it)} title={on ? "Already attached" : `Add ${mediaName(it).name} as a reference`}
               className="sos-ws-gen-tile relative shrink-0 rounded-lg overflow-hidden border text-left disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" style={{ borderColor: it.ref ? "rgba(16,185,129,.7)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
               <span className="sos-ws-gen-thumb block w-full"><Media it={it} /></span>
-              <span className="sos-ws-gen-caption block font-semibold truncate" style={{ color: "var(--sos-text-2)" }}>{it.label || it.promptCode}</span>
+              <span className="sos-ws-gen-caption block font-semibold truncate" style={{ color: "var(--sos-text-2)" }}>{mediaName(it).name}</span>
               {!on && <span aria-hidden="true" className="absolute top-1 right-1 w-4 h-4 rounded-full grid place-items-center" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" }}><Plus className="w-2.5 h-2.5" /></span>}
             </button>
           );
         })}
       </div>
     </div>
+  );
+};
+
+/* ---------- smart media names + a themed picker for swapping / adding references ---------- */
+const KIND_TAG: Record<string, string> = { CHAR: "Character", LOC: "Location", PROP: "Prop", STYLE: "Style", FX: "Effect", BG: "Background", SET: "Set" };
+const titleCase = (s: string) => s.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase());
+/** A readable name from the media's own label, else from its prompt: "Nimai · Character", "Three Days To Gaya · Ep 8 · Beat 1". */
+export function mediaName(it: { label?: string; url: string; promptCode?: string; promptTitle?: string; index?: number }): { name: string; tag: string } {
+  const raw = (it.label || "").trim().replace(/^@/, "");
+  if (raw && !/^https?:|\.(png|jpe?g|webp|mp4|mov|webm)$/i.test(raw)) {
+    const m = /^([A-Z]{2,6})[_\-\s]+(.+?)(?:[_\-\s]+\d+)?$/.exec(raw);
+    if (m && KIND_TAG[m[1]]) return { name: titleCase(m[2]), tag: KIND_TAG[m[1]] };
+    return { name: /[a-z]/.test(raw) && !/_/.test(raw) ? raw : titleCase(raw), tag: it.promptCode || "" };
+  }
+  if (it.promptTitle) {
+    const { eyebrow } = splitPromptTitle(it.promptTitle);
+    // "@LOC_BAZAAR_MORNING (edit of @LOC_BAZAAR)" → "Bazaar Morning (edit of Bazaar)"
+    const main = splitPromptTitle(it.promptTitle).main.replace(/@(?:(?:CHAR|LOC|PROP|STYLE|BG|SET)_)?([A-Za-z0-9_]+)/g, (_m, t: string) => titleCase(t.replace(/_\d+$/, "")));
+    return { name: main.length > 48 ? main.slice(0, 46).trim() + "…" : main, tag: [eyebrow, it.promptCode].filter(Boolean).join(" · ") };
+  }
+  return { name: it.promptCode ? `${it.promptCode} result${it.index != null ? ` ${it.index + 1}` : ""}` : "Media", tag: "" };
+}
+
+export const MediaPicker: React.FC<{ items: LibItem[]; used?: string[]; kind?: "image" | "video" | "any"; title: string; onPick: (it: LibItem) => void; onClose: () => void }> = ({ items, used = [], kind = "any", title, onPick, onClose }) => {
+  const [q, setQ] = useState("");
+  const [f, setF] = useState<"all" | "image" | "video" | "ref">(kind === "any" ? "all" : kind);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const named = useMemo(() => items.map((it) => ({ it, n: mediaName(it) })), [items]);
+  const shown = named.filter(({ it, n }) => {
+    const vid = isVideoUrl(it.url, it.kind);
+    if (f === "image" && vid) return false;
+    if (f === "video" && !vid) return false;
+    if (f === "ref" && !it.ref) return false;
+    const s = q.trim().toLowerCase();
+    return !s || `${n.name} ${n.tag} ${it.promptCode} ${it.promptTitle} ${it.label || ""}`.toLowerCase().includes(s);
+  }).sort((a, b) => Number(!!b.it.ref) - Number(!!a.it.ref));
+  const count = (k: typeof f) => named.filter(({ it }) => k === "all" ? true : k === "ref" ? it.ref : k === "video" ? isVideoUrl(it.url, it.kind) : !isVideoUrl(it.url, it.kind)).length;
+  const host = document.querySelector(".studio-os-root") || document.body;
+  return createPortal(
+    <motion.div className="sos-mpick fixed inset-0 z-[90] flex items-end md:items-center justify-center md:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <motion.div role="dialog" aria-modal="true" aria-label={title} className="sos-mpick-card" initial={{ y: 30, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 20, opacity: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>
+        <div className="sos-mpick-head">
+          <p className="sos-mpick-title">{title}</p>
+          <button type="button" onClick={onClose} className="sos-mpick-x" aria-label="Close"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="sos-mpick-tools">
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search media — name, character, location, prompt…" className="sos-mpick-search" />
+          <div className="sos-mpick-filters" role="group" aria-label="Filter">
+            {(kind === "any" ? (["all", "image", "video", "ref"] as const) : ([kind, "ref"] as const)).map((k) => (
+              <button key={k} type="button" aria-pressed={f === k} onClick={() => setF(k)}>{k === "all" ? "All" : k === "image" ? "Images" : k === "video" ? "Videos" : "Marked"} <span>{count(k)}</span></button>
+            ))}
+          </div>
+        </div>
+        <div className="sos-mpick-grid">
+          {shown.length === 0 && <p className="sos-mpick-empty">No media matches.</p>}
+          {shown.map(({ it, n }) => {
+            const on = used.includes(it.url);
+            return (
+              <button key={it.url + it.promptId + it.index} type="button" disabled={on} onClick={() => onPick(it)} className="sos-mpick-tile" title={on ? "Already attached" : `${n.name}${n.tag ? ` — ${n.tag}` : ""}`}>
+                <span className="sos-mpick-thumb"><Media it={it} />{isVideoUrl(it.url, it.kind) && <span className="sos-mpick-badge"><Film className="w-3 h-3" /></span>}{it.ref && <span className="sos-mpick-badge is-ref"><BookmarkCheck className="w-3 h-3" /></span>}{on && <span className="sos-mpick-on">Attached</span>}</span>
+                <span className="sos-mpick-name">{n.name}</span>
+                {n.tag && <span className="sos-mpick-tag">{n.tag}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </motion.div>
+    </motion.div>,
+    host,
   );
 };

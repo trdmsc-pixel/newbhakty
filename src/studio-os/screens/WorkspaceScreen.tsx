@@ -18,12 +18,12 @@ import {
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
 import { Btn, CopyTextButton, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
-import { creditsFor, higgsfieldPayload, modelById, type PromptRef } from "../prompts/models";
+import { creditsFor, higgsfieldPayload, modelById, nextKey, type PromptRef, type RefType } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
 import { ThemedSelect } from "../components/ThemedSelect";
-import { MediaTab, PromptTitleText, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { MediaPicker, mediaName, MediaTab, PromptTitleText, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
@@ -1353,6 +1353,7 @@ const PromptCard: React.FC<{
     } finally { setAdding(null); if (fileRef.current) fileRef.current.value = ""; }
   };
 
+  const [picker, setPicker] = useState<{ mode: "add" } | { mode: "swap"; key: string } | null>(null);
   const mine = library.filter((it) => it.promptId === p.id);
   // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
   const genLive = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
@@ -1460,15 +1461,35 @@ const PromptCard: React.FC<{
       </div>
 
       {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
+      <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
       {genShow && gen && <GenStage gen={gen} kind={p.kind === "image" ? "image" : "video"} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal}
           stage={{ top: heading, title: p.title, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
-      <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
-      {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact /></div>}
+      {refs.length > 0 ? (
+        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => setPicker({ mode: "add" })} onSwap={(key) => setPicker({ mode: "swap", key })} /></div>
+      ) : library.length > 0 && (
+        <div className="mt-3 flex justify-center"><button type="button" onClick={() => setPicker({ mode: "add" })} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
+      )}
+      <AnimatePresence>{picker && (
+        <MediaPicker items={library} used={refs.map((r) => r.url || "")}
+          title={picker.mode === "swap" ? `Swap @${picker.key} for…` : "Add references from media"}
+          onClose={() => setPicker(null)}
+          onPick={(it) => {
+            const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
+            const label = mediaName(it).name;
+            const old = picker.mode === "swap" ? refs.find((r) => r.key === picker.key) : undefined;
+            // Same type keeps its @key, so the prompt's mentions stay valid.
+            const ref: PromptRef = { key: old && old.type === type ? old.key : nextKey(old ? refs.filter((r) => r.key !== old.key) : refs, type), type, url: it.url, label, source: "studio" };
+            if (type === "image") ref.role = old?.role || "image_references";
+            const next = old ? refs.map((r) => (r.key === old.key ? ref : r)) : [...refs, ref];
+            onPatch({ references: next });
+            if (picker.mode === "swap") setPicker(null);
+          }} />
+      )}</AnimatePresence>
       {(
         <>
         {aiOf(p.revised_by) && p.revision_note && !shown && (

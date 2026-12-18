@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, AtSign, Check, Coins, Copy, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
-import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, type LibItem } from "./MediaLibrary";
+import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, mediaName, type LibItem } from "./MediaLibrary";
 import { studioVideoPreview } from "./studioVideoPreview";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
@@ -356,7 +356,7 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
-export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside }) => {
+export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap }) => {
   const [adding, setAdding] = useState<RefType | null>(null);
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -397,6 +397,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
         <span className="text-[11.5px] sos-tabular" style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
           {model.total != null ? `${u.total}/${model.total} total · ` : ""}{aside ? "" : model.label}{!model.verified ? (aside ? "check limits" : " (check limits)") : ""}
         </span>
+        {onFromMedia && <button type="button" onClick={onFromMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> From media</button>}
         {aside && <div className="sos-ws-ref-aside">{aside}</div>}
       </div>
 
@@ -448,6 +449,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
                     })}
                   </div>
                 )}
+                {onSwap && <button type="button" onClick={() => onSwap(r.key)} className="sos-touch-show sos-ws-ref-swap absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold bg-black/60 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity" aria-label={`Swap ${r.key} for other media`} title="Swap for other media"><RefreshCw className="w-2.5 h-2.5" />Swap</button>}
                 {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className={`sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity ${compact ? "sos-ws-ref-remove" : ""}`} aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
               </motion.div>;
             })}
@@ -763,7 +765,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
         <ReferenceTray compact refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
         <ReferenceShelf items={library} used={v.references.map((r) => r.url || "")} onAdd={(it) => {
           const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
-          const ref: PromptRef = { key: nextKey(v.references, type), type, url: it.url, label: it.label || `${it.promptCode} result`, source: "studio" };
+          const ref: PromptRef = { key: nextKey(v.references, type), type, url: it.url, label: mediaName(it).name, source: "studio" };
           if (type === "image") ref.role = "image_references";
           set("references", [...v.references, ref]);
           mention(ref.key);
