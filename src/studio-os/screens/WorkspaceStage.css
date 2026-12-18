@@ -649,3 +649,21 @@
 @media (max-width: 767px) { .sos-workspace-wide .sos-ws-prompt-meta > .sos-ws-spec { height: 30px; } .sos-workspace-wide .sos-ws-prompt-meta > .sos-ws-spec .sos-ws-spec-seg { padding: 0 8px; font-size: 11.5px; } }
 
 .studio-os-root .sos-refneeds-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sos-primary) 45%, transparent); }
+
+/* Generated chip carries what made the result on screen: engine · model · credits */
+.sos-ws-status-detail { margin-left: 2px; padding-left: 7px; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); font-weight: 600; opacity: .82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46ch; }
+@media (max-width: 767px) { .sos-ws-status-detail { max-width: 24ch; } }
+/* Newest result badge */
+.sos-ws-stage-latest {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%); z-index: 2; display: none;
+}
+.sos-ws-stage-media .sos-ws-stage-latest, .sos-ws-stage .sos-ws-stage-latest {
+  display: inline-flex; position: absolute; left: 12px; right: auto; top: 12px; transform: none;
+  height: 22px; padding: 0 9px; align-items: center; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--sos-on-primary, #fff); background: var(--ws-gloss, none), var(--sos-grad); box-shadow: 0 6px 16px -6px var(--sos-glow, transparent);
+}
+/* Tags live inside the spec pill as their own section */
+.sos-ws-spec-seg.is-tags { gap: 4px; flex: 0 1 auto !important; overflow: hidden; }
+.sos-ws-spec-seg.is-tags .sos-ws-tag { height: 20px; }
+.sos-ws-spec.is-open { height: auto !important; flex-wrap: wrap; border-radius: 18px; }
+.sos-ws-spec.is-open .sos-ws-spec-seg.is-tags { flex-wrap: wrap; padding-block: 5px; }

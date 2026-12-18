@@ -82,6 +82,8 @@ export const RefNeeds: React.FC<{
     try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1400); } catch { /* */ }
   };
 
+  // Nothing left to attach → nothing to show (the editor and From media cover changes).
+  if (done === needs.length) return null;
   return (
     <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: "1px solid color-mix(in srgb, var(--sos-primary) 22%, var(--sos-border))", background: "color-mix(in srgb, var(--sos-primary) 4%, var(--sos-surface))" }}>
       <div className="flex items-center gap-2 px-3 py-2.5">

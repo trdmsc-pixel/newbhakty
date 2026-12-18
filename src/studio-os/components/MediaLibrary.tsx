@@ -12,7 +12,7 @@ import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
 
-export interface MediaResult { url: string; original_drive_url?: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
+export interface MediaResult { url: string; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
 export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; aspect?: string }
 
 export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
@@ -243,10 +243,16 @@ const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
 export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode }
 
-export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean }> = ({ items, aspect, onUpdate, onRemove, stage, reveal }) => {
+export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow }) => {
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [cur, setCur] = useState<number | null>(null);
+  // A new result always takes the stage.
+  const countRef = React.useRef(items.length);
+  useEffect(() => { if (items.length > countRef.current) setCur(null); countRef.current = items.length; }, [items.length]);
+  const shownIdx = cur == null || cur >= items.length ? items.length - 1 : cur;
+  const shownUrl = items[shownIdx]?.url;
+  useEffect(() => { if (stage && items[shownIdx]) onShow?.(items[shownIdx], shownIdx === items.length - 1); }, [shownUrl, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!items.length) return null;
   const wide = /^(21:9|16:9|2:1|3:2)$/.test(aspect || "16:9");
   if (stage) {
@@ -262,6 +268,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
           <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(aspect || it.aspect), ["--ws-ar-n" as any]: aspectNum(aspect || it.aspect) }}>
             <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal /></motion.div></AnimatePresence>
           <span aria-hidden className="sos-ws-stage-scrim" />
+          {n > 1 && last === n - 1 && <span className="sos-ws-stage-latest">Latest</span>}
           {isVideoUrl(it.url, it.kind) && <button type="button" className="sos-ws-stage-play" onClick={(e) => { e.stopPropagation(); setOpen(last); }} aria-label="Play the video"><Play className="w-5 h-5 fill-current" /></button>}
           {n > 1 && (
             <>

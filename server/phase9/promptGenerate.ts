@@ -811,9 +811,6 @@ export function registerPromptGenerateRoutes(app: Express) {
         next.previews = previews;
       }
       if (status === "completed") {
-        const have = new Set((p.results || []).map((r: any) => r.url));
-        const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
-        update.results = [...(p.results || []), ...add].slice(-24);
         update.status = "generated";
         // Measure what it actually cost (balance before − after) and remember the per-second rate for estimates.
         if (g.balance_before != null) {
@@ -836,6 +833,11 @@ export function registerPromptGenerateRoutes(app: Express) {
             }
           }
         }
+        // Each result carries what made it: engine, model and the run's measured credits.
+        const have = new Set((p.results || []).map((r: any) => r.url));
+        const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
+        const meta = { tool: g.server || undefined, model: g.model_id || g.params?.model || undefined, ...((next as any).credits_used != null ? { credits: (next as any).credits_used } : {}) };
+        update.results = [...(p.results || []), ...add.map((r: any) => ({ ...r, ...meta }))].slice(-24);
       } else if (status === "failed") update.status = "ready";
       await sb.from("studio_prompts").update(update).eq("id", p.id);
       res.json({ generation: next, results: (update.results as any) || undefined });

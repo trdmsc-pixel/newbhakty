@@ -1376,6 +1376,7 @@ const PromptCard: React.FC<{
   };
 
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [shownRes, setShownRes] = useState<{ it: LibItem; latest: boolean } | null>(null);
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "swap"; key: string } | null>(null);
   const mine = library.filter((it) => it.promptId === p.id);
   // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
@@ -1435,17 +1436,33 @@ const PromptCard: React.FC<{
 
   const heroItem = mine.length ? mine[mine.length - 1] : null;
   // One divided spec pill (engine │ model │ aspect · length · size), then faint tags (extra ones fold into +N).
-  const specSegs = [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)].filter(Boolean) as string[];
+  // Once something is generated, engine + model live on the Generated chip (per result) — not repeated here.
+  const specSegs = (heroItem ? [settingsLine(p.settings)] : [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)]).filter(Boolean) as string[];
+  // What made the result on screen: engine · model · credits (older results fall back to their note / the run).
+  const resultDetail = (() => {
+    const r = shownRes?.it || heroItem;
+    if (!r) return undefined;
+    const fromNote = String(r.note || "").split("·").map((x) => x.trim()).filter(Boolean);
+    const engine = (r.tool && r.tool !== "library" && r.tool !== "studio" ? (TOOLS as any)[r.tool]?.label || r.tool : "") || fromNote[0] || "";
+    const model = r.model ? modelName(String(r.model)) : fromNote[1] || "";
+    const latest = shownRes ? shownRes.latest : true;
+    const credits = r.credits ?? (latest ? gen?.credits_used : undefined);
+    return [engine, model, credits != null ? `${credits} cr` : ""].filter(Boolean).join(" · ") || undefined;
+  })();
   const tagList = p.tags || [];
   const chips = (
     <>
-      {specSegs.length > 0 && (
-        <span className="sos-ws-spec" title={specSegs.join(" · ")}>
-          {specSegs.map((x, i) => <span key={i} className={`sos-ws-spec-seg${i === 0 && tool ? " is-engine" : ""}`}>{x}</span>)}
+      {(specSegs.length > 0 || tagList.length > 0) && (
+        <span className={`sos-ws-spec${tagsOpen ? " is-open" : ""}`}>
+          {specSegs.map((x, i) => <span key={i} className={`sos-ws-spec-seg${i === 0 && tool && !heroItem ? " is-engine" : ""}`} title={x}>{x}</span>)}
+          {tagList.length > 0 && (
+            <span className="sos-ws-spec-seg is-tags">
+              {(tagsOpen ? tagList : tagList.slice(0, 2)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+              {tagList.length > 2 && <button type="button" className="sos-ws-tag is-more" onClick={() => setTagsOpen((o) => !o)} title={tagsOpen ? "Show fewer tags" : tagList.slice(2).map((t) => "#" + t).join("  ")}>{tagsOpen ? "Less" : `+${tagList.length - 2}`}</button>}
+            </span>
+          )}
         </span>
       )}
-      {(tagsOpen ? tagList : tagList.slice(0, 2)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
-      {tagList.length > 2 && <button type="button" className="sos-ws-tag is-more" onClick={() => setTagsOpen((o) => !o)} title={tagsOpen ? "Show fewer tags" : tagList.slice(2).map((t) => "#" + t).join("  ")}>{tagsOpen ? "Less" : `+${tagList.length - 2}`}</button>}
     </>
   );
   const heading = (
@@ -1458,18 +1475,7 @@ const PromptCard: React.FC<{
             <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {aiOf(p.source) && <span className="inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
             <RevisionBadge p={p} />
-            <BeatChip beat={p.script_beat} beats={beats} onShow={onShowBeat}
-              stale={!!p.script_beat && (p.script_version || 0) < scriptVersion && !!(beats.find((b) => b.id === p.script_beat) as any)?.changed}
-              onPick={(id) => onPatch({ script_beat: id, script_version: id ? scriptVersion || null : null })} />
-            {episodes > 1 && (
-<ThemedSelect value={p.episode || ""} onChange={(e) => onPatch({ episode: e.target.value ? Number(e.target.value) : null })} aria-label="Episode" title="Which episode this prompt is for"
-                display={() => (p.episode ? `Ep ${p.episode}` : "No episode")}
-                className="shrink-0 h-6 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: p.episode ? "var(--sos-violet-soft)" : "var(--sos-warn-bg)", color: p.episode ? "var(--sos-primary)" : "var(--sos-warn-text)" }}>
-                <option value="">No episode</option>
-                {Array.from({ length: episodes }, (_, i) => <option key={i + 1} value={i + 1}>Episode {i + 1}</option>)}
-              </ThemedSelect>
-            )}
-          <StatusBadge value={shownStatus(p as any, gen)} />
+          <StatusBadge value={shownStatus(p as any, gen)} detail={shownStatus(p as any, gen) === "generated" || shownStatus(p as any, gen) === "approved" ? resultDetail : undefined} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
           {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: CLAUDE_REV.fg }} aria-label="Fix with Claude" title="Results not right? Fix with Claude"><Wand2 className="w-4 h-4" /></button>}
@@ -1489,11 +1495,11 @@ const PromptCard: React.FC<{
 
       </div>
 
-      {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
+      {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
       {genShow && gen && <GenStage gen={gen} kind={p.kind === "image" ? "image" : "video"} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
-        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal}
+        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
           stage={{ top: heading, title: p.title, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
@@ -1837,12 +1843,13 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
 };
 
 /** The prompt's status — shown, not picked (it follows generation and approval). */
-const StatusBadge: React.FC<{ value: ShownStatus }> = ({ value }) => {
+const StatusBadge: React.FC<{ value: ShownStatus; detail?: string }> = ({ value, detail }) => {
   const st = statusView(value);
   return (
     <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}`}>
       {value === "generating" || value === "processing" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
       {st.label}
+      {detail && <span className="sos-ws-status-detail">{detail}</span>}
     </span>
   );
 };
