@@ -167,7 +167,20 @@ const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", bord
 
 /* ---------- screen ---------- */
 /** Survives leaving and re-opening the tab, so Workspace paints instantly on return. */
-let promptCache: PromptRow[] | null = null;
+const PROMPT_STORE = "sos-ws-prompts-v1";
+/** …and survives a reload: the last rows paint at once from the browser, then refresh quietly behind them. */
+let promptCache: PromptRow[] | null = (() => {
+  try { const raw = localStorage.getItem(PROMPT_STORE); const rows = raw ? JSON.parse(raw) : null; return Array.isArray(rows) && rows.length ? rows : null; } catch { return null; }
+})();
+let storeTimer: ReturnType<typeof setTimeout> | null = null;
+const persistPrompts = (rows: PromptRow[]) => {
+  if (storeTimer) clearTimeout(storeTimer);
+  storeTimer = setTimeout(() => {
+    const save = () => { try { const s = JSON.stringify(rows); if (s.length < 4_000_000) localStorage.setItem(PROMPT_STORE, s); else localStorage.removeItem(PROMPT_STORE); } catch { try { localStorage.removeItem(PROMPT_STORE); } catch { /* */ } } };
+    const w = window as any;
+    if (w.requestIdleCallback) w.requestIdleCallback(save, { timeout: 4000 }); else save();
+  }, 1500);
+};
 
 export const WorkspaceScreen: React.FC = () => {
   const { projects, clients, tasks, openProject, toggleTaskDone, pushToast, isOwner } = useStudioOS() as any;
@@ -176,7 +189,7 @@ export const WorkspaceScreen: React.FC = () => {
   const [loading, setLoading] = useState(() => !promptCache);
   const setPrompts = setPromptsRaw;
   // Cache committed arrays, not updater callbacks. Keep functional updates atomic.
-  useEffect(() => { promptCache = prompts; }, [prompts]);
+  useEffect(() => { promptCache = prompts; if (fresh) persistPrompts(prompts); }, [prompts]); // eslint-disable-line react-hooks/exhaustive-deps
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
@@ -210,6 +223,14 @@ export const WorkspaceScreen: React.FC = () => {
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const load = useCallback(async (quiet = false) => {
     if (!quiet && !promptCache) setLoading(true);
+    // Cold start: the open project's prompts first (small, fast), then everything.
+    if (!promptCache) {
+      let pid: string | null = null; try { pid = localStorage.getItem("sos-workspace-project"); } catch { /* */ }
+      if (pid) {
+        const first = await supabase.from("studio_prompts").select("*").eq("project_id", pid).is("archived_at", null).order("position").order("created_at");
+        if (!first.error && first.data?.length && !promptCache) { setPrompts(first.data as PromptRow[]); setLoading(false); }
+      }
+    }
     const { data, error } = await supabase.from("studio_prompts").select("*").is("archived_at", null).order("position").order("created_at");
     if (!error && data) { setPrompts(data as PromptRow[]); setFresh(true); setSyncedAt(Date.now()); }
     setLoading(false);
