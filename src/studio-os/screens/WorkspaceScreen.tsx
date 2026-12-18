@@ -88,9 +88,26 @@ const STATUS: Record<PStatus, { label: string; bg: string; fg: string }> = {
   draft: { label: "Draft", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)" },
   ready: { label: "Ready", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)" },
   generating: { label: "Generating", bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)" },
-  generated: { label: "Generated", bg: "#E8F0FF", fg: "#1D4FD8" },
+  generated: { label: "Generated", bg: "color-mix(in srgb, var(--sos-accent-2) 15%, var(--sos-surface))", fg: "color-mix(in srgb, var(--sos-accent-2) 72%, var(--sos-text-1))" },
   approved: { label: "Approved", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)" },
 };
+/** What the status chip shows: the live generation first, then what the prompt has (a result means Generated). */
+type ShownStatus = PStatus | "processing" | "failed";
+const STATUS_SHOWN: Record<"processing" | "failed", { label: string; bg: string; fg: string }> = {
+  processing: { label: "Processing", bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface))", fg: "color-mix(in srgb, var(--sos-accent-2) 70%, var(--sos-text-1))" },
+  failed: { label: "Failed", bg: "var(--sos-danger-bg)", fg: "var(--sos-danger-text)" },
+};
+function shownStatus(p: { status: PStatus; results?: unknown[] | null; generation?: Generation | null }, gen?: Generation | null): ShownStatus {
+  if (p.status === "approved") return "approved";
+  const g = gen === undefined ? p.generation : gen;
+  if (g?.status === "submitting") return "generating";
+  if (g?.status === "queued" || g?.status === "processing") return "processing";
+  if (g?.status === "failed") return "failed";
+  if (p.status === "generating") return "generating";
+  if ((p.results || []).length > 0 || p.status === "generated") return "generated";
+  return p.status === "draft" ? "draft" : "ready";
+}
+const statusView = (v: ShownStatus) => (v === "processing" || v === "failed" ? STATUS_SHOWN[v] : STATUS[v] || STATUS.ready);
 const STATUS_ORDER: PStatus[] = ["draft", "ready", "generating", "generated", "approved"];
 const PRIORITY: Record<string, { label: string; color: string }> = {
   urgent: { label: "Urgent", color: "#E5484D" }, high: { label: "High", color: "#F59E0B" },
@@ -1114,7 +1131,7 @@ const PromptPager: React.FC<{
               <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={p.title}
                 className="sos-ws-page-chip relative shrink-0 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" aria-current={active ? "page" : undefined} style={{ color: active ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
                 {active && <span aria-hidden className="sos-ws-page-highlight pointer-events-none absolute inset-0 rounded-full sos-workspace-chip-reveal" style={{ backgroundColor: "var(--sos-primary-fill)" }} />}
-                <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "var(--sos-on-primary, #fff)" : STATUS[p.status].fg }} />
+                <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "var(--sos-on-primary, #fff)" : statusView(shownStatus(p as any)).fg }} />
                 <span className="relative z-[1] sos-tabular sos-ws-prompt-number">{p.code.split("-").pop()}</span>
                 <span className="relative z-[1] sos-ws-chip-title truncate font-medium hidden md:inline">{p.title}</span>
               </button>
@@ -1161,7 +1178,7 @@ const PromptPager: React.FC<{
                     <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{p.prompt}</span>
                   </span>
                   {(p.references || []).length > 0 && <span className="text-[11px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.references.length} refs</span>}
-                  <Chip bg={STATUS[p.status].bg} fg={STATUS[p.status].fg}>{STATUS[p.status].label}</Chip>
+                  <Chip bg={statusView(shownStatus(p as any)).bg} fg={statusView(shownStatus(p as any)).fg}>{statusView(shownStatus(p as any)).label}</Chip>
                   <ChevronRight className="sos-row-chevron w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
                 </button>
               </li>
@@ -1404,7 +1421,7 @@ const PromptCard: React.FC<{
                 </select>
               </label>
             )}
-          <StatusBadge value={p.status} />
+          <StatusBadge value={shownStatus(p as any, gen)} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
           {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: CLAUDE_REV.fg }} aria-label="Fix with Claude" title="Results not right? Fix with Claude"><Wand2 className="w-4 h-4" /></button>}
@@ -1422,6 +1439,8 @@ const PromptCard: React.FC<{
           meta={<>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</>}
           onOpen={() => document.getElementById(`results-${p.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
       )}
+      {/* Live generation sits with the preview, not at the bottom of the card. */}
+      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 && <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact aside={chips} /></div>}
       {(
         <>
@@ -1443,7 +1462,6 @@ const PromptCard: React.FC<{
         </>
       )}
 
-      <AnimatePresence initial={false}>{gen && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence>
 
       {results.length > 0 && (
         <div id={`results-${p.id}`}><ResultsGallery
@@ -1717,11 +1735,11 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
 };
 
 /** The prompt's status — shown, not picked (it follows generation and approval). */
-const StatusBadge: React.FC<{ value: PStatus }> = ({ value }) => {
-  const st = STATUS[value] || STATUS.ready;
+const StatusBadge: React.FC<{ value: ShownStatus }> = ({ value }) => {
+  const st = statusView(value);
   return (
     <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}`}>
-      {value === "generating" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
+      {value === "generating" || value === "processing" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
       {st.label}
     </span>
   );
