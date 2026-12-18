@@ -36,7 +36,7 @@ function unwrap(r){
  const candidates=[r?.structuredContent,r?.structured_content,r,...(Array.isArray(r?.content)?r.content.flatMap(x=>{try{return [JSON.parse(x.text)];}catch{return [];}}):[])];
  return candidates.find(x=>Array.isArray(x?.items)||Array.isArray(x?.models)||Array.isArray(x?.data))??null;
 }
-async function discoverEditModels(call){
+async function discoverEditModels(call, take?: (row: any) => boolean){
  const deadline=Date.now()+44000;
  const original=call;
  call=async(tool,args)=>{
@@ -66,7 +66,11 @@ async function discoverEditModels(call){
   const p=unwrap(raw);
   if(!p)return result(false,"unrecognized_catalog");
   for(const row of (p.items??p.models??p.data).slice(0,100)){
-   const model=normalizeVideoEdit(row);if(model)found.set(model.model_id,model);
+   const model=normalizeVideoEdit(row);
+   if(model){
+    found.set(model.model_id,model);
+    if(take?.(row))return result(false,"selected_model_found");
+   }
   }
   const cursor=p.next_page_token??p.next_cursor??p.nextCursor;
   if(!cursor)return result(p.has_more!==true,p.has_more===true?"missing_cursor":null);
@@ -78,6 +82,22 @@ async function discoverEditModels(call){
 
 return discoverEditModels;
 })();
+
+export async function findPremiereEditModel(serverId: string, modelId: string) {
+  let selected: any;
+  const catalog = await discoverPremiereEditModels(
+    (tool: string, args: Record<string, unknown>) => mcpCall(serverId, tool, args),
+    (row: any) => {
+      if ((row.id ?? row.model_id ?? row.slug) !== modelId) return false;
+      selected = { ...row, id: modelId, output_type: row.output_type ?? row.kind ?? row.type };
+      return true;
+    },
+  );
+  if (!selected) throw Error(catalog.complete
+    ? "This connector did not list the selected video edit model."
+    : "Could not verify the selected edit model in this connector’s live catalog.");
+  return selected;
+}
 
 export function registerPremiereEditCatalog(app: Express) {
   app.post("/api/studio-os/premiere/edit-models", async (req: Request, res: Response) => {
