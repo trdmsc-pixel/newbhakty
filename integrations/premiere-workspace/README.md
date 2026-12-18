@@ -2,7 +2,7 @@
 
 Developer preview 0.2.0 | Premiere Pro 25.6+ | Studio OS source: `trdmsc-pixel/newbhakty`.
 
-This is a native Premiere UXP panel, not a ChatGPT plugin. The panel loads a dedicated app entry that mounts the **existing** Workspace at `/studio-os/workspace?premiere=1`. It does not load or execute raw code from GitHub. The site's normal GitHub build and deploy pipeline remains the source of truth.
+This is a native Premiere UXP panel, not a ChatGPT plugin. The panel loads a dedicated app entry that mounts the **existing** Workspace at `/studio-os/premiere`. It does not load or execute raw code from GitHub. The site's normal GitHub build and deploy pipeline remains the source of truth.
 
 ## Contents
 

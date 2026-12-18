@@ -281,7 +281,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
   stateRef.current = state;
 
   // The open screen lives in the URL (/studio-os/tasks, /studio-os/project/<id>) so refresh, Back and bookmarks keep your place.
-  const initialUrl = useMemo(() => routeFromPath(typeof window !== "undefined" ? window.location.pathname : ""), []);
+  const initialUrl = useMemo(() => workspaceOnly ? { route: "workspace" as const, pid: null } : routeFromPath(typeof window !== "undefined" ? window.location.pathname : ""), [workspaceOnly]);
   const [route, setRoute] = useState<StudioRoute>(initialUrl.route);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     () => initialUrl.pid || state.projects[0]?.id || INITIAL_PROJECTS[0]?.id || null

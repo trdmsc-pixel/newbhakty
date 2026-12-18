@@ -96,12 +96,13 @@ function verifyHeader(bytes,name){
 window.addEventListener("message",async(e)=>{
   if(!accepts(e,view,base))return;
   const m=e.data;
-  if(m.type==="workspace-app-ready"){view.classList.add("is-app-ready");say("Select the Studio OS project you want to link.");return;}
+  if(m.type==="workspace-app-ready"){view.style.visibility="visible";say("Select the Studio OS project you want to link.");return;}
   if(m.type==="hello"){context();return;}
   if(m.type==="workspace"){
     const id=typeof m.projectId==="string"?m.projectId:"";
     const code=typeof m.code==="string"?m.code:"";
     selected=/^[\w-]{1,80}$/.test(id)&&/^[\w-]{1,32}$/.test(code)?{id,code}:null;
+    if(selected){view.style.visibility="visible";say("Select the Studio OS project you want to link.");}
     control();context();return;
   }
   if(!["begin","chunk","end","abort"].includes(m.type)||typeof m.id!=="string"||!/^[-\w]{8,80}$/.test(m.id))return;
@@ -143,7 +144,7 @@ window.addEventListener("message",async(e)=>{
 });
 say("Waiting for the Workspace-only app. The full Studio OS site is not shown here.");
 view.addEventListener("loaderror",()=>say("Workspace could not load. Check your connection and reopen the panel."));
-view.setAttribute("src",base+"/studio-os/workspace?premiere=1");
+view.setAttribute("src",base+"/studio-os/premiere");
 void refresh();
 setInterval(refresh,1500);
 setInterval(()=>{if(!working&&session&&Date.now()-session.updatedAt>30000)void cleanup();},10000);

@@ -9,7 +9,7 @@ const host = () => (window as Window & { uxpHost?: Host }).uxpHost;
 export const postToPremiere = (message: Record<string, unknown>) => host()?.postMessage({ scope: SCOPE, ...message });
 const nativeMessage = (event: MessageEvent) => event.source === (host() as unknown) && event.origin === NATIVE_ID && event.data?.scope === SCOPE;
 export const inPremiere = () => typeof window !== "undefined" && !!host() &&
-  new URLSearchParams(location.search).get("premiere") === "1";
+  location.pathname.replace(/\/+$/, "") === "/studio-os/premiere";
 const Project = createContext<{id:string; linked:boolean; auto:boolean} | null>(null);
 
 export function usePremiereLinkedWorkspace(select: (id: string) => void) {

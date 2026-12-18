@@ -95,8 +95,7 @@ function AppContent() {
 
   // Route Dispatcher
   // The Premiere panel has its own entry point, not a hidden StudioOSApp sidebar.
-  if (path === "/studio-os/workspace" && typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("premiere") === "1") {
+  if (path.replace(/\/+$/, "") === "/studio-os/premiere") {
     return <Suspense fallback={<div role="status">Opening Premiere Workspace…</div>}><PremiereWorkspaceApp /></Suspense>;
   }
   if (path === "/privacy" || hash === "#privacy") {
