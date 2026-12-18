@@ -1009,6 +1009,7 @@ const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | nul
   const key = String(active?.mcp || "").toLowerCase();
   const cur = key ? servers.find((x) => x.id.toLowerCase() === key || x.name.toLowerCase() === key || x.name.toLowerCase().replace(/\s+/g, "") === key.replace(/[\s_-]+/g, "")) : undefined;
   const credit = (id: string) => { const b = balances[id]; return b ? (b.balance != null ? fmtCredits(b.balance) : "—") : "…"; };
+  const spent = (id: string) => { const n = balances[id]?.spent; return n != null && n > 0 ? <span className="shrink-0 text-[10.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }} title={`Credits spent on ${servers.find((x) => x.id === id)?.name || "this MCP"} this month`}>−{fmtCredits(n)} mo</span> : null; };
   return (
     <aside data-ai-target="mcp" className="sos-card deck-card p-3.5">
       <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
@@ -1026,6 +1027,7 @@ const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | nul
             {active?.model && active.model !== "any" && <span className="block text-[11px] truncate" style={{ color: "var(--sos-text-2)" }}>{modelName(String(active.model))}</span>}
           </span>
           <button type="button" onClick={() => refresh(cur.id)} className="shrink-0 inline-flex items-center gap-1 text-[12px] font-bold sos-tabular" style={{ color: "var(--sos-ok-text)" }} title="Credits left · tap to refresh"><Coins className="w-3.5 h-3.5" />{credit(cur.id)}</button>
+          {spent(cur.id)}
         </div>
       )}
       <AnimatePresence initial={false}>
@@ -1037,6 +1039,7 @@ const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | nul
                 <div key={s.id} className="flex items-center gap-2 text-[12.5px] px-1 py-1 rounded-lg" style={cur?.id === s.id ? { background: "var(--sos-surface-2)" } : undefined}>
                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--sos-ok-text)", boxShadow: "0 0 8px var(--sos-ok-text)" }} />
                   <span className="truncate deck-mono flex-1 min-w-0" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
+                  {spent(s.id)}
                   <button type="button" onClick={() => refresh(s.id)} className="shrink-0 inline-flex items-center gap-1 text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-2)" }} title={balances[s.id]?.balance != null ? `Credits left on ${s.name} · tap to refresh` : `${s.name} doesn't report a balance`}><Coins className="w-3 h-3" />{credit(s.id)}</button>
                 </div>
               ))}

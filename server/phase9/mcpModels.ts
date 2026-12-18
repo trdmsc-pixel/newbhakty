@@ -16,6 +16,7 @@ import { mcpCall } from "./mcpAuth.js";
 import { mapArgs, payloads, refPlan, textOf, walk } from "./promptGenerate.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 import { isRunway, runwayCatalog, runwayRefWarnings } from "./runway.js";
+import { fuserBalance, fuserCatalog, fuserSpent, isFuser } from "./fuser.js";
 
 type Found = {
   model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean;
@@ -437,8 +438,15 @@ export async function syncModels(serverId: string) {
     report.generate_tools.push("generate_video", "generate_image");
   }
 
+  // Fuser: image/video node types from catalog_search — never their input sockets.
+  const fz = !rw && isFuser(srv, tools);
+  if (fz) {
+    const ms = await fuserCatalog((name, args) => mcpCall(serverId, name, args), via, report);
+    for (const m of ms) add(m as Found);
+    report.generate_tools.push("canvas_edit + run_start");
+  }
   // 0) capabilities tools (PixVerse style): models map per mode, with reference limits
-  const caps = rw ? null : tools.find((t) => /^capabilit/i.test(t.name) || /_capabilities$/i.test(t.name));
+  const caps = rw || fz ? null : tools.find((t) => /^capabilit/i.test(t.name) || /_capabilities$/i.test(t.name));
   if (caps) {
     const modes: string[] = String(caps.inputSchema?.properties?.mode?.description || "video, image, reference").split(/[\s,]+|\bor\b/).filter((m: string) => ["video", "image", "reference"].includes(m));
     for (const mode of [...new Set(modes.length ? modes : ["video", "image", "reference"])]) {
@@ -457,7 +465,7 @@ export async function syncModels(serverId: string) {
   // 1) other catalog tools — only when capabilities gave nothing; never app/template/audio/asset catalogs
   // Main video/image catalogs first (Magnific has 300+ tools: video_models_list must not lose out to retouch/upscale lists).
   // Prefer the explicit paginated catalog over older explore/price tools that return a subset.
-  const runCatalogs = !found.size && !rw;
+  const runCatalogs = !found.size && !rw && !fz;
   const hasCursor = (t: any) => t.inputSchema?.properties?.after;
   const paged = runCatalogs
     ? tools.find((t) => t.name === "models_list" && hasCursor(t))
@@ -499,7 +507,7 @@ export async function syncModels(serverId: string) {
     }
   }
   // 2) + 3) generate tools' schemas
-  for (const t of rw ? [] : tools) {
+  for (const t of rw || fz ? [] : tools) {
     const name = String(t.name || "").toLowerCase();
     if (!isGenTool(name)) continue;
     const k = kindOf(name, t.description || "");
@@ -537,7 +545,7 @@ export async function syncModels(serverId: string) {
 
   // 4) "Available models:" lists inside any tool option's description (Descript's Agent Underlord: `- claude-opus-5.5 (cost: high)`).
   //    These are AI-agent models, not image/video generators — stored as kind "agent" so the composer never offers them for generation.
-  for (const t of rw ? [] : tools) {
+  for (const t of rw || fz ? [] : tools) {
     const props = { ...(t.inputSchema?.properties || {}), ...(t.inputSchema?.properties?.params?.properties || {}) };
     for (const [key, p] of Object.entries<any>(props)) {
       const d = typeof p?.description === "string" ? p.description : "";
@@ -594,7 +602,7 @@ export async function syncModels(serverId: string) {
     }
   }
   let removed = 0;
-  if (found.size && !partialCatalog) {
+  if ((found.size || (fz && !report.errors.length)) && !partialCatalog) {
     const stale = (existing || []).filter((r: any) => r.source === "mcp" && !found.has(r.model_id)).map((r: any) => r.model_id);
     if (stale.length) { await sb.from("studio_mcp_models").delete().eq("server_id", serverId).eq("source", "mcp").in("model_id", stale); removed = stale.length; }
   }
@@ -644,7 +652,7 @@ export async function balanceTool(serverId: string): Promise<string | null> {
   if (hit && Date.now() - hit.at < 30 * 60_000) return hit.name;
   const list: any = await mcpCall(serverId, "tools/list", {}).catch(() => null);
   const tools: any[] = list?.tools || [];
-  const t = tools.find((x) => /^(account|balance|credits|me|get_balance|get_credits|get_account|account_info|credit_balance)$/i.test(x.name))
+  const t = tools.find((x) => /^(account|balance|credits|me|get_balance|get_credits|get_account|account_get|account_info|credit_balance)$/i.test(x.name))
     || tools.find((x) => /(^|_)(balance|credits)($|_)/i.test(x.name) && !/workspace|transaction|history|usage|plans/i.test(x.name) && !(x.inputSchema?.required || []).length)
     // Runway: whoami carries credits { plan, purchased, total } (show_plans_and_credits is a UI card)
     || (tools.some((x) => x.name === "show_plans_and_credits") ? tools.find((x) => x.name === "whoami") : undefined);
@@ -652,9 +660,18 @@ export async function balanceTool(serverId: string): Promise<string | null> {
   if (list) balanceTools.set(serverId, { at: Date.now(), name });
   return name;
 }
-export async function balanceOf(serverId: string): Promise<{ balance: number | null; tool: string | null }> {
+export async function balanceOf(serverId: string): Promise<{ balance: number | null; tool: string | null; spent?: number | null; spent_since?: string }> {
   const tool = await balanceTool(serverId).catch(() => null);
   if (!tool) return { balance: null, tool: null };
+  if (tool === "account_get") {
+    // Fuser: personal credits, and this month's charges.
+    const d = new Date(); const since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+    const [acc, month] = await Promise.all([
+      mcpCall(serverId, tool, { context: "Studio OS shows credits left." }).catch(() => null),
+      mcpCall(serverId, tool, { kind: "runs", since, context: "Studio OS shows credits spent this month." }).catch(() => null),
+    ]);
+    return { balance: fuserBalance(acc) ?? creditTotal(acc), tool, spent: month ? fuserSpent(month) : null, spent_since: since };
+  }
   return { balance: creditTotal(await mcpCall(serverId, tool, {}).catch(() => null)), tool };
 }
 
@@ -773,6 +790,16 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
   const out = (credits: number | null, basis?: string, note?: string): Estimate => ({ credits, unit: "credits", exact: false, estimate: true, basis, note, balance, ...(warnings.length ? { warnings } : {}) });
   const at = `${kind === "image" ? "1 image" : `${secs}s`}${res ? ` at ${res}` : ""}`;
 
+  // Fuser: the node's catalog price (per second, per resolution, or a flat "from" price per run).
+  if (isFuser(srv, tools)) {
+    const r = row?.credits_per_second || {};
+    const key = res || "";
+    const per = num(r[key] ?? r[key.toLowerCase()] ?? r.default);
+    const run = num(r["run:" + key] ?? r["run:" + key.toLowerCase()] ?? r.run);
+    if (per != null) return out(Math.ceil(per * (kind === "image" ? 1 : secs) - 1e-9), `Fuser's ${name} price · ${per} credits/${kind === "image" ? "image" : "s"} · ${at}`);
+    if (run != null) return out(run, `Fuser's ${name} price · from ${run} credits a run${res ? ` (${res} may cost more)` : ""}`);
+    return out(null, undefined, `Fuser lists no price for ${name} yet — sync Fuser in Settings, or the run shows the exact charge.`);
+  }
   // 1) prices the MCP itself publishes (already connector prices)
   const pub = (acc ? priceFromJson(acc, m) : null) ?? priceFromText([...gen.map((x) => String(x.description || "")), acc ? textOf(acc) : ""].join("\n"), m);
   if (pub != null) return out(pub, `${srv.name}'s published ${name} rate · ${at}`);

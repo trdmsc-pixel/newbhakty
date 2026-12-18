@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { studioApi } from "../api";
 
-export interface McpBalance { balance: number | null; tool: string | null; at: string; error?: string }
+export interface McpBalance { balance: number | null; tool: string | null; at: string; error?: string; spent?: number | null; spent_since?: string }
 const cache: Record<string, McpBalance> = {};
 const listeners = new Set<() => void>();
 const inflight = new Map<string, Promise<void>>();
