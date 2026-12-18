@@ -5,7 +5,7 @@
  * or written here) and its pending tasks. Generate sends the prompt straight to its MCP on the
  * account signed in under MCP Connectors; status and previews are read back from the MCP.
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
@@ -725,7 +725,7 @@ export const WorkspaceScreen: React.FC = () => {
   }, []);
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  const tabsEl = <DeckTabs value={section} onChange={setSection} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
+  const tabsEl = <DeckTabs value={section} onChange={(v) => startTransition(() => setSection(v))} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
   return (
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
@@ -896,14 +896,14 @@ export const WorkspaceScreen: React.FC = () => {
           ) : (
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-3 xl:space-y-4">
-                {series && <EpisodeBar count={epCount} value={ep} onChange={setEp} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
+                {series && <EpisodeBar count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
                 {/* Group related controls without combining their independent filter state. */}
                 <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
-                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={setTab} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} /></div>
+                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} /></div>
                   {tab === "prompts" && allForProject.length > 0 && (
                     <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
                     {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
-                      <button key={c.id} type="button" onClick={() => setCat(c.id)} aria-pressed={cat === c.id} className="sos-ws-filter-touch shrink-0 h-8 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
+                      <button key={c.id} type="button" onClick={() => startTransition(() => setCat(c.id))} aria-pressed={cat === c.id} className="sos-ws-filter-touch shrink-0 h-8 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
                         style={cat === c.id ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
                         {c.label} <span className="sos-tabular opacity-70">{c.n}</span>
                       </button>
@@ -913,14 +913,14 @@ export const WorkspaceScreen: React.FC = () => {
                   {tab === "prompts" && (
                     <div className="sos-ws-filter-right">
                     {allTags.length > 0 && (
-                      <ThemedSelect value={tagF} onChange={(e) => setTagF(e.target.value)} className="sos-ws-tags sos-ws-filter-touch h-8 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
+                      <ThemedSelect value={tagF} onChange={(e) => startTransition(() => setTagF(e.target.value))} className="sos-ws-tags sos-ws-filter-touch h-8 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
                         <option value="">Tags</option>
                         {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
                       </ThemedSelect>
                     )}
                     <div className="sos-ws-kind inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }} role="group" aria-label="Video or image">
                       {(["all", "video", "image"] as const).map((k) => (
-                        <button key={k} type="button" onClick={() => setKind(k)} title={`${k === "all" ? "All" : k === "video" ? "Videos" : "Images"} · ${counts[k]}`} aria-label={`${k} ${counts[k]}`} aria-pressed={kind === k} className="sos-ws-filter-touch relative h-8 px-2.5 2xl:px-3 rounded-full text-[12px] font-semibold capitalize" style={{ color: kind === k ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
+                        <button key={k} type="button" onClick={() => startTransition(() => setKind(k))} title={`${k === "all" ? "All" : k === "video" ? "Videos" : "Images"} · ${counts[k]}`} aria-label={`${k} ${counts[k]}`} aria-pressed={kind === k} className="sos-ws-filter-touch relative h-8 px-2.5 2xl:px-3 rounded-full text-[12px] font-semibold capitalize" style={{ color: kind === k ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
                           {kind === k && <ActivePill layoutId="ws-kind" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
                           <span className="relative z-[1] inline-flex items-center gap-1">{k === "video" ? <Film className="w-3.5 h-3.5" /> : k === "image" ? <ImageIcon className="w-3.5 h-3.5" /> : null}<span className={k === "all" ? "" : "hidden 2xl:inline"}>{k}</span> <span className="sos-tabular opacity-70">{counts[k]}</span></span>
                         </button>
@@ -960,7 +960,7 @@ export const WorkspaceScreen: React.FC = () => {
                     ) : (
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
-                        go={(n, d) => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); }}
+                        go={(n, d) => startTransition(() => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); })}
                         render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => {
                             focusPrompt(p.id);
                             const desktop = window.matchMedia("(min-width: 1400px)").matches;
@@ -1477,9 +1477,9 @@ const PromptCard: React.FC<{
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 ? (
-        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => setPicker({ mode: "add" })} onSwap={(key) => setPicker({ mode: "swap", key })} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
+        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
       ) : library.length > 0 && (
-        <div className="mt-3 flex justify-center"><button type="button" onClick={() => setPicker({ mode: "add" })} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
+        <div className="mt-3 flex justify-center"><button type="button" onClick={() => startTransition(() => setPicker({ mode: "add" }))} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
       )}
       <AnimatePresence>{picker && (
         <MediaPicker items={library} used={refs.map((r) => r.url || "")}

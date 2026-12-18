@@ -47,7 +47,7 @@ export const RefNeeds: React.FC<{
   needs: RefNeed[]; refs: PromptRef[]; library: LibItem[];
   onAttach: (next: PromptRef[]) => void;
 }> = ({ needs, refs, library, onAttach }) => {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const rows = useMemo(() => needs.map((n, i) => {
     const key = (n.key || "").replace(/^@/, "").toLowerCase();
@@ -85,7 +85,7 @@ export const RefNeeds: React.FC<{
   return (
     <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: "1px solid color-mix(in srgb, var(--sos-primary) 22%, var(--sos-border))", background: "color-mix(in srgb, var(--sos-primary) 4%, var(--sos-surface))" }}>
       <div className="flex items-center gap-2 px-3 py-2.5">
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 min-w-0 flex-1 text-left">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="sos-refneeds-toggle flex items-center gap-2 min-w-0 flex-1 text-left rounded-xl">
           <span className="w-7 h-7 rounded-lg grid place-items-center shrink-0" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Paperclip className="w-3.5 h-3.5" /></span>
           <span className="min-w-0">
             <span className="block text-[13px] font-bold" style={{ color: "var(--sos-text-1)" }}>References to attach</span>
