@@ -989,7 +989,7 @@ export const WorkspaceScreen: React.FC = () => {
                             if (!desktop) openClaude();
                             setTimeout(() => document.getElementById(desktop ? "ws-fix" : "ws-fix-drawer")?.scrollIntoView({ behavior: "auto", block: "nearest" }), 60);
                           }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
-                          episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={() => setApproveFor({ id: p.id })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
+                          episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={(index?: number) => setApproveFor({ id: p.id, index })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       />
                     )}
                   </div>
@@ -1245,7 +1245,7 @@ const PromptCard: React.FC<{
   p: PromptRow; index: number; copied: string | null; copy: (k: string, t: string) => void;
   onPatch: (c: Partial<PromptRow>) => void | Promise<boolean>; onArchive: () => void; onFix?: () => void;
   library: LibItem[]; onUpdateResult: (it: LibItem, c: Partial<MediaResult>) => void; onRemoveResult: (it: LibItem) => void;
-  episodes?: number; hubAssets?: HubAsset[]; onApprove?: () => void; onOpenHub?: (a: HubAsset) => void;
+  episodes?: number; hubAssets?: HubAsset[]; onApprove?: (index?: number) => void; onOpenHub?: (a: HubAsset) => void;
   beats?: import("../scripts/parseScript").ScriptBeat[]; scriptVersion?: number; onShowBeat?: (id: string) => void;
   onLocal?: (c: Partial<PromptRow>) => void;
 }> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat, onLocal }) => {
@@ -1500,7 +1500,7 @@ const PromptCard: React.FC<{
       {genShow && gen && <GenStage gen={gen} kind={p.kind === "image" ? "image" : "video"} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
-          stage={{ top: heading, title: p.title, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
+          stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
       )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
@@ -1554,7 +1554,7 @@ const PromptCard: React.FC<{
         /></div>
       )}
 
-      {results.length > 0 && onApprove && (
+      {results.length > 0 && onApprove && !heroItem && (
         <div className="@container/result-approval mt-3 rounded-2xl px-3 py-2.5" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
           <div className="flex min-w-0 flex-row items-center gap-2.5">
             <div className="flex min-w-0 flex-1 items-start gap-2">

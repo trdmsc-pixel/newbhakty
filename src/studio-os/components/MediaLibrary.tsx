@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Play, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Play, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
@@ -241,7 +241,7 @@ const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode }
+export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode; onApprove?: (it: LibItem) => void; approveLabel?: string }
 
 export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow }) => {
   const [open, setOpen] = useState<number | null>(null);
@@ -285,6 +285,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
             <StageTitle title={stage.title} />
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
               {stage.meta && <span className="sos-ws-stage-meta">{stage.meta}</span>}
+              {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{stage.approveLabel || "Approve to Hub"}</button>}
               <span className="sos-ws-stage-tools">
                 {it.ref && <span className="h-7 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgba(16,185,129,.92)" }}><BookmarkCheck className="w-3 h-3" /> Reference</span>}
                 <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>

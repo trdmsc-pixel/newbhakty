@@ -681,3 +681,6 @@
 .sos-workspace-wide .sos-ws-prompt-actions > button { box-shadow: inset 0 1px 0 var(--ws-hi), 0 4px 10px -6px rgb(0 0 0 / .35); }
 /* Spec pill sits evenly between the title and the stage */
 .sos-workspace-wide .sos-ws-prompt-meta { margin-top: 10px !important; margin-bottom: 12px; }
+
+.sos-ws-stage-approve { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--sos-on-primary, #fff); background: var(--ws-gloss, none), var(--sos-grad); box-shadow: inset 0 2px 1px rgb(255 255 255 / .45), 0 8px 22px -6px var(--sos-glow, transparent); transition: transform .2s ease; }
+.sos-ws-stage-approve:hover { transform: translateY(-1px); }
