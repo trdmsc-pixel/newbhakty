@@ -36,6 +36,7 @@ import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
+import "./WorkspaceStage.css";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
 import { isVideoUrl } from "../components/MediaLibrary";
@@ -1586,7 +1587,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
     {kiryuBtn}
-    <Btn tone="primary" size="sm" disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+    <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
       {busy ? <span className="sos-tabular">Generating {Math.round(busyPct)}%</span> : `Generate${server ? ` on ${server.name}` : ""}`}
       {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
@@ -1709,7 +1710,7 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
 const StatusBadge: React.FC<{ value: PStatus }> = ({ value }) => {
   const st = STATUS[value] || STATUS.ready;
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}`}>
+    <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}`}>
       {value === "generating" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
       {st.label}
     </span>

@@ -60,8 +60,9 @@ export function fuserModelsFrom(result: any, kind: "video" | "image" | null, via
     if (!k || /audio|text|mesh|3d|speech|voice|music|primitive/.test(cat)) return;
     const prev = out.get(type);
     const f: FuserModel = prev || { model_id: type, kind: k, via };
-    f.label ||= [v.label, v.name, v.title, v.displayName, v.model].find((x) => typeof x === "string" && x.length < 70) || nice(type);
-    const note = [v.goodAt, v.bestFor, v.description, v.summary].find((x) => typeof x === "string");
+    const head = typeof v.purpose === "string" ? v.purpose.match(/^([^:—–]{2,40}?)\s*(?::|\s[—–]\s)/)?.[1]?.trim() : undefined;
+    f.label ||= [v.label, v.name, v.title, v.displayName, v.model, head].find((x) => typeof x === "string" && x.length < 70) || nice(type);
+    const note = [v.goodAt, v.bestFor, v.purpose, v.description, v.summary].find((x) => typeof x === "string");
     if (note && !f.notes) f.notes = note.slice(0, 220);
     const inputs: any[] = Array.isArray(v.inputs) ? v.inputs : v.inputs && typeof v.inputs === "object" ? Object.entries(v.inputs).map(([id, x]: any) => ({ id, ...(x || {}) })) : [];
     for (const i of inputs) {

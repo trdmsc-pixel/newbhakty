@@ -51,7 +51,7 @@ export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: 
     <div className="sos-card p-1.5 relative" role="tablist" aria-label="Episodes">
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => nudge(-1)} className="shrink-0 w-8 h-8 rounded-full grid place-items-center transition-opacity" style={{ color: "var(--sos-text-2)", opacity: edge.l ? 1 : 0.25 }} aria-label="Earlier episodes" disabled={!edge.l}><ChevronLeft className="w-4 h-4" /></button>
-        <div ref={ref} onScroll={sync} className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar"
+        <div ref={ref} onScroll={sync} className="ws-ep-scroller flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar"
           style={{ maskImage: `linear-gradient(90deg, ${edge.l ? "transparent" : "#000"} 0, #000 24px, #000 calc(100% - 24px), ${edge.r ? "transparent" : "#000"} 100%)` }}>
           {items.map((it) => {
             const on = value === it.id;
