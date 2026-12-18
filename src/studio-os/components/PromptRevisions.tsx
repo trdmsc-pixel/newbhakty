@@ -131,8 +131,8 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
   const viewing = sel != null && sel !== latest ? versions.find((x) => x.version === sel) : null;
 
   return (
-    <div className="mt-3 rounded-2xl border p-2.5" style={{ borderColor: "var(--sos-border)" }}>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="sos-ws-versions mt-3 rounded-2xl border p-2.5" style={{ borderColor: "var(--sos-border)" }}>
+      <div className="sos-ws-versions-row flex flex-wrap items-center gap-2">
         <History className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-text-3)" }} />
         <select value={sel ?? latest} onChange={(e) => pick(Number(e.target.value))} className="h-8 rounded-full pl-3 pr-7 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version">
           {[...versions].reverse().map((v) => <option key={v.id} value={v.version}>{label(v)}</option>)}
@@ -184,7 +184,7 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
 };
 
 /* ---------- right panel: Fix with Claude ---------- */
-const ISSUES = ["Wrong look / colour", "Wrong motion / camera", "Morphing or artifacts", "Doesn't match reference", "Wrong composition", "Text / watermark", "Too busy", "Faces / hands off"];
+const ISSUES = ["Wrong look / colour", "Wrong motion / camera", "Morphing or artifacts", "Faces / hands off"];
 
 export const FixWithClaude: React.FC<{
   sectionId?: string; projectCode: string; prompts: RevisablePrompt[]; focusId: string | null; setFocusId: (id: string) => void;

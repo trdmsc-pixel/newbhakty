@@ -521,7 +521,7 @@ export const WorkspaceScreen: React.FC = () => {
             {clientName(current.client_id) && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-primary)">{clientName(current.client_id)}</Chip>}
             {(() => { const d = dueLabel(current.promised_date || current.hard_deadline); return d ? <Chip bg={d.late ? "var(--sos-danger-bg)" : d.soon ? "var(--sos-warn-bg)" : "var(--sos-surface-2)"} fg={d.late ? "var(--sos-danger-text)" : d.soon ? "var(--sos-warn-text)" : "var(--sos-text-2)"}>Due {d.text}</Chip> : null; })()}
           </div>
-          <h2 className="sos-display text-[19px] font-semibold leading-snug" style={{ color: "var(--sos-text-1)" }}>{current.title}</h2>
+          <h2 className="sos-ws-proj-title sos-display font-semibold" data-size={current.title.length <= 22 ? "l" : current.title.length <= 34 ? "m" : "s"} title={current.title} style={{ color: "var(--sos-text-1)" }}>{current.title}</h2>
           <div className="mt-3">
             <div className="flex items-center justify-between text-[11.5px] font-semibold sos-tabular mb-1.5" style={{ color: "var(--sos-text-2)" }}>
               <span>{done}/{allForProject.length} generated</span><span>{progress}%</span>
@@ -908,7 +908,7 @@ export const WorkspaceScreen: React.FC = () => {
                     <div className="sos-ws-filter-right">
                     {allTags.length > 0 && (
                       <select value={tagF} onChange={(e) => setTagF(e.target.value)} className="sos-ws-tags sos-ws-filter-touch h-8 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
-                        <option value="">All tags</option>
+                        <option value="">Tags</option>
                         {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
                       </select>
                     )}
@@ -1154,9 +1154,9 @@ const PromptPager: React.FC<{
         <div className="relative">
           {/* Mount only the active card. An exiting card can keep media decoders and layout effects alive. */}
             <motion.div key={cur.id}
-              initial={reduce ? false : { opacity: 0.68, x: dir * 9 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: reduce ? 0 : 0.16, ease: EASE }}
+              initial={reduce ? false : { x: dir * 14 }}
+              animate={{ x: 0 }}
+              transition={{ duration: reduce ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
               drag={reduce || !touch ? false : "x"} dragListener={false} dragControls={dragControls} onPointerDown={startSwipe} dragDirectionLock
               dragConstraints={{ left: 0, right: 0 }} dragElastic={0.12} dragSnapToOrigin
               onDragEnd={(_, info) => { if (info.offset.x < -90 && page < n - 1) go(page + 1, 1); else if (info.offset.x > 90 && page > 0) go(page - 1, -1); }}>
@@ -1425,9 +1425,8 @@ const PromptCard: React.FC<{
   );
   return (
     <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
-      initial={{ opacity: 0, y: 12, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: -20, scale: 0.97 }}
-      transition={{ duration: 0.3, ease: EASE, delay: Math.min(index, 8) * 0.03 }}
-      className="sos-card p-3.5 sm:p-4 md:p-5 group"
+      initial={false}
+      className="sos-card sos-ws-seq p-3.5 sm:p-4 md:p-5 group"
       style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
     >
       <div className="sos-ws-prompt-card">
@@ -1476,16 +1475,16 @@ const PromptCard: React.FC<{
 
       {results.length > 0 && onApprove && (
         <div className="@container/result-approval mt-3 rounded-2xl px-3 py-2.5" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
-          <div className="flex min-w-0 flex-col gap-2.5 @min-[32rem]/result-approval:flex-row @min-[32rem]/result-approval:items-center">
+          <div className="flex min-w-0 flex-row items-center gap-2.5">
             <div className="flex min-w-0 flex-1 items-start gap-2">
               <BookImage className="mt-1 w-4 h-4 shrink-0" style={{ color: "#0F9F8F" }} />
               {hubAssets.length ? (
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{hubAssets.map((a) => <HubChip key={a.id} a={a} onOpen={() => onOpenHub?.(a)} wrap />)}</div>
               ) : (
-                <p className="min-w-0 text-[12px]" style={{ color: "var(--sos-text-2)" }}>Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</p>
+                <p className="min-w-0 text-[12px] leading-snug" style={{ color: "var(--sos-text-2)" }}><span className="hidden @min-[32rem]/result-approval:inline">Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</span><span className="@min-[32rem]/result-approval:hidden">Happy with it?</span></p>
               )}
             </div>
-            <button type="button" onClick={onApprove} className="min-h-11 w-full px-3.5 rounded-full text-[12px] font-semibold text-white inline-flex items-center justify-center gap-1.5 @min-[32rem]/result-approval:w-auto @min-[32rem]/result-approval:shrink-0" style={{ background: "linear-gradient(135deg,#0F766E,#0E7490)" }}>
+            <button type="button" onClick={onApprove} className="min-h-9 w-auto shrink-0 px-3.5 rounded-full text-[12px] font-semibold text-white whitespace-nowrap inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg,#0F766E,#0E7490)" }}>
               <Check className="w-3.5 h-3.5 shrink-0" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
             </button>
           </div>
@@ -1493,7 +1492,7 @@ const PromptCard: React.FC<{
       )}
 
       {!editing && (
-        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
           <GenerateButton p={p} gen={gen} onStart={() => start()} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":c", claudeGenerate(p))}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
@@ -1501,13 +1500,6 @@ const PromptCard: React.FC<{
           <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", fullText(p))}>
             {copied === p.id + ":p" ? "Copied" : "Copy prompt"}
           </Btn>
-          {p.tool !== "pixverse" && (
-            <Btn size="sm" tone="ghost" icon={copied === p.id + ":j" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              onClick={() => copy(p.id + ":j", JSON.stringify(higgsfieldPayload({ prompt: p.negative ? `${p.prompt}\n\nAvoid: ${p.negative}` : p.prompt, kind: p.kind, settings: p.settings, references: p.references }), null, 2))}
-              title="Exact generate_video input for the Higgsfield MCP">
-              {copied === p.id + ":j" ? "Copied" : "MCP payload"}
-            </Btn>
-          )}
           {(tool ? [tool] : Object.values(TOOLS)).map((t) => (
             <a key={t.label} href={t.href} target="_blank" rel="noreferrer" className="sos-pill-btn sos-shimmer h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "transparent", color: "var(--sos-text-2)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}>
               <span className="relative z-[3] inline-flex items-center gap-1">{t.label} <ExternalLink className="w-3 h-3" /></span>

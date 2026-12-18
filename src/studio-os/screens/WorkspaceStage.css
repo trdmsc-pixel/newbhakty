@@ -214,7 +214,7 @@
 }
 
 /* ---------- the generated result is the card's stage: chips on top, title over the frame ---------- */
-.sos-ws-stage-wrap { margin-top: 2px; }
+.sos-ws-stage-wrap { margin-top: 2px; container: ws-stage / inline-size; }
 .sos-ws-stage {
   position: relative;
   width: 100%;
@@ -268,7 +268,8 @@
 @container (max-width: 520px) {
   .sos-ws-stage-top .sos-ws-prompt-identifiers { gap: 4px; }
 }
-@media (max-width: 640px) {
+/* Stacked whenever the frame itself is too narrow to carry chips + title over the picture — any window, any device. */
+@container ws-stage (max-width: 760px) {
   .sos-ws-stage { overflow: visible; background: transparent; box-shadow: none; }
   .sos-ws-stage-top { position: static; padding: 0 0 10px; }
   .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { color: var(--sos-text-3) !important; text-shadow: none; }
@@ -310,7 +311,7 @@
 .sos-ws-stage-dot[aria-current="true"] { width: 16px; background: #fff; }
 /* the title sits above the dots */
 .sos-ws-stage:has(.sos-ws-stage-dots) .sos-ws-stage-foot { padding-bottom: clamp(36px, 5cqi, 44px); }
-@media (max-width: 640px) { .sos-ws-stage-arrow { width: 36px; height: 36px; } .sos-ws-stage-arrow.is-prev { left: 8px; } .sos-ws-stage-arrow.is-next { right: 8px; } }
+@container ws-stage (max-width: 760px) { .sos-ws-stage-arrow { width: 36px; height: 36px; } .sos-ws-stage-arrow.is-prev { left: 8px; } .sos-ws-stage-arrow.is-next { right: 8px; } .sos-ws-stage-foot { padding-bottom: 0 !important; } }
 
 /* Stage title sizes itself to its length and never takes more than two lines. */
 .sos-ws-stage-title {
@@ -330,10 +331,13 @@
   .sos-workspace-wide .sos-ws-filter-tabs { flex: 1 1 100%; }
   .sos-workspace-wide .sos-ws-categories { flex: 1 1 0 !important; min-width: 0; padding: 3px; }
   .sos-workspace-wide .sos-ws-filter-right { flex: none; margin-inline-start: 0; }
-  .sos-workspace-wide .sos-ws-tags { max-width: 5.5rem; }
+  .sos-workspace-wide .sos-ws-tags { max-width: 4.8rem; font-size: 12px !important; padding-inline: 10px 4px !important; }
   /* prompt card: chips on one swipeable line, tighter padding */
   .sos-workspace-wide article.sos-card[data-ai-target^="prompt:"] { padding: 12px; }
-  .sos-workspace-wide .sos-ws-prompt-identifiers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 16px; }
+  /* chips: all visible, just smaller — they wrap beside the actions instead of hiding under them */
+  .sos-workspace-wide .sos-ws-prompt-identifiers { gap: 4px; }
+  .sos-workspace-wide .sos-ws-prompt-identifiers > * { height: 24px !important; font-size: 11px !important; padding-inline: 8px !important; }
+  .sos-workspace-wide .sos-ws-prompt-identifiers > span:first-child { padding-inline: 0 2px !important; }
   .sos-workspace-wide .sos-ws-prompt-heading { gap: 8px 6px; }
   .sos-workspace-wide .sos-ws-prompt-actions > button { width: 34px; height: 34px; min-height: 34px; min-width: 34px; }
   .sos-workspace-wide .sos-ws-prompt-title { padding: 10px 12px; font-size: clamp(17px, 5.4cqi, 22px); }
@@ -343,3 +347,53 @@
   .sos-ws-stage-title[data-size] { font-size: 17px; }
   .sos-ws-stage-title[data-size="s"] { font-size: 15px; }
 }
+
+@media (max-width: 767px) {
+  /* version picker: picker shrinks, Compare stays on its right */
+  .sos-ws-versions { padding: 6px; }
+  .sos-ws-versions-row { flex-wrap: nowrap !important; gap: 6px !important; }
+  .sos-ws-versions-row > svg { display: none; }
+  .sos-ws-versions-row > select { flex: 1 1 0; min-width: 0; font-size: 11.5px !important; text-overflow: ellipsis; }
+  .sos-ws-versions-row > button { flex: none; padding-inline: 10px !important; font-size: 11.5px !important; }
+  .sos-ws-versions-row:has(> span) { flex-wrap: wrap !important; }
+  /* card actions: Generate on its own row, the rest share the next row evenly */
+  .sos-workspace-wide .sos-ws-card-actions { gap: 6px; }
+  .sos-workspace-wide .sos-ws-card-actions > :first-child { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .sos-workspace-wide .sos-ws-card-actions > :first-child > .ws-cta { flex: 1 1 auto; justify-content: center; height: 42px !important; }
+  .sos-workspace-wide .sos-ws-card-actions > :not(:first-child) { flex: 1 1 auto; justify-content: center; height: 34px !important; padding-inline: 10px !important; font-size: 11.5px !important; margin-left: 0 !important; }
+  .sos-workspace-wide .sos-ws-card-actions > .ml-auto > * { width: 100%; }
+  .sos-workspace-wide .sos-ws-card-actions > .ml-auto button { width: 100%; justify-content: center; height: 34px; }
+}
+
+@media (max-width: 767px) {
+  /* heading: chips and the Fix / Edit / Archive buttons flow in one row across the full width */
+  .sos-workspace-wide .sos-ws-prompt-heading,
+  .sos-workspace-wide .sos-ws-prompt-card .sos-ws-prompt-heading,
+  .sos-ws-stage-top .sos-ws-prompt-heading { display: flex !important; flex-wrap: wrap; align-items: center; gap: 5px 4px; }
+  .sos-workspace-wide .sos-ws-prompt-identifiers { display: contents; }
+  .sos-workspace-wide .sos-ws-prompt-actions { margin-left: auto; gap: 3px; }
+  .sos-workspace-wide .sos-ws-prompt-actions > button { width: 30px !important; height: 30px !important; min-height: 30px !important; min-width: 30px !important; }
+  .sos-workspace-wide .sos-ws-prompt-title { order: 10; flex: 1 1 100%; margin-top: 4px; }
+}
+
+/* Project name in the right panel: one line, sized to its length. */
+.sos-ws-proj-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; letter-spacing: -0.01em; }
+.sos-ws-proj-title[data-size="l"] { font-size: 19px; }
+.sos-ws-proj-title[data-size="m"] { font-size: 16.5px; }
+.sos-ws-proj-title[data-size="s"] { font-size: 15px; }
+
+/* ---------- one smooth entrance: the card's parts fade up in sequence (opacity + transform only, GPU-composited) ---------- */
+.sos-ws-seq > * { animation: ws-rise .42s cubic-bezier(.22, 1, .36, 1) both; }
+.sos-ws-seq > :nth-child(1) { animation-delay: 0ms; }
+.sos-ws-seq > :nth-child(2) { animation-delay: 45ms; }
+.sos-ws-seq > :nth-child(3) { animation-delay: 90ms; }
+.sos-ws-seq > :nth-child(4) { animation-delay: 135ms; }
+.sos-ws-seq > :nth-child(5) { animation-delay: 170ms; }
+.sos-ws-seq > :nth-child(6) { animation-delay: 200ms; }
+.sos-ws-seq > :nth-child(n+7) { animation-delay: 225ms; }
+@keyframes ws-rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+.sos-workspace-wide article.sos-card { contain: layout style; }
+.studio-os-root[data-sos-fx="off"] .sos-ws-seq > * { animation: none; }
+@media (prefers-reduced-motion: reduce) { .sos-ws-seq > * { animation: none !important; } }
+/* Floating glow orbs: their own layer, so the blur is drawn once and only moved (no per-frame repaint). */
+.studio-os-root .sos-orb { will-change: transform; transform: translateZ(0); }
