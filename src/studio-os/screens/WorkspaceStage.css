@@ -397,3 +397,26 @@
 @media (prefers-reduced-motion: reduce) { .sos-ws-seq > * { animation: none !important; } }
 /* Floating glow orbs: their own layer, so the blur is drawn once and only moved (no per-frame repaint). */
 .studio-os-root .sos-orb { will-change: transform; transform: translateZ(0); }
+
+/* Phone: no line spent repeating what the counter and chips already say; info chips on one swipeable line. */
+@container ws-stage (max-width: 760px) {
+  .sos-ws-stage-meta { display: none; }
+  .sos-ws-stage-foot { padding-top: 8px !important; }
+  .sos-ws-stage-side:not(:has(.sos-ws-stage-tools > *)) { display: none; }
+}
+@media (max-width: 767px) {
+  .sos-workspace-wide .sos-ws-prompt-meta,
+  .sos-workspace-wide .sos-ws-ref-aside {
+    flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; justify-content: flex-start !important;
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent);
+    padding-right: 18px;
+  }
+  .sos-workspace-wide .sos-ws-prompt-meta > *, .sos-workspace-wide .sos-ws-ref-aside > * { flex-shrink: 0; white-space: nowrap; }
+  .sos-workspace-wide .sos-ws-stage-wrap + .sos-ws-prompt-meta { margin-top: 6px; }
+}
+@container ws-stage (max-width: 760px) {
+  .sos-ws-stage-foot { flex-wrap: nowrap; align-items: flex-start; }
+  .sos-ws-stage-title { flex: 1 1 0; }
+  .sos-ws-stage-side { flex-direction: row; }
+  .sos-ws-stage-tools { gap: 2px; }
+}
