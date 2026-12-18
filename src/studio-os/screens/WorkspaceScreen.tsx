@@ -1413,7 +1413,7 @@ const PromptCard: React.FC<{
 
   const heroItem = mine.length ? mine[mine.length - 1] : null;
   // One divided spec pill (engine │ model │ aspect · length · size), then faint tags (extra ones fold into +N).
-  const specSegs = [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)?.replace(/^aspect\s+/i, "")].filter(Boolean) as string[];
+  const specSegs = [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)].filter(Boolean) as string[];
   const tagList = p.tags || [];
   const chips = (
     <>
