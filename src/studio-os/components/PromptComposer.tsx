@@ -3,6 +3,7 @@
  * @-autocomplete from the prompt's references, a reference tray that counts against the chosen
  * model's limits, and the shot settings. References are links or MCP media ids — never stored files.
  */
+import { ThemedSelect } from "./ThemedSelect";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, AtSign, Check, Coins, Copy, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
@@ -405,9 +406,9 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
             <div className="rounded-2xl p-3 grid gap-2 sm:grid-cols-[1fr_180px_130px_auto] items-center" style={{ background: "var(--sos-surface-2)" }}>
               <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={`${TYPE_META[adding].label}: Higgsfield media id, or an https link`} className={`${inputCls} !py-2`} style={inputStyle} />
               <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Label — e.g. Hero face" className={`${inputCls} !py-2`} style={inputStyle} />
-              <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} !py-2`} style={inputStyle}>
+              <ThemedSelect value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} !py-2`} style={inputStyle}>
                 <option value="higgsfield">Higgsfield</option><option value="pixverse">PixVerse</option><option value="link">Link</option>
-              </select>
+              </ThemedSelect>
               <div className="flex gap-1.5 justify-end">
                 <Btn size="sm" tone="primary" icon={<Plus className="w-3.5 h-3.5" />} disabled={!link.trim()} onClick={add}>Add @{nextKey(refs, adding)}</Btn>
                 <button type="button" onClick={() => setAdding(null)} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-3)" }} aria-label="Cancel"><X className="w-4 h-4" /></button>
@@ -681,25 +682,25 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
             )}
           </div>
           <div className="grid sm:grid-cols-3 gap-2.5">
-            <select value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">
+            <ThemedSelect value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">
               {models.map((m) => {
                 const c = creditsFor(m.cps, m.resolutions?.includes(v.resolution) ? v.resolution : m.resolutions?.[0], 1);
                 return <option key={m.id} value={m.id}>{m.label}{m.freeMode ? (m.freeMode === "unlimited" ? " · ∞ Unlimited" : " · ☾ Relax") : ""}{c ? ` · from ${c.rate}${per}` : server ? "" : ` · ${m.via}`}</option>;
               })}
-            </select>
-            <select value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
+            </ThemedSelect>
+            <ThemedSelect value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
               {(model.aspects || ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"]).map((a) => <option key={a} value={a}>{a}</option>)}
               {(model.aspectsUnverified || []).map((a) => <option key={a} value={a}>{a} · unverified</option>)}
-            </select>
+            </ThemedSelect>
             {isImg && !model.resolutions ? (
-              <select disabled value="" className={`${inputCls} opacity-70`} style={inputStyle} aria-label="Resolution"><option value="">Model's default size</option></select>
+              <ThemedSelect disabled value="" onChange={() => {}} className={`${inputCls} opacity-70`} style={inputStyle} aria-label="Resolution"><option value="">Model's default size</option></ThemedSelect>
             ) : (
-              <select value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
+              <ThemedSelect value={v.resolution} onChange={(e) => set("resolution", e.target.value)} className={inputCls} style={inputStyle} aria-label="Resolution">
                 {(model.resolutions || (isImg ? ["1k", "2k", "4k"] : ["480p", "720p", "1080p", "4k"])).map((a) => {
                   const c = creditsFor(model.cps, a, 1);
                   return <option key={a} value={a}>{/^\d+(\.\d+)?k$/i.test(a) ? a.toUpperCase() : a}{c ? ` · ${c.rate}${per}` : ""}</option>;
                 })}
-              </select>
+              </ThemedSelect>
             )}
           </div>
           {!freeMode && freeModels.length === 0 && v.kind === "image" && /pixverse/i.test(server?.name || "") && (

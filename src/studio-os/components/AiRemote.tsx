@@ -117,13 +117,15 @@ async function run(c: Cmd): Promise<string> {
     case "select": {
       const f = String(a.field || "").trim().toLowerCase(), v = String(a.value || "").trim().toLowerCase();
       for (const scope of scopes(a.within)) {
-        const sel = [...scope.querySelectorAll("select")].filter(visible).find((e) => fieldName(e).includes(f)) as HTMLSelectElement | undefined;
+        // Themed dropdowns keep a hidden native twin: match it, and point at its visible trigger.
+        const sel = [...scope.querySelectorAll("select")].filter((e) => visible(e) || (e.classList.contains("sos-tselect-native") && visible(e.nextElementSibling as Element))).find((e) => fieldName(e).includes(f)) as HTMLSelectElement | undefined;
         if (!sel) continue;
+        const face = sel.classList.contains("sos-tselect-native") ? (sel.nextElementSibling as HTMLElement) : sel;
         if (sel.disabled) throw new Error(`"${a.field}" can't be changed for this model.`);
         const opts = [...sel.options];
         const opt = opts.find((o) => o.value.toLowerCase() === v || o.text.trim().toLowerCase() === v) || opts.find((o) => o.text.toLowerCase().includes(v) || o.value.toLowerCase().includes(v));
         if (!opt) throw new Error(`"${a.field}" has no option "${a.value}". Options: ${opts.map((o) => o.text.trim()).slice(0, 40).join(" · ")}`);
-        await pointAndPress(c.client, sel, `Picking ${opt.text.trim().slice(0, 36)}`, "select");
+        await pointAndPress(c.client, face, `Picking ${opt.text.trim().slice(0, 36)}`, "select");
         setNative(sel, opt.value, "change");
         return `Set ${a.field} to ${opt.text.trim()}.`;
       }

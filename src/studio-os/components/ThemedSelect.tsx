@@ -83,6 +83,11 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, chi
   const host = typeof document !== "undefined" ? document.querySelector(".studio-os-root") || document.body : null;
   return (
     <>
+      {/* Native twin, visually hidden: keeps forms and Studio OS remote control (AI "select" actions) working. */}
+      <select value={v} disabled={disabled} aria-label={rest["aria-label"]} tabIndex={-1} aria-hidden="true" className="sos-tselect-native"
+        onChange={(e) => onChange({ target: { value: e.target.value } })}>
+        {opts.map((o, i) => <option key={o.value + i} value={o.value} disabled={o.disabled}>{o.text}</option>)}
+      </select>
       <button ref={btn} type="button" disabled={disabled} title={title || cur?.text} aria-label={rest["aria-label"]} aria-haspopup="listbox" aria-expanded={open}
         onClick={() => setOpen((o) => !o)} onKeyDown={onKey}
         className={`sos-tselect relative inline-flex items-center gap-1.5 text-left min-w-0 ${className}`} style={style}>

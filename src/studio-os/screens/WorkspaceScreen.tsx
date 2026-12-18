@@ -1353,6 +1353,28 @@ const PromptCard: React.FC<{
     } finally { setAdding(null); if (fileRef.current) fileRef.current.value = ""; }
   };
 
+  const mine = library.filter((it) => it.promptId === p.id);
+  // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
+  const genLive = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const startCount = React.useRef<number | null>(null);
+  const [waitDone, setWaitDone] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  useEffect(() => {
+    if (genLive) { if (startCount.current == null) startCount.current = mine.length; setWaitDone(false); return; }
+    if (startCount.current == null) return;
+    if (gen?.status !== "completed") { startCount.current = null; return; }
+    const t = setTimeout(() => { startCount.current = null; setWaitDone(true); }, 20000);
+    return () => clearTimeout(t);
+  }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const landed = startCount.current != null && gen?.status === "completed" && mine.length > startCount.current;
+  useEffect(() => {
+    if (!landed) return;
+    startCount.current = null;
+    setReveal(true);
+    const t = setTimeout(() => setReveal(false), 1600);
+    return () => clearTimeout(t);
+  }, [landed]);
+  const genShow = genLive || (gen?.status === "completed" && startCount.current != null && !landed && !waitDone);
   if (editing) {
     return (
       <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
@@ -1387,28 +1409,6 @@ const PromptCard: React.FC<{
   const model = modelById(p.settings?.model);
   const refs = p.references || [];
 
-  const mine = library.filter((it) => it.promptId === p.id);
-  // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
-  const genLive = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
-  const startCount = React.useRef<number | null>(null);
-  const [waitDone, setWaitDone] = useState(false);
-  const [reveal, setReveal] = useState(false);
-  useEffect(() => {
-    if (genLive) { if (startCount.current == null) startCount.current = mine.length; setWaitDone(false); return; }
-    if (startCount.current == null) return;
-    if (gen?.status !== "completed") { startCount.current = null; return; }
-    const t = setTimeout(() => { startCount.current = null; setWaitDone(true); }, 20000);
-    return () => clearTimeout(t);
-  }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const landed = startCount.current != null && gen?.status === "completed" && mine.length > startCount.current;
-  useEffect(() => {
-    if (!landed) return;
-    startCount.current = null;
-    setReveal(true);
-    const t = setTimeout(() => setReveal(false), 1600);
-    return () => clearTimeout(t);
-  }, [landed]);
-  const genShow = genLive || (gen?.status === "completed" && startCount.current != null && !landed && !waitDone);
   const heroItem = mine.length ? mine[mine.length - 1] : null;
   const chips = (
     <>
