@@ -9,7 +9,10 @@ const path = window.location.pathname;
 const goHome = () => window.location.assign('/');
 
 const boot = async () => {
-  if (path === '/studio-os' || path.startsWith('/studio-os/')) {
+  if (path.replace(/\/+$/, '') === '/studio-os/premiere') {
+    const { default: PremiereWorkspaceApp } = await import('./studio-os/PremiereWorkspaceApp');
+    root.render(<StrictMode><PremiereWorkspaceApp /></StrictMode>);
+  } else if (path === '/studio-os' || path.startsWith('/studio-os/')) {
     const { default: StudioOSApp } = await import('./studio-os/StudioOSApp');
     root.render(<StrictMode><StudioOSApp onNavigateHome={goHome} /></StrictMode>);
   } else if (path.startsWith('/i/')) {
