@@ -10,7 +10,7 @@ import { AlertTriangle, AtSign, Check, Coins, Copy, Infinity as InfinityIcon, Mo
 import { ActivePill, EASE } from "../motion";
 import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, mediaName, type LibItem } from "./MediaLibrary";
 import { studioVideoPreview } from "./studioVideoPreview";
-import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
+import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, reorderRefs, remapMentions, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
 import { fmtCredits, useMcpBalances } from "./mcpBalance";
@@ -356,7 +356,9 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
-export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap }) => {
+export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const [adding, setAdding] = useState<RefType | null>(null);
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -395,7 +397,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
           );
         })}
         <span className="text-[11.5px] sos-tabular" style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
-          {model.total != null ? `${u.total}/${model.total} total · ` : ""}{aside ? "" : model.label}{!model.verified ? (aside ? "check limits" : " (check limits)") : ""}
+          {model.total != null ? `${u.total}/${model.total} total` : ""}{!model.verified ? `${model.total != null ? " · " : ""}check limits` : ""}
         </span>
         {onFromMedia && <button type="button" onClick={onFromMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> From media</button>}
         {aside && <div className="sos-ws-ref-aside">{aside}</div>}
@@ -423,10 +425,17 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
       {refs.length > 0 && (
         <HScrollRow count={refs.length}>
           <AnimatePresence initial={false}>
-            {refs.map((r) => {
+            {refs.map((r, ri) => {
               const showFrameRoles = r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false;
-              return <motion.div key={r.key} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
-                className={`group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start] ${compact ? `sos-ws-ref-card${showFrameRoles ? " sos-ws-ref-card--frames" : ""}` : ""}`} style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
+              return <motion.div key={(r.url || r.media_id || r.key) + ":" + r.type} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
+                className={`group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start] ${compact ? `sos-ws-ref-card${showFrameRoles ? " sos-ws-ref-card--frames" : ""}` : ""}${onReorder ? " sos-ref-draggable" : ""}${dragFrom === ri ? " is-dragging" : ""}${dragOver === ri && dragFrom != null && dragFrom !== ri ? (dragFrom < ri ? " is-drop-after" : " is-drop-before") : ""}`} style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
+                {...(onReorder ? {
+                  draggable: true,
+                  onDragStartCapture: (e: React.DragEvent) => { setDragFrom(ri); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.key); },
+                  onDragOverCapture: (e: React.DragEvent) => { if (dragFrom == null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dragOver !== ri) setDragOver(ri); },
+                  onDropCapture: (e: React.DragEvent) => { e.preventDefault(); if (dragFrom != null && dragFrom !== ri) { const o = reorderRefs(refs, dragFrom, ri); onReorder(o.refs, o.map); } setDragFrom(null); setDragOver(null); },
+                  onDragEndCapture: () => { setDragFrom(null); setDragOver(null); },
+                } as any : {})}>
                 <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
                   <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
@@ -456,7 +465,7 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
           </AnimatePresence>
         </HScrollRow>
       )}
-      {model.note && editable && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{model.note}</p>}
+      {model.note && editable && !onSwap && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{model.note}</p>}
     </div>
   );
 };
@@ -762,7 +771,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
             <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}{refAlerts}</div>
           } />}
 
-        <ReferenceTray compact refs={v.references} model={model} onChange={(r) => set("references", r)} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
+        <ReferenceTray compact refs={v.references} model={model} onChange={(r) => set("references", r)} onReorder={(r, map) => setV((x) => ({ ...x, references: r, prompt: remapMentions(x.prompt, map), negative: remapMentions(x.negative, map) }))} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
         <ReferenceShelf items={library} used={v.references.map((r) => r.url || "")} onAdd={(it) => {
           const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
           const ref: PromptRef = { key: nextKey(v.references, type), type, url: it.url, label: mediaName(it).name, source: "studio" };

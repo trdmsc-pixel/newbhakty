@@ -139,3 +139,22 @@ export function higgsfieldPayload(p: { prompt: string; kind: string; settings?: 
   const toImport = refs.filter((r) => !r.media_id && r.url).map((r) => ({ key: r.key, url: r.url, type: r.type }));
   return { params, import: toImport };
 }
+
+/** Move a reference, then renumber each type by position (1st image = @image1 …). Returns the old→new key map. */
+export function reorderRefs(refs: PromptRef[], from: number, to: number): { refs: PromptRef[]; map: Record<string, string> } {
+  const list = [...refs];
+  const [moved] = list.splice(from, 1);
+  list.splice(Math.max(0, Math.min(list.length, to)), 0, moved);
+  const n: Record<string, number> = {};
+  const map: Record<string, string> = {};
+  const out = list.map((r) => {
+    n[r.type] = (n[r.type] || 0) + 1;
+    const key = `${r.type}${n[r.type]}`;
+    if (key !== r.key) map[r.key] = key;
+    return { ...r, key };
+  });
+  return { refs: out, map };
+}
+/** Rewrite @image2 → @image1 etc. in one pass, so swapped keys never collide. */
+export const remapMentions = (text: string | null | undefined, map: Record<string, string>) =>
+  !text ? text || "" : text.replace(/@(image|video|audio)(\d+)\b/g, (m, t: string, d: string) => (map[t + d] ? "@" + map[t + d] : m));

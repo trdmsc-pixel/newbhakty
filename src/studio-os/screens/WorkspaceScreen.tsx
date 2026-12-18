@@ -18,7 +18,7 @@ import {
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
 import { Btn, CopyTextButton, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
-import { creditsFor, higgsfieldPayload, modelById, nextKey, type PromptRef, type RefType } from "../prompts/models";
+import { creditsFor, higgsfieldPayload, modelById, nextKey, remapMentions, type PromptRef, type RefType } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
@@ -1353,6 +1353,7 @@ const PromptCard: React.FC<{
     } finally { setAdding(null); if (fileRef.current) fileRef.current.value = ""; }
   };
 
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "swap"; key: string } | null>(null);
   const mine = library.filter((it) => it.promptId === p.id);
   // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
@@ -1411,12 +1412,18 @@ const PromptCard: React.FC<{
   const refs = p.references || [];
 
   const heroItem = mine.length ? mine[mine.length - 1] : null;
+  // One divided spec pill (engine │ model │ aspect · length · size), then faint tags (extra ones fold into +N).
+  const specSegs = [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)?.replace(/^aspect\s+/i, "")].filter(Boolean) as string[];
+  const tagList = p.tags || [];
   const chips = (
     <>
-      {tool && <Chip bg="color-mix(in srgb, var(--sos-accent-2) 13%, var(--sos-surface-2))" fg="var(--sos-text-1)">{tool.label}</Chip>}
-      {p.settings?.model && p.settings.model !== "any" && <Chip bg="var(--sos-violet-soft)" fg="var(--sos-text-1)">{modelName(String(p.settings.model))}</Chip>}
-      {settingsLine(p.settings) && <Chip bg="var(--sos-surface-2)" fg="var(--sos-text-1)">{settingsLine(p.settings)}</Chip>}
-      {(p.tags || []).slice(0, 4).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+      {specSegs.length > 0 && (
+        <span className="sos-ws-spec" title={specSegs.join(" · ")}>
+          {specSegs.map((x, i) => <span key={i} className={`sos-ws-spec-seg${i === 0 && tool ? " is-engine" : ""}`}>{x}</span>)}
+        </span>
+      )}
+      {(tagsOpen ? tagList : tagList.slice(0, 2)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+      {tagList.length > 2 && <button type="button" className="sos-ws-tag is-more" onClick={() => setTagsOpen((o) => !o)} title={tagsOpen ? "Show fewer tags" : tagList.slice(2).map((t) => "#" + t).join("  ")}>{tagsOpen ? "Less" : `+${tagList.length - 2}`}</button>}
     </>
   );
   const heading = (
@@ -1470,7 +1477,7 @@ const PromptCard: React.FC<{
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 ? (
-        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => setPicker({ mode: "add" })} onSwap={(key) => setPicker({ mode: "swap", key })} /></div>
+        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => setPicker({ mode: "add" })} onSwap={(key) => setPicker({ mode: "swap", key })} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
       ) : library.length > 0 && (
         <div className="mt-3 flex justify-center"><button type="button" onClick={() => setPicker({ mode: "add" })} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
       )}
