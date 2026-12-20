@@ -917,16 +917,12 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-caption { margin-top: 2px !important; font-size: 10.5px !important; line-height: 1.25; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 /* R / F / L: small letter buttons, big invisible hit area, clear selected state */
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles { margin-top: 3px !important; gap: 3px !important; padding: 0 !important; background: transparent !important; justify-content: center; }
-.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button { position: relative; flex: 0 0 20px !important; width: 20px; height: 20px !important; min-height: 20px !important; border-radius: 7px !important;
-  font-size: 10px !important; font-weight: 800 !important; color: var(--sos-text-3) !important; background: var(--sos-surface-2) !important; box-shadow: none !important; }
-.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { content: ""; position: absolute; inset: -6px -3px; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button[aria-checked="true"] { color: var(--sos-on-primary, #fff) !important; background: var(--sos-primary-fill) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent), 0 4px 10px -4px var(--sos-glow, transparent) !important; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: 1px; }
 /* toolbar pills: smaller */
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-toolbar { gap: 6px !important; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-toolbar > :is(.sos-ws-ref-type, .sos-ws-ref-media) { height: 30px !important; padding-inline: 8px 10px !important; font-size: 11.5px !important; }
 @media (pointer: coarse) {
-  .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { inset: -10px -4px; }
 }
 
 /* ===== Reference strip v3: one aligned row ≤72px, pills left with a clear gap, never overlapping ===== */
@@ -953,8 +949,6 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-caption { display: none !important; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-tag { height: 13px !important; padding: 0 4px !important; font-size: 8px !important; left: 2px !important; bottom: 2px !important; border-radius: 5px !important; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles { margin-top: 3px !important; gap: 2px !important; }
-.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button { flex: 0 0 18px !important; width: 18px !important; height: 18px !important; min-height: 18px !important; border-radius: 6px !important; font-size: 9.5px !important; }
-.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { inset: -8px -2px; }
 /* hover controls stay inside the small card */
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-card :is(.sos-ws-ref-remove, .sos-ws-ref-open) { width: 16px !important; height: 16px !important; top: 4px !important; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-card .sos-ws-ref-remove { right: 4px !important; }
@@ -993,3 +987,13 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-side { flex-direction: row; align-items: center; flex-wrap: wrap; }
 /* Switching results: the frame resizes with a transform-free crossfade (no width animation). */
 .sos-ws-stage-frame { will-change: opacity; }
+
+/* Frame roles are real, non-overlapping 44px targets, not oversized pseudo hitboxes. */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card--frames,
+.studio-os-root .sos-ws-ref-card--frames:has(.sos-ws-ref-frame-roles) { min-width: 144px !important; }
+.studio-os-root .sos-ws-ref-frame-roles > button.sos-ws-ref-role {
+  min-width: 44px !important; min-height: 44px !important; width: 44px; height: 44px; flex: 1 0 44px !important;
+}
+.studio-os-root .sos-ws-ref-frame-roles > button.sos-ws-ref-role:focus-visible {
+  outline: 2px solid var(--sos-text-1); outline-offset: -3px;
+}

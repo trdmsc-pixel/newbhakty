@@ -16,6 +16,8 @@ import { studioVideoPreview } from "./studioVideoPreview";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, reorderRefs, remapMentions, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
+import { readStoredUidSync, useAuthUid } from "../prompts/workspaceRestore";
+import { readDisplayCache, writeDisplayCache } from "./scopedDisplayCache";
 import { fmtCredits, useMcpBalances } from "./mcpBalance";
 
 export type Kind = "image" | "video";
@@ -30,21 +32,55 @@ export interface ComposerValue {
 /* ---------- MCP catalog: enabled servers + their models (studio_mcp_models) ---------- */
 export interface McpServerLite { id: string; name: string; url: string; enabled: boolean }
 type Spec = ReturnType<typeof specFromRow>;
-export function useMcpCatalog() {
-  const [servers, setServers] = useState<McpServerLite[]>([]);
-  const [rows, setRows] = useState<McpModelRow[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const load = useCallback(async () => {
-    const [{ data: s }, { data: m }] = await Promise.all([
-      supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).eq("purpose", "generate").order("position"),
-      supabase.from("studio_mcp_models").select("*").eq("enabled", true).order("position"),
-    ]);
-    if (s) setServers(s as McpServerLite[]);
-    if (m) setRows(m as McpModelRow[]);
-    setLoaded(true);
-  }, []);
-  useEffect(() => { load(); }, [load]);
-  return { servers, rows, reload: load, loaded };
+type Catalog = { servers?: McpServerLite[]; rows?: McpModelRow[]; serversAt?: number; modelsAt?: number };
+const catalogs = new Map<string, Catalog>();
+const catalogListeners = new Set<() => void>();
+const catalogRequests = new Map<string, Promise<void>>();
+const anonymousCatalog: Catalog = {};
+function readCatalog(uid: string | null): Catalog {
+  if (!uid) return anonymousCatalog;
+  if (!catalogs.has(uid)) catalogs.set(uid, { servers: readDisplayCache("mcp-servers", uid, 30 * 60_000) });
+  return catalogs.get(uid)!;
+}
+function catalogRequest(uid: string, key: "servers" | "models", force: boolean) {
+  if (!supabase) return Promise.resolve();
+  const before = readCatalog(uid);
+  if (!force && Date.now() - (key === "servers" ? before.serversAt || 0 : before.modelsAt || 0) < 60_000) return Promise.resolve();
+  const id = uid + ":" + key;
+  const pending = catalogRequests.get(id);
+  if (pending) return pending;
+  const db = supabase;
+  const run = (async () => {
+    if (key === "servers") {
+      const { data, error } = await db.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).eq("purpose", "generate").order("position");
+      if (error || !data || readStoredUidSync() !== uid) return;
+      const servers = data as McpServerLite[];
+      catalogs.set(uid, { ...readCatalog(uid), servers, serversAt: Date.now() });
+      // No endpoint URLs or credential fields in the persisted display snapshot.
+      writeDisplayCache("mcp-servers", uid, servers.map(({ id, name, enabled }) => ({ id, name, enabled, url: "" })));
+    } else {
+      const { data, error } = await db.from("studio_mcp_models").select("*").eq("enabled", true).order("position");
+      if (error || !data || readStoredUidSync() !== uid) return;
+      catalogs.set(uid, { ...readCatalog(uid), rows: data as McpModelRow[], modelsAt: Date.now() });
+    }
+    catalogListeners.forEach((listener) => listener());
+  })().catch(() => {}).finally(() => catalogRequests.delete(id));
+  catalogRequests.set(id, run);
+  return run;
+}
+const NO_SERVERS: McpServerLite[] = [];
+const NO_MODELS: McpModelRow[] = [];
+export function useMcpCatalog(includeModels = true) {
+  const uid = useAuthUid();
+  const [, notify] = useState(0);
+  useEffect(() => { const l = () => notify((v) => v + 1); catalogListeners.add(l); return () => { catalogListeners.delete(l); }; }, []);
+  const load = useCallback(async (force = true) => {
+    if (!uid) return;
+    await Promise.all([catalogRequest(uid, "servers", force), includeModels ? catalogRequest(uid, "models", force) : undefined]);
+  }, [uid, includeModels]);
+  useEffect(() => { void load(false); }, [load]);
+  const cache = readCatalog(uid);
+  return { servers: cache.servers ?? NO_SERVERS, rows: cache.rows ?? NO_MODELS, reload: load, loaded: cache.servers != null, verified: cache.serversAt != null, modelsVerified: cache.modelsAt != null };
 }
 export const toolFor = (name?: string): Tool => (/higgsfield/i.test(name || "") ? "higgsfield" : /pixverse/i.test(name || "") ? "pixverse" : "any");
 /** Models a given MCP offers for a kind — its synced catalog, else the built-in fallback list. */
@@ -515,6 +551,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                     const index = radios.indexOf(document.activeElement as HTMLButtonElement);
                     if (index < 0 || !radios.length) return;
                     event.preventDefault();
+                    event.stopPropagation();
                     const next = radios[(index + dir + radios.length) % radios.length];
                     next.focus();
                     next.click();
@@ -523,7 +560,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                       const on = roleOf(r) === role;
                       return (
                         <button key={role} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={!editable} onClick={() => onChange?.(refs.map((x) => (x.key === r.key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x)))}
-                          className="flex-1 h-5 rounded-full text-[10px] font-semibold transition-colors" style={on ? { background: "var(--sos-surface)", color: "var(--sos-primary)", boxShadow: "0 1px 4px -1px rgba(16,24,40,.2)" } : { color: "var(--sos-text-3)" }}
+                          className="sos-ws-ref-role relative flex-1 min-h-11 min-w-11 rounded-xl text-[11px] font-semibold transition-colors" style={on ? { background: "var(--sos-surface)", color: "var(--sos-primary)", boxShadow: "0 1px 4px -1px rgba(16,24,40,.2)" } : { color: "var(--sos-text-3)" }}
                           aria-label={`@${r.key}: ${role === "image_references" ? "reference image" : role === "start_image" ? "first frame" : "last frame"}`}
                           title={role === "image_references" ? "Ref — reference image (@mention)" : role === "start_image" ? "First — first frame of the video" : "Last — last frame of the video"}>{lbl}</button>
                       );
@@ -596,7 +633,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [quote, setQuote] = useState<{ credits: number | null; loading: boolean; exact?: boolean; estimate?: boolean; basis?: string; warnings?: string[]; error?: string; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } } | null>(null);
-  const { servers, rows, reload } = useMcpCatalog();
+  const { servers, rows, reload, modelsVerified } = useMcpCatalog();
   const set = <K extends keyof ComposerValue>(k: K, val: ComposerValue[K]) => setV((x) => ({ ...x, [k]: val }));
   // Old prompts only stored tool; pick the matching server once the list loads.
   useEffect(() => {
@@ -659,10 +696,10 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
   });
   // Keep the model valid when its catalog loads or the kind changes.
   useEffect(() => {
-    if (!models.length || models.some((m) => m.id === v.model)) return;
+    if (!modelsVerified || !models.length || models.some((m) => m.id === v.model)) return;
     const alt = models.find((m) => m.hf === v.model) || models[0];
     setV((x) => ({ ...x, ...fit(alt as Spec, x) }));
-  }, [models.map((m) => m.id).join(), v.model]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [models.map((m) => m.id).join(), v.model, modelsVerified]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const syncModels = async () => {
     if (!server) return;
@@ -682,15 +719,18 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
   useEffect(() => {
     if (!server) { setQuote(null); return; }
     setQuote((q) => ({ credits: q?.credits ?? null, loading: true }));
+    let alive = true;
     const t = setTimeout(async () => {
       try {
         const r = await studioApi<{ credits: number | null; exact?: boolean; estimate?: boolean; basis?: string; warnings?: string[]; balance?: number | null; note?: string; free?: { mode: string; available: boolean | null; remaining: number | null } }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: v.kind, settings: { model: model.id, duration: v.duration, resolution: v.resolution, aspect: v.aspect, free: freeOn }, references: v.references.map((x) => ({ key: x.key, type: x.type, media_id: x.media_id, url: x.url })) } });
+        if (!alive) return;
         setQuote({ credits: r.credits, loading: false, exact: r.exact !== false && !r.estimate, estimate: !!r.estimate, basis: r.basis, warnings: r.warnings, balance: r.balance, note: r.note, free: r.free });
       } catch (e: any) {
+        if (!alive) return;
         setQuote({ credits: null, loading: false, error: /signed in|sign-in|401/i.test(e.message) ? "signin" : e.message });
       }
     }, 650);
-    return () => clearTimeout(t);
+    return () => { alive = false; clearTimeout(t); };
   }, [server?.id, model.id, v.kind, v.duration, v.resolution, v.aspect, freeOn, v.references.map((x) => x.type).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const freeStatus = quote?.free && quote.free.available === false

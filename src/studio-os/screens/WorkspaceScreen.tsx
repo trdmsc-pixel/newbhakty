@@ -8,6 +8,7 @@ import { PremiereProject, usePremiereLinkedWorkspace } from "../premiereBridge";
  * account signed in under MCP Connectors; status and previews are read back from the MCP.
  */
 import React, { startTransition, useCallback, useEffect, useMemo, useState } from "react";
+import { confirmStudioDestruction } from "../components/StudioActionOverflow";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
@@ -15,7 +16,7 @@ import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
-  Infinity as InfinityIcon, Moon, ScrollText, Plug, Send, Layers, Trash2,
+  Infinity as InfinityIcon, Lock as LockIcon, Moon, ScrollText, Plug, Send, Layers, Trash2,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
@@ -35,7 +36,7 @@ import { BeatChip, ScriptPanel, useScript } from "../components/ScriptPanel";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, useGenView } from "../components/GenProgress";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
-import { binItems, binResult, restoreResult, type Binned } from "../prompts/resultBin";
+import { binItems, binResult, undoBinnedResult, restoreBinnedResult, type BinIdentity, type BinChange, type BinPrompt, type Binned } from "../prompts/resultBin";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, actorName, aiOf, revisionLabel, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
@@ -82,7 +83,7 @@ interface PromptRow {
   generation?: Generation | null;
   results_bin?: Binned[];
   source: string; created_at: string; updated_at: string;
-  revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
+  archived_at?: string | null; revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
   episode?: number | null;
   script_beat?: string | null; script_version?: number | null;
   ref_needs?: RefNeed[] | null;
@@ -651,32 +652,59 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     patch(p.id, { results });
     if (change.ref !== undefined) pushToast?.(change.ref ? "Marked as reference — pick it from any prompt's references" : "Removed from references", "info");
   };
-  // Deleting a result moves it to the Bin; the prompt's status follows what's left (none left → no generation).
-  const removeResult = (it: LibItem) => {
-    const p = prompts.find((x) => x.id === it.promptId); if (!p) return;
-    const change = binResult(p as any, it.index, it.url);
-    if (!change) return;
-    patch(p.id, change as unknown as Partial<PromptRow>).then((ok) => {
-      if (!ok) return;
-      const binIndex = change.results_bin.length - 1;
-      pushToast?.(`Moved to the Bin${change.results.length ? "" : ` — ${p.code} has no results now`}`, "info", { label: "Undo", onClick: () => restoreBinned(p.id, binIndex) });
+  type ResultState = BinPrompt & { id: string; code: string; project_id: string; archived_at: string | null; updated_at: string };
+  const resultLocks = React.useRef(new Set<string>());
+  const mutateResults = async (id: string, transform: (row: ResultState) => BinChange | null) => {
+    if (resultLocks.current.has(id) || !supabase) return null;
+    resultLocks.current.add(id);
+    try {
+      const { data, error } = await supabase.from("studio_prompts")
+        .select("id,code,project_id,archived_at,updated_at,status,results,results_bin,generation").eq("id", id).maybeSingle();
+      if (error || !data) throw new Error(error?.message || "This prompt is no longer available.");
+      const row = data as ResultState;
+      const change = transform(row);
+      if (!change) throw new Error("That result has already changed. Refresh and try again.");
+      const { data: saved, error: saveError } = await supabase.from("studio_prompts").update(change)
+        .eq("id", id).eq("updated_at", row.updated_at).select("updated_at").maybeSingle();
+      if (saveError || !saved) throw new Error(saveError?.message || "The prompt changed while saving. Refresh and try again.");
+      const fields = { ...change, updated_at: saved.updated_at } as unknown as Partial<PromptRow>;
+      setPrompts((ps) => ps.map((p) => p.id === id ? { ...p, ...fields } : p));
+      setArchivedRows((prev) => prev?.pid === row.project_id ? { ...prev, rows: prev.rows.map((p) => p.id === id ? { ...p, ...fields } : p) } : prev);
+      return { row, change, at: saved.updated_at };
+    } catch (error) {
+      pushToast?.(error instanceof Error ? error.message : "Couldn't update the result.", "warn");
+      return null;
+    } finally { resultLocks.current.delete(id); }
+  };
+
+  const removeResult = async (it: LibItem) => {
+    const saved = await mutateResults(it.promptId, (row) => {
+      // A moved duplicate URL is ambiguous; never delete another copy by guessing.
+      const source = row.results || [];
+      if (source[it.index]?.url !== it.url && source.filter((r) => r.url === it.url).length !== 1) return null;
+      return binResult(row, it.index, it.url);
+    });
+    if (!saved) return;
+    const item = saved.change.results_bin.at(-1)!;
+    const identity = { url: item.url, binned_at: item.binned_at };
+    pushToast?.(`Moved to Bin${saved.change.results.length ? "" : ` · ${saved.row.code} has no results now`}`, "info", {
+      label: "Undo", duration: 15_000, onClick: () => { void restoreBinned(saved.row.id, identity, saved); },
     });
   };
-  const restoreBinned = (promptId: string, binIndex: number) => {
-    const p = prompts.find((x) => x.id === promptId) || archived.find((x) => x.id === promptId); if (!p) return;
-    const change = restoreResult(p as any, binIndex);
-    if (!change) return;
-    if (prompts.some((x) => x.id === promptId)) patch(promptId, change as unknown as Partial<PromptRow>);
-    else supabase.from("studio_prompts").update(change).eq("id", promptId).then(() => loadArchived(current?.id));
+  const restoreBinned = async (promptId: string, identity: BinIdentity, undo?: { row: ResultState; at: string }) => {
+    const saved = await mutateResults(promptId, (row) => undo
+      ? undoBinnedResult(row, identity, undo.row, row.updated_at === undo.at)
+      : restoreBinnedResult(row, identity));
+    if (saved) pushToast?.(`Result restored to ${saved.row.code}`, "success");
   };
   const emptyBin = async (items?: { prompt_id: string; binned_at: string; url: string }[]) => {
     if (!current) return;
     try {
-      const r = await studioApi<{ removed: number; files_deleted: number; kept_in_use: number }>("/api/studio-os/bin/empty", { body: { project_id: current.id, ...(items ? { items } : {}) } });
-      const gone = (pid: string, b: Binned) => !items || items.some((x) => x.prompt_id === pid && x.binned_at === b.binned_at && x.url === b.url);
+      const r = await studioApi<{ removed: number; removed_items: { prompt_id: string; binned_at: string; url: string }[]; files_deleted: number; kept_in_use: number; skipped_changed: number; cleanup_failed: boolean }>("/api/studio-os/bin/empty", { body: { project_id: current.id, ...(items ? { items } : {}) } });
+      const gone = (pid: string, b: Binned) => (r.removed_items || []).some((x) => x.prompt_id === pid && x.binned_at === b.binned_at && x.url === b.url);
       setPrompts((ps) => ps.map((p) => (p.project_id === current.id && p.results_bin?.length ? { ...p, results_bin: p.results_bin.filter((b) => !gone(p.id, b)) } : p)));
       loadArchived(current.id);
-      pushToast?.(`Deleted ${r.removed} for good${r.files_deleted ? ` · ${r.files_deleted} file${r.files_deleted === 1 ? "" : "s"} removed from storage` : ""}${r.kept_in_use ? ` · ${r.kept_in_use} kept (still used elsewhere)` : ""}`, "success");
+      pushToast?.(`Removed ${r.removed} from the Bin${r.files_deleted ? ` · ${r.files_deleted} removed from storage` : ""}${r.kept_in_use ? ` · ${r.kept_in_use} files still in use` : ""}${r.skipped_changed ? ` · ${r.skipped_changed} changed and were left alone` : ""}${r.cleanup_failed ? " · Some storage files could not be safely removed" : ""}`, r.skipped_changed || r.cleanup_failed ? "warn" : "success");
     } catch (e: any) { pushToast?.(e.message || "Couldn't empty the Bin", "warn"); }
   };
   const goToPrompt = (it: LibItem) => {
@@ -709,26 +737,31 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   // The project's Bin: deleted results from every prompt (archived ones too), newest first.
   const binList = useMemo(() => binItems([...projectAll, ...archived] as any[]) as unknown as BinRow[], [projectAll, archived]);
   const restore = async (row: PromptRow, quiet = false) => {
-    setArchived((a) => a.filter((x) => x.id !== row.id));
-    setPrompts((ps) => (ps.some((x) => x.id === row.id) ? ps : [...ps, { ...row, archived_at: null } as PromptRow].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))));
-    const { error } = await supabase.from("studio_prompts").update({ archived_at: null }).eq("id", row.id);
-    if (error) { pushToast?.("Couldn't restore — " + error.message, "warn"); load(true); }
-    else if (!quiet) pushToast?.(`${row.code} restored`, "success");
+    const q = supabase.from("studio_prompts").update({ archived_at: null }).eq("id", row.id);
+    const { data, error } = await (row.archived_at ? q.eq("archived_at", row.archived_at) : q.not("archived_at", "is", null)).select("*").maybeSingle();
+    if (error || !data) { pushToast?.("Couldn't restore: " + (error?.message || "The archive entry changed. Refresh first."), "warn"); return; }
+    setArchivedRows((prev) => prev?.pid === row.project_id ? { ...prev, rows: prev.rows.filter((x) => x.id !== row.id) } : prev);
+    setPrompts((ps) => [...ps.filter((x) => x.id !== row.id), data as PromptRow].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)));
+    pushToast?.(`${row.code} restored`, quiet ? "info" : "success");
   };
   const archive = async (id: string) => {
     const row = prompts.find((p) => p.id === id);
-    setPrompts((ps) => ps.filter((p) => p.id !== id));
+    if (!row || !await askConfirm({ title: `Archive ${row.code}?`, message: "This removes the prompt from the active list. Its results and history stay with it. You can undo or restore it from Archived.", confirmLabel: "Archive prompt", tone: "danger" })) return;
     const at = new Date().toISOString();
-    const { error } = await supabase.from("studio_prompts").update({ archived_at: at }).eq("id", id);
-    if (error) { pushToast?.("Couldn't archive — " + error.message, "warn"); load(true); return; }
-    if (row) setArchived((a) => [{ ...row, archived_at: at } as PromptRow, ...a]);
-    pushToast?.(`${row?.code || "Prompt"} archived — find it under Archived`, "info", row ? { label: "Undo", duration: 10_000, onClick: () => restore(row, true) } : undefined);
+    const { data, error } = await supabase.from("studio_prompts").update({ archived_at: at }).eq("id", id).is("archived_at", null).select("*").maybeSingle();
+    if (error || !data) { pushToast?.("Couldn't archive: " + (error?.message || "This prompt is no longer active."), "warn"); return; }
+    const archivedPrompt = data as PromptRow;
+    setPrompts((ps) => ps.filter((p) => p.id !== id));
+    setArchived((a) => [archivedPrompt, ...a.filter((p) => p.id !== id)]);
+    pushToast?.(`${row.code} archived · find it under Archived`, "info", { label: "Undo", duration: 15_000, onClick: () => { void restore(archivedPrompt, true); } });
   };
   const deleteForever = async (row: PromptRow) => {
-    if (!await askConfirm(`Delete ${row.code} “${row.title}” permanently? This can't be undone.`)) return;
-    setArchived((a) => a.filter((x) => x.id !== row.id));
-    const { error } = await supabase.from("studio_prompts").delete().eq("id", row.id);
-    if (error) { pushToast?.("Couldn't delete — " + error.message, "warn"); loadArchived(row.project_id); }
+    if (!await confirmStudioDestruction(`Delete ${row.code} permanently?`, `This permanently removes “${row.title}” and its prompt history. Restore it instead to bring it back.`, row.code)) return;
+    const q = supabase.from("studio_prompts").delete().eq("id", row.id);
+    const { data, error } = await (row.archived_at ? q.eq("archived_at", row.archived_at) : q.not("archived_at", "is", null)).select("id").maybeSingle();
+    if (error || !data) { pushToast?.("Couldn't delete: " + (error?.message || "The archive entry changed. Refresh first."), "warn"); loadArchived(row.project_id); return; }
+    setArchivedRows((prev) => prev?.pid === row.project_id ? { ...prev, rows: prev.rows.filter((x) => x.id !== row.id) } : prev);
+    pushToast?.(`${row.code} permanently deleted`, "success");
   };
   const create = async (v: ComposerValue) => {
     if (!current) return;
@@ -1234,9 +1267,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
                 <div key={`tab-${tab}`} className="sos-enter">
                 {tab === "bin" ? (
-                  <BinList rows={binList} onRestore={(b) => restoreBinned(b.prompt.id, b.binIndex)}
-                    onDelete={async (b) => { if (await askConfirm({ title: "Delete this result for good?", message: "It leaves the Bin and its file is deleted from Studio OS storage (unless another prompt still uses it). This can't be undone.", confirmLabel: "Delete forever", tone: "danger" })) emptyBin([{ prompt_id: b.prompt.id, binned_at: b.item.binned_at, url: b.item.url }]); }}
-                    onEmpty={async () => { if (await askConfirm({ title: `Empty the Bin for ${current.code}?`, message: `${binList.length} result${binList.length === 1 ? "" : "s"} will be deleted for good, with their files in Studio OS storage (files still used by another prompt are kept). This can't be undone.`, confirmLabel: "Empty Bin", tone: "danger" })) emptyBin(); }} />
+                  <BinList rows={binList} onRestore={(b) => restoreBinned(b.prompt.id, b.item)}
+                    onDelete={async (b) => { if (await confirmStudioDestruction("Delete this result permanently?", "Studio OS removes the file from storage unless it is still used elsewhere.", "DELETE", "Delete forever")) emptyBin([{ prompt_id: b.prompt.id, binned_at: b.item.binned_at, url: b.item.url }]); }}
+                    onEmpty={async () => { if (await confirmStudioDestruction(`Empty the Bin for ${current.code}?`, `${binList.length} result${binList.length === 1 ? "" : "s"} will be removed. Files still used elsewhere are kept.`, "EMPTY " + current.code, "Empty Bin")) emptyBin(binList.map((b) => ({ prompt_id: b.prompt.id, binned_at: b.item.binned_at, url: b.item.url }))); }} />
                 ) : tab === "archived" ? (
                   <ArchivedList rows={archived} onRestore={(r) => restore(r)} onDelete={deleteForever} />
                 ) : tab === "media" ? (
@@ -1337,20 +1370,24 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
 /* ---------- MCP connectors summary (managing them lives in Settings) ---------- */
 const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | null; model?: string | null } }> = ({ onManage, active }) => {
-  const { servers, loaded } = useMcpCatalog();
+  const { servers, loaded } = useMcpCatalog(false);
+  const countBudget = useWorkspaceCountBudget();
   const { balances, refresh } = useMcpBalances(servers.map((x) => x.id));
   const [open, setOpen] = useState(() => { try { return localStorage.getItem("sos-ws-mcp-open") !== "0"; } catch { return true; } });
   const toggle = () => setOpen((o) => { try { localStorage.setItem("sos-ws-mcp-open", o ? "0" : "1"); } catch { /* */ } return !o; });
   const key = String(active?.mcp || "").toLowerCase();
   const cur = key ? servers.find((x) => x.id.toLowerCase() === key || x.name.toLowerCase() === key || x.name.toLowerCase().replace(/\s+/g, "") === key.replace(/[\s_-]+/g, "")) : undefined;
-  const credit = (id: string) => { const b = balances[id]; return b ? <span key="v" className="sos-enter-fade">{b.balance != null ? fmtCredits(b.balance) : "—"}</span> : <span key="s" className="sos-skel-inline" style={{ ["--w" as any]: "4ch" }} aria-label="Loading credits" />; };
+  const credit = (id: string) => {
+    const balance = balances[id];
+    return <WorkspaceCount value={balance ? balance.balance == null ? "–" : fmtCredits(balance.balance) : null} pending={countBudget} width="7ch" />;
+  };
   const spent = (id: string) => { const n = balances[id]?.spent; return n != null && n > 0 ? <span className="shrink-0 text-[10.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }} title={`Credits spent on ${servers.find((x) => x.id === id)?.name || "this MCP"} this month`}>−{fmtCredits(n)} mo</span> : null; };
   return (
     <aside data-ai-target="mcp" className="sos-card deck-card p-3.5">
       <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
         <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] deck-mono" style={{ color: "var(--sos-text-3)" }}>MCP connectors</p>
         <span className="flex items-center gap-1.5">
-          {loaded ? <span key="n" className="deck-chip g sos-enter-fade">{servers.length} live</span> : <span key="s" className="deck-chip g" aria-label="Loading connectors"><span className="sos-skel-inline" style={{ ["--w" as any]: "3.6ch" }} /></span>}
+          <span className="deck-chip g"><WorkspaceCount value={loaded ? `${servers.length} live` : null} pending={countBudget} width="5ch" /></span>
           <ChevronDown className="w-4 h-4 transition-transform" style={{ color: "var(--sos-text-3)", transform: open ? "rotate(180deg)" : "none" }} />
         </span>
       </button>
@@ -1371,7 +1408,7 @@ const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | nul
             <div className="mt-2 space-y-0.5">
               {!loaded && [0, 1, 2].map((i) => <span key={i} className="sos-skel-row" style={{ height: 22, margin: "4px 4px 8px", width: `${82 - i * 12}%` }} aria-hidden />)}
               {loaded && servers.length === 0 && <p className="text-[12px] sos-enter" style={{ color: "var(--sos-text-3)" }}>No generation MCPs connected.</p>}
-              {loaded && <div className="sos-stagger space-y-0.5">{servers.map((s) => (
+              {loaded && <div className="space-y-0.5">{servers.map((s) => (
                 <div key={s.id} className="flex items-center gap-2 text-[12.5px] px-1 py-1 rounded-lg" style={cur?.id === s.id ? { background: "var(--sos-surface-2)" } : undefined}>
                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--sos-ok-text)", boxShadow: "0 0 8px var(--sos-ok-text)" }} />
                   <span className="truncate deck-mono flex-1 min-w-0" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
@@ -1601,9 +1638,22 @@ const PromptCard: React.FC<{
   const [currentVersion, setCurrentVersion] = useState<number | undefined>(undefined);
   const [currentSource, setCurrentSource] = useState<string | null | undefined>(undefined);
   const [previewVer, setPreviewVer] = useState<{ version: number; source: string | null } | null>(null);
+  const previewLatch = React.useRef(false);
+  const restoreLatch = React.useRef(false);
+  const [restoringVersion, setRestoringVersion] = useState(false);
+  const blocked = Boolean(previewVer || restoringVersion);
+  const canGenerate = useCallback(() => !previewLatch.current && !restoreLatch.current, []);
+  const showVersion = useCallback((text: string | null, negative?: string | null, selection?: { version: number; source: string | null }) => {
+    previewLatch.current = Boolean(selection);
+    setPreviewVer(selection ?? null);
+    setShown(text != null ? { text, negative } : null);
+  }, []);
   const { pushToast } = useStudioOS() as any;
-  const onCurrentVersion = useCallback((v: number | undefined, src?: string | null, preview?: { version: number; source: string | null } | null) => { setCurrentVersion(v); setCurrentSource(src); setPreviewVer(preview || null); }, []);
+  const onCurrentVersion = useCallback((v: number | undefined, src?: string | null) => { setCurrentVersion(v); setCurrentSource(src); }, []);
   const revisionHistory = React.useRef<HTMLDivElement>(null);
+  const historyId = React.useId();
+  const previewHintId = React.useId();
+  const stickerLabel = previewVer ? `Preview: ${revisionLabel(previewVer.source, previewVer.version)}` : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source)} revision`;
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [adding, setAdding] = useState<string | null>(null); // what's happening while a result is added
@@ -1647,6 +1697,7 @@ const PromptCard: React.FC<{
     return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", onVis); };
   }, [live, poll]);
   const start = async (kiryu?: { conversation_id: string; max_credits: number }) => {
+    if (!canGenerate()) return;
     prevRun.current = gen || p.generation || null;
     setGenRaw({ server_id: gen?.server_id || "", server: gen?.server || "", params: gen?.params, status: "submitting", started_at: new Date().toISOString(), previews: [], percent: 0, percent_live: false });
     try {
@@ -1840,7 +1891,7 @@ const PromptCard: React.FC<{
           } }} />
       )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
-      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
+      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 ? (
         <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
       ) : library.length > 0 && (
@@ -1866,7 +1917,7 @@ const PromptCard: React.FC<{
         <>
         <div data-ai-text data-has-revision={p.revision || p.revision_note ? "" : undefined} className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           {(p.revision || p.revision_note || currentVersion) && (
-            <button type="button" className="sos-ws-revision-sticker" aria-label={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}, open history` : "Prompt revision history"}
+            <button type="button" className="sos-ws-revision-sticker" aria-label={`${stickerLabel}. Go to prompt version history`} aria-controls={historyId}
               title={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}${p.revision_note ? " — " + p.revision_note : ""}` : p.revision_note || "View prompt history"}
               onClick={() => { const history = revisionHistory.current; if (history) { history.scrollIntoView({ block: "nearest" }); history.focus({ preventScroll: true }); } else setExpanded(true); }}>
               <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {previewVer ? <>PREVIEW · {revisionLabel(previewVer.source, previewVer.version)}</> : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}
@@ -1879,15 +1930,23 @@ const PromptCard: React.FC<{
           </Collapsible>
           {long && <button type="button" onClick={() => { const closing = expanded; setExpanded(!expanded); if (closing) setTimeout(() => { const el = document.getElementById(`prompt-${p.id}`); const r = el?.getBoundingClientRect(); if (el && r && r.top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>
-        {!!p.revision && (
-          <div ref={revisionHistory} tabIndex={-1} aria-label="Prompt version history"><VersionBar p={p as any} onCurrentVersion={onCurrentVersion} onShow={(text, negative) => setShown(text ? { text, negative } : null)}
+        {(p.revision || p.revision_note || currentVersion) && (
+          <div id={historyId} ref={revisionHistory} tabIndex={-1} role="region" aria-label="Prompt version history"><VersionBar p={p as any} onCurrentVersion={onCurrentVersion} onShow={showVersion}
             onUse={async (v) => {
-              // Restore moves the "current" pointer to this version (no new version); the audit log records it.
-              setShown(null);
-              const { data, error } = await supabase.rpc("studio_restore_prompt_version", { p_prompt: p.id, p_version: v.version });
-              if (error) { pushToast?.(`Couldn't restore v${v.version} — ${error.message}`, "warn"); return; }
-              onLocal?.({ prompt: v.prompt, negative: v.negative, current_version: (data as any)?.latest === v.version ? null : v.version } as any);
-              pushToast?.(`Now using v${v.version}. Your next edit becomes v${((data as any)?.latest || v.version) + 1}.`, "success");
+              if (restoreLatch.current || !previewLatch.current) return;
+              restoreLatch.current = true;
+              setRestoringVersion(true);
+              try {
+                if (!await askConfirm({ title: `Use v${v.version} for ${p.code}?`, message: "This makes that revision current. Newer revisions stay in history and no generation starts.", confirmLabel: "Use this version" })) return;
+                const { data, error } = await supabase.rpc("studio_restore_prompt_version", { p_prompt: p.id, p_version: v.version });
+                if (error) { pushToast?.(`Couldn't restore v${v.version}: ${error.message}`, "warn"); return; }
+                onLocal?.({ prompt: v.prompt, negative: v.negative, current_version: (data as any)?.latest === v.version ? null : v.version } as any);
+                showVersion(null);
+                pushToast?.(`Now using v${v.version}. Your next edit becomes v${((data as any)?.latest || v.version) + 1}.`, "success");
+              } finally {
+                restoreLatch.current = false;
+                setRestoringVersion(false);
+              }
             }} /></div>
         )}
         </>
@@ -1922,18 +1981,19 @@ const PromptCard: React.FC<{
 
       {!editing && (
         <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
-          <GenerateButton p={p} gen={gen} onStart={() => start()} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
-          <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":c", claudeGenerate(p))}>
+          <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={() => start()} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
+          <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} disabled={blocked} aria-describedby={blocked ? previewHintId : undefined} onClick={() => { if (canGenerate()) copy(p.id + ":c", claudeGenerate(p)); }}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
-          <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", fullText(p))}>
-            {copied === p.id + ":p" ? "Copied" : "Copy prompt"}
+          <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p))}>
+            {copied === p.id + ":p" ? "Copied" : shown ? "Copy preview" : "Copy prompt"}
           </Btn>
           {(tool ? [tool] : Object.values(TOOLS)).map((t) => (
             <a key={t.label} href={t.href} target="_blank" rel="noreferrer" className="sos-pill-btn sos-shimmer h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "transparent", color: "var(--sos-text-2)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}>
               <span className="relative z-[3] inline-flex items-center gap-1">{t.label} <ExternalLink className="w-3 h-3" /></span>
             </a>
           ))}
+          {blocked && <p id={previewHintId} role="status" className="basis-full text-xs font-semibold" style={{ color: "var(--sos-text-2)" }}>Generation is disabled in revision preview. Go back to current or use this version first.</p>}
           <div className="ml-auto">
             <AnimatePresence mode="wait" initial={false}>
               {showAdd ? (
@@ -1964,8 +2024,8 @@ const PromptCard: React.FC<{
 };
 
 /* ---------- direct MCP generation ---------- */
-const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: () => void; onKiryu: (k: { conversation_id: string; max_credits: number }) => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, onStart, onKiryu, copied, copy, onPatch }) => {
-  const { servers, rows } = useMcpCatalog();
+const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: boolean; canGenerate: () => boolean; hintId: string; onStart: () => void; onKiryu: (k: { conversation_id: string; max_credits: number }) => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, blocked, canGenerate, hintId, onStart, onKiryu, copied, copy, onPatch }) => {
+  const { servers, rows, verified } = useMcpCatalog();
   const server = servers.find((s) => s.id === p.settings?.mcp) || servers.find((s) => p.tool !== "any" && toolFor(s.name) === p.tool) || servers[0];
   const models = modelsFor(server, rows, p.kind);
   const m = models.find((x) => x.id === p.settings?.model || x.hf === p.settings?.model);
@@ -1976,20 +2036,20 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
   const [exact, setExact] = useState<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] } | null>(null);
   useEffect(() => {
-    if (!server) return;
+    if (!server || !verified || blocked) return;
     let stop = false;
     studioApi<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: p.kind, settings: { model: p.settings?.model, duration: p.settings?.duration, resolution: p.settings?.resolution, aspect: p.settings?.aspect }, references: (p.references || []).map((x: any) => ({ key: x.key, type: x.type, media_id: x.media_id, url: x.url })) } })
       .then((r) => { if (!stop) setExact(r); }).catch(() => {});
     return () => { stop = true; };
-  }, [server?.id, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect, (p.references || []).map((x: any) => x.type).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [server?.id, verified, blocked, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect, (p.references || []).map((x: any) => x.type).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const free = p.settings?.free && m?.freeMode ? m.freeMode : null;
   // A provider estimate (published / verified rates) is never shown as a quote; "Estimate unavailable" beats a local guess.
   const cost = free ? null : exact?.credits != null ? { total: exact.credits, exact: !exact.estimate, basis: exact.basis } : exact?.estimate ? null : table ? { total: table.total, exact: false, basis: undefined as string | undefined } : null;
   const go = async () => {
-    if (!server) return;
+    if (!server || !verified || !canGenerate()) return;
     const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
     if (!await askConfirm({ title: `Generate ${p.code} on ${server.name}?`, confirmLabel: "Generate", icon: "sparkles", tone: "primary", message: `${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : ` (estimate${cost.basis ? ": " + cost.basis : ""})`}.` : `\nEstimate unavailable${exact?.note ? " — " + exact.note.replace(/^Estimate unavailable\s*[—-]\s*/, "") : ""}. The real cost is measured after it finishes.`}${exact?.warnings?.length ? `\n\n⚠ ${exact.warnings.join("\n⚠ ")}\nStudio OS will refuse this run — nothing is sent or charged.` : ""}\n\nReferences are sent to ${server.name} first.` })) return;
-    onStart();
+    if (canGenerate()) onStart();
   };
   // KreatorFlow's Kiryu (its AI director) takes up to 6 images/clips as attachments — the way to use more references than
   // generate_video's single first_frame. Plan is free (nothing runs); the run is capped at the price Kiryu planned.
@@ -1997,8 +2057,9 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   const media = (p.references || []).filter((x: any) => x.type === "image" || x.type === "video");
   const [planning, setPlanning] = useState(false);
   const kiryu = async () => {
-    if (!server || planning) return;
+    if (!server || planning || !canGenerate()) return;
     if (!await askConfirm({ title: `Plan ${p.code} with Kiryu?`, confirmLabel: "Plan (free)", icon: "sparkles", tone: "primary", message: `Kiryu, KreatorFlow's AI director, gets the prompt, your settings and all ${media.length} image/clip reference${media.length === 1 ? "" : "s"} (copied into your KreatorFlow account). It plans and prices the shot — nothing runs and no credits are spent. You confirm the price next.` })) return;
+    if (!canGenerate()) return;
     setPlanning(true);
     try {
       const r = await studioApi<{ conversation_id: string | null; credits: number | null; reply: string }>("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "plan" } });
@@ -2009,6 +2070,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
         cap = typed ? Math.floor(Number(typed)) : null;
         if (!cap || !(cap > 0)) return;
       } else if (!await askConfirm({ title: `Run Kiryu's plan for ${p.code}?`, confirmLabel: `Run · up to ${cap}`, icon: "sparkles", tone: "primary", message: `${r.reply.slice(0, 1200)}\n\nUp to ${cap} credits from your KreatorFlow account (connector price, studio +10%). Kiryu never spends past this cap.` })) return;
+      if (!canGenerate()) return;
       onKiryu({ conversation_id: r.conversation_id, max_credits: cap });
     } catch (e: any) {
       await askConfirm({ title: "Kiryu couldn't plan this", confirmLabel: "OK", message: e.message || "Kiryu failed." });
@@ -2023,7 +2085,8 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   ) : null;
   // Higgsfield only honours Unlimited for requests from Claude chat / Cowork (and ChatGPT), not for apps calling its MCP
   // directly, so an Unlimited run is handed to Claude; it saves the result back here through the Studio OS connector.
-  if (free === "unlimited" && /higgsfield/i.test(server?.name || "") && !busy) {
+  if (blocked) return <Btn tone="primary" size="sm" disabled aria-describedby={hintId} icon={<LockIcon aria-hidden className="size-3.5" />}>Generate</Btn>;
+  if (verified && free === "unlimited" && /higgsfield/i.test(server?.name || "") && !busy) {
     const k = p.id + ":u";
     return (
       <span className="inline-flex items-center gap-1.5">
@@ -2039,7 +2102,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
     {kiryuBtn}
-    <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+    <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || !server || !verified} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
       {busy ? <span className="sos-tabular">{busyPct != null ? `Generating ${Math.round(busyPct)}%` : `${busyLabel}…`}</span> : `Generate${server ? ` on ${server.name}` : ""}`}
       {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
@@ -2101,7 +2164,7 @@ const StagePct: React.FC<{ value: number }> = ({ value }) => {
 
 /** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
 const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:|"job_?id"\s*:/i.test(g.error || "");
-const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onRetry: () => void; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, kind = "video", onRetry, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
+const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onRetry: () => void; generationBlocked?: boolean; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, kind = "video", onRetry, generationBlocked, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
   const live = ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
   const { stage, pct, label: stageLabel, real, secs } = useGenView(gen, false);
   const at = STAGES.indexOf(stage === "sending" ? "queued" : stage);
@@ -2156,7 +2219,7 @@ const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onR
             <p className="text-[12px] flex-1 break-words" style={{ color: "var(--sos-danger-text)" }}>{gen.error || "The MCP didn't finish this job."}</p>
             {isRecoverable(gen) && onCheck
               ? <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onCheck}>Check status</Btn>
-              : !/unlimited generations are not available/i.test(gen.error || "") && <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onRetry}>Try again</Btn>}
+              : !/unlimited generations are not available/i.test(gen.error || "") && <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} disabled={generationBlocked} onClick={onRetry}>Try again</Btn>}
           </div>
         )}
         {failed && /unlimited generations are not available/i.test(gen.error || "") && (

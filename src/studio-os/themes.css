@@ -621,3 +621,16 @@
 .sos-ws-seq .sos-ws-prompt-identifiers .sos-ws-prompt-source svg { color: var(--ai, currentColor); }
 /* Over video the source keeps its pill so it stays legible. */
 .sos-ws-stage-top .sos-ws-prompt-source { background: rgb(10 12 20 / .55) !important; color: #fff !important; padding-inline: 10px !important; }
+
+/* Light workspace metadata stays readable on the darker tinted card/rail surfaces. */
+.studio-os-root:not(.studio-os-dark):not([data-sos-theme="signal"]) .sos-workspace-wide {
+  --sos-text-2: color-mix(in srgb, var(--sos-text-1) 82%, #5b6072);
+  --sos-text-3: color-mix(in srgb, var(--sos-text-1) 68%, #5b6072);
+}
+.studio-os-root:not(.studio-os-dark):not([data-sos-theme="signal"]) .sos-workspace-wide .sos-panel-full > aside {
+  --sos-text-2: #374151;
+  --sos-text-3: #465365;
+}
+.studio-os-root:not(.studio-os-dark):not([data-sos-theme="signal"]) .sos-workspace-wide [data-ws-count] {
+  opacity: 1;
+}

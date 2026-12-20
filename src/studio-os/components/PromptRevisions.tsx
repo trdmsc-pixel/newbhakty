@@ -109,7 +109,7 @@ const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
 );
 
 /* ---------- versions on the card ---------- */
-export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null, preview?: { version: number; source: string | null } | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
+export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null, preview?: { version: number; source: string | null } | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null, preview?: { version: number; source: string | null }) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
   const [versions, setVersions] = useState<Version[]>([]);
   const [sel, setSel] = useState<number | null>(null); // null = current
   const [compare, setCompare] = useState(false);
@@ -119,7 +119,7 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
     supabase.from("studio_prompt_versions").select("id,version,title,prompt,negative,source,note,feedback,created_at").eq("prompt_id", p.id).order("version").then(({ data }) => {
       if (!alive) return;
       const vs = (data as Version[]) || [];
-      setVersions(vs); setSel(null); setPair(Math.max(0, vs.length - 2));
+      setVersions(vs); setSel(null); onShow(null); setPair(Math.max(0, vs.length - 2));
     });
     return () => { alive = false; };
   }, [p.id, p.revision, p.revised_at, p.current_version]);
@@ -140,7 +140,8 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
   const pick = (v: number | null) => {
     setSel(v);
     const ver = versions.find((x) => x.version === v);
-    onShow(v == null || v === current ? null : ver?.prompt || null, ver?.negative);
+    if (v == null || v === current || !ver) onShow(null);
+    else onShow(ver.prompt, ver.negative, { version: ver.version, source: srcOf(ver) });
   };
   const label = (v: Version) => `${revisionLabel(srcOf(v), v.version)} · ${ago(v.created_at)}${v.version === current ? " (current)" : v.version === latest ? " (latest)" : ""}`;
   const viewing = previewV || null;
@@ -158,8 +159,8 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
         </button>
         {viewing && (
           <>
-            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-warn-text)" }}>Previewing v{viewing.version} — current is v{current}</span>
-            <button type="button" onClick={() => onUse(viewing)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 text-white" style={{ background: "var(--sos-primary-fill)" }}><RotateCcw className="w-3.5 h-3.5" /> Use this version</button>
+            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-warn-text)" }}>Previewing v{viewing.version} · current is v{current}</span>
+            <button type="button" onClick={() => onUse(viewing)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 text-white" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }}><RotateCcw className="w-3.5 h-3.5" /> Use this version</button>
             <button type="button" onClick={() => pick(null)} className="h-8 px-2.5 rounded-full text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Back to current</button>
           </>
         )}

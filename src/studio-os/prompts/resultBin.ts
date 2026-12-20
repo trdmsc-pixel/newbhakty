@@ -10,6 +10,7 @@
  */
 export interface BinResult { url: string; at?: string; kind?: string; ref?: boolean; [k: string]: unknown }
 export interface Binned extends BinResult { binned_at: string; from_index: number }
+export type BinIdentity = Pick<Binned, "url" | "binned_at">;
 export interface BinPrompt {
   status: string;
   results?: BinResult[] | null;
@@ -30,7 +31,7 @@ export function binResult(p: BinPrompt, index: number, url: string, now = new Da
   const change: BinChange = { results: left, results_bin: [...(p.results_bin || []), { ...item, binned_at: now, from_index: at }] };
   const g = p.generation;
   if (!left.length) {
-    change.status = "ready";
+    change.status = g && LIVE.test(g.status) ? p.status : "ready";
     if (g && !LIVE.test(g.status)) change.generation = null;
     else if (g) change.generation = { ...g, previews: (g.previews || []).filter((u) => u !== url) };
   } else if (g?.previews?.includes(url)) change.generation = { ...g, previews: g.previews.filter((u) => u !== url) };
@@ -49,6 +50,22 @@ export function restoreResult(p: BinPrompt, binIndex: number): BinChange | null 
   const change: BinChange = { results, results_bin: bin.filter((_, i) => i !== binIndex) };
   if (!(p.results || []).length && (p.status === "ready" || p.status === "draft")) change.status = "generated";
   return change;
+}
+
+/** A toast or open Bin card may be stale. Restore by identity, never by its old array position. */
+export function restoreBinnedResult(p: BinPrompt, identity: BinIdentity): BinChange | null {
+  const index = (p.results_bin || []).findIndex((b) => b.url === identity.url && b.binned_at === identity.binned_at);
+  return index < 0 ? null : restoreResult(p, index);
+}
+
+/**
+ * Immediate Undo can reinstate the original run and approval if no write has
+ * happened since removal. After any newer edit fall back to restoring only the file.
+ */
+export function undoBinnedResult(p: BinPrompt, identity: BinIdentity, previous: BinPrompt, unchanged: boolean): BinChange | null {
+  const change = restoreBinnedResult(p, identity);
+  if (!change || !unchanged) return change;
+  return { ...change, results: previous.results || [], status: previous.status, generation: previous.generation ?? null };
 }
 
 /** What the bin looks like for a project: newest first, each with where it came from. */

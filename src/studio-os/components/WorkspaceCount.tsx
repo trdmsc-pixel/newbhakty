@@ -7,16 +7,16 @@ export function useWorkspaceCountBudget(renderStartedAt?: number) {
   const start = useRef(renderStartedAt ?? performance.now()).current;
   const [withinBudget, setWithinBudget] = useState(true);
   useLayoutEffect(() => {
-    performance.mark("workspace-counts:mounted", { startTime: start });
+    if (renderStartedAt != null) performance.mark("workspace-counts:mounted", { startTime: start });
     const end = () => {
-      performance.measure("workspace-counts:skeleton-budget", { start, end: performance.now() });
+      if (renderStartedAt != null) performance.measure("workspace-counts:skeleton-budget", { start, end: performance.now() });
       setWithinBudget(false);
     };
     const remaining = WORKSPACE_COUNT_SKELETON_MS - (performance.now() - start);
     if (remaining <= 0) { end(); return; }
     const timer = window.setTimeout(end, remaining);
     return () => window.clearTimeout(timer);
-  }, [start]);
+  }, [start, renderStartedAt]);
   return withinBudget;
 }
 

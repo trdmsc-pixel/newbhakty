@@ -297,45 +297,75 @@ export function registerPromptGenerateRoutes(app: Express) {
     const projectId = String(req.body?.project_id || "");
     if (!projectId) return res.status(400).json({ error: "project_id is required." });
     const only: { prompt_id: string; binned_at: string; url: string }[] | null = Array.isArray(req.body?.items) ? req.body.items : null;
-    const { data: all, error } = await sb.from("studio_prompts").select("id,project_id,results,references,results_bin");
-    if (error) return res.status(502).json({ error: error.message });
-    const pick = (pid: string, b: any) => !only || only.some((x) => x.prompt_id === pid && x.binned_at === b.binned_at && x.url === b.url);
-    const purge: { id: string; keep: any[]; gone: any[] }[] = [];
-    for (const p of all || []) {
+    const readPromptLinks = async () => {
+      const rows: any[] = [];
+      for (let start = 0; ; start += 500) {
+        const { data, error } = await sb.from("studio_prompts").select("id,project_id,updated_at,results,references,results_bin")
+          .order("id").range(start, start + 499);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 500) return rows;
+      }
+    };
+    let all;
+    try { all = await readPromptLinks(); }
+    catch (error: any) { return res.status(502).json({ error: error.message || "Couldn't check the Bin." }); }
+    const pick = (pid: string, b: any) => !only || only.some((x) => x?.prompt_id === pid && x.binned_at === b.binned_at && x.url === b.url);
+    const removed: { prompt_id: string; binned_at: string; url: string; hub_asset_id?: string }[] = [];
+    let skipped = 0;
+    // Remove only exact confirmed entries, and only if the row hasn't changed since the read.
+    // Storage cleanup runs after this compare-and-swap so Undo and a purge cannot both win on that row.
+    for (const p of all) {
       if (p.project_id !== projectId || !(p.results_bin || []).length) continue;
-      const gone = (p.results_bin || []).filter((b: any) => pick(p.id, b));
-      if (gone.length) purge.push({ id: p.id, keep: (p.results_bin || []).filter((b: any) => !pick(p.id, b)), gone });
-    }
-    if (!purge.length) return res.json({ removed: 0, files_deleted: 0, kept_in_use: 0 });
-    // Everything still in use after this purge.
-    const purgedIds = new Map(purge.map((x) => [x.id, x.keep]));
-    const inUse = new Set<string>();
-    for (const p of all || []) {
-      for (const r of p.results || []) if (r?.url) inUse.add(r.url);
-      for (const r of p.references || []) if (r?.url) inUse.add(r.url);
-      for (const b of purgedIds.has(p.id) ? purgedIds.get(p.id)! : p.results_bin || []) if (b?.url) inUse.add(b.url);
+      const gone = p.results_bin.filter((b: any) => pick(p.id, b));
+      if (!gone.length) continue;
+      const keep = p.results_bin.filter((b: any) => !pick(p.id, b));
+      const { data, error } = await sb.from("studio_prompts").update({ results_bin: keep }).eq("id", p.id)
+        .eq("updated_at", p.updated_at).select("id").maybeSingle();
+      if (error || !data) { skipped += gone.length; continue; }
+      removed.push(...gone.map((b: any) => ({ prompt_id: p.id, binned_at: b.binned_at, url: b.url, hub_asset_id: b.hub_asset_id })));
     }
     const base = getSupabaseUrl() || "";
-    const byBucket = new Map<string, string[]>();
-    let kept = 0;
-    for (const x of purge) for (const b of x.gone) {
-      const o = storageObject(String(b.url || ""), base);
-      if (!o) continue;
-      if (inUse.has(b.url)) { kept++; continue; }
-      byBucket.set(o.bucket, [...(byBucket.get(o.bucket) || []), o.path]);
+    const objectFor = (url: string) => { try { return storageObject(url, base); } catch { return null; } };
+    const objectKey = (url: string) => { const o = objectFor(url); return o ? `${o.bucket}/${o.path}` : null; };
+    const owned = new Set(removed.filter((r) => objectFor(r.url)).map((r) => r.url));
+    let deleted = 0, kept = 0, cleanup_failed = false;
+    if (owned.size) {
+      try {
+        const used = new Set<string>();
+        const mark = (url: string) => { const key = objectKey(url); if (key) used.add(key); };
+        for (const p of await readPromptLinks()) for (const a of [...(p.results || []), ...(p.references || []), ...(p.results_bin || [])]) if (a.url) mark(a.url);
+        for (const b of removed) if (b.hub_asset_id) mark(b.url);
+        const values = [...owned];
+        for (let start = 0; start < values.length; start += 20) {
+          const urls = values.slice(start, start + 20);
+          const probes = await Promise.all([
+            sb.from("studio_asset_versions").select("url").in("url", urls),
+            sb.from("studio_deliverables").select("url").in("url", urls),
+            sb.from("studio_deliverables").select("download_url").in("download_url", urls),
+            sb.from("studio_shots").select("preview_url").in("preview_url", urls),
+          ]);
+          if (probes.some((r) => r.error)) throw new Error("Couldn't verify that the storage files are no longer in use.");
+          for (const probe of probes) for (const link of (probe.data || []) as Record<string, string>[]) for (const url of Object.values(link)) if (url) mark(url);
+        }
+        const byBucket = new Map<string, Set<string>>();
+        for (const url of owned) {
+          const o = objectFor(url)!;
+          if (used.has(`${o.bucket}/${o.path}`)) { kept++; continue; }
+          const paths = byBucket.get(o.bucket) || new Set<string>();
+          paths.add(o.path);
+          byBucket.set(o.bucket, paths);
+        }
+        for (const [bucket, paths] of byBucket) {
+          const { data, error } = await sb.storage.from(bucket).remove([...paths]);
+          if (error) { cleanup_failed = true; continue; }
+          deleted += data?.length || 0;
+        }
+      } catch {
+        cleanup_failed = true; // Fail closed; never delete when reference checks did not finish.
+      }
     }
-    let deleted = 0;
-    for (const [bucket, paths] of byBucket) {
-      const uniq = [...new Set(paths)];
-      const { data: rm, error: rmErr } = await sb.storage.from(bucket).remove(uniq);
-      if (rmErr) return res.status(502).json({ error: `Couldn't delete files: ${rmErr.message}` });
-      deleted += rm?.length || 0;
-    }
-    for (const x of purge) {
-      const { error: upErr } = await sb.from("studio_prompts").update({ results_bin: x.keep }).eq("id", x.id);
-      if (upErr) return res.status(502).json({ error: upErr.message });
-    }
-    res.json({ removed: purge.reduce((n, x) => n + x.gone.length, 0), files_deleted: deleted, kept_in_use: kept });
+    res.json({ removed: removed.length, removed_items: removed, files_deleted: deleted, kept_in_use: kept, skipped_changed: skipped, cleanup_failed });
   });
   app.post("/api/studio-os/prompts/generate", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });

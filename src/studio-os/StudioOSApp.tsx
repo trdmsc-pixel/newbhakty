@@ -41,6 +41,9 @@ import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
 import { themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, TEXT_SIZES, type Contrast, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { WorkspaceCount } from "./components/WorkspaceCount";
+import { readDisplayCache, writeDisplayCache } from "./components/scopedDisplayCache";
+import { useAuthUid } from "./prompts/workspaceRestore";
 import { AccountMenu } from "./components/AccountMenu";
 import { SignInShowcase } from "./components/SignInShowcase";
 import { TodayScreen } from "./screens/TodayScreen";
@@ -158,7 +161,10 @@ const StudioOSShell: React.FC<{
   const projectsUnread = Object.values(feedback.unreadByProject).reduce((total, project) => total + project.total, 0);
   usePointerGlow();
   // Unread + important mail count for the sidebar pill (owner only, calm polling).
-  const [mailCount, setMailCount] = useState(0);
+  const badgeUid = useAuthUid();
+  const [mailSnapshot, setMailSnapshot] = useState<{ uid: string; count: number } | null>(null);
+  const cachedMail = React.useMemo(() => readDisplayCache<number>("mail-badge", badgeUid, 10 * 60_000), [badgeUid]);
+  const mailCount = isOwner ? mailSnapshot?.uid === badgeUid ? mailSnapshot?.count ?? 0 : cachedMail ?? 0 : 0;
   useEffect(() => {
     if (!isOwner) return;
     setClientNoticeToast((m, t) => pushToast(m, t));
@@ -185,7 +191,12 @@ const StudioOSShell: React.FC<{
     let alive = true;
     const tick = () =>
       studioApi<{ unread_important: number }>("/api/studio-os/mail/counts")
-        .then((r) => alive && setMailCount(r.unread_important || 0))
+        .then((r) => {
+          if (!alive || !badgeUid) return;
+          const count = r.unread_important || 0;
+          setMailSnapshot({ uid: badgeUid, count });
+          writeDisplayCache("mail-badge", badgeUid, count);
+        })
         .catch(() => {});
     tick();
     const t = setInterval(() => { if (document.visibilityState === "visible") tick(); }, 180_000);
@@ -195,7 +206,7 @@ const StudioOSShell: React.FC<{
       if (flushTimer) window.clearTimeout(flushTimer);
       if (notifyCh) supabase?.removeChannel(notifyCh);
     };
-  }, [isOwner]);
+  }, [isOwner, badgeUid]);
 
   // Android share target (/studio-os?share=1&title=&text=&url=) and Gmail OAuth return (?gmail=status)
   useEffect(() => {
@@ -503,12 +514,13 @@ const StudioOSShell: React.FC<{
                       {item.icon}
                       {(prism || !railCompact) && <span className="sos-shell-link-label truncate" aria-hidden={railCompact || undefined}>{item.label}</span>}
                     </span>
-                    {!railCompact && item.badge && (
+                    {!railCompact && (item.badge || ["today", "mail", "projects", "client_feedback", "inquiries"].includes(item.id)) && (
                       <span
-                        className={`relative z-[1] px-2 py-0.5 rounded-full text-[10px] font-semibold ${item.urgent ? "sos-pulse-badge" : ""}`}
-                        style={item.urgent ? { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}
+                        className="relative z-[1] min-w-8 px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-center shrink-0"
+                        aria-hidden={!item.badge || undefined}
+                        style={item.badge ? item.urgent ? { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" } : { visibility: "hidden" }}
                       >
-                        {item.badge}
+                        <WorkspaceCount value={item.badge ?? null} width="2ch" />
                       </span>
                     )}
                     {railCompact && item.urgent && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B42318] sos-pulse-badge" aria-hidden />}

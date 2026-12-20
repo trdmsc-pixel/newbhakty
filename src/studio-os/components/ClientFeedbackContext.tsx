@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useAuthUid } from "../prompts/workspaceRestore";
+import { readDisplayCache, writeDisplayCache } from "./scopedDisplayCache";
 import { useStudioOS } from "../StudioOSContext";
 import { useClientPulse, CLIENT_FOCUS_KEY } from "./ClientPulse";
 import { fetchClientFeedback, setClientFeedbackRead, setClientFeedbackStatus, setClientFeedbackStatuses, type ClientFeedbackItem, type ClientFeedbackStatus } from "../lib/clientFeedback";
@@ -29,6 +31,8 @@ export const CLIENT_FEEDBACK_MESSAGE_KEY = "sos_client_feedback_message";
 export function ClientFeedbackProvider({children}: {children: React.ReactNode}) {
   const { isOwner, supabaseSyncStatus, route, openProject, setRoute, projects, clients, pushToast } = useStudioOS();
   const { updates } = useClientPulse();
+  const uid = useAuthUid();
+  const cached = useMemo(() => readDisplayCache<{ count: number; byProject: ProjectCounts }>("feedback-counts", uid, 10 * 60_000), [uid]);
   const [entries, setEntries] = useState<ClientFeedbackItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -36,17 +40,20 @@ export function ClientFeedbackProvider({children}: {children: React.ReactNode}) 
   const [cursor, setCursor] = useState<Cursor>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadByProject, setUnreadByProject] = useState<ProjectCounts>({});
+  const [metricsUid, setMetricsUid] = useState<string | null>(null);
   const busy = useRef(false);
   const olderBusy = useRef(false);
   const loadedOnce = useRef(false);
   const deepLoaded = useRef(false);
   const topId = useRef<string | undefined>(undefined);
   const request = useRef(0);
-  const live = isOwner && supabaseSyncStatus === "synced";
+  const live = isOwner && Boolean(uid) && supabaseSyncStatus === "synced";
   const applyMetrics = useCallback((page: Page) => {
     setUnreadCount(page.unreadCount);
     setUnreadByProject(page.unreadByProject || {});
-  }, []);
+    setMetricsUid(uid);
+    if (uid) writeDisplayCache("feedback-counts", uid, { count: page.unreadCount, byProject: page.unreadByProject || {} });
+  }, [uid]);
   const refresh = useCallback(async () => {
     if (!live || busy.current) return;
     busy.current = true;
@@ -165,8 +172,8 @@ export function ClientFeedbackProvider({children}: {children: React.ReactNode}) 
     }
     if (!item.readAt) void read(item,true).catch(() => pushToast("Feedback opened, but the read status could not be saved.", "warn"));
   }, [clients,isOwner,openProject,projects,pushToast,read,setRoute]);
-  const value = useMemo(() => ({entries,loading,loadingOlder,hasOlder:Boolean(cursor),error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status,bulkStatus}),
-    [entries,loading,loadingOlder,cursor,error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status,bulkStatus]);
+  const value = useMemo(() => ({entries,loading,loadingOlder,hasOlder:Boolean(cursor),error,unreadCount: isOwner ? metricsUid === uid && uid ? unreadCount : cached?.count ?? 0 : 0, unreadByProject: isOwner ? metricsUid === uid && uid ? unreadByProject : cached?.byProject ?? {} : {},refresh,loadOlder,open,read,status,bulkStatus}),
+    [isOwner, metricsUid, uid, cached, entries,loading,loadingOlder,cursor,error,unreadCount,unreadByProject,refresh,loadOlder,open,read,status,bulkStatus]);
   return <State.Provider value={value}>{children}</State.Provider>;
 }
 
