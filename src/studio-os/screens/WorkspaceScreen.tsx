@@ -145,7 +145,7 @@ const modelName = (id: string) => {
 };
 const settingsLine = (settings: Record<string, any> = {}) => formatResultSpec(resolveResultSpec(settings));
 // Phone settings fit together; the row can scroll if fitting would make it illegible.
-const PhonePromptSpecs: React.FC<{ segments: string[]; tags: string[] }> = ({ segments, tags }) => {
+const PhonePromptSpecs: React.FC<{ segments: string[]; tags: string[]; onAddFromMedia?: () => void }> = ({ segments, tags, onAddFromMedia }) => {
   const frame = React.useRef<HTMLDivElement>(null);
   const line = React.useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -170,12 +170,16 @@ const PhonePromptSpecs: React.FC<{ segments: string[]; tags: string[] }> = ({ se
     return () => { watcher.disconnect(); document.fonts?.removeEventListener("loadingdone", fit); };
   }, [signature]);
   return (
-    <div className="sos-ws-phone-spec">
+    <div className="sos-ws-phone-spec" data-combined-media={onAddFromMedia ? "" : undefined}>
       <div className="sos-ws-phone-spec-bar">
         {segments.length > 0 && <div ref={frame} className="sos-ws-phone-spec-scroll" tabIndex={0} role="group" aria-label="Generation settings">
           <div ref={line} className="sos-ws-phone-spec-line">{segments.map((segment, index) => <span key={index}>{segment}</span>)}</div>
         </div>}
+        {!segments.length && !tags.length && onAddFromMedia && <span className="sos-ws-phone-spec-empty">References</span>}
         {tags.length > 0 && <button type="button" className="sos-ws-phone-spec-tags" aria-label={`${open ? "Hide" : "Show"} ${tags.length} tags`} aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>+{tags.length}</button>}
+        {onAddFromMedia && <button type="button" className="sos-ws-spec-add" onClick={onAddFromMedia} aria-label="Add references from media" title="Add references from media">
+          <span aria-hidden="true"><BookImage size={15}/><Plus size={10} className="sos-ws-spec-add-plus"/></span>
+        </button>}
       </div>
       {tags.length > 0 && <div id={listId} className="sos-ws-phone-spec-tag-list" hidden={!open}>{tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>}
     </div>
@@ -220,6 +224,39 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   const uid = useAuthUid();
   return <WorkspaceForAccount key={uid || "no-account"} uid={uid} workspaceOnly={workspaceOnly} />;
 };
+
+const PHONE_DENSITIES = ["compact", "comfortable", "roomy"] as const;
+const PHONE_TEXT_SIZES = ["small", "default", "large"] as const;
+const phonePref = <T extends string,>(key: string, choices: readonly T[], fallback: T): T => {
+  try { const v = localStorage.getItem(key); return choices.find((x) => x === v) ?? fallback; }
+  catch { return fallback; }
+};
+function usePhoneWorkspacePrefs() {
+  const [density, setDensityRaw] = useState(() => phonePref("sos-ws-phone-density", PHONE_DENSITIES, "comfortable"));
+  const [textSize, setTextSizeRaw] = useState(() => phonePref("sos-ws-phone-text", PHONE_TEXT_SIZES, "default"));
+  return {
+    density, textSize,
+    setDensity(value: typeof density) { setDensityRaw(value); try { localStorage.setItem("sos-ws-phone-density", value); } catch {} },
+    setTextSize(value: typeof textSize) { setTextSizeRaw(value); try { localStorage.setItem("sos-ws-phone-text", value); } catch {} },
+  };
+}
+const PhoneWorkspaceAppearance: React.FC<{ prefs: ReturnType<typeof usePhoneWorkspacePrefs> }> = ({ prefs }) => (
+  <section className="sos-card sos-ws-phone-appearance" aria-labelledby="sos-ws-phone-appearance-title">
+    <h2 id="sos-ws-phone-appearance-title">Phone layout</h2>
+    <p>Only affects Workspace on this device. Tap targets keep their size.</p>
+    <label>Spacing
+      <select value={prefs.density} onChange={(e) => prefs.setDensity(e.target.value as typeof prefs.density)}>
+        <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="roomy">Roomy</option>
+      </select>
+    </label>
+    <label>Text size
+      <select value={prefs.textSize} onChange={(e) => prefs.setTextSize(e.target.value as typeof prefs.textSize)}>
+        <option value="small">Small</option><option value="default">Default</option><option value="large">Large</option>
+      </select>
+    </label>
+    <output>Preview: Your prompt text looks like this.</output>
+  </section>
+);
 
 const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null }> = ({ workspaceOnly, uid }) => {
   const { projects, clients, tasks, openProject: openStudioProject, toggleTaskDone, pushToast, isOwner, initialStudioDataPending } = useStudioOS();
@@ -972,6 +1009,10 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, [workspaceOnly]);
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => { const m = window.matchMedia("(max-width: 767px)"); const f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  const phonePage = phone && !workspaceOnly;
+  const phonePrefs = usePhoneWorkspacePrefs();
   const workspaceRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     const workspace = workspaceRef.current;
@@ -983,12 +1024,32 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     observer.observe(topbar);
     return () => observer.disconnect();
   }, []);
+  // The dock stays fixed on phones. Reserve only its visible footprint in normal page flow.
+  useEffect(() => {
+    const root = workspaceRef.current?.closest(".studio-os-root");
+    const main = workspaceRef.current?.closest("main");
+    if (!phonePage || !root || !main) return;
+    const docks = [...root.querySelectorAll<HTMLElement>(".sos-mobile-dock, .prism-dock-layer")];
+    const update = () => {
+      const clearance = Math.max(0, ...docks.map((dock) => {
+        const h = dock.getBoundingClientRect().height;
+        return h ? h + (parseFloat(getComputedStyle(dock).bottom) || 0) : 0;
+      }));
+      if (clearance) main.style.setProperty("--ws-mobile-dock-clearance", `${Math.ceil(clearance) + 8}px`);
+      else main.style.removeProperty("--ws-mobile-dock-clearance");
+    };
+    const ro = new ResizeObserver(update);
+    docks.forEach((dock) => ro.observe(dock));
+    update();
+    window.addEventListener("resize", update);
+    return () => { ro.disconnect(); window.removeEventListener("resize", update); main.style.removeProperty("--ws-mobile-dock-clearance"); };
+  }, [phonePage, visualTheme]);
   // Prompt Studio fits the viewport: the page stops scrolling, the centre pane scrolls on its own (side panels
   // scroll on their own too). The grid's top and the shell's bottom padding are measured; 100dvh does the rest.
   const gridRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     const grid = gridRef.current;
-    if (!grid || tablet || section !== "studio") return;
+    if (!grid || phonePage || tablet || section !== "studio") return;
     const main = grid.closest("main");
     const chrome = grid.closest(".studio-os-root");
     const dock = chrome?.querySelector<HTMLElement>(".sos-mobile-dock, .prism-dock-bar");
@@ -1015,7 +1076,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     if (dock) ro.observe(dock);
     window.addEventListener("resize", update);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("resize", update); };
-  }, [section, !!current, tablet]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [section, !!current, tablet, phonePage]); // eslint-disable-line react-hooks/exhaustive-deps
   // Edge indicators belong to the active scroller (center in portrait, shell main
   // in landscape), not to the viewport on every screen. Do not mask clickable UI.
   useEffect(() => {
@@ -1078,8 +1139,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       shell.style.removeProperty("--ws-tablet-dock");
     };
   }, [tablet, section, Boolean(current), visualTheme]);
-  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
-  useEffect(() => { const m = window.matchMedia("(max-width: 767px)"); const f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const sectionSelect = (
     <ThemedSelect value={section} onChange={(e) => startTransition(() => setSection(e.target.value as any))} aria-label="Workspace section"
       className="sos-ws-phone-section h-10 pl-1 pr-2 rounded-xl text-[20px] font-semibold">
@@ -1106,14 +1165,17 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         <AnalyticsView prompts={projectAll as unknown as DeckPrompt[]} epPrompts={projectAll.filter(inEp) as unknown as DeckPrompt[]} ep={series ? (ep as any) : "all"} epCount={epCount} series={!!series} hub={hub.assets} tasks={pTasks.length}
           project={current as any} onOpenEpisode={(e) => { if (series) setEp(e as EpisodeSel); setSection("studio"); setTab("prompts"); }} onOpenPrompt={(id) => { setSection("studio"); setTab("prompts"); focusPrompt(id); }} />
       ) : (
-        <SettingsView toast={pushToast} mcpPanel={<StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />} />
+        <>
+          {phonePage && <PhoneWorkspaceAppearance prefs={phonePrefs} />}
+          <SettingsView toast={pushToast} mcpPanel={<StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />} />
+        </>
       )}
     </DeckPane>
-  ) : <div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div>;
+  ) : <>{phonePage && section === "settings" && <PhoneWorkspaceAppearance prefs={phonePrefs} />}<div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div></>;
 
   return (
     <PremiereProject id={current?.id} code={current?.code}>
-    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined}>
+    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined} data-ws-phone-page={phonePage ? "" : undefined} data-ws-phone-density={phonePage ? phonePrefs.density : undefined} data-ws-phone-text={phonePage ? phonePrefs.textSize : undefined}>
       {timingMode && <output ref={timingOutput} aria-label="Workspace count timing" className="sr-only" />}
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
       <div className={`sos-ws-header flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
@@ -1170,7 +1232,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         {!tablet && !wideHead && !(phone && !deck) && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
       </div>
 
-      {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
+      {/* Phone project actions travel with the page; only the bottom app dock stays fixed. */}
       {current && (
         <div className="sos-ws-phone-project-bar md:hidden">
           {compactBar("phone")}
@@ -1552,7 +1614,7 @@ const PromptPager: React.FC<{
   const dragControls = useDragControls();
   const startSwipe = (e: React.PointerEvent) => {
     const t = e.target as HTMLElement;
-    if (t.closest('[data-no-swipe], textarea, input, select, [contenteditable="true"], .overflow-x-auto, .overflow-y-auto, .overflow-auto')) return;
+    if (t.closest('[data-no-swipe], button, a, textarea, input, select, [contenteditable="true"], .overflow-x-auto, .overflow-y-auto, .overflow-auto')) return;
     dragControls.start(e);
   };
   const strip = React.useRef<HTMLDivElement>(null);
@@ -1649,7 +1711,7 @@ const PromptPager: React.FC<{
         </div>
       ) : (
         <div className="sos-card overflow-hidden">
-          <ul className="divide-y max-h-[62vh] overflow-y-auto" style={{ borderColor: "var(--sos-border)" }}>
+          <ul className="sos-ws-prompt-list divide-y max-h-[62vh] overflow-y-auto" style={{ borderColor: "var(--sos-border)" }}>
             {prompts.map((p, i) => (
               <li key={p.id} style={{ borderColor: "var(--sos-border)" }}>
                 <button type="button" onClick={() => { setView("pages"); go(i); }} className="sos-row w-full text-left flex items-center gap-3 px-4 py-3">
@@ -1689,7 +1751,7 @@ const Collapsible: React.FC<{ open: boolean; collapsedHeight: number; children: 
   const h = !clamp ? "auto" : open ? full! : collapsedHeight;
   return (
     <motion.div initial={false} animate={{ height: h }} transition={{ type: "spring", stiffness: 260, damping: 32, mass: 0.8 }}
-      className="relative overflow-hidden" style={!open && clamp ? { WebkitMaskImage: "linear-gradient(#000 62%, transparent)", maskImage: "linear-gradient(#000 62%, transparent)" } : undefined}>
+      data-open={open ? "true" : "false"} className="sos-ws-text-reveal relative overflow-hidden" style={!open && clamp ? { WebkitMaskImage: "linear-gradient(#000 62%, transparent)", maskImage: "linear-gradient(#000 62%, transparent)" } : undefined}>
       <div ref={inner}>{children}</div>
     </motion.div>
   );
@@ -1914,6 +1976,8 @@ const PromptCard: React.FC<{
   }
   const model = modelById(p.settings?.model);
   const refs = p.references || [];
+  const canAddFromMedia = refs.length === 0 && library.length > 0;
+  const openReferenceMedia = () => startTransition(() => setPicker({ mode: "add" }));
 
   const heroItem = mine.length ? mine[mine.length - 1] : null;
   // One divided spec pill (engine │ model │ aspect · length · size), then faint tags (extra ones fold into +N).
@@ -1977,8 +2041,8 @@ const PromptCard: React.FC<{
       </div>
 
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
-      {(specSegs.length > 0 || tagList.length > 0) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} />}
+      <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5" data-combined-media={canAddFromMedia ? "" : undefined}>{chips}</div>
+      {(specSegs.length > 0 || tagList.length > 0 || canAddFromMedia) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
       {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
@@ -1998,7 +2062,7 @@ const PromptCard: React.FC<{
       {refs.length > 0 ? (
         <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
       ) : library.length > 0 && (
-        <div className="mt-3 flex justify-center"><button type="button" onClick={() => startTransition(() => setPicker({ mode: "add" }))} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
+        <div className="sos-ws-standalone-add-media mt-3 flex justify-center"><button type="button" onClick={openReferenceMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
       )}
       <AnimatePresence>{picker && (
         <MediaPicker items={library} used={refs.map((r) => r.url || "")}
@@ -2023,15 +2087,15 @@ const PromptCard: React.FC<{
             <button type="button" className="sos-ws-revision-sticker" aria-label={`${stickerLabel}. Go to prompt version history`} aria-controls={historyId}
               title={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}${p.revision_note ? " — " + p.revision_note : ""}` : p.revision_note || "View prompt history"}
               onClick={() => { const history = revisionHistory.current; if (history) { history.scrollIntoView({ block: "nearest" }); history.focus({ preventScroll: true }); } else setExpanded(true); }}>
-              <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {previewVer ? <>PREVIEW · {revisionLabel(previewVer.source, previewVer.version)}</> : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}
+              <Bot className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{previewVer ? <>PREVIEW · {revisionLabel(previewVer.source, previewVer.version)}</> : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}</span>
             </button>
           )}
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute bottom-2.5 right-2.5" />
           <Collapsible open={expanded || !long} collapsedHeight={115}>
-            <MentionText text={shown ? shown.text : p.prompt} refs={refs} className="pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }} />
-            {(shown ? shown.negative : p.negative) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}
+            <MentionText text={shown ? shown.text : p.prompt} refs={refs} className="sos-ws-prompt-text pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }} />
+            {(shown ? shown.negative : p.negative) && <p className="sos-ws-prompt-negative text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}
           </Collapsible>
-          {long && <button type="button" onClick={() => { const closing = expanded; setExpanded(!expanded); if (closing) setTimeout(() => { const el = document.getElementById(`prompt-${p.id}`); const r = el?.getBoundingClientRect(); if (el && r && r.top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
+          {long && <button type="button" aria-expanded={expanded} onClick={(event) => { const well = event.currentTarget.closest("[data-ai-text]"); setExpanded(!expanded); if (!expanded || !well) return; if (well.closest("[data-ws-phone-page]")) { requestAnimationFrame(() => { if (well.isConnected && well.getBoundingClientRect().bottom < 44) well.scrollIntoView({ behavior: "auto", block: "nearest" }); }); } else { setTimeout(() => { const card = document.getElementById(`prompt-${p.id}`); if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); } }} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>
         {(p.revision || p.revision_note || currentVersion) && (
           <div id={historyId} ref={revisionHistory} tabIndex={-1} role="region" aria-label="Prompt version history"><VersionBar p={p as any} onCurrentVersion={onCurrentVersion} onShow={showVersion}

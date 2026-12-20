@@ -77,23 +77,34 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, chi
     window.addEventListener("resize", re); window.addEventListener("scroll", re, true);
     return () => { document.removeEventListener("pointerdown", close, true); window.removeEventListener("resize", re); window.removeEventListener("scroll", re, true); };
   }, [open, place]);
+  // Scroll only the portalled menu, not its ancestors or the phone’s page.
+  const keepOptionVisible = (n: number) => {
+    const menu = list.current;
+    const opt = menu?.querySelector<HTMLElement>(`[data-i="${n}"]`);
+    if (!menu || !opt) return;
+    const m = menu.getBoundingClientRect(), o = opt.getBoundingClientRect();
+    const top = m.top + (searchRef.current?.parentElement?.getBoundingClientRect().height ?? 0);
+    if (o.top < top) menu.scrollTop -= top - o.top;
+    else if (o.bottom > m.bottom) menu.scrollTop += o.bottom - m.bottom;
+  };
   useEffect(() => {
     if (open) {
       const i = Math.max(0, opts.findIndex((o) => o.value === v)); setHi(i);
-      requestAnimationFrame(() => { list.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" }); if (searchable) searchRef.current?.focus({ preventScroll: true }); });
+      const frame = requestAnimationFrame(() => { keepOptionVisible(i); if (searchable) searchRef.current?.focus({ preventScroll: true }); });
+      return () => cancelAnimationFrame(frame);
     } else setQ("");
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setQ(""); }, [resetKey]);
-  const scrollTo = (n: number) => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-i="${n}"]`)?.scrollIntoView({ block: "nearest" }));
+  const scrollTo = (n: number) => requestAnimationFrame(() => keepOptionVisible(n));
   const onSearch = (text: string) => { setQ(text); setHi(0); if (list.current) list.current.scrollTop = 0; };
 
-  const pick = (o: Opt) => { if (o.disabled) return; setOpen(false); if (o.value !== v) onChange({ target: { value: o.value } }); btn.current?.focus(); };
+  const pick = (o: Opt) => { if (o.disabled) return; setOpen(false); if (o.value !== v) onChange({ target: { value: o.value } }); btn.current?.focus({ preventScroll: true }); };
   const onKey = (e: React.KeyboardEvent) => {
     if (disabled) return;
     const typing = e.currentTarget === searchRef.current;
     if (!open && ["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
     if (!open) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus({ preventScroll: true }); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setHi((h) => { const n = moveHighlight(h, shown.length, e.key === "ArrowDown" ? 1 : -1); scrollTo(n); return n; });

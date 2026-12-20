@@ -348,14 +348,21 @@
   .sos-ws-stage-title[data-size="s"] { font-size: 15px; }
 }
 
+.sos-ws-version-short { display: none; }
+.sos-ws-version-preview { display: contents; }
 @media (max-width: 767px) {
-  /* version picker: picker shrinks, Compare stays on its right */
-  .sos-ws-versions { padding: 6px; }
-  .sos-ws-versions-row { flex-wrap: nowrap !important; gap: 6px !important; }
+  /* ThemedSelect is a visible button plus a hidden native twin. Size the visible trigger. */
+  .sos-ws-versions { padding: 6px; min-width: 0; }
+  .sos-ws-versions-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
   .sos-ws-versions-row > svg { display: none; }
-  .sos-ws-versions-row > select { flex: 1 1 0; min-width: 0; font-size: 11.5px !important; text-overflow: ellipsis; }
-  .sos-ws-versions-row > button { flex: none; padding-inline: 10px !important; font-size: 11.5px !important; }
-  .sos-ws-versions-row:has(> span) { flex-wrap: wrap !important; }
+  .sos-ws-versions-row > .sos-ws-version-picker { width: 100%; min-width: 0; }
+  .sos-ws-versions-row > .sos-ws-version-compare { white-space: nowrap; justify-content: center; }
+  .sos-ws-versions-row > :is(.sos-ws-version-picker,.sos-ws-version-compare) { min-height: 44px; font-size: 12px; padding-inline: 10px; }
+  .sos-ws-versions .sos-ws-version-preview { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+  .sos-ws-version-preview > span { flex-basis: 100%; padding: 4px 3px 0; }
+  .sos-ws-version-preview > button { min-height: 44px; }
+  .sos-ws-versions .sos-ws-version-short { display: inline; }
+  .sos-ws-versions .sos-ws-version-full { display: none; }
   /* card actions: Generate on its own row, the rest share the next row evenly */
   .sos-workspace-wide .sos-ws-card-actions { gap: 6px; }
   .sos-workspace-wide .sos-ws-card-actions > :first-child { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -868,8 +875,14 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 /* Mobile spec pill: fit the whole row; keep the tag disclosure out of the text width. */
 .sos-ws-phone-spec { display: none; }
 @media (max-width: 767px) {
-  .sos-workspace-wide .sos-ws-prompt-meta { display: none; }
+  .sos-workspace-wide :is(.sos-ws-prompt-meta,.sos-ws-standalone-add-media) { display: none; }
   .sos-workspace-wide .sos-ws-phone-spec { display: block; min-width: 0; margin-block: 5px 8px; }
+}
+@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
+  [data-ws-tablet] :is(.sos-ws-prompt-meta[data-combined-media],.sos-ws-standalone-add-media) { display: none; }
+  [data-ws-tablet] .sos-ws-phone-spec[data-combined-media] { display: block; min-width: 0; margin-block: 6px 9px; }
+}
+@media (max-width: 767px), (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
   .sos-ws-phone-spec-bar {
     display: flex; align-items: center; min-width: 0; gap: 3px; padding-inline: 6px 3px;
     border: 1px solid var(--ws-edge, var(--sos-border)); border-radius: 999px;
@@ -887,6 +900,17 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
     flex: 0 0 auto; display: grid; place-items: center; min-width: 44px; min-height: 44px;
     border-radius: 999px; color: var(--sos-text-2); font-size: 11px; font-weight: 650;
   }
+  .sos-ws-spec-add {
+    flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center;
+    color: var(--sos-primary); border-inline-start: 1px solid var(--ws-edge,var(--sos-border));
+    border-radius: 0 999px 999px 0;
+  }
+  .sos-ws-spec-add > span {
+    position: relative; display: grid; place-items: center; width: 28px; height: 28px;
+    border-radius: 50%; background: var(--sos-violet-soft);
+  }
+  .sos-ws-spec-add-plus { position: absolute; inset-inline-end: 0; inset-block-start: 1px; background: var(--sos-surface-2); border-radius: 50%; }
+  .sos-ws-phone-spec-empty { flex: 1; font-size: 12px; padding-inline: 10px; color: var(--sos-text-2); }
   .sos-ws-phone-spec-tags[aria-expanded="true"] { background: var(--sos-violet-soft); }
   .sos-ws-phone-spec-tag-list:not([hidden]) {
     display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 5px 7px 0; font-size: 11px;
@@ -1016,4 +1040,72 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 }
 @media (max-width: 767px) {
   .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source { --ws-actor-inset: 8px; }
+}
+
+
+/* Phone only: one native scroll, with no inherited animation for incidental focus/anchor moves. */
+@media (max-width: 767px) {
+  html:has([data-ws-phone-page]) { scroll-behavior: auto; }
+  .sos-shell-content:has(> main [data-ws-phone-page]) > .sos-topbar {
+    position: relative;
+    inset-block-start: auto;
+  }
+  .sos-shell-content > main:has([data-ws-phone-page]) {
+    padding-block-end: var(--ws-mobile-dock-clearance, max(90px, calc(82px + env(safe-area-inset-bottom))));
+    overflow: visible;
+  }
+  [data-ws-phone-page] .sos-ws-phone-project-bar { position: relative; top: auto; z-index: auto; }
+  [data-ws-phone-page] .sos-ws-panes { height: auto; min-height: 0; grid-template-rows: auto; }
+  [data-ws-phone-page] .sos-ws-center-pane {
+    height: auto; min-height: 0; overflow: visible;
+    overscroll-behavior: auto; padding-block-end: 0;
+  }
+  [data-ws-phone-page] .sos-ws-prompt-list,
+  [data-ws-phone-page] .sos-ws-versions .sos-diff-box {
+    max-height: none; overflow: visible; overflow-wrap: anywhere;
+  }
+  [data-ws-phone-page] .sos-ws-swipe-card { touch-action: pan-y pinch-zoom; }
+  [data-ws-phone-page] [data-ai-text] .sos-ws-revision-sticker {
+    position: relative; inset: auto; z-index: auto; transform: none;
+    min-height: 44px; max-width: 100%; margin-inline-start: auto; margin-block-end: 6px;
+    display: flex; width: fit-content; text-align: start; box-shadow: none;
+  }
+  [data-ws-phone-page] [data-ai-text] .sos-ws-revision-sticker > span {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  [data-ws-phone-page] [data-ai-text] { scroll-margin-block: 12px 100px; }
+  [data-ws-phone-page] .sos-ws-text-reveal {
+    height: auto !important; mask-image: none !important; -webkit-mask-image: none !important;
+  }
+  [data-ws-phone-page] .sos-ws-text-reveal[data-open="false"] .sos-ws-prompt-text {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+  }
+  [data-ws-phone-page] .sos-ws-text-reveal[data-open="false"] .sos-ws-prompt-negative { display: none; }
+  [data-ws-phone-page] .sos-ws-compare-content { height: auto !important; }
+  [data-ws-phone-page] .sos-ws-ref-media { min-height: 44px; }
+}
+
+
+@media (max-width: 767px) {
+  [data-ws-phone-page] {
+    --ws-phone-gap: 10px; --ws-phone-inset: 12px;
+    --ws-phone-copy: 14px; --ws-phone-meta: 12px; --ws-phone-title: 16px;
+  }
+  [data-ws-phone-density="compact"] { --ws-phone-gap: 7px; --ws-phone-inset: 9px; }
+  [data-ws-phone-density="roomy"] { --ws-phone-gap: 15px; --ws-phone-inset: 16px; }
+  [data-ws-phone-text="small"] { --ws-phone-copy: 13px; --ws-phone-meta: 11px; --ws-phone-title: 15px; }
+  [data-ws-phone-text="large"] { --ws-phone-copy: 17px; --ws-phone-meta: 14px; --ws-phone-title: 19px; }
+  .sos-workspace-wide[data-ws-phone-page].space-y-4 > * + *,
+  .sos-workspace-wide[data-ws-phone-page] .space-y-3 > * + * { margin-top: var(--ws-phone-gap) !important; }
+  .sos-workspace-wide[data-ws-phone-page] :is(article.sos-card[data-ai-target^="prompt:"], [data-ai-text]) { padding: var(--ws-phone-inset); }
+  .sos-workspace-wide[data-ws-phone-page] :is(.sos-ws-prompt-text,.sos-ws-prompt-negative,.sos-ws-compare-content .sos-diff-box p) { font-size: var(--ws-phone-copy); line-height: 1.6; }
+  .sos-workspace-wide[data-ws-phone-page] :is(.sos-ws-version-picker,.sos-ws-version-compare,.sos-ws-phone-select,[data-ai-text] > button) { font-size: var(--ws-phone-meta); }
+  .sos-workspace-wide[data-ws-phone-page] :is(.sos-ws-prompt-title,.sos-ws-stage-title[data-size]) { font-size: var(--ws-phone-title) !important; }
+  .sos-ws-phone-appearance { display: grid; gap: 9px; padding: 14px; margin-bottom: 14px; color: var(--sos-text-1); }
+  .sos-ws-phone-appearance h2 { font-size: 17px; font-weight: 700; }
+  .sos-ws-phone-appearance > p { font-size: 12px; color: var(--sos-text-2); }
+  .sos-ws-phone-appearance label { display: grid; grid-template-columns: minmax(0,1fr) minmax(130px,48%); align-items: center; gap: 8px; font-size: 13px; }
+  .sos-ws-phone-appearance select { min-height: 44px; min-width: 0; padding-inline: 10px; border: 1px solid var(--sos-border); border-radius: 11px; background: var(--sos-surface-2); color: var(--sos-text-1); font-size: 16px; }
+  .sos-ws-phone-appearance select:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: 2px; }
+  .sos-ws-phone-appearance output { font-size: var(--ws-phone-copy); color: var(--sos-text-2); }
 }

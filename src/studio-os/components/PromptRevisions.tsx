@@ -110,6 +110,7 @@ const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
 
 /* ---------- versions on the card ---------- */
 export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null, preview?: { version: number; source: string | null } | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null, preview?: { version: number; source: string | null }) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
+  const compareId = React.useId();
   const [versions, setVersions] = useState<Version[]>([]);
   const [sel, setSel] = useState<number | null>(null); // null = current
   const [compare, setCompare] = useState(false);
@@ -150,25 +151,25 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
     <div className="sos-ws-versions mt-3 rounded-2xl border p-2.5" style={{ borderColor: "var(--sos-border)" }}>
       <div className="sos-ws-versions-row flex flex-wrap items-center gap-2">
         <History className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-text-3)" }} />
-        <ThemedSelect value={sel ?? current} onChange={(e) => pick(Number(e.target.value))} className="h-8 rounded-full pl-3 pr-2.5 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version">
+        <ThemedSelect value={sel ?? current} onChange={(e) => pick(Number(e.target.value))} className="sos-ws-version-picker h-8 rounded-full pl-3 pr-2.5 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version" display={(full, value) => <><span className="sos-ws-version-full">{full}</span><span className="sos-ws-version-short">v{value} · {actorName(srcOf(versions.find((v) => String(v.version) === value)))}{String(current) === value ? " · Current" : ""}</span></>}>
           {[...versions].reverse().map((v) => <option key={v.id} value={v.version}>{label(v)}</option>)}
         </ThemedSelect>
-        <button type="button" onClick={() => setCompare((c) => !c)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5"
+        <button type="button" onClick={() => setCompare((c) => !c)} aria-expanded={compare} aria-controls={compareId} className="sos-ws-version-compare h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5"
           style={compare ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
           <ArrowLeftRight className="w-3.5 h-3.5" /> Compare
         </button>
         {viewing && (
-          <>
+          <div className="sos-ws-version-preview">
             <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-warn-text)" }}>Previewing v{viewing.version} · current is v{current}</span>
             <button type="button" onClick={() => onUse(viewing)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 text-white" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }}><RotateCcw className="w-3.5 h-3.5" /> Use this version</button>
             <button type="button" onClick={() => pick(null)} className="h-8 px-2.5 rounded-full text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Back to current</button>
-          </>
+          </div>
         )}
       </div>
       {viewing?.note && <p className="text-[11.5px] mt-1.5 px-1" style={{ color: "var(--sos-text-3)" }}>{viewing.note}</p>}
       <AnimatePresence initial={false}>
         {compare && a && b && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
+          <motion.div id={compareId} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className="sos-ws-compare-content overflow-hidden">
             <div className="mt-2.5 flex items-center gap-2">
               <button type="button" disabled={pair <= 0} onClick={() => setPair((x) => x - 1)} className="p-1.5 rounded-full disabled:opacity-30" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Earlier pair"><ChevronLeft className="w-4 h-4" /></button>
               <p className="flex-1 text-center text-[12px] font-semibold" style={{ color: "var(--sos-text-1)" }}>

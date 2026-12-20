@@ -132,6 +132,9 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
       if (found && write && row.status === "running" && found.getAttribute("data-ai-state") !== "working") setState(found, "working", t.ring);
       let px: number, py: number, angle: number | null = null;
       const W = window.innerWidth, H = window.innerHeight;
+      // A phone Workspace is a single reading surface. Keep the cursor and its manual jump,
+      // but do not pull the whole page to an off-screen AI target in the background.
+      const canFollow = follow && !(W < 768 && document.querySelector("[data-ws-phone-page]"));
       const ov = over.current && over.current.until > Date.now() && over.current.el.isConnected ? over.current.el : null;
       if (ov) {
         const r = ov.getBoundingClientRect();
@@ -159,7 +162,7 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
           const cx = Math.min(W - EDGE - 30, Math.max(EDGE, px)), cy = Math.min(H - EDGE - 30, Math.max(64, py));
           angle = Math.atan2(py - cy, px - cx) * (180 / Math.PI);
           px = cx; py = cy;
-          if (follow && followed.current !== row.id && row.status === "running") {
+          if (canFollow && followed.current !== row.id && row.status === "running") {
             followed.current = row.id;
             found.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
           }
@@ -167,7 +170,7 @@ const Cursor: React.FC<{ live: Live; smooth: boolean; glow: boolean; follow: boo
       } else {
         const home = document.querySelector("[data-ai-home]")?.getBoundingClientRect();
         px = home ? home.left + 12 : W - 220; py = home ? home.bottom + 10 : 64;
-        if (follow && followed.current !== row.id && row.status === "running" && row.target_type && row.target_type !== "mcp") {
+        if (canFollow && followed.current !== row.id && row.status === "running" && row.target_type && row.target_type !== "mcp") {
           followed.current = row.id; openAiTarget(row);
         }
       }
