@@ -12,7 +12,8 @@
 import { isRunway, runwayArgs, runwayCatalog, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
 import type { Express, Request, Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
-import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { storageObject } from "../../src/studio-os/prompts/resultBin.js";
 import { mcpCall } from "./mcpAuth.js";
 import { summarizeJobs } from "./genStatus.js";
 import { balanceOf, creditTotal, refWarnings } from "./mcpModels.js";
@@ -286,6 +287,56 @@ export async function generatePromptNow(promptId: string): Promise<{ status: num
 }
 
 export function registerPromptGenerateRoutes(app: Express) {
+  // Empty the Workspace Bin: forget the binned results for good and delete their files from Studio OS storage
+  // when nothing else still uses them (another prompt's result or reference, or a result still in a bin).
+  // Files hosted by a provider (Higgsfield, PixVerse…) can't be deleted from here; they just leave Studio OS.
+  app.post("/api/studio-os/bin/empty", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const projectId = String(req.body?.project_id || "");
+    if (!projectId) return res.status(400).json({ error: "project_id is required." });
+    const only: { prompt_id: string; binned_at: string; url: string }[] | null = Array.isArray(req.body?.items) ? req.body.items : null;
+    const { data: all, error } = await sb.from("studio_prompts").select("id,project_id,results,references,results_bin");
+    if (error) return res.status(502).json({ error: error.message });
+    const pick = (pid: string, b: any) => !only || only.some((x) => x.prompt_id === pid && x.binned_at === b.binned_at && x.url === b.url);
+    const purge: { id: string; keep: any[]; gone: any[] }[] = [];
+    for (const p of all || []) {
+      if (p.project_id !== projectId || !(p.results_bin || []).length) continue;
+      const gone = (p.results_bin || []).filter((b: any) => pick(p.id, b));
+      if (gone.length) purge.push({ id: p.id, keep: (p.results_bin || []).filter((b: any) => !pick(p.id, b)), gone });
+    }
+    if (!purge.length) return res.json({ removed: 0, files_deleted: 0, kept_in_use: 0 });
+    // Everything still in use after this purge.
+    const purgedIds = new Map(purge.map((x) => [x.id, x.keep]));
+    const inUse = new Set<string>();
+    for (const p of all || []) {
+      for (const r of p.results || []) if (r?.url) inUse.add(r.url);
+      for (const r of p.references || []) if (r?.url) inUse.add(r.url);
+      for (const b of purgedIds.has(p.id) ? purgedIds.get(p.id)! : p.results_bin || []) if (b?.url) inUse.add(b.url);
+    }
+    const base = getSupabaseUrl() || "";
+    const byBucket = new Map<string, string[]>();
+    let kept = 0;
+    for (const x of purge) for (const b of x.gone) {
+      const o = storageObject(String(b.url || ""), base);
+      if (!o) continue;
+      if (inUse.has(b.url)) { kept++; continue; }
+      byBucket.set(o.bucket, [...(byBucket.get(o.bucket) || []), o.path]);
+    }
+    let deleted = 0;
+    for (const [bucket, paths] of byBucket) {
+      const uniq = [...new Set(paths)];
+      const { data: rm, error: rmErr } = await sb.storage.from(bucket).remove(uniq);
+      if (rmErr) return res.status(502).json({ error: `Couldn't delete files: ${rmErr.message}` });
+      deleted += rm?.length || 0;
+    }
+    for (const x of purge) {
+      const { error: upErr } = await sb.from("studio_prompts").update({ results_bin: x.keep }).eq("id", x.id);
+      if (upErr) return res.status(502).json({ error: upErr.message });
+    }
+    res.json({ removed: purge.reduce((n, x) => n + x.gone.length, 0), files_deleted: deleted, kept_in_use: kept });
+  });
   app.post("/api/studio-os/prompts/generate", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     return generateImpl(req, res);

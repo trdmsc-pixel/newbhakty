@@ -25,7 +25,7 @@ export function getEnv(key: string): string {
   return typeof val === "string" ? val.trim() : "";
 }
 
-function getSupabaseUrl(): string {
+export function getSupabaseUrl(): string {
   const raw =
     getEnv("SUPABASE_URL") ||
     getEnv("VITE_SUPABASE_URL") ||

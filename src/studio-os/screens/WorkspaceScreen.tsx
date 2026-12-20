@@ -14,7 +14,7 @@ import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
-  Infinity as InfinityIcon, Moon, ScrollText, Plug, Send, Layers,
+  Infinity as InfinityIcon, Moon, ScrollText, Plug, Send, Layers, Trash2,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
@@ -34,6 +34,7 @@ import { BeatChip, ScriptPanel, useScript } from "../components/ScriptPanel";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, useGenView } from "../components/GenProgress";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
+import { binItems, binResult, restoreResult, type Binned } from "../prompts/resultBin";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, aiOf, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
@@ -76,6 +77,7 @@ interface PromptRow {
   id: string; code: string; project_id: string; title: string; kind: Kind; tool: Tool; prompt: string; negative: string | null;
   settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
   generation?: Generation | null;
+  results_bin?: Binned[];
   source: string; created_at: string; updated_at: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
   episode?: number | null;
@@ -200,7 +202,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
-  const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived">("prompts");
+  const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived" | "bin">("prompts");
   const [section, setSectionRaw] = useState<DeckSection>(() => { try { return (localStorage.getItem("sos-ws-section") as DeckSection) || "studio"; } catch { return "studio"; } });
   const [aiFocus, setAiFocus] = useState<{ id: string; project: string } | null>(null); // AI-feed jump in progress
   const setSection = (s: DeckSection) => { setSectionRaw(s); try { localStorage.setItem("sos-ws-section", s); } catch {} };
@@ -485,9 +487,33 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     patch(p.id, { results });
     if (change.ref !== undefined) pushToast?.(change.ref ? "Marked as reference — pick it from any prompt's references" : "Removed from references", "info");
   };
+  // Deleting a result moves it to the Bin; the prompt's status follows what's left (none left → no generation).
   const removeResult = (it: LibItem) => {
     const p = prompts.find((x) => x.id === it.promptId); if (!p) return;
-    patch(p.id, { results: (p.results || []).filter((r, i) => !(i === it.index && r.url === it.url)) });
+    const change = binResult(p as any, it.index, it.url);
+    if (!change) return;
+    patch(p.id, change as unknown as Partial<PromptRow>).then((ok) => {
+      if (!ok) return;
+      const binIndex = change.results_bin.length - 1;
+      pushToast?.(`Moved to the Bin${change.results.length ? "" : ` — ${p.code} has no results now`}`, "info", { label: "Undo", onClick: () => restoreBinned(p.id, binIndex) });
+    });
+  };
+  const restoreBinned = (promptId: string, binIndex: number) => {
+    const p = prompts.find((x) => x.id === promptId) || archived.find((x) => x.id === promptId); if (!p) return;
+    const change = restoreResult(p as any, binIndex);
+    if (!change) return;
+    if (prompts.some((x) => x.id === promptId)) patch(promptId, change as unknown as Partial<PromptRow>);
+    else supabase.from("studio_prompts").update(change).eq("id", promptId).then(() => loadArchived(current?.id));
+  };
+  const emptyBin = async (items?: { prompt_id: string; binned_at: string; url: string }[]) => {
+    if (!current) return;
+    try {
+      const r = await studioApi<{ removed: number; files_deleted: number; kept_in_use: number }>("/api/studio-os/bin/empty", { body: { project_id: current.id, ...(items ? { items } : {}) } });
+      const gone = (pid: string, b: Binned) => !items || items.some((x) => x.prompt_id === pid && x.binned_at === b.binned_at && x.url === b.url);
+      setPrompts((ps) => ps.map((p) => (p.project_id === current.id && p.results_bin?.length ? { ...p, results_bin: p.results_bin.filter((b) => !gone(p.id, b)) } : p)));
+      loadArchived(current.id);
+      pushToast?.(`Deleted ${r.removed} for good${r.files_deleted ? ` · ${r.files_deleted} file${r.files_deleted === 1 ? "" : "s"} removed from storage` : ""}${r.kept_in_use ? ` · ${r.kept_in_use} kept (still used elsewhere)` : ""}`, "success");
+    } catch (e: any) { pushToast?.(e.message || "Couldn't empty the Bin", "warn"); }
   };
   const goToPrompt = (it: LibItem) => {
     setTab("prompts"); setKind("all"); setCat("all"); setTagF("");
@@ -508,6 +534,8 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     setArchived((data as PromptRow[]) || []);
   }, []);
   useEffect(() => { loadArchived(current?.id); }, [current?.id, loadArchived]);
+  // The project's Bin: deleted results from every prompt (archived ones too), newest first.
+  const binList = useMemo(() => binItems([...projectAll, ...archived] as any[]) as unknown as BinRow[], [projectAll, archived]);
   const restore = async (row: PromptRow, quiet = false) => {
     setArchived((a) => a.filter((x) => x.id !== row.id));
     setPrompts((ps) => (ps.some((x) => x.id === row.id) ? ps : [...ps, { ...row, archived_at: null } as PromptRow].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))));
@@ -942,7 +970,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                 {series && <EpisodeBar count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
                 {/* Group related controls without combining their independent filter state. */}
                 <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
-                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : [])]} /></div>
+                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: binList.length }] : [])]} /></div>
                   {tab === "prompts" && allForProject.length > 0 && (
                     <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
                     {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
@@ -973,7 +1001,11 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                   )}
                 </div>
 
-                {tab === "archived" ? (
+                {tab === "bin" ? (
+                  <BinList rows={binList} onRestore={(b) => restoreBinned(b.prompt.id, b.binIndex)}
+                    onDelete={async (b) => { if (await askConfirm({ title: "Delete this result for good?", message: "It leaves the Bin and its file is deleted from Studio OS storage (unless another prompt still uses it). This can't be undone.", confirmLabel: "Delete forever", tone: "danger" })) emptyBin([{ prompt_id: b.prompt.id, binned_at: b.item.binned_at, url: b.item.url }]); }}
+                    onEmpty={async () => { if (await askConfirm({ title: `Empty the Bin for ${current.code}?`, message: `${binList.length} result${binList.length === 1 ? "" : "s"} will be deleted for good, with their files in Studio OS storage (files still used by another prompt are kept). This can't be undone.`, confirmLabel: "Empty Bin", tone: "danger" })) emptyBin(); }} />
+                ) : tab === "archived" ? (
                   <ArchivedList rows={archived} onRestore={(r) => restore(r)} onDelete={deleteForever} />
                 ) : tab === "media" ? (
                   <MediaTab items={library} onUpdate={updateResult} onRemove={removeResult} onGoToPrompt={goToPrompt} />
@@ -1920,6 +1952,42 @@ const ArchivedList: React.FC<{ rows: PromptRow[]; onRestore: (r: PromptRow) => v
           <button type="button" onClick={() => onDelete(r)} className="h-8 px-2.5 rounded-full text-[12px] font-semibold shrink-0" style={{ color: "var(--sos-danger-text)" }} title="Delete permanently">Delete</button>
         </div>
       ))}
+    </div>
+  );
+
+type BinRow = { prompt: PromptRow; item: Binned; binIndex: number };
+/** Deleted results wait here: restore one, delete one for good, or empty the whole Bin. */
+const BinList: React.FC<{ rows: BinRow[]; onRestore: (b: BinRow) => void; onDelete: (b: BinRow) => void; onEmpty: () => void }> = ({ rows, onRestore, onDelete, onEmpty }) =>
+  rows.length === 0 ? (
+    <div className="sos-card p-8 text-center"><p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>The Bin is empty</p><p className="text-[12.5px] mt-1" style={{ color: "var(--sos-text-3)" }}>Results you delete from a prompt wait here until you empty the Bin.</p></div>
+  ) : (
+    <div className="sos-card p-3 sm:p-4">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <p className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{rows.length} in the Bin</p>
+        <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Restore puts a result back on its prompt. Emptying deletes them for good.</p>
+        <button type="button" onClick={onEmpty} className="ml-auto h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-danger-bg)", color: "var(--sos-danger-text)" }}><Trash2 className="w-3.5 h-3.5" />Empty Bin</button>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+        {rows.map((b) => {
+          const video = isVideoUrl(b.item.url, b.item.kind as string | undefined);
+          return (
+            <div key={b.prompt.id + b.item.binned_at + b.item.url} className="rounded-2xl overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
+              <div className="relative aspect-video bg-black/30">
+                {video ? <video src={b.item.url} preload="metadata" muted playsInline className="w-full h-full object-cover opacity-80" /> : <img src={(b.item.thumb as string) || b.item.url} alt="" loading="lazy" className="w-full h-full object-cover opacity-80" />}
+                <span className="absolute left-2 top-2 h-6 px-2 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 text-white" style={{ background: "rgb(8 10 18 / .55)" }}>{video ? <Film className="w-3 h-3" /> : <ImageIcon className="w-3 h-3" />}{b.prompt.code}</span>
+              </div>
+              <div className="p-2.5">
+                <p className="text-[12px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }} title={b.prompt.title}>{b.prompt.title}</p>
+                <p className="text-[11px] truncate" style={{ color: "var(--sos-text-3)" }}>Deleted {new Date(b.item.binned_at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}{b.item.hub_asset_id ? " · was sent to Hub" : ""}</p>
+                <div className="mt-2 flex items-center gap-1.5">
+                  <button type="button" onClick={() => onRestore(b)} className="h-7 px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" }}><RotateCcw className="w-3 h-3" />Restore</button>
+                  <button type="button" onClick={() => onDelete(b)} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold" style={{ color: "var(--sos-danger-text)" }} title="Delete for good">Delete</button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 
