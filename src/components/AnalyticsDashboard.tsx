@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useToast } from "../context/ToastContext";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { adminAuthHeaders } from "../lib/adminAuth";
 import { askConfirm, askPrompt } from "./ConfirmDialog";
 
 interface AnalyticsEvent {
@@ -73,7 +74,7 @@ export default function AnalyticsDashboard() {
         }
         setEvents((data || []).map(mapEvent));
       } else {
-        const res = await fetch("/api/telemetry-board");
+        const res = await fetch("/api/telemetry-board", { headers: await adminAuthHeaders() });
         if (res.ok) {
           const data = await res.json();
           setEvents((data.logs || []).map(mapEvent));
@@ -87,7 +88,7 @@ export default function AnalyticsDashboard() {
     } catch (e) {
       console.warn("Supabase analytics fetch error, recovering local/server state:", e);
       try {
-        const res = await fetch("/api/telemetry-board");
+        const res = await fetch("/api/telemetry-board", { headers: await adminAuthHeaders() });
         if (res.ok) {
           const data = await res.json();
           setEvents((data.logs || []).map(mapEvent));
@@ -189,7 +190,7 @@ export default function AnalyticsDashboard() {
 
       // 2. Clear server in-memory logs
       try {
-        await fetch("/api/telemetry-board", { method: "DELETE" });
+        await fetch("/api/telemetry-board", { method: "DELETE", headers: await adminAuthHeaders() });
       } catch (err) {
         console.warn("Failed to clear server in-memory logs:", err);
       }

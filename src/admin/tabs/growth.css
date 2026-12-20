@@ -1,0 +1,16 @@
+.ad-growth { display: grid; gap: 1rem; min-width: 0; }
+.ad-growth-table { overflow: auto; border: 1px solid var(--a-line); border-radius: .75rem; }
+.ad-growth table { width: 100%; border-collapse: collapse; color: var(--a-text); text-align: left; }
+.ad-growth th, .ad-growth td { padding: .65rem .8rem; border-bottom: 1px solid var(--a-line); vertical-align: middle; }
+.ad-growth th { background: var(--a-surface-2); color: var(--a-text); font-size: .75rem; white-space: nowrap; }
+.ad-growth tr:last-child td { border-bottom: 0; }
+.ad-growth-button, .ad-growth-control { display: inline-flex; align-items: center; gap: .4rem; min-height: 40px; padding: .35rem .7rem; border: 1px solid var(--a-line); border-radius: .5rem; color: var(--a-text); background: var(--a-surface-2); }
+.ad-growth-button:hover, .ad-growth-button[aria-pressed="true"] { background: var(--a-surface-3); }
+.ad-growth-button:disabled { opacity: .65; cursor: default; }
+.ad-growth :is(button, a, input, select, summary):focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+.ad-growth nav { min-width: 0; }
+.ad-growth-dialog { position: fixed; inset: 0 0 0 auto; width: min(100%, 32rem); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 1.2rem; border: 1px solid var(--a-line); border-radius: .7rem 0 0 .7rem; color: var(--a-text); background: var(--a-surface-1); overflow: auto; }
+.ad-growth-dialog::backdrop { background: #0009; }
+.ad-growth-meter { display: block; inline-size: 100%; accent-color: var(--a-accent); }
+.ad-growth-danger { color: var(--a-danger-text, var(--a-text)); }
+@media (pointer: coarse) { .ad-growth-button, .ad-growth-control { min-height: 44px; } }

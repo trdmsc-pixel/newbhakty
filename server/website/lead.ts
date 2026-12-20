@@ -16,6 +16,7 @@ import crypto from "crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { getEnv, getServiceSupabase, sendWebPushToAll } from "../studioOsRoutes.js";
+import { isWebsiteAdmin } from "./adminAccess.js";
 import { handleWebsiteLead, signWebsitePayload } from "../phase3/routes.js";
 
 const leadSchema = z.object({
@@ -135,6 +136,13 @@ async function sendCapiLead(req: Request, lead: Lead) {
 }
 
 export function registerLeadRoutes(app: Express) {
+  app.post("/api/admin/lead/test", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!await isWebsiteAdmin(req)) return res.status(401).json({ error: "Admin sign-in required." });
+    const parsed = leadSchema.safeParse(req.body || {});
+    if (!parsed.success || parsed.data.website.trim()) return res.status(400).json({ error: "Please check the form and try again." });
+    return res.json({ ok: true, dryRun: true });
+  });
   app.post("/api/lead", async (req: Request, res: Response) => {
     const ip = ipOf(req);
     if (limited(`lead:${ip}`, 5, 10 * 60_000)) return res.status(429).json({ error: "Too many briefs from this connection — please try again later." });

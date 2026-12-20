@@ -1,3 +1,4 @@
+import { recordWebsiteFunnelStep } from "./websiteFunnel";
 /**
  * Homepage tracking: attribution capture, consent, and ad/analytics tags.
  *
@@ -179,11 +180,14 @@ const loadScript = (src: string) => {
  *    tracked, which sends cookieless pings Google uses to model conversions; "granted" otherwise.
  *  - Meta Pixel and Clarity load only once consent allows.
  */
+let websiteConsentAllowed = false;
 export function applyConsent(mode: ConsentMode, tagIds: TagIds) {
   const w = W();
   if (!w) return;
   ids = tagIds;
   const allowed = tagsAllowed(mode);
+  websiteConsentAllowed = allowed;
+  if (allowed) void recordWebsiteFunnelStep("website_view");
   const state = allowed ? "granted" : "denied";
 
   const gtagId = ids.ga4 || ids.gads;
@@ -252,6 +256,10 @@ export function track(
 ) {
   const w = W();
   if (!w) return;
+  if (websiteConsentAllowed && getConsent() !== "denied") {
+    const step = name === "Lead" ? "website_lead" : name === "InitiateCheckout" ? "website_form_start" : "website_engaged";
+    void recordWebsiteFunnelStep(step);
+  }
   try {
     if (started && w.fbq) {
       if (opts.userData && Object.values(opts.userData).some(Boolean)) {

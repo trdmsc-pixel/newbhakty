@@ -22,6 +22,8 @@ import { registerMcpModelRoutes } from "./server/phase9/mcpModels.js";
 import { registerPremiereEditCatalog } from "./server/phase9/premiereEditCatalog.js";
 import { registerPremierePrivateEdit } from "./server/phase9/premierePrivateEdit.js";
 import { registerPortalNotifyRoutes } from "./server/phase9/portalNotify.js";
+import { registerWebsiteFunnel } from "./server/website/funnel.js";
+import { isWebsiteAdmin } from "./server/website/adminAccess.js";
 import { registerLeadRoutes } from "./server/website/lead.js";
 import { registerAssetRoutes } from "./server/website/assets.js";
 import { registerDriveRoutes } from "./server/website/drive.js";
@@ -97,16 +99,19 @@ app.use((req, res, next) => {
     }
   };
 
-  const getTelemetryBoard = (req: any, res: any) => {
+  const getTelemetryBoard = async (req: any, res: any) => {
     try {
+      res.setHeader("Cache-Control", "no-store");
+      if (!await isWebsiteAdmin(req)) return res.status(401).json({ error: "Admin sign-in required." });
       res.json({ logs: serverAnalyticsLogs });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   };
 
-  const clearTelemetryBoard = (req: any, res: any) => {
+  const clearTelemetryBoard = async (req: any, res: any) => {
     try {
+      if (!await isWebsiteAdmin(req)) return res.status(401).json({ error: "Admin sign-in required." });
       serverAnalyticsLogs.length = 0;
       res.json({ success: true, message: "Server analytics logs cleared" });
     } catch (err: any) {
@@ -273,6 +278,7 @@ app.use((req, res, next) => {
   registerPremierePrivateEdit(app);
   registerPortalNotifyRoutes(app);
   registerLeadRoutes(app);
+  registerWebsiteFunnel(app);
   registerAssetRoutes(app);
   registerDriveRoutes(app);
   registerInvoiceRoutes(app);
