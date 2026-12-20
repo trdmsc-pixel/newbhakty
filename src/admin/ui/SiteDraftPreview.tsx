@@ -11,7 +11,7 @@ import "./siteDraftPreview.css";
 type Target = "page" | "hero" | "menu" | "faq" | "form" | "brands";
 type Props = { settings: Record<string, string>; target: Target; section?: string; navigation?: NavigationMenuItem[]; brandLogos?: BrandLogo[]; initialOpen?: boolean; title?: string };
 const noop = () => {};
-const FRAME_DOC = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Draft preview</title><body></body></html>';
+const FRAME_DOC = `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><title>Draft preview</title><body></body></html>`;
 const previewCss = "html,body{margin:0;min-height:100%;overflow-x:hidden} .hp{min-height:100vh}.hp .hp-header.is-hidden{transform:none}.hp .hp-reveal{opacity:1;transform:none} .hp .hp-wrap{box-sizing:border-box}.hp-admin-test{margin:0 auto;padding:26px 18px 40px;max-width:740px}.hp-admin-test h2{margin-bottom:18px}.hp-admin-test p{margin-bottom:18px}";
 
 function theme(h: Home): React.CSSProperties {
@@ -95,7 +95,7 @@ export const SiteDraftPreview: React.FC<Props> = ({ settings, navigation = [], b
           <button type="button" onClick={() => { setTestRun((v) => v + 1); setSuccess(false); }}>Reset test form</button>
         </p>}
         <div className="admin-draft-preview-stage" style={mobile} ref={stage}>
-          <iframe title={`${title} · ${phone ? "phone" : "desktop"}`} sandbox="allow-same-origin" srcDoc={FRAME_DOC}
+          <iframe title={`${title} · ${phone ? "phone" : "desktop"}`} sandbox={target === "form" ? "allow-same-origin allow-forms" : "allow-same-origin"} srcDoc={FRAME_DOC}
             style={{ width, height, transform: `scale(${scale})` }}
             onLoad={(event) => setDoc(event.currentTarget.contentDocument)} />
           {doc?.body && createPortal(<>

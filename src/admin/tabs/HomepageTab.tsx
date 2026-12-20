@@ -448,7 +448,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
     const timer = window.setTimeout(() => {
       const el = document.getElementById(`hp-field-${focusKey}`);
       el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
-      el?.querySelector<HTMLElement>("input,textarea,select,button")?.focus({ preventScroll: true });
+      (document.getElementById(`hp-input-${focusKey}`) ?? el?.querySelector<HTMLElement>("input,textarea,select") ?? el?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
       setFocusKey(undefined);
     }, 100);
     return () => window.clearTimeout(timer);
