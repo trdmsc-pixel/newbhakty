@@ -27,6 +27,7 @@ import { registerAssetRoutes } from "./server/website/assets.js";
 import { registerDriveRoutes } from "./server/website/drive.js";
 import { registerInvoiceRoutes } from "./server/website/invoiceNotify.js";
 import { registerAdminCopilotRoutes } from "./server/website/adminCopilot.js";
+import { registerAdminPublish } from "./server/website/adminPublish.js";
 
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -276,6 +277,7 @@ app.use((req, res, next) => {
   registerDriveRoutes(app);
   registerInvoiceRoutes(app);
   registerAdminCopilotRoutes(app);
+  registerAdminPublish(app);
 
   // Serve static UI assets or run Vite middleware
 async function startServer() {

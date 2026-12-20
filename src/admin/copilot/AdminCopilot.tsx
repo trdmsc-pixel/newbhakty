@@ -254,7 +254,7 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
       const publish=chosen.some(a=>a.tool==="publish");
       const live=chosen.some(a=>["update_work","update_logo","edit_record"].includes(a.tool));
       if(publish&&chosen.length!==1)throw Error("Publish must be reviewed on its own. Apply draft changes first.");
-      if((publish||live)&&!await askConfirm(publish?"Publish the current website draft to all visitors?":"Apply the selected record changes to the live website now?"))return;
+      if(live&&!await askConfirm("Apply the selected record changes to the live website now?"))return;
       patchPlan(msg.id,{status:"applying"});
       const d=dataRef.current;
       const edits:RecordEdit[]=[], reverse:RecordEdit[]=[];
@@ -289,8 +289,10 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
           faq=JSON.stringify([...list,{q:a.args.q,a:a.args.a}]);onSetting(key,faq);
           results.push("FAQ added to the draft");
         }else if(a.tool==="publish"){
-          if(await publishRef.current()!==true)throw Error("The website draft was not published.");
-          results.push("Published to the live website");
+          const result = await publishRef.current();
+          if (result === "review") { results.push("Publish review opened. No live changes made."); setOpen("closed"); }
+          else if (result === true) results.push("Published to the live website");
+          else throw Error("The website draft was not published.");
         }
       }
       patchPlan(msg.id,{status:"applied",undo,results});
@@ -439,7 +441,7 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
                 {file&&<button type="button" aria-label="Remove reference image" className="studio-ai-icon" onClick={()=>setFile(null)}>{file.name.slice(0,42)} <X size={14}/></button>}
                 {voiceError&&<p role="alert" className="text-xs">{voiceError}</p>}
                 <p className="px-1" style={{ color: "var(--a-text-3)", fontSize: 11 }}>
-                  {engine !== "command" ? "AI reads your settings to suggest changes. Nothing changes until you apply." : "Commands: instant, no AI. Chain with a new line, “;” or “then”. Say “publish” to go live."}
+                  {engine !== "command" ? "AI reads your settings to suggest changes. Nothing changes until you apply." : "Commands: instant, no AI. Chain with a new line, “;” or “then”. Say “publish” to open the review."}
                 </p>
               </div>
             </motion.aside>

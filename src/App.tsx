@@ -46,7 +46,7 @@ function AppContent() {
   useEffect(() => {
     const trackVisitorLocation = async () => {
       try {
-        if (sessionStorage.getItem("session_geo_logged") === "true") return;
+        if (sessionStorage.getItem("session_geo_logged") === "true" || /^\/admin(?:\/|$)/.test(window.location.pathname) || window.location.hash === "#admin") return;
 
         const res = await fetch("/api/edge-sync");
         if (!res.ok) return;
@@ -110,7 +110,7 @@ function AppContent() {
     return <LegalPage type="refunds" onBack={() => navigate("/")} />;
   }
 
-  if (path === "/admin" || hash === "#admin") {
+  if (path === "/admin" || path.startsWith("/admin/") || hash === "#admin") {
     return (
       <Suspense
         fallback={

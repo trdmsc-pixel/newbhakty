@@ -20,7 +20,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   hasUnsavedChanges = false,
 }) => {
   return (
-    <div className="py-6 sm:py-8 flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[var(--a-line)] mb-8">
+    <div className="py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-[var(--a-line)] mb-3">
       <div className="min-w-0">
         {eyebrow && (
           <p className="text-admin-eyebrow text-[var(--a-accent)] font-mono tracking-widest mb-2">
@@ -39,16 +39,12 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
             </button>
           )}
 
-          <h1 className="text-admin-display text-[var(--a-text)] font-display font-medium tracking-tight">
+          <h2 className="text-admin-h3 text-[var(--a-text)] font-semibold tracking-tight">
             {title}
-          </h1>
+          </h2>
 
           <div className="flex items-center gap-2">
-            {statusChip ? (
-              statusChip
-            ) : (
-              <Chip status="live" dot label="Live sync" />
-            )}
+            {statusChip}
 
             {hasUnsavedChanges && (
               <Chip status="warning" label="Unsaved changes" />

@@ -18,6 +18,9 @@ import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
 
 // Shell & UI
 import { AdminShell } from "./shell/AdminShell";
+import { PublishPanel } from "./shell/PublishPanel";
+import { ADMIN_ROUTES, adminHref, readAdminLocation, resolveAdminTab } from "./adminRoutes";
+import { type PublishVersion, type SettingPatch, draftConflicts, editPatch, emptyDraft, invertVersion, overlaySettings, parseSavedDraft, patchEntries, rawValue, redoDraft, replacePatch, serializeDraft, undoDraft } from "./adminDraft";
 import { CommandItem } from "./ui/CommandPalette";
 import { Button } from "./ui/Button";
 import { TextInput } from "./ui/TextInput";
@@ -26,7 +29,7 @@ import { Chip } from "./ui/Chip";
 
 // Tabs
 import { HomepageTab, launchTodos } from "./tabs/HomepageTab";
-import { ADMIN_GROUPS, type AdminGroup } from "../home/schema";
+import { HOME_SCHEMA, ADMIN_GROUPS, groupOf, type AdminGroup } from "../home/schema";
 import { BrandLogosTab } from "./tabs/BrandLogosTab";
 import { PortfolioTab } from "./tabs/PortfolioTab";
 import { TestimonialsTab } from "./tabs/TestimonialsTab";
@@ -103,21 +106,7 @@ function playToneSequence(notes: number[], stepSeconds: number, peakGain: number
   }
 }
 
-const TAB_ORDER = [
-  "design",
-  "content",
-  "media",
-  "portfolio",
-  "brand_logos",
-  "testimonials",
-  "form",
-  "faq",
-  "footer",
-  "ads",
-  "submissions",
-  "assets",
-  "analytics",
-];
+const TAB_ORDER: string[] = ADMIN_ROUTES.map(([key]) => key);
 
 export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => void }) {
   const {
@@ -129,8 +118,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     testimonials,
     navigationMenu,
     mediaAssets,
-    updateSiteSetting,
-    updateMultipleSiteSettings,
+
     updateNavigationMenu,
     updatePortfolioWorks,
     updatePortfolioTabs,
@@ -151,18 +139,19 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   }, []);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    try { return localStorage.getItem("tcs_admin_dark") === "true"; } catch { return false; }
+    try { return localStorage.getItem("tcs_admin_volt_dark") !== "false"; } catch { return true; }
   });
   const toggleDarkMode = () => {
     setDarkMode((prev) => {
       const next = !prev;
-      try { localStorage.setItem("tcs_admin_dark", String(next)); } catch {}
+      try { localStorage.setItem("tcs_admin_volt_dark", String(next)); } catch {}
       return next;
     });
   };
 
   // Authentication State
   const [email, setEmail] = useState(() => localStorage.getItem("tcs_admin_email") || "studio@thechantingstudio.in");
+  const [ownerIdentity, setOwnerIdentity] = useState("");
   const [password, setPassword] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -175,7 +164,15 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
   useEffect(()=>{
     let active=true;
-    const validate=()=>void verifyAdminAccess().then(ok=>{if(active)setIsAuthenticated(ok);});
+    const validate=()=>void verifyAdminAccess().then(async ok=>{
+      if(!active) return;
+      if(ok) {
+        const account = await supabase?.auth.getSession().catch(() => null);
+        if(!active) return;
+        setOwnerIdentity(account?.data?.session?.user?.id ?? "website-owner");
+      }
+      setIsAuthenticated(ok);
+    });
     validate();
     const subscription=supabase?.auth?.onAuthStateChange(()=>window.setTimeout(validate,0)).data.subscription;
     return ()=>{active=false;subscription?.unsubscribe();};
@@ -194,6 +191,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         if(!error&&data.session?.access_token)ok=await verifyAdminAccess({Authorization:"Bearer "+data.session.access_token});
       }
       if(!ok){setAuthError("Use the studio owner account or the configured server admin password.");return;}
+      const account = await supabase?.auth.getSession().catch(() => null);
+      setOwnerIdentity(account?.data?.session?.user?.id ?? "website-owner");
       setIsAuthenticated(true);setPassword("");
       localStorage.setItem("tcs_admin_email",email.trim());unlockNotificationAudio();
       toast.success("Studio Administrator authenticated.");
@@ -213,99 +212,136 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     sessionStorage.removeItem("bhakty_admin_auth");
     sessionStorage.removeItem("bhakty_admin_password");
     setIsAuthenticated(false);
+    setOwnerIdentity("");
     toast.success("Signed out of Studio Admin.");
   };
 
-  // Active Tab & Direction Tracking
-  const [activeTab, setActiveTab] = useState<string>("design");
+  const [route, setRoute] = useState(() => readAdminLocation(window.location.pathname, window.location.search));
+  const activeTab = route.tab;
   const [tabDirection, setTabDirection] = useState<1 | -1>(1);
-
-  const handleTabChange = (newTab: string) => {
-    const oldIdx = TAB_ORDER.indexOf(activeTab);
-    const newIdx = TAB_ORDER.indexOf(newTab);
-    setTabDirection(newIdx >= oldIdx ? 1 : -1);
-    setActiveTab(newTab);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  // Site Settings Editing & Undo/Redo Stacks
-  const [editSettings, setEditSettings] = useState<Record<string, string>>(() => ({ ...(siteSettings || {}) }));
-  const [hasInitializedSettings, setHasInitializedSettings] = useState(false);
-  const [settingsHistory, setSettingsHistory] = useState<Record<string, string>[]>([]);
-  const [settingsFuture, setSettingsFuture] = useState<Record<string, string>[]>([]);
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
-
   useEffect(() => {
-    if (!hasInitializedSettings && siteSettings && Object.keys(siteSettings).length > 0) {
-      setEditSettings({ ...siteSettings });
-      setHasInitializedSettings(true);
+    const update = () => setRoute(readAdminLocation(window.location.pathname, window.location.search));
+    window.addEventListener("popstate", update);
+    if (window.location.pathname === "/admin" || window.location.pathname === "/admin/" || window.location.hash === "#admin") {
+      window.history.replaceState(window.history.state, "", adminHref("pages"));
+      update();
     }
-  }, [siteSettings, hasInitializedSettings]);
-
-  const handleSettingChange = (key: string, val: string) => {
-    setSettingsHistory((prev) => [...prev.slice(-20), { ...editSettings }]);
-    setSettingsFuture([]);
-    setEditSettings((prev) => ({ ...prev, [key]: val }));
+    return () => window.removeEventListener("popstate", update);
+  }, []);
+  const handleTabChange = (input: string, options?: { workId?: string; pageField?: string }) => {
+    const tab = input === "media" ? "pages" : resolveAdminTab(input);
+    const href = adminHref(tab, options);
+    if (href === window.location.pathname + window.location.search) return;
+    setTabDirection(TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(activeTab) ? 1 : -1);
+    window.history.pushState(null, "", href);
+    setRoute(readAdminLocation(window.location.pathname, window.location.search));
   };
 
-  const handleUndoSettings = () => {
-    if (settingsHistory.length === 0) return;
-    const previous = settingsHistory[settingsHistory.length - 1];
-    setSettingsFuture((prev) => [editSettings, ...prev]);
-    setSettingsHistory((prev) => prev.slice(0, -1));
-    setEditSettings(previous);
-    toast.info("Undid previous edit");
+  // Drafts never update live settings until the owner reviews the diff.
+  const storageKey = ownerIdentity ? "tcs:admin:draft:v1:" + ownerIdentity : "";
+  const [draftScope, setDraftScope] = useState("");
+  const [draft, setDraft] = useState(emptyDraft);
+  const [liveSettings, setLiveSettings] = useState<Record<string,string> | null>(null);
+  const [draftSaved, setDraftSaved] = useState(true);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const publishBusy = useRef(false);
+  const { patch, past: settingsHistory, future: settingsFuture } = draft;
+  const changes = useMemo(()=>patchEntries(patch),[patch]);
+  const conflicts = useMemo(()=>liveSettings ? draftConflicts(patch, liveSettings) : [],[patch,liveSettings]);
+  const editSettings = useMemo(()=>overlaySettings(siteSettings ?? {},liveSettings,patch),[siteSettings,liveSettings,patch]);
+  const hasUnsavedSettings = changes.length > 0;
+  const fetchLiveSettings = async (signal?: AbortSignal) => {
+    const response = await fetch("/api/admin/publish", { headers: await adminAuthHeaders(), cache: "no-store", signal });
+    if (!response.ok) throw new Error("The live setting values could not be verified.");
+    const body = await response.json();
+    if (!body.settings || typeof body.settings !== "object" || Array.isArray(body.settings)) throw new Error("Live settings are unavailable.");
+    return body.settings as Record<string,string>;
   };
-
-  const handleRedoSettings = () => {
-    if (settingsFuture.length === 0) return;
-    const next = settingsFuture[0];
-    setSettingsHistory((prev) => [...prev, editSettings]);
-    setSettingsFuture((prev) => prev.slice(1));
-    setEditSettings(next);
-    toast.info("Redid edit");
-  };
-
-  const handleSaveSettings = async () => {
-    setIsSavingSettings(true);
+  useEffect(() => {
+    if (!isAuthenticated || !storageKey) { setDraft(emptyDraft()); setDraftScope(""); setLiveSettings(null); return; }
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(storageKey); } catch {}
+    setDraft(parseSavedDraft(saved));
+    setDraftScope(storageKey);
+    const controller = new AbortController();
+    const read = () => { void fetchLiveSettings(controller.signal).then(v => { if(!controller.signal.aborted) setLiveSettings(v); }).catch(() => {}); };
+    read();
+    window.addEventListener("focus", read);
+    return () => { controller.abort(); window.removeEventListener("focus", read); };
+  }, [isAuthenticated,storageKey]);
+  useEffect(() => {
+    if (!storageKey || draftScope !== storageKey) return;
     try {
-      const ok = await updateMultipleSiteSettings(editSettings);
-      if (ok !== false) {
-        toast.success("Published settings to live database!");
-        setSettingsFuture([]);
-        return true;
+      const json = serializeDraft(draft);
+      if (json.length > 2_000_000) throw new Error("draft exceeds browser budget");
+      localStorage.setItem(storageKey,json);
+      setDraftSaved(true);
+    } catch { setDraftSaved(false); }
+  }, [storageKey,draftScope,draft.patch,draft.versions]);
+
+  const handleSettingChange = (key: string, value: string) => {
+    if (!liveSettings || draftScope !== storageKey) {
+      toast.error("Live settings are still loading. No draft edit was saved.");
+      return;
+    }
+    setDraft(prev => editPatch(prev,key,value,liveSettings));
+  };
+  const handleUndoSettings = () => setDraft(undoDraft);
+  const handleRedoSettings = () => setDraft(redoDraft);
+  const reviewSettings = () => handleTabChange("publish");
+  const resolveSetting = (key: string, keep: boolean) => {
+    if (!liveSettings) return;
+    setDraft(prev => {
+      const next: SettingPatch = { ...prev.patch };
+      if (!keep || rawValue(liveSettings,key) === next[key]?.value) delete next[key];
+      else if (next[key]) next[key] = { ...next[key], before: rawValue(liveSettings,key) };
+      return replacePatch(prev,next);
+    });
+  };
+  const stageRollback = async (version: PublishVersion) => {
+    if (hasUnsavedSettings && !await askConfirm("Replace the current browser draft with this rollback? Nothing changes live until you publish.")) return;
+    setDraft(prev => replacePatch(prev,invertVersion(version)));
+  };
+  const handleSaveSettings = async () => {
+    if (!changes.length || !liveSettings || conflicts.length || publishBusy.current) return false;
+    publishBusy.current = true;
+    try {
+      if (!await askConfirm(`Publish ${changes.length} reviewed website setting change${changes.length === 1 ? "" : "s"} to the live site?`)) return false;
+      setIsSavingSettings(true);
+      const response = await fetch("/api/admin/publish", { method: "POST", headers: { ...await adminAuthHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ changes }) });
+      const body = await response.json();
+      if (!response.ok || body.ok !== true) {
+        if (response.status === 409) {
+          try { setLiveSettings(await fetchLiveSettings()); } catch {}
+        }
+        throw new Error(body.error || "Publish failed. The draft has been kept.");
       }
-      return false;
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to publish settings.");
+      const at = new Date().toISOString();
+      const version = { id: globalThis.crypto.randomUUID(), at, changes };
+      setLiveSettings(prev => overlaySettings({}, prev, Object.fromEntries(changes.map(c=>[c.key,c]))));
+      setDraft(prev => ({ ...emptyDraft(), versions: [version,...prev.versions].slice(0,8) }));
+      toast.success("Reviewed changes published.");
+      void refreshAllData();
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "The draft was not published.");
       return false;
     } finally {
+      publishBusy.current = false;
       setIsSavingSettings(false);
     }
   };
-
-  const hasUnsavedSettings = useMemo(() => {
-    if (!siteSettings || !editSettings) return false;
-    const allKeys = new Set([...Object.keys(siteSettings), ...Object.keys(editSettings)]);
-    for (const k of allKeys) {
-      if ((siteSettings[k] ?? "") !== (editSettings[k] ?? "")) {
-        return true;
-      }
-    }
-    return false;
-  }, [siteSettings, editSettings]);
-
-  // Global shortcut (⌘S / Ctrl+S) to publish edits
   useEffect(() => {
+    if (!isAuthenticated) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        handleSaveSettings();
+        reviewSettings();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [editSettings, updateMultipleSiteSettings]);
+  }, [isAuthenticated,activeTab]);
 
   // Inquiries / Form Submissions
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
@@ -348,14 +384,15 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
   const handleDeleteSubmission = async (id: string) => {
     if (!await askConfirm("Are you sure you want to delete this inquiry?")) return false;
-    setSubmissions((prev) => prev.filter((s) => s.id !== id));
-    if (!supabase) return true;
+    if (!supabase) return false;
     try {
-      await supabase.from("form_submissions").delete().eq("id", id);
+      const { data, error } = await supabase.from("form_submissions").delete().eq("id", id).select("id").maybeSingle();
+      if (error || !data) { toast.error("Could not delete the inquiry."); return false; }
+      setSubmissions((prev) => prev.filter((s) => s.id !== id));
       toast.success("Inquiry removed");
       return true;
-    } catch (err) {
-      console.warn("Delete error:", err);
+    } catch {
+      toast.error("Could not delete the inquiry.");
       return false;
     }
   };
@@ -622,56 +659,17 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     }
   };
 
-  // Command Palette Items
   const commandItems: CommandItem[] = [
-    ...ADMIN_GROUPS.map((g) => ({
-      id: `tab_${g.tab}`,
-      title: g.label,
-      subtitle: g.hint,
-      action: () => handleTabChange(g.tab),
+    ...ADMIN_ROUTES.map(([id, , title, subtitle]) => ({ id: "route:" + id, title, subtitle, action: () => handleTabChange(id) })),
+    ...portfolioWorks.map((w) => ({ id: "work:" + w.id, title: w.title || "Untitled film", subtitle: ["Work",w.client,w.category].filter(Boolean).join(" · "), icon: <Film size={16}/>, action: () => handleTabChange("portfolio", { workId: w.id }) })),
+    ...HOME_SCHEMA.flatMap(section => section.fields.map(field => {
+      const group = groupOf(section.id,field);
+      const tab = ["design","text","media"].includes(group) ? "pages" : ADMIN_GROUPS.find(g=>g.id===group)?.tab ?? "pages";
+      return { id: "field:" + field.key, title: field.label, subtitle: section.title + " · " + field.key, icon: <FileText size={16}/>, action: () => handleTabChange(tab, { pageField: field.key }) };
     })),
-    {
-      id: "tab_submissions",
-      title: "Project Inquiries",
-      subtitle: "Review incoming client briefs and budgets",
-      shortcut: "⌘1",
-      action: () => handleTabChange("submissions"),
-    },
-    {
-      id: "tab_assets",
-      title: "Media Assets Library",
-      subtitle: "Upload and inspect global 4K videos and stills",
-      shortcut: "⌘2",
-      action: () => handleTabChange("assets"),
-    },
-    {
-      id: "tab_analytics",
-      title: "Analytics Intelligence",
-      subtitle: "Track visitor telemetry and conversion",
-      shortcut: "⌘3",
-      action: () => handleTabChange("analytics"),
-    },
-    {
-      id: "act_upload",
-      title: "Upload Media Asset",
-      subtitle: "Upload 4K master film or poster to CDN",
-      shortcut: "⌘U",
-      action: () => handleOpenUpload(""),
-    },
-    {
-      id: "act_publish",
-      title: "Publish All Changes",
-      subtitle: "Synchronize local draft edits to production",
-      shortcut: "⌘S",
-      action: () => handleSaveSettings(),
-    },
-    {
-      id: "act_logout",
-      title: "Sign Out of Studio Admin",
-      subtitle: "Terminate authenticated administrator session",
-      shortcut: "⌥Q",
-      action: () => handleLogout(),
-    },
+    ...brandLogos.map(logo => ({ id:"brand:" + logo.id,title:logo.name || "Brand",subtitle:"Brands", action:()=>handleTabChange("brand_logos") })),
+    ...testimonials.map(entry => ({ id:"testimonial:"+entry.id,title:entry.client_name || "Testimonial",subtitle:entry.company || "Testimonials",action:()=>handleTabChange("testimonials") })),
+    { id:"upload",title:"Upload media",subtitle:"Add a film or still to the media library",action:()=>handleOpenUpload("") },
   ];
 
   // "Needs input" counts per website tab (launch checklist).
@@ -679,7 +677,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     const out: Record<string, number> = {};
     launchTodos(editSettings).open.forEach(({ g }) => {
       const tab = ADMIN_GROUPS.find((x) => x.id === g)?.tab;
-      if (tab) out[tab] = (out[tab] || 0) + 1;
+      if (tab) { const resolved = ["design","content","media"].includes(tab) ? "pages" : tab; out[resolved] = (out[resolved] || 0) + 1; }
     });
     return out;
   }, [editSettings]);
@@ -687,14 +685,14 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   // 1. Unauthenticated Login Screen
   if (!isAuthenticated) {
     return (
-      <div className="tcs-admin min-h-screen flex items-center justify-center p-6 bg-[var(--a-surface-2)] text-[var(--a-text)] select-none relative overflow-hidden">
+      <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} min-h-screen flex items-center justify-center p-6 bg-[var(--a-surface-2)] text-[var(--a-text)] relative overflow-hidden`}>
         {/* Subtle Ambient Backlight Glow */}
         <div className="absolute w-[500px] h-[500px] bg-[var(--a-accent-soft)] rounded-full filter blur-[140px] pointer-events-none" />
 
         <div className="w-full max-w-md rounded-[1.75rem] bg-[var(--a-surface-1)] border border-[var(--a-line)] p-8 sm:p-10 shadow-admin-floating relative z-10 space-y-8">
           <div className="text-center space-y-4">
             <div className="flex justify-center">
-              <StudioLogo surface="light" height={30} />
+              <StudioLogo surface={darkMode ? "dark" : "light"} height={30} />
             </div>
             <div>
               <p className="text-admin-eyebrow text-[var(--a-accent)] font-mono tracking-widest">
@@ -792,12 +790,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       userEmail={email}
       onLogout={handleLogout}
       darkMode={darkMode}
-      onToggleDarkMode={toggleDarkMode}
       commandItems={commandItems}
       websiteBadges={websiteBadges}
-      onPublish={handleSaveSettings}
-      publishing={isSavingSettings}
-      hasUnpublished={hasUnsavedSettings}
+      changeCount={changes.length}
+      saveStatus={hasUnsavedSettings ? (draftSaved ? "Draft saved on this device" : "Draft not saved to this device") : undefined}
       overlay={
 <AdminCopilot key={email.toLowerCase()}
         identity={email}
@@ -813,7 +809,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         onSetting={handleSettingChange}
         onWork={(id, patch) => handleUpdateWork(id, patch)}
         onLogo={(id, visible) => handleUpdateBrandLogo(id, { is_visible: visible })}
-        onPublish={handleSaveSettings}
+        onPublish={async () => { reviewSettings(); return "review"; }}
       />
       }
     >
@@ -834,14 +830,20 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {...tabTransition(tabDirection)}
           className="w-full"
         >
+          {activeTab === "publish" && <PublishPanel changes={changes} live={liveSettings} conflicts={conflicts} versions={draft.versions} busy={isSavingSettings}
+            submit={() => void handleSaveSettings()} undo={handleUndoSettings} redo={handleRedoSettings} canUndo={settingsHistory.length > 0} canRedo={settingsFuture.length > 0} stageRollback={stageRollback} resolve={resolveSetting} />}
+          {activeTab === "system" && <section className="a-publish-panel"><div className="a-publish-title"><div><h2>Volt appearance</h2><p>The theme only changes this Admin. Your live website design is managed in Pages.</p></div>
+            <button type="button" className="a-publish-secondary" onClick={toggleDarkMode}>{darkMode ? "Switch to Volt Light" : "Switch to Volt Dark"}</button>
+          </div></section>}
           {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
-          {["design", "content", "media", "form", "faq", "ads"].includes(activeTab) && (
+          {(["pages", "form", "faq", "ads"] as string[]).includes(activeTab) && (
             <HomepageTab
               key={activeTab}
-              group={(ADMIN_GROUPS.find((g) => g.tab === activeTab)?.id || "design") as AdminGroup}
+              group={(activeTab === "pages" ? "pages" : ADMIN_GROUPS.find((g) => g.tab === activeTab)?.id || "design") as AdminGroup}
+              {...{ navigationItems: navigationMenu, focusFieldKey: route.pageField }}
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
-              onSave={handleSaveSettings}
+              onSave={async () => { reviewSettings(); }}
               isSaving={isSavingSettings}
               hasUnsaved={hasUnsavedSettings}
               onUndo={handleUndoSettings}
@@ -856,23 +858,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
           {activeTab === "portfolio" && (
             <div className="space-y-8">
-              <HomepageTab group="gallery" embedded
-              editSettings={editSettings}
-              onSettingChange={handleSettingChange}
-              onSave={handleSaveSettings}
-              isSaving={isSavingSettings}
-              hasUnsaved={hasUnsavedSettings}
-              onUndo={handleUndoSettings}
-              onRedo={handleRedoSettings}
-              canUndo={settingsHistory.length > 0}
-              canRedo={settingsFuture.length > 0}
-              mediaAssets={mediaAssets}
-              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
-              onOpenGroup={handleTabChange}
-              />
             <PortfolioTab
               portfolioWorks={portfolioWorks}
               portfolioTabs={portfolioTabs}
+              {...{ focusedWorkId: route.workId, onFocusWork: (id: string) => handleTabChange("portfolio", { workId: id }) }}
               onAddWork={handleAddWork}
               onUpdateWork={handleUpdateWork}
               onDeleteWork={handleDeleteWork}
@@ -883,15 +872,11 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               mediaAssets={mediaAssets}
               onOpenUpload={(workId) => handleOpenUpload(workId)}
             />
-            </div>
-          )}
-
-          {activeTab === "brand_logos" && (
-            <div className="space-y-8">
-              <HomepageTab group="brands" embedded
+            <details className="a-publish-panel"><summary className="p-3 cursor-pointer text-admin-meta font-semibold">Public gallery settings</summary>
+              <HomepageTab group="gallery" embedded
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
-              onSave={handleSaveSettings}
+              onSave={async () => { reviewSettings(); }}
               isSaving={isSavingSettings}
               hasUnsaved={hasUnsavedSettings}
               onUndo={handleUndoSettings}
@@ -902,7 +887,27 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
               />
+            </details>
+            </div>
+          )}
+
+          {activeTab === "brand_logos" && (
+            <div className="space-y-8">
             <BrandLogosTab
+              {...{ settings: editSettings, settingsPanel: (<HomepageTab group="brands" embedded
+              editSettings={editSettings}
+              onSettingChange={handleSettingChange}
+              onSave={async () => { reviewSettings(); }}
+              isSaving={isSavingSettings}
+              hasUnsaved={hasUnsavedSettings}
+              onUndo={handleUndoSettings}
+              onRedo={handleRedoSettings}
+              canUndo={settingsHistory.length > 0}
+              canRedo={settingsFuture.length > 0}
+              mediaAssets={mediaAssets}
+              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
+              onOpenGroup={handleTabChange}
+              />) }}
               brandLogos={brandLogos}
               onAddLogo={handleAddBrandLogo}
               onUpdateLogo={handleUpdateBrandLogo}
@@ -915,10 +920,11 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
           {activeTab === "testimonials" && (
             <div className="space-y-8">
-              <HomepageTab group="testimonials" embedded
+            <TestimonialsTab
+              {...{ settingsPanel: (<HomepageTab group="testimonials" embedded
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
-              onSave={handleSaveSettings}
+              onSave={async () => { reviewSettings(); }}
               isSaving={isSavingSettings}
               hasUnsaved={hasUnsavedSettings}
               onUndo={handleUndoSettings}
@@ -928,8 +934,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               mediaAssets={mediaAssets}
               workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
-              />
-            <TestimonialsTab
+              />) }}
               testimonials={testimonials}
               onAddTestimonial={handleAddTestimonial}
               onUpdateTestimonial={handleUpdateTestimonial}
@@ -942,10 +947,11 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
           {activeTab === "footer" && (
             <div className="space-y-8">
-              <HomepageTab group="footer"
+            <NavigationTab
+              {...{ settings: editSettings, settingsPanel: (<HomepageTab group="footer"
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
-              onSave={handleSaveSettings}
+              onSave={async () => { reviewSettings(); }}
               isSaving={isSavingSettings}
               hasUnsaved={hasUnsavedSettings}
               onUndo={handleUndoSettings}
@@ -955,8 +961,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               mediaAssets={mediaAssets}
               workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
-              />
-            <NavigationTab
+              />) }}
               navItems={navigationMenu}
               onAddItem={handleAddNavItem}
               onUpdateItem={handleUpdateNavItem}
@@ -969,6 +974,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {activeTab === "submissions" && (
             <InquiriesTab
               submissions={submissions}
+              {...{ loading: isLoadingSubmissions }}
               onUpdateStatus={handleUpdateSubmissionStatus}
               onDeleteSubmission={handleDeleteSubmission}
             />
