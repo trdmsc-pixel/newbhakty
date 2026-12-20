@@ -963,7 +963,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
   // Keep narrow mouse/keyboard desktop windows on their existing layout. A trackpad
   // connected to an iPad still reports a coarse touchscreen via any-pointer.
-  const tabletQuery = "(min-width: 768px) and (width < 1400px) and (any-pointer: coarse)";
+  const tabletQuery = "(min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse)";
   const [tablet, setTablet] = useState(() => !workspaceOnly && typeof window !== "undefined" && window.matchMedia(tabletQuery).matches);
   useEffect(() => {
     const mq = window.matchMedia(tabletQuery);

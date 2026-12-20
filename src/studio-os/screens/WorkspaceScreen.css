@@ -301,7 +301,7 @@
 
 /* Tablet Workspace only. Coarse input includes iPads with a paired trackpad.
    Narrow desktop windows retain their existing scroll behavior. */
-@media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) {
+@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
   .sos-workspace-wide[data-ws-tablet] .sos-ws-header { container: ws-tablet-head / inline-size; }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-head-row {
     display: grid;
@@ -378,7 +378,7 @@
     background: linear-gradient(to top, var(--sos-canvas), transparent);
   }
 }
-@media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) and (orientation: portrait) {
+@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) and (orientation: portrait) {
   .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet]) {
     height: 100dvh;
     min-height: 0;
@@ -412,7 +412,7 @@
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes[data-ws-fade-top]::before,
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes[data-ws-fade-bottom]::after { opacity: 1; }
 }
-@media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) and (orientation: landscape) {
+@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) and (orientation: landscape) {
   .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet]) {
     position: relative;
     height: 100dvh;
