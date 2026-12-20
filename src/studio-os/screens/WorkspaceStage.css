@@ -979,3 +979,17 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-card { padding: 1px !important; }
 .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles { margin-top: 2px !important; margin-bottom: 0 !important; }
 .studio-os-root .sos-ws-ref-preview:has(> .sos-ws-ref-inline-rail):not(:has(.sos-ws-ref-aside, .sos-ws-ref-total.is-over)) { max-height: 72px; }
+
+/* ===== True-aspect stage: portrait / square / 4:3 results never sit in a black pillarbox.
+   The card drops its dark panel; chips sit above and the title below the exact-ratio frame. ===== */
+.sos-ws-stage[data-fit="stacked"] { overflow: visible; background: transparent; box-shadow: none; }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-top { position: static; padding: 0 0 10px; }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { color: var(--sos-text-3) !important; text-shadow: none; }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-media { border-radius: 18px; box-shadow: 0 22px 52px -26px rgb(0 0 0 / .6); }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-scrim { background: linear-gradient(180deg, transparent 55%, rgb(8 10 18 / .55)); }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-foot { position: static; padding: 10px 2px 0 !important; pointer-events: auto; }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-title { color: var(--sos-text-1); text-shadow: none; font-size: 19px; }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-meta { color: var(--sos-text-3); text-shadow: none; }
+.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-side { flex-direction: row; align-items: center; flex-wrap: wrap; }
+/* Switching results: the frame resizes with a transform-free crossfade (no width animation). */
+.sos-ws-stage-frame { will-change: opacity; }

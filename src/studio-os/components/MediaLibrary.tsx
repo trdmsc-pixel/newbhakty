@@ -495,7 +495,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
     const step = (d: number) => setCur((last + d + n) % n);
     return (
       <div className={`sos-ws-stage-wrap${reveal ? " is-reveal" : ""}`}>
-        <figure className="sos-ws-stage group/tile" onClick={() => setOpen(last)}>
+        <figure className="sos-ws-stage group/tile" data-fit={(dims[it.url] || aspectNum(it.aspect || aspect || it.promptAspect)) < 1.45 ? "stacked" : undefined} onClick={() => setOpen(last)}>
           <div className="sos-ws-stage-top" onClick={(e) => e.stopPropagation()}>{stage.top}</div>
           <div className="sos-ws-stage-media" data-kind={isVideoUrl(it.url, it.kind) ? "video" : "image"} style={{ aspectRatio: dims[it.url] ? String(dims[it.url]) : aspectCss(it.aspect || aspect || it.promptAspect), ["--ws-ar-n" as any]: dims[it.url] || aspectNum(it.aspect || aspect || it.promptAspect) }}>
             <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal fit="contain" backdrop onDims={(w, h) => noteDims(it.url, w, h)} /></motion.div></AnimatePresence>

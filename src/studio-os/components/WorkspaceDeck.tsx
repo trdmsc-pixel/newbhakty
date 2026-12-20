@@ -719,7 +719,7 @@ export const DeckPane: React.FC<{ id: string; children: React.ReactNode }> = ({ 
   const { motion: on } = useDeckPrefs();
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={id} initial={on ? { opacity: 0, y: 10 } : false} animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } }} exit={on ? { opacity: 0, transition: { duration: 0.12, ease: "easeIn" } } : undefined}>
+      <motion.div key={id} initial={on ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.2, 0.8, 0.2, 1] } }} exit={on ? { opacity: 0, transition: { duration: 0.12, ease: "easeIn" } } : undefined}>
         {children}
       </motion.div>
     </AnimatePresence>

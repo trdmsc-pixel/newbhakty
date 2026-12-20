@@ -566,3 +566,36 @@
 .sos-route-skel .sos-skel-card { border-radius: 22px; border: 1px solid var(--sos-border); }
 @keyframes sos-skel-sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sos-route-skel .sos-skel-bar, .sos-route-skel .sos-skel-card { animation: none; } }
+
+/* ---------- Async content: reserve the space, then arrive (P2 motion) ----------
+   Only opacity + transform (GPU), 220ms, small stagger. Skeletons hold the exact box so nothing jumps. */
+.sos-enter { animation: sos-enter 220ms cubic-bezier(.2, .8, .2, 1) both; }
+.sos-enter-fade { animation: sos-enter-fade 200ms cubic-bezier(.2, .8, .2, 1) both; }
+.sos-stagger > * { animation: sos-enter 240ms cubic-bezier(.2, .8, .2, 1) both; }
+.sos-stagger > :nth-child(2) { animation-delay: 30ms; }
+.sos-stagger > :nth-child(3) { animation-delay: 60ms; }
+.sos-stagger > :nth-child(4) { animation-delay: 90ms; }
+.sos-stagger > :nth-child(5) { animation-delay: 120ms; }
+.sos-stagger > :nth-child(n+6) { animation-delay: 150ms; }
+@keyframes sos-enter { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
+@keyframes sos-enter-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Inline skeleton: holds a text slot of a given width (style="--w: 6ch") at the line's height. */
+.sos-skel-inline {
+  display: inline-block; vertical-align: middle; width: var(--w, 5ch); height: 0.95em; border-radius: 999px;
+  background: color-mix(in srgb, var(--sos-text-3) 18%, transparent); position: relative; overflow: hidden;
+}
+.sos-skel-inline::after, .sos-skel-row::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--sos-surface) 55%, transparent), transparent);
+  animation: sos-skel-move 1.3s ease-in-out infinite;
+}
+.sos-skel-row { position: relative; overflow: hidden; display: block; border-radius: 10px; background: color-mix(in srgb, var(--sos-text-3) 12%, transparent); }
+@keyframes sos-skel-move { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sos-enter, .sos-enter-fade, .sos-stagger > * { animation: none !important; }
+  .sos-skel-inline::after, .sos-skel-row::after { animation: none; }
+}
+
+/* ---------- High-contrast label token: near-black on light themes, white on dark ---------- */
+.studio-os-root { --sos-text-hc: color-mix(in srgb, var(--sos-text-1) 94%, #000); }
+.studio-os-root.studio-os-dark { --sos-text-hc: #FFFFFF; }

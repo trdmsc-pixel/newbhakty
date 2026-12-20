@@ -94,12 +94,12 @@ const STATUS: Record<PStatus, { label: string; bg: string; fg: string }> = {
   draft: { label: "Draft", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)" },
   ready: { label: "Ready", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)" },
   generating: { label: "Generating", bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)" },
-  generated: { label: "Generated", bg: "color-mix(in srgb, var(--sos-accent-2) 15%, var(--sos-surface))", fg: "color-mix(in srgb, var(--sos-accent-2) 72%, var(--sos-text-1))" },
+  generated: { label: "Generated", bg: "color-mix(in srgb, var(--sos-accent-2) 15%, var(--sos-surface))", fg: "var(--sos-text-hc)" },
   approved: { label: "Approved", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)" },
 };
 /** What the status chip shows: the live generation first, then what the prompt has (a result means Generated). */
 type ShownStatus = PStatus | "queued" | "processing" | "finalizing" | "failed";
-const RUNNING_CHIP = { bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface))", fg: "color-mix(in srgb, var(--sos-accent-2) 70%, var(--sos-text-1))" };
+const RUNNING_CHIP = { bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface))", fg: "var(--sos-text-hc)" };
 const STATUS_SHOWN: Record<"queued" | "processing" | "finalizing" | "failed", { label: string; bg: string; fg: string }> = {
   queued: { label: "Queued", ...RUNNING_CHIP },
   processing: { label: "Processing", ...RUNNING_CHIP },
@@ -1115,6 +1115,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                   )}
                 </div>}
 
+                <div key={`tab-${tab}`} className="sos-enter">
                 {tab === "bin" ? (
                   <BinList rows={binList} onRestore={(b) => restoreBinned(b.prompt.id, b.binIndex)}
                     onDelete={async (b) => { if (await askConfirm({ title: "Delete this result for good?", message: "It leaves the Bin and its file is deleted from Studio OS storage (unless another prompt still uses it). This can't be undone.", confirmLabel: "Delete forever", tone: "danger" })) emptyBin([{ prompt_id: b.prompt.id, binned_at: b.item.binned_at, url: b.item.url }]); }}
@@ -1194,6 +1195,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                     )}
                   </section>
                 )}
+                </div>
                 {!isOwner && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>You see prompts for projects you're on.</p>}
               </motion.div>
             </AnimatePresence>
@@ -1218,20 +1220,20 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
 
 /* ---------- MCP connectors summary (managing them lives in Settings) ---------- */
 const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | null; model?: string | null } }> = ({ onManage, active }) => {
-  const { servers } = useMcpCatalog();
+  const { servers, loaded } = useMcpCatalog();
   const { balances, refresh } = useMcpBalances(servers.map((x) => x.id));
   const [open, setOpen] = useState(() => { try { return localStorage.getItem("sos-ws-mcp-open") !== "0"; } catch { return true; } });
   const toggle = () => setOpen((o) => { try { localStorage.setItem("sos-ws-mcp-open", o ? "0" : "1"); } catch { /* */ } return !o; });
   const key = String(active?.mcp || "").toLowerCase();
   const cur = key ? servers.find((x) => x.id.toLowerCase() === key || x.name.toLowerCase() === key || x.name.toLowerCase().replace(/\s+/g, "") === key.replace(/[\s_-]+/g, "")) : undefined;
-  const credit = (id: string) => { const b = balances[id]; return b ? (b.balance != null ? fmtCredits(b.balance) : "—") : "…"; };
+  const credit = (id: string) => { const b = balances[id]; return b ? <span key="v" className="sos-enter-fade">{b.balance != null ? fmtCredits(b.balance) : "—"}</span> : <span key="s" className="sos-skel-inline" style={{ ["--w" as any]: "4ch" }} aria-label="Loading credits" />; };
   const spent = (id: string) => { const n = balances[id]?.spent; return n != null && n > 0 ? <span className="shrink-0 text-[10.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }} title={`Credits spent on ${servers.find((x) => x.id === id)?.name || "this MCP"} this month`}>−{fmtCredits(n)} mo</span> : null; };
   return (
     <aside data-ai-target="mcp" className="sos-card deck-card p-3.5">
       <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
         <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] deck-mono" style={{ color: "var(--sos-text-3)" }}>MCP connectors</p>
         <span className="flex items-center gap-1.5">
-          <span className="deck-chip g">{servers.length} live</span>
+          {loaded ? <span key="n" className="deck-chip g sos-enter-fade">{servers.length} live</span> : <span key="s" className="deck-chip g" aria-label="Loading connectors"><span className="sos-skel-inline" style={{ ["--w" as any]: "3.6ch" }} /></span>}
           <ChevronDown className="w-4 h-4 transition-transform" style={{ color: "var(--sos-text-3)", transform: open ? "rotate(180deg)" : "none" }} />
         </span>
       </button>
@@ -1250,15 +1252,16 @@ const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | nul
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
             <div className="mt-2 space-y-0.5">
-              {servers.length === 0 && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No generation MCPs connected.</p>}
-              {servers.map((s) => (
+              {!loaded && [0, 1, 2].map((i) => <span key={i} className="sos-skel-row" style={{ height: 22, margin: "4px 4px 8px", width: `${82 - i * 12}%` }} aria-hidden />)}
+              {loaded && servers.length === 0 && <p className="text-[12px] sos-enter" style={{ color: "var(--sos-text-3)" }}>No generation MCPs connected.</p>}
+              {loaded && <div className="sos-stagger space-y-0.5">{servers.map((s) => (
                 <div key={s.id} className="flex items-center gap-2 text-[12.5px] px-1 py-1 rounded-lg" style={cur?.id === s.id ? { background: "var(--sos-surface-2)" } : undefined}>
                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--sos-ok-text)", boxShadow: "0 0 8px var(--sos-ok-text)" }} />
                   <span className="truncate deck-mono flex-1 min-w-0" style={{ color: "var(--sos-text-1)" }}>{s.name}</span>
                   {spent(s.id)}
                   <button type="button" onClick={() => refresh(s.id)} className="shrink-0 inline-flex items-center gap-1 text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-2)" }} title={balances[s.id]?.balance != null ? `Credits left on ${s.name} · tap to refresh` : `${s.name} doesn't report a balance`}><Coins className="w-3 h-3" />{credit(s.id)}</button>
                 </div>
-              ))}
+              ))}</div>}
             </div>
             <button type="button" onClick={onManage} className="deck-btn w-full mt-2.5 !h-9"><Plug className="w-4 h-4" /> Manage in Settings</button>
           </motion.div>

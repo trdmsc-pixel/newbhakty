@@ -31,6 +31,7 @@ type Spec = ReturnType<typeof specFromRow>;
 export function useMcpCatalog() {
   const [servers, setServers] = useState<McpServerLite[]>([]);
   const [rows, setRows] = useState<McpModelRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const load = useCallback(async () => {
     const [{ data: s }, { data: m }] = await Promise.all([
       supabase.from("studio_mcp_servers").select("id,name,url,enabled").eq("enabled", true).eq("purpose", "generate").order("position"),
@@ -38,9 +39,10 @@ export function useMcpCatalog() {
     ]);
     if (s) setServers(s as McpServerLite[]);
     if (m) setRows(m as McpModelRow[]);
+    setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);
-  return { servers, rows, reload: load };
+  return { servers, rows, reload: load, loaded };
 }
 export const toolFor = (name?: string): Tool => (/higgsfield/i.test(name || "") ? "higgsfield" : /pixverse/i.test(name || "") ? "pixverse" : "any");
 /** Models a given MCP offers for a kind — its synced catalog, else the built-in fallback list. */
@@ -732,8 +734,13 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
                   <span className="text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{isImg ? `${cost.rate} per image` : `${cost.rate}/s × ${secs}s`}{v.resolution ? ` at ${v.resolution}` : ""} · {model.label}{server ? ` on ${server.name}` : ""}</span>
                   {quote?.loading && <RefreshCw className="w-3 h-3 animate-spin" style={{ color: "var(--sos-text-3)" }} />}
                 </>
+              ) : quote?.loading ? (
+                <span className="inline-flex items-center gap-2" role="status" aria-label={`Asking ${server?.name} for the price`}>
+                  <span className="sos-skel-inline" style={{ ["--w" as any]: "8ch", height: 14 }} />
+                  <span className="sos-skel-inline" style={{ ["--w" as any]: "22ch", height: 11 }} />
+                </span>
               ) : (
-                <span className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
+                <span className="text-[11.5px] sos-enter-fade" style={{ color: "var(--sos-text-3)" }}>
                   {quote?.loading ? `Asking ${server?.name} for the price…`
                     : quote?.error === "signin" ? `Sign in to ${server?.name} under MCP Connectors to see the exact price.`
                     : !server ? "Pick an MCP to see the price."
