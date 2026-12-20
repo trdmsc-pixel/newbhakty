@@ -1012,8 +1012,8 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 
 /* Keep actor text clear of its own pill edge, not the preview edge. */
 .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source {
-  flex: 0 0 auto; padding-inline: 11px !important; line-height: 1.2; align-self: center;
+  flex: 0 0 auto; --ws-actor-inset: 11px; padding-inline: var(--ws-actor-inset) !important; line-height: 1.2; align-self: center;
 }
 @media (max-width: 767px) {
-  .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source { padding-inline: 8px !important; }
+  .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source { --ws-actor-inset: 8px; }
 }

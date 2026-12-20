@@ -1471,7 +1471,7 @@ const PromptPager: React.FC<{
   const cur = prompts[Math.min(page, n - 1)];
   const statusLegendId = React.useId();
   const statusLegend = "Prompt status: Draft is a hollow ring. Ready is an olive dot. Generated is an amber diamond. Approved is a teal dot.";
-  const nextGenerated = nextGeneratedIndex(prompts, page, (p) => shownStatus(p as any) === "generated" && Boolean(p.results?.some((r) => r.url)));
+  const nextGenerated = nextGeneratedIndex<PromptRow>(prompts, page, (p) => shownStatus(p as any) === "generated" && Boolean(p.results?.some((r) => r.url)));
   useEffect(() => {
     if (view !== "pages") return;
     const onKey = (e: KeyboardEvent) => {

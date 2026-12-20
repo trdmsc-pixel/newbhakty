@@ -617,10 +617,11 @@
 .sos-quiet-meta { color: var(--sos-text-2) !important; background: transparent !important; }
 .sos-quiet-meta svg { color: var(--ai, var(--sos-primary)); }
 .sos-ws-seq .sos-ws-prompt-header .sos-ws-prompt-source,
-.sos-ws-seq > div .sos-ws-prompt-identifiers .sos-ws-prompt-source { background: transparent !important; color: var(--sos-text-2) !important; padding-inline: 2px !important; }
+.sos-ws-seq > div .sos-ws-prompt-identifiers .sos-ws-prompt-source { background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; padding-inline: var(--ws-actor-inset, 11px) !important; }
 .sos-ws-seq .sos-ws-prompt-identifiers .sos-ws-prompt-source svg { color: var(--ai, currentColor); }
 /* Over video the source keeps its pill so it stays legible. */
-.sos-ws-stage-top .sos-ws-prompt-source { background: rgb(10 12 20 / .55) !important; color: #fff !important; padding-inline: 10px !important; }
+.sos-ws-stage-top .sos-ws-prompt-source,
+.sos-ws-seq .sos-ws-stage-top .sos-ws-prompt-identifiers > .sos-ws-prompt-source { background: rgb(10 12 20 / .7) !important; color: #fff !important; padding-inline: var(--ws-actor-inset, 11px) !important; }
 
 /* Light workspace metadata stays readable on the darker tinted card/rail surfaces. */
 .studio-os-root:not(.studio-os-dark):not([data-sos-theme="signal"]) .sos-workspace-wide {
