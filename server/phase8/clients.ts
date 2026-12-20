@@ -405,8 +405,19 @@ export function registerClientRoutes(app: Express) {
   app.delete("/api/studio-os/contacts/:id", async (req, res) => {
     const sb = await owner(req, res);
     if (!sb) return;
-    await sb.from("studio_client_contacts").update({ is_portal_user: false, archived_at: new Date().toISOString() }).eq("id", req.params.id);
-    return res.json({ ok: true });
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ error: "Invalid contact." });
+    const archivedAt = new Date().toISOString();
+    const removed = await sb.from("studio_client_contacts")
+      .update({ is_portal_user: false, archived_at: archivedAt, updated_at: archivedAt })
+      .eq("id", id.data).is("archived_at", null).select("id").maybeSingle();
+    if (removed.error) return res.status(500).json({ error: removed.error.message });
+    if (!removed.data) return res.status(404).json({ error: "This contact is no longer active. Refresh to see the latest directory." });
+    const audit = await sb.from("studio_activity_log").insert({
+      actor: "member", actor_name: "Studio OS owner", entity_type: "client",
+      entity_id: id.data, action: "client_contact_archived",
+    });
+    return res.json({ ok: true, audit_recorded: !audit.error });
   });
 
   // ---- Portal login: create / reset password / change Client ID ----

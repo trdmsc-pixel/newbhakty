@@ -37,11 +37,12 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
 import { ViewSwitcher } from "../components/ViewSwitcher";
 import { fmtMoneyRaw as fmtMoney } from "../components/Money";
 import { format, parseISO } from "date-fns";
-import { Lock, Plus, Trash2 } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { FeedbackBadge, useClientFeedback } from "../components/ClientFeedbackContext";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { StudioActionOverflow, confirmStudioDestruction, logStudioDestruction, PROJECT_DELETE_EFFECTS } from "../components/StudioActionOverflow";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 const fmtProjectDate = (d?: string | null) => {
@@ -53,7 +54,7 @@ const fmtProjectDate = (d?: string | null) => {
 };
 
 export const ProjectsScreen: React.FC = () => {
-  const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast } = useStudioOS();
+  const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast, viewer, isOwner, supabaseSyncStatus } = useStudioOS();
   const feedback = useClientFeedback();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const toggleSel = (id: string) =>
@@ -72,19 +73,29 @@ export const ProjectsScreen: React.FC = () => {
     if (done) pushToast(`${done} project${done > 1 ? "s" : ""} → ${STATUS_LABEL[status]}`, "success");
   };
   const removeProjects = async (ids: string[]) => {
-    const names = projects.filter((p) => ids.includes(p.id)).map((p) => p.code).join(", ");
-    if (!await askConfirm(`Delete ${names}? This permanently removes the project${ids.length > 1 ? "s" : ""} with stages, tasks, file entries and project payment trackers. Invoices, bank receipts, mail, inbox and portal messages are kept but unlinked. This can't be undone.`)) return;
+    if (!isOwner) return;
+    const targets = projects.filter((p) => ids.includes(p.id));
+    if (!targets.length) return;
+    const names = targets.map((p) => p.code).join(", ");
+    if (!await confirmStudioDestruction("Delete " + names + "?", PROJECT_DELETE_EFFECTS, targets.length === 1 ? targets[0].code : "DELETE " + targets.length)) return;
     let ok = 0;
     const failed: string[] = [];
-    for (const id of ids) {
-      const error = await deleteProject(id);
+    let auditMissing = 0;
+    const removedIds = new Set<string>();
+    for (const p of targets) {
+      const error = await deleteProject(p.id);
       if (error) failed.push(error);
-      else ok++;
+      else {
+        ok++;
+        removedIds.add(p.id);
+        if (supabaseSyncStatus === "synced" && !(await logStudioDestruction(viewer.name, "project", p.id, "Deleted project " + p.code))) auditMissing++;
+      }
     }
-    if (!failed.length) pushToast(`${ok} project${ok > 1 ? "s" : ""} deleted`, "success");
-    else pushToast(ids.length === 1 ? `Couldn't delete: ${failed[0]}` : `Deleted ${ok} of ${ids.length}. ${failed[0]}`, "error");
+    if (removedIds.size) setSelected((prev) => new Set([...prev].filter((id) => !removedIds.has(id))));
+    if (!failed.length) pushToast(ok + " project" + (ok === 1 ? "" : "s") + " deleted", "success");
+    else pushToast(targets.length === 1 ? "Couldn't delete: " + failed[0] : "Deleted " + ok + " of " + targets.length + ". " + failed[0], "warn");
+    if (auditMissing) pushToast("Deletion succeeded, but " + auditMissing + " activity log " + (auditMissing === 1 ? "entry" : "entries") + " could not be saved.", "warn");
   };
-  const { supabaseSyncStatus } = useStudioOS();
   type PFilter = "active" | "waiting" | "risk" | "pipeline" | "paused" | "delivered" | "lost" | "feedback" | "all";
   const [filter, setFilter] = useState<PFilter>("active");
   const matches = (p: StudioProject, f: PFilter) => {
@@ -385,16 +396,9 @@ export const ProjectsScreen: React.FC = () => {
                       </span>
                       <span className="w-[150px] flex items-center justify-end gap-1.5 shrink-0">
                         <span className="flex items-center gap-1.5"><FeedbackBadge count={feedback.unreadByProject[p.id]?.total} /><HealthPill health={p.health} /></span>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); removeProjects([p.id]); }}
-                          className="w-9 h-9 rounded-full flex items-center justify-center opacity-60 group-hover:opacity-100 transition-opacity hover:bg-[var(--sos-surface-2)]"
-                          style={{ color: "var(--sos-danger-text)" }}
-                          aria-label={`Delete ${p.code}`}
-                          title="Delete project"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {isOwner && <StudioActionOverflow label={"More actions for " + p.code} actions={[
+                          { label: "Delete project", tone: "danger", hint: "Permanent; requires typing the project code", run: () => removeProjects([p.id]) },
+                        ]} />}
                       </span>
                     </div>
                   </SwipeRow>
@@ -469,12 +473,12 @@ export const ProjectsScreen: React.FC = () => {
             <button type="button" onClick={() => { setStatus([...selected], "delivered"); setSelected(new Set()); }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "linear-gradient(135deg, #22C55E, #17A34A)" }}>
               ✓ Mark done
             </button>
-            <button type="button" onClick={async () => { if (await askConfirm(`Mark ${selected.size} project(s) as lost / scrapped?`)) { setStatus([...selected], "lost"); setSelected(new Set()); } }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold" style={{ background: "rgba(239,68,68,0.9)" }}>
-              Scrap
-            </button>
-            <button type="button" onClick={async () => { await removeProjects([...selected]); setSelected(new Set()); }} className="h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1" style={{ background: "#B42318" }}>
-              <Trash2 className="w-3.5 h-3.5" /> Delete
-            </button>
+            <StudioActionOverflow label="More actions for selected projects" actions={[
+              { label: "Mark lost / scrapped", tone: "danger", hint: "Updates status; does not delete the projects", run: async () => {
+                if (await askConfirm("Mark " + selected.size + " selected project(s) as lost / scrapped?")) { await setStatus([...selected], "lost"); setSelected(new Set()); }
+              } },
+              ...(isOwner ? [{ label: "Delete selected projects", tone: "danger" as const, hint: "Permanent; requires typing a confirmation", run: () => removeProjects([...selected]) }] : []),
+            ]} />
             <button type="button" onClick={() => setSelected(new Set())} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10" aria-label="Clear selection">✕</button>
           </motion.div>
         )}

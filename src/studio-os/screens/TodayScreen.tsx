@@ -1,3 +1,4 @@
+import { moneySummary } from "../components/money/data";
 /**
  * Today — one calm, ranked view of the day.
  * 1. Client updates (live from the portal; chime + glow; only when new)
@@ -55,6 +56,7 @@ const Count: React.FC<{ n: number; tone?: "red" | "plain" }> = ({ n, tone = "pla
 export const TodayScreen: React.FC = () => {
   const {
     tasks,
+    isOwner,
     projects,
     gates,
     clients,
@@ -81,6 +83,21 @@ export const TodayScreen: React.FC = () => {
   const openUpdate = useOpenUpdate();
   const [now, setNow] = useState(() => new Date());
   const [showAll, setShowAll] = useState(false);
+
+  const [finance, setFinance] = useState<{ overdue: number; toConfirm: number } | null>(null);
+  const fy = now.getFullYear() - (now.getMonth() < 3 ? 1 : 0);
+  useEffect(() => {
+    setFinance(null);
+    if (!isOwner) return;
+    let active = true;
+    // Use the same owner-only aggregate as Money; no invoice documents or client names are loaded here.
+    moneySummary(fy).then((summary) => {
+      if (active && summary?.outstanding && summary?.recorded_not_matched) {
+        setFinance({ overdue: Number(summary.outstanding.overdue_count) || 0, toConfirm: Number(summary.recorded_not_matched.count) || 0 });
+      }
+    }).catch(() => { /* Leave unavailable counts undisplayed, never show a false zero. */ });
+    return () => { active = false; };
+  }, [isOwner, fy]);
 
   // Keep relative times and the closing countdown fresh.
   useEffect(() => {
@@ -267,6 +284,15 @@ export const TodayScreen: React.FC = () => {
         </div>
       </div>
 
+      {isOwner && finance && (finance.overdue > 0 || finance.toConfirm > 0) && (
+        <div className="sos-card flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <p className="text-sm" style={{ color: "var(--sos-text-2)" }}>
+            <strong style={{ color: "var(--sos-text-1)" }}>Billing attention</strong>
+            {" · "}{[finance.overdue ? finance.overdue + " overdue " + (finance.overdue === 1 ? "invoice" : "invoices") : "", finance.toConfirm ? finance.toConfirm + " " + (finance.toConfirm === 1 ? "payment" : "payments") + " to confirm" : ""].filter(Boolean).join(" · ")}
+          </p>
+          <button type="button" className="min-h-11 px-2 text-sm font-semibold" style={{ color: "var(--sos-primary)" }} onClick={() => setRoute("invoices")}>Review invoices</button>
+        </div>
+      )}
       <AIBriefCard />
       <TodayActivity />
 

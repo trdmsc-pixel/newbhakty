@@ -1,3 +1,4 @@
+import { isRecordedAllocation } from "./financeStatus";
 /** Supabase data layer for Studio OS invoicing (owner session; RLS is owner-only). */
 import { supabase } from "../lib/supabase";
 import type { InvoiceData, SettingsData } from "./types";
@@ -161,12 +162,12 @@ export async function listInvoiceAllocations(invoiceId: string): Promise<Invoice
 }
 
 /** Per invoice: how much is matched to bank receipts vs only recorded on the invoice. */
-export async function listAllocationSummary(): Promise<Record<string, { bank: number; recorded: number }>> {
+export async function listAllocationSummary(): Promise<Record<string, { bank: number; recorded: number; recordedCount: number }>> {
   const rows = ok(await sb().from("studio_receipt_allocations").select("invoice_id, method, amount_invoice_ccy").is("archived_at", null)) as any[];
-  const out: Record<string, { bank: number; recorded: number }> = {};
+  const out: Record<string, { bank: number; recorded: number; recordedCount: number }> = {};
   for (const r of rows || []) {
-    const o = (out[r.invoice_id] ||= { bank: 0, recorded: 0 });
-    if (r.method === "legacy_migrated") o.recorded += Number(r.amount_invoice_ccy);
+    const o = (out[r.invoice_id] ||= { bank: 0, recorded: 0, recordedCount: 0 });
+    if (isRecordedAllocation(r.method)) { o.recorded += Number(r.amount_invoice_ccy); o.recordedCount++; }
     else o.bank += Number(r.amount_invoice_ccy);
   }
   return out;
@@ -474,5 +475,6 @@ export async function importInvoiceGen(file: any, onProgress?: (m: string) => vo
 /** Deletes an invoice (any status). Its Money row is archived; links and payments go with it. */
 export async function deleteInvoice(inv: Pick<InvoiceRow, "id" | "payment_id">) {
   if (inv.payment_id) await sb().from("studio_payments").update({ archived_at: new Date().toISOString() }).eq("id", inv.payment_id);
-  ok(await sb().from("studio_invoices").delete().eq("id", inv.id).select("id"));
+  const deleted = ok(await sb().from("studio_invoices").delete().eq("id", inv.id).select("id"));
+  if (!deleted?.length) throw new Error("The invoice was not deleted. Refresh before trying again.");
 }

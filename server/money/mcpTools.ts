@@ -1,3 +1,4 @@
+import { daysInvoiceOverdue, isOpenTaxInvoice, isRecordedAllocation, OPEN_INVOICE_STATUSES } from "../../src/invoicing/financeStatus.js";
 /**
  * Money tools for the Studio OS Claude connector.
  *
@@ -306,7 +307,7 @@ export async function callMoneyTool(sb: SupabaseClient, name: string, a: any): P
     }
 
     case "money_list_open_invoices": {
-      const statuses = a.include_recorded ? ["issued", "partly_paid", "paid"] : ["issued", "partly_paid"];
+      const statuses = a.include_recorded ? [...OPEN_INVOICE_STATUSES, "paid"] : [...OPEN_INVOICE_STATUSES];
       let q = sb.from("studio_invoices").select("id, number, status, origin, client_id, currency, total, amount_paid, amount_payable, tds_withheld, issue_date, due_date, kind").in("status", statuses).eq("kind", "tax_invoice").order("issue_date");
       if (a.client_name) q = q.eq("client_id", await findClientId(sb, a.client_name));
       const [{ data, error }, { data: clients }, { data: allocs }] = await Promise.all([
@@ -316,13 +317,12 @@ export async function callMoneyTool(sb: SupabaseClient, name: string, a: any): P
       ]);
       if (error) throw new Error(error.message);
       const cl = new Map((clients || []).map((c: any) => [c.id, c]));
-      const today = new Date().toISOString().slice(0, 10);
       return (data || [])
         .filter((i: any) => !cl.get(i.client_id)?.is_demo)
         .map((i: any) => {
           const mine = (allocs || []).filter((x: any) => x.invoice_id === i.id);
-          const recorded = mine.filter((x: any) => x.method === "legacy_migrated").reduce((t: number, x: any) => t + Number(x.amount_invoice_ccy), 0);
-          const days = i.due_date && i.due_date < today ? Math.round((Date.parse(today) - Date.parse(i.due_date)) / 864e5) : 0;
+          const recorded = mine.filter((x: any) => isRecordedAllocation(x.method)).reduce((t: number, x: any) => t + Number(x.amount_invoice_ccy), 0);
+          const days = daysInvoiceOverdue(i);
           return {
             number: i.number,
             client: cl.get(i.client_id)?.name || null,
@@ -337,9 +337,11 @@ export async function callMoneyTool(sb: SupabaseClient, name: string, a: any): P
             issue_date: i.issue_date,
             due_date: i.due_date,
             days_overdue: days,
+            open: isOpenTaxInvoice(i),
           };
         })
-        .filter((i: any) => a.include_recorded || i.outstanding > 0.5 || i.recorded_not_bank_matched > 0);
+        .filter((i: any) => a.include_recorded || i.open || i.recorded_not_bank_matched > 0)
+        .map(({ open: _open, ...invoice }) => invoice);
     }
 
     case "money_suggest_matches": {
