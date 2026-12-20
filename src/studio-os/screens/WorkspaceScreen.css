@@ -302,31 +302,57 @@
 /* Tablet Workspace only. Coarse input includes iPads with a paired trackpad.
    Narrow desktop windows retain their existing scroll behavior. */
 @media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) {
-  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-navigation {
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-header { container: ws-tablet-head / inline-size; }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-head-row {
     display: grid;
-    min-width: 0;
-    gap: 3px;
-    padding-block: 0 1px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title actions" "navigation navigation";
+    gap: 4px 12px;
   }
-  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs {
-    display: flex;
+  [data-ws-tablet] .sos-ws-head-title { grid-area: title; align-items: center; }
+  [data-ws-tablet] .sos-ws-head-title p { display: none; }
+  [data-ws-tablet] .sos-ws-head-navigation {
+    grid-area: navigation;
+    align-items: center;
     justify-content: center;
+    gap: 6px;
     min-width: 0;
-    max-width: 100%;
   }
+  [data-ws-tablet] .sos-ws-head-projects { flex: 0 1 auto; min-width: 0; }
+  [data-ws-tablet] .sos-ws-head-projects button:first-child > .hidden { display: none; }
+  [data-ws-tablet] .sos-ws-head-actions { grid-area: actions; gap: 2px; }
+  [data-ws-tablet] .sos-ws-tablet-actions { display: flex; align-items: center; gap: 4px; }
+  [data-ws-tablet] .sos-ws-tablet-actions > button { min-width: 44px; min-height: 44px; }
+  [data-ws-tablet] .sos-ws-tablet-actions .sos-ws-drawer-action { white-space: nowrap; }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs { flex: 0 0 auto; min-width: 0; max-width: 72%; }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs [role="tablist"] {
-    width: max-content;
-    max-width: 100%;
-    padding: 1px 4px 7px;
+    padding: 4px 3px 6px;
     margin: 0;
-    gap: 5px;
+    gap: 4px;
   }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs .deck-tab {
-    padding-inline: clamp(8px,1.1vw,13px);
+    min-height: 44px;
+    padding-inline: 9px;
     font-size: 12px;
     flex-shrink: 0;
   }
-  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs .deck-tab .deck-num { display: none; }
+  [data-ws-tablet] .sos-ws-tablet-tabs .deck-tab .deck-n { display: none; }
+  @container ws-tablet-head (max-width: 575px) {
+    [data-ws-tablet] .sos-ws-tablet-tabs .deck-tab-in > svg { display: none; }
+    .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs .deck-tab { padding-inline: 7px; }
+    [data-ws-tablet] .sos-ws-head-projects { gap: 2px; }
+    [data-ws-tablet] .sos-ws-head-projects button { padding-inline: 6px; }
+    [data-ws-tablet] .sos-ws-head-projects > button { min-width: 34px; width: 34px; }
+  }
+  @container ws-tablet-head (min-width: 850px) {
+    .sos-workspace-wide[data-ws-tablet] .sos-ws-head-row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas: "title navigation actions";
+    }
+  }
+  @container ws-tablet-head (min-width: 1050px) {
+    [data-ws-tablet] .sos-ws-tablet-tabs .deck-tab .deck-n:not(.deck-num) { display: inline; }
+  }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-center-pane {
     width: auto;
     -webkit-mask-image: none;
@@ -353,15 +379,33 @@
   }
 }
 @media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) and (orientation: portrait) {
-  main:has(.sos-workspace-wide[data-ws-tablet]) { padding-block-end: 0 !important; }
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet]) {
+    height: 100dvh;
+    min-height: 0;
+  }
+  main:has(.sos-workspace-wide[data-ws-tablet]),
+  .sos-route-reveal:has(> .sos-workspace-wide[data-ws-tablet]),
+  .sos-workspace-wide[data-ws-tablet] {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  main:has(.sos-workspace-wide[data-ws-tablet]) {
+    padding-block-start: 12px;
+    padding-block-end: 0 !important;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-header { flex: none; }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes {
     position: relative;
-    height: max(0px, calc(100dvh - var(--ws-grid-top, 0px)));
+    flex: 1 1 0;
+    height: auto;
     min-height: 0;
+    margin-block-start: 8px;
   }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-center-pane {
     overscroll-behavior-y: contain;
-    padding-block-end: max(24px, calc(12px + env(safe-area-inset-bottom)), calc(var(--ws-tablet-dock, 0px) + 12px));
+    padding-block-end: max(10px, calc(6px + env(safe-area-inset-bottom)), calc(var(--ws-tablet-dock, 0px) + 6px));
   }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::before { content: ""; inset-block-start: 0; }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::after { content: ""; inset-block-end: 0; }
@@ -380,7 +424,8 @@
     overflow-x: hidden;
     overscroll-behavior: contain;
     scroll-padding-block: 15px;
-    padding-block-end: max(22px, calc(12px + env(safe-area-inset-bottom)), calc(var(--ws-tablet-dock, 0px) + 12px));
+    padding-block-start: 12px;
+    padding-block-end: max(10px, calc(6px + env(safe-area-inset-bottom)), calc(var(--ws-tablet-dock, 0px) + 6px));
   }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes {
     height: auto;
@@ -390,6 +435,7 @@
     height: auto;
     overflow: visible;
     overscroll-behavior: auto;
+    padding-block-end: 0;
   }
   .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::before {
     content: "";

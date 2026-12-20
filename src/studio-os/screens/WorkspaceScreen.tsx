@@ -988,7 +988,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const gridRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     const grid = gridRef.current;
-    if (!grid || (section !== "studio" && !tablet)) return;
+    if (!grid || tablet || section !== "studio") return;
     const main = grid.closest("main");
     const chrome = grid.closest(".studio-os-root");
     const dock = chrome?.querySelector<HTMLElement>(".sos-mobile-dock, .prism-dock-bar");
@@ -997,7 +997,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const rect = grid.getBoundingClientRect();
-        const top = tablet ? rect.top : rect.top + window.scrollY;
+        const top = rect.top + window.scrollY;
         const pb = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
         grid.style.setProperty("--ws-grid-top", `${Math.round(top)}px`);
         grid.style.setProperty("--ws-grid-pb", `${Math.round(pb)}px`);
@@ -1040,9 +1040,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         inactive.removeAttribute("data-ws-fade-bottom");
         edge.toggleAttribute("data-ws-fade-top", active.scrollTop > 2);
         edge.toggleAttribute("data-ws-fade-bottom", active.scrollHeight - active.clientHeight - active.scrollTop > 2);
-        if (topbar) shell.style.setProperty("--ws-tablet-apptop", `${topbar.getBoundingClientRect().height}px`);
+        shell.style.setProperty("--ws-tablet-apptop", `${main.getBoundingClientRect().top - shell.getBoundingClientRect().top}px`);
         const dockRect = dock?.getBoundingClientRect();
-        const below = dockRect?.height ? Math.max(0, window.innerHeight - dockRect.top) : 0;
+        const below = dockRect?.height ? Math.max(0, shell.getBoundingClientRect().bottom - dockRect.top) : 0;
         shell.style.setProperty("--ws-tablet-dock", `${Math.ceil(below)}px`);
       });
     };
@@ -1092,12 +1092,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const tabsEl = <DeckTabs value={section} ready={projectCountsKnown} pending={countBudget} onChange={(v) => startTransition(() => setSection(v))} files={mediaCount} pct={progress} />;
-  const tabletNavigation = tablet ? (
-    <div className="sos-ws-tablet-navigation">
-      {current && compactBar("tablet")}
-      <div className="sos-ws-section-tabs sos-ws-tablet-tabs">{tabsEl}</div>
-    </div>
-  ) : null;
   const otherSection = section === "studio" ? null : current ? (
     <DeckPane id={section}>
       {section === "files" ? (
@@ -1122,9 +1116,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined}>
       {timingMode && <output ref={timingOutput} aria-label="Workspace count timing" className="sr-only" />}
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
-      <div className={`flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
+      <div className={`sos-ws-header flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
       <div className="sos-ws-head-row flex flex-nowrap items-center gap-3 min-w-0">
-        <div className="min-w-0 flex-1 flex items-start gap-3">
+        <div className="sos-ws-head-title min-w-0 flex-1 flex items-start gap-3">
           {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
           <div className="min-w-0">
             {phone && !deck ? <h1 className="sos-display tracking-[-0.02em] leading-tight min-w-0">{sectionSelect}</h1> : <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight truncate">
@@ -1133,9 +1127,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>
           </div>
         </div>
-        {/* Tablet: MCPs + projects as one horizontal strip in the header (desktop keeps its left column) */}
-        <div className="sos-ws-tablet-only hidden md:flex min-w-0 flex-[2] justify-center">
-          <div className="sos-card min-w-0 max-w-full p-1 flex items-center gap-1 !rounded-[18px]">
+        {/* Tablet: one header row for project switching and sections. Desktop keeps its left column. */}
+        <div className="sos-ws-head-navigation sos-ws-tablet-only hidden md:flex min-w-0 flex-[2] justify-center">
+          <div className="sos-ws-head-projects sos-card min-w-0 max-w-full p-1 flex items-center gap-1 !rounded-[18px]">
             <button type="button" onClick={() => setMcpSheet(true)} className="shrink-0 h-10 pl-2.5 pr-3 rounded-[14px] inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }} aria-label="MCP connectors" title="MCP connectors">
               <Plug className="w-4 h-4" /><span className="hidden lg:inline">MCPs</span>
             </button>
@@ -1144,7 +1138,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
               {list.map((p) => {
                 const on = current?.id === p.id;
                 return (
-                  <button key={p.id} type="button" data-ai-target={`project:${String(p.code || "").toUpperCase()}`} onClick={() => { setProjectId(p.id); setAdding(false); }} title={`${p.title}${clientName(p.client_id) ? " · " + clientName(p.client_id) : ""}`}
+                  <button key={p.id} type="button" aria-pressed={tablet ? on : undefined} data-ai-target={`project:${String(p.code || "").toUpperCase()}`} onClick={() => { setProjectId(p.id); setAdding(false); }} title={`${p.title}${clientName(p.client_id) ? " · " + clientName(p.client_id) : ""}`}
                     className="relative shrink-0 h-10 min-w-10 px-2.5 rounded-[14px] inline-flex items-center justify-center text-[11px] font-bold transition-colors"
                     style={{ color: on ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)", background: on ? "transparent" : "var(--sos-surface-2)" }}>
                     {on && <ActivePill layoutId="ws-strip-project" className="!rounded-[14px]" style={{ background: "var(--sos-grad)", borderRadius: 14, boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" }} />}
@@ -1155,8 +1149,16 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             </div>
             <button type="button" onClick={() => setSheet(true)} className="shrink-0 w-10 h-10 rounded-[14px] grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Find a project" title="Find a project"><Search className="w-4 h-4" /></button>
           </div>
+          {tablet && <div className="sos-ws-section-tabs sos-ws-tablet-tabs">{tabsEl}</div>}
         </div>
-        <div className="shrink-0 ml-auto flex flex-col items-end gap-2 min-w-0">
+        <div className="sos-ws-head-actions shrink-0 ml-auto flex flex-col items-end gap-2 min-w-0">
+          {tablet && current && (
+            <div className="sos-ws-tablet-actions" role="group" aria-label="Workspace project actions">
+              <IconAct label="New prompt" tone="primary" onClick={() => { gridRef.current?.querySelector(".sos-ws-center-pane")?.scrollTo(0, 0); setSection("studio"); setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
+              {section === "studio" && drawerAct("script")}
+              {drawerAct("claude")}
+            </div>
+          )}
           <div className="flex items-center gap-2">
             {current && section === "studio" && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
             <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />
@@ -1246,7 +1248,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       {section !== "studio" && (tablet ? (
         <div ref={gridRef} className="sos-ws-panes grid grid-cols-1">
           <div className="sos-ws-center-pane min-w-0 space-y-3" data-ws-scroll tabIndex={0} role="region" aria-label="Workspace content">
-            {tabletNavigation}
             {otherSection}
           </div>
         </div>
@@ -1271,7 +1272,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
         {/* Center — the prompts */}
         <div className="sos-ws-center-pane min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1" data-ws-scroll tabIndex={phone ? undefined : 0} role="region" aria-label="Workspace content">
-          {tablet ? tabletNavigation : current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
+          {!tablet && current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
           {!current ? (
             <div className="sos-card p-10 text-center">
               <Sparkles className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--sos-primary)" }} />
