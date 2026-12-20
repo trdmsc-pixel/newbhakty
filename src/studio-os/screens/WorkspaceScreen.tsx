@@ -94,12 +94,12 @@ const STATUS: Record<PStatus, { label: string; bg: string; fg: string }> = {
   draft: { label: "Draft", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)" },
   ready: { label: "Ready", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)" },
   generating: { label: "Generating", bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)" },
-  generated: { label: "Generated", bg: "color-mix(in srgb, var(--sos-accent-2) 15%, var(--sos-surface))", fg: "var(--sos-text-hc)" },
+  generated: { label: "Generated", bg: "color-mix(in srgb, var(--sos-accent-2) 15%, var(--sos-surface-solid, var(--sos-surface)))", fg: "var(--sos-text-hc)" },
   approved: { label: "Approved", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)" },
 };
 /** What the status chip shows: the live generation first, then what the prompt has (a result means Generated). */
 type ShownStatus = PStatus | "queued" | "processing" | "finalizing" | "failed";
-const RUNNING_CHIP = { bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface))", fg: "var(--sos-text-hc)" };
+const RUNNING_CHIP = { bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface-solid, var(--sos-surface)))", fg: "var(--sos-text-hc)" };
 const STATUS_SHOWN: Record<"queued" | "processing" | "finalizing" | "failed", { label: string; bg: string; fg: string }> = {
   queued: { label: "Queued", ...RUNNING_CHIP },
   processing: { label: "Processing", ...RUNNING_CHIP },
@@ -867,7 +867,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   );
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  const tabsEl = <DeckTabs value={section} onChange={(v) => startTransition(() => setSection(v))} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
+  const tabsEl = <DeckTabs value={section} ready={fresh} onChange={(v) => startTransition(() => setSection(v))} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
   return (
     <PremiereProject id={current?.id} code={current?.code}>
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
@@ -1081,16 +1081,16 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                     )}
                   </div>
                 )}
-                {!phone && series && <EpisodeBar count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
+                {!phone && series && <EpisodeBar loading={!fresh} count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
                 {/* Group related controls without combining their independent filter state. */}
                 {!phone && <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
-                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: binList.length }] : [])]} /></div>
+                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" loading={!fresh} value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: binList.length }] : [])]} /></div>
                   {tab === "prompts" && allForProject.length > 0 && (
                     <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
                     {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
                       <button key={c.id} type="button" onClick={() => startTransition(() => setCat(c.id))} aria-pressed={cat === c.id} className="sos-ws-filter-touch shrink-0 h-8 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
                         style={cat === c.id ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
-                        {c.label} <span className="sos-tabular opacity-70">{c.n}</span>
+                        {c.label} {fresh ? <span key={`n${c.n}`} className="sos-tabular opacity-70 sos-enter-fade inline-block min-w-[2ch] text-center">{c.n}</span> : <span className="sos-skel-inline" style={{ ["--w" as any]: "2ch" }} />}
                       </button>
                     ))}
                     </div>
@@ -1107,7 +1107,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                       {(["all", "video", "image"] as const).map((k) => (
                         <button key={k} type="button" onClick={() => startTransition(() => setKind(k))} title={`${k === "all" ? "All" : k === "video" ? "Videos" : "Images"} · ${counts[k]}`} aria-label={`${k} ${counts[k]}`} aria-pressed={kind === k} className="sos-ws-filter-touch relative h-8 px-2.5 2xl:px-3 rounded-full text-[12px] font-semibold capitalize" style={{ color: kind === k ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
                           {kind === k && <ActivePill layoutId="ws-kind" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
-                          <span className="relative z-[1] inline-flex items-center gap-1">{k === "video" ? <Film className="w-3.5 h-3.5" /> : k === "image" ? <ImageIcon className="w-3.5 h-3.5" /> : null}<span className={k === "all" ? "" : "hidden 2xl:inline"}>{k}</span> <span className="sos-tabular opacity-70">{counts[k]}</span></span>
+                          <span className="relative z-[1] inline-flex items-center gap-1">{k === "video" ? <Film className="w-3.5 h-3.5" /> : k === "image" ? <ImageIcon className="w-3.5 h-3.5" /> : null}<span className={k === "all" ? "" : "hidden 2xl:inline"}>{k}</span> {fresh ? <span key={`n${counts[k]}`} className="sos-tabular opacity-70 sos-enter-fade inline-block min-w-[2ch] text-center">{counts[k]}</span> : <span className="sos-skel-inline" style={{ ["--w" as any]: "2ch" }} />}</span>
                         </button>
                       ))}
                     </div>

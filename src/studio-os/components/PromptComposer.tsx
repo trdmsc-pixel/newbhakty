@@ -86,12 +86,14 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { ton
   );
 };
 
-export const Pills = <T extends string>({ id, value, options, onChange }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void }) => (
+export const Pills = <T extends string>({ id, value, options, onChange, loading }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void; loading?: boolean }) => (
   <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)", scrollbarWidth: "none" }}>
     {options.map((o) => (
       <button key={o.id} type="button" onClick={() => onChange(o.id)} aria-pressed={value === o.id} className="relative shrink-0 whitespace-nowrap h-8 px-3 sm:px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
         {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
-        <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && <span className="sos-tabular opacity-75">{o.count}</span>}</span>
+        <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && (loading
+          ? <span key="s" className="sos-skel-inline" style={{ ["--w" as any]: "2ch" }} aria-label="Loading count" />
+          : <span key={`c${o.count}`} className="sos-tabular opacity-75 sos-enter-fade inline-block min-w-[2ch] text-center">{o.count}</span>)}</span>
       </button>
     ))}
   </div>

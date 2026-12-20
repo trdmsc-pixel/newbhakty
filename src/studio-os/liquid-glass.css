@@ -53,6 +53,7 @@
   --sos-canvas: #ebe4ee;
   --sos-canvas-gradient: transparent;
   --sos-surface: rgba(255, 255, 255, 0.6);
+  --sos-surface-solid: #F7F3F9; /* opaque base for status chips: contrast never depends on what shows through */
   --sos-surface-2: rgba(255, 255, 255, 0.46);
   --sos-border: rgba(255, 255, 255, 0.78);
 
@@ -131,6 +132,7 @@
 
   --sos-canvas: #0e0c18;
   --sos-surface: rgba(255, 255, 255, 0.07);
+  --sos-surface-solid: #1E1B2D;
   --sos-surface-2: rgba(255, 255, 255, 0.06);
   --sos-border: rgba(255, 255, 255, 0.13);
 

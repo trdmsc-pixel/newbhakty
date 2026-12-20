@@ -52,7 +52,7 @@
   --sos-border: #DCE1D2;
   --sos-text-1: #0B0D08;
   --sos-text-2: #474D40;
-  --sos-text-3: #585F51;
+  --sos-text-3: #4B5244;
   --sos-ink: #0B0D08;
   --sos-ink-text: #D9FF45;
   --sos-primary: #3A6600;
@@ -128,7 +128,7 @@
   --sos-border: #EADCCB;
   --sos-text-1: #1C130B;
   --sos-text-2: #5F5043;
-  --sos-text-3: #6B5B4D;
+  --sos-text-3: #5C4D40;
   --sos-ink: #2B1508;
   --sos-ink-text: #FFE3C2;
   --sos-primary: #B03E08;
@@ -199,7 +199,7 @@
   --sos-border: #D4DFE7;
   --sos-text-1: #09141F;
   --sos-text-2: #475966;
-  --sos-text-3: #526472;
+  --sos-text-3: #475968;
   --sos-ink: #0A1D31;
   --sos-ink-text: #A5EBFF;
   --sos-primary: #0A6889;
@@ -599,3 +599,9 @@
 /* ---------- High-contrast label token: near-black on light themes, white on dark ---------- */
 .studio-os-root { --sos-text-hc: color-mix(in srgb, var(--sos-text-1) 94%, #000); }
 .studio-os-root.studio-os-dark { --sos-text-hc: #FFFFFF; }
+
+/* Light themes: quiet metadata never drops below 4.5:1 — counts/badges that used opacity get a solid token instead. */
+.studio-os-root:not(.studio-os-dark) { --sos-text-quiet: color-mix(in srgb, var(--sos-text-2) 82%, var(--sos-text-3)); }
+.studio-os-root.studio-os-dark { --sos-text-quiet: var(--sos-text-3); }
+.studio-os-root:not(.studio-os-dark) .sos-tabular.opacity-70,
+.studio-os-root:not(.studio-os-dark) .sos-tabular.opacity-75 { opacity: 1; }
