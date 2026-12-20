@@ -735,3 +735,39 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
   .sos-ws-stage-side { width: 100%; justify-content: space-between; }
   .sos-ws-stage-bar { padding-top: 6px; }
 }
+/* Stage without a provider percentage: the stage name takes the number's place, the bar glides. */
+.sos-ws-gen-pct.is-stage { font-size: clamp(24px, 4.6vw, 42px); letter-spacing: -0.02em; }
+.sos-ws-gen-bar.is-indet > i { right: auto; width: 34%; transition: none; animation: ws-indet 1.6s cubic-bezier(.45, 0, .2, 1) infinite; }
+@keyframes ws-indet { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(300%, 0, 0); } }
+.sos-ws-gen-steps > span.is-skip { display: none; }
+@media (prefers-reduced-motion: reduce) { .sos-ws-gen-bar.is-indet > i { animation-duration: 3.2s; } }
+/* Searchable dropdown: the field stays at the top while the list scrolls under it. */
+.sos-tselect-menu.has-search { padding-top: 0; }
+.sos-tselect-search {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px;
+  margin: 0 -6px 4px; padding: 8px 12px; color: var(--sos-text-3);
+  background: color-mix(in srgb, var(--sos-surface) 96%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--sos-border) 70%, transparent);
+}
+.sos-tselect-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 12.5px; font-weight: 600; color: var(--sos-text-1); }
+.sos-tselect-search input::placeholder { color: var(--sos-text-3); font-weight: 500; }
+.sos-tselect-search:focus-within { color: var(--sos-primary); }
+.sos-tselect-empty { padding: 12px 10px; font-size: 12.5px; font-weight: 600; color: var(--sos-text-3); text-align: center; }
+/* 16px stops phones zooming the page when the field takes focus */
+@media (pointer: coarse) { .sos-tselect-search input { font-size: 16px; } .sos-tselect-search { padding: 10px 12px; } }
+.sos-tselect-search { background: var(--sos-surface); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); border-radius: 16px 16px 0 0; }
+.sos-tselect-search input:focus, .sos-tselect-search input:focus-visible { outline: none !important; box-shadow: none !important; }
+.sos-tselect-search:focus-within { border-bottom-color: color-mix(in srgb, var(--sos-primary-fill) 55%, transparent); }
+/* Same sweep as ws-shine (a 240%-wide gradient moving 140% → -100%), drawn as a transform so it runs on the
+   compositor: offset = p × (W − 2.4W) → from −1.96W to +1.4W, i.e. −81.667% → 58.333% of the 240% box. */
+@keyframes ws-shine-x { from { transform: translate3d(-81.667%, 0, 0); } to { transform: translate3d(58.333%, 0, 0); } }
+.sos-ws-status:is([data-status="generating"], [data-status="processing"])::after,
+.sos-workspace-wide .ws-cta[data-busy="true"]::after { inset: 0 auto 0 0; width: 240%; background-size: 100% 100%; will-change: transform; }
+.sos-ws-status:is([data-status="generating"], [data-status="processing"])::after { animation: ws-shine-x 1.6s linear infinite; }
+.sos-workspace-wide .ws-cta[data-busy="true"]::after { animation: ws-shine-x 1.4s linear infinite; }
+.sos-ws-status:is([data-status="queued"], [data-status="finalizing"]) { animation: ws-status-breathe 1.8s ease-in-out infinite; }
+.sos-ws-status:is([data-status="queued"], [data-status="finalizing"])::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 240%; pointer-events: none; will-change: transform;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .38) 50%, transparent 70%);
+  animation: ws-shine-x 1.6s linear infinite;
+}

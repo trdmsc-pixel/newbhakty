@@ -356,7 +356,7 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
-export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
+const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [adding, setAdding] = useState<RefType | null>(null);
@@ -469,6 +469,8 @@ export const ReferenceTray: React.FC<{ refs: PromptRef[]; model: ModelSpec; onCh
     </div>
   );
 };
+/** Memoised: typing in the prompt doesn't re-render the reference cards. */
+export const ReferenceTray = React.memo(ReferenceTrayImpl);
 
 /* ---------- duration: model-aware, snaps to every second ---------- */
 export const DurationSlider: React.FC<{ value: number; onChange: (n: number) => void; max?: number; min?: number; limit?: number; options?: number[] | null; footer?: React.ReactNode }> = ({ value, onChange, max = 30, min = 1, limit = 30, options, footer }) => {
@@ -530,13 +532,25 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
     if (s) setV((x) => ({ ...x, mcp: s.id }));
   }, [servers]); // eslint-disable-line react-hooks/exhaustive-deps
   const server = servers.find((s) => s.id === v.mcp);
-  const models = modelsFor(server, rows, v.kind);
+  const models = useMemo(() => modelsFor(server, rows, v.kind), [server, rows, v.kind]);
   const { balances: bals, refresh: refreshBal } = useMcpBalances([server?.id]);
   const bal = server ? bals[server.id] : undefined;
   const model: Spec = (models.find((m) => m.id === v.model || m.hf === v.model) || (models.length ? models[0] : modelById(v.model))) as Spec;
   const synced = !!server && rows.some((r) => r.server_id === server.id && r.kind === v.kind);
   const u = refUsage(v.references, model);
-  const mention = (key: string) => set("prompt", `${v.prompt}${v.prompt && !/\s$/.test(v.prompt) ? " " : ""}@${key} `);
+  // Stable callbacks (functional updates) so the memoised reference tray and shelf skip keystrokes.
+  const withMention = (prompt: string, key: string) => `${prompt}${prompt && !/\s$/.test(prompt) ? " " : ""}@${key} `;
+  const mention = useCallback((key: string) => setV((x) => ({ ...x, prompt: withMention(x.prompt, key) })), []);
+  const setRefs = useCallback((r: PromptRef[]) => setV((x) => ({ ...x, references: r })), []);
+  const reorderRefsCb = useCallback((r: PromptRef[], map: Record<string, string>) => setV((x) => ({ ...x, references: r, prompt: remapMentions(x.prompt, map), negative: remapMentions(x.negative, map) })), []);
+  const clearAskRef = useCallback(() => setAskRef(null), []);
+  const addFromShelf = useCallback((it: LibItem) => setV((x) => {
+    const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
+    const ref: PromptRef = { key: nextKey(x.references, type), type, url: it.url, label: mediaName(it).name, source: "studio" };
+    if (type === "image") ref.role = "image_references";
+    return { ...x, references: [...x.references, ref], prompt: withMention(x.prompt, ref.key) };
+  }), []);
+  const usedUrls = useMemo(() => v.references.map((r) => r.url || ""), [v.references]);
   const secs = parseInt(v.duration, 10) || 5;
   const isImg = v.kind === "image";
   // Free mode only exists where the MCP says this model has it; otherwise it's hidden and never sent.
@@ -693,10 +707,11 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
             )}
           </div>
           <div className="grid sm:grid-cols-3 gap-2.5">
-            <ThemedSelect value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model">
+            <ThemedSelect value={model.id} onChange={(e) => { const m = models.find((x) => x.id === e.target.value); if (m) setV((x) => ({ ...x, ...fit(m as Spec, x) })); }} className={inputCls} style={inputStyle} aria-label="Model"
+              searchable searchPlaceholder="Search models…" emptyText="No models found" resetKey={`${v.mcp || ""}|${v.kind}`}>
               {models.map((m) => {
                 const c = creditsFor(m.cps, m.resolutions?.includes(v.resolution) ? v.resolution : m.resolutions?.[0], 1);
-                return <option key={m.id} value={m.id}>{m.label}{m.freeMode ? (m.freeMode === "unlimited" ? " · ∞ Unlimited" : " · ☾ Relax") : ""}{c ? ` · from ${c.rate}${per}` : server ? "" : ` · ${m.via}`}</option>;
+                return <option key={m.id} value={m.id} data-search={`${m.label} ${m.id}`}>{m.label}{m.freeMode ? (m.freeMode === "unlimited" ? " · ∞ Unlimited" : " · ☾ Relax") : ""}{c ? ` · from ${c.rate}${per}` : server ? "" : ` · ${m.via}`}</option>;
               })}
             </ThemedSelect>
             <ThemedSelect value={v.aspect} onChange={(e) => set("aspect", e.target.value)} className={inputCls} style={inputStyle} aria-label="Aspect">
@@ -771,14 +786,8 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
             <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>{priceLine}{refAlerts}</div>
           } />}
 
-        <ReferenceTray compact refs={v.references} model={model} onChange={(r) => set("references", r)} onReorder={(r, map) => setV((x) => ({ ...x, references: r, prompt: remapMentions(x.prompt, map), negative: remapMentions(x.negative, map) }))} onMention={mention} addType={askRef} onAddTypeHandled={() => setAskRef(null)} />
-        <ReferenceShelf items={library} used={v.references.map((r) => r.url || "")} onAdd={(it) => {
-          const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
-          const ref: PromptRef = { key: nextKey(v.references, type), type, url: it.url, label: mediaName(it).name, source: "studio" };
-          if (type === "image") ref.role = "image_references";
-          set("references", [...v.references, ref]);
-          mention(ref.key);
-        }} />
+        <ReferenceTray compact refs={v.references} model={model} onChange={setRefs} onReorder={reorderRefsCb} onMention={mention} addType={askRef} onAddTypeHandled={clearAskRef} />
+        <ReferenceShelf items={library} used={usedUrls} onAdd={addFromShelf} />
 
         <MentionEditor value={v.prompt} onChange={(p) => set("prompt", p)} refs={v.references} autoFocus onRequestRef={(t) => setAskRef(t)}
           placeholder="Describe the shot — subject, action, camera, lens, light, mood. Mention references with @image1, @video1, @audio1…" />

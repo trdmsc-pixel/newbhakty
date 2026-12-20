@@ -68,7 +68,7 @@ const download = (name: string, body: string, type: string) => {
 export interface DeckPrompt {
   id: string; code: string; title: string; kind: "image" | "video"; status: string; tags: string[]; episode?: number | null; revision?: number;
   settings: Record<string, any>; references: PromptRef[]; results: { url: string; at?: string; model?: string; tool?: string; label?: string }[];
-  generation?: { status?: string; server?: string; server_id?: string; started_at?: string; updated_at?: string; percent?: number | null; progress?: string | null; credits_used?: number } | null;
+  generation?: { status?: string; server?: string; server_id?: string; started_at?: string; updated_at?: string; percent?: number | null; percent_live?: boolean; progress?: string | null; credits_used?: number } | null;
   updated_at: string; created_at: string;
 }
 const done = (p: DeckPrompt) => p.status === "generated" || p.status === "approved";
@@ -417,9 +417,9 @@ export const AnalyticsView: React.FC<{
     const all = [...m.values()].reduce((a, b) => a + b, 0) || 1;
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => ({ k, v, pct: Math.round((v / all) * 100) }));
   }, [prompts, servers]);
-  const queue = prompts.filter((p) => p.generation && (["submitting", "queued", "processing"].includes(p.generation.status || "") || (p.generation.status && Date.parse(p.generation.updated_at || "") > Date.now() - 864e5)))
+  const queue = prompts.filter((p) => p.generation && (["submitting", "queued", "processing", "finalizing"].includes(p.generation.status || "") || (p.generation.status && Date.parse(p.generation.updated_at || "") > Date.now() - 864e5)))
     .sort((a, b) => (b.generation?.updated_at || "").localeCompare(a.generation?.updated_at || "")).slice(0, 6);
-  const active = queue.filter((p) => ["submitting", "queued", "processing"].includes(p.generation?.status || "")).length;
+  const active = queue.filter((p) => ["submitting", "queued", "processing", "finalizing"].includes(p.generation?.status || "")).length;
 
   const deadline = project?.hard_deadline || project?.promised_date;
   const days = deadline ? differenceInCalendarDays(parseISO(deadline), new Date()) : null;
@@ -492,7 +492,7 @@ export const AnalyticsView: React.FC<{
               <div className="mt-2 space-y-1">
                 {queue.map((p) => {
                   const g = p.generation!; const st = g.status || "";
-                  const label = st === "completed" ? `Done${g.started_at && g.updated_at ? " " + fmtDur((Date.parse(g.updated_at) - Date.parse(g.started_at)) / 1000) : ""}` : st === "failed" ? "Failed" : st === "processing" ? `Rendering${g.percent != null ? " " + Math.round(g.percent) + "%" : ""}` : "Queued";
+                  const label = st === "completed" ? `Done${g.started_at && g.updated_at ? " " + fmtDur((Date.parse(g.updated_at) - Date.parse(g.started_at)) / 1000) : ""}` : st === "failed" ? "Failed" : st === "processing" ? `Processing${g.percent_live && g.percent != null ? " " + Math.round(g.percent) + "%" : ""}` : st === "finalizing" ? "Finalizing" : "Queued";
                   const col = st === "completed" ? "var(--sos-ok-text)" : st === "failed" ? "var(--sos-danger-text)" : st === "processing" ? "var(--deck-acc-text)" : "var(--sos-text-3)";
                   return (
                     <button key={p.id} type="button" onClick={() => onOpenPrompt(p.id)} className="w-full flex justify-between gap-3 py-1 deck-mono text-[12px] text-left hover:opacity-80">

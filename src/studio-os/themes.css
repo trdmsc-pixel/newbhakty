@@ -505,3 +505,19 @@
 .sos-search-mark { background: color-mix(in srgb, var(--sos-primary-fill) 26%, transparent); color: inherit; border-radius: 4px; padding: 0 1px; }
 .studio-os-root .sos-search input, .studio-os-root .sos-search input:focus, .studio-os-root .sos-search input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
 .studio-os-aura .sos-search-pop { background: color-mix(in srgb, var(--sos-surface) 96%, transparent) !important; }
+
+/* Indeterminate progress: the provider reports stages only — a gliding segment, no invented percentage. */
+.sos-gen-indet {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: inherit;
+  background: var(--sos-grad-x);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent);
+  animation: sos-gen-indet 1.6s cubic-bezier(.45, 0, .2, 1) infinite; will-change: transform;
+}
+@keyframes sos-gen-indet { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(265%, 0, 0); } }
+.sos-gen-pct-stage { font-size: 20px; letter-spacing: -.01em; }
+.sos-gen-ring-indet { transform-origin: 24px 24px; animation: sos-gen-spin 1.3s linear infinite; }
+@keyframes sos-gen-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sos-gen-indet { animation-duration: 3.2s; }
+  .sos-gen-ring-indet { animation: none; }
+}

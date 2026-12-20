@@ -5,9 +5,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
+import { filterOptions, moveHighlight } from "./selectSearch";
 
-type Opt = { value: string; label: React.ReactNode; text: string; disabled?: boolean };
+type Opt = { value: string; label: React.ReactNode; text: string; disabled?: boolean; search?: string };
 
 function optionsOf(children: React.ReactNode): Opt[] {
   const out: Opt[] = [];
@@ -16,7 +17,7 @@ function optionsOf(children: React.ReactNode): Opt[] {
     if (c.type === React.Fragment) { out.push(...optionsOf(c.props.children)); return; }
     if (c.type === "option") {
       const label = c.props.children;
-      out.push({ value: String(c.props.value ?? (typeof label === "string" ? label : "")), label, text: React.Children.toArray(label).join(""), disabled: c.props.disabled });
+      out.push({ value: String(c.props.value ?? (typeof label === "string" ? label : "")), label, text: React.Children.toArray(label).join(""), disabled: c.props.disabled, search: c.props["data-search"] });
     } else if (c.type === "optgroup") out.push(...optionsOf(c.props.children));
   });
   return out;
@@ -35,16 +36,27 @@ export interface ThemedSelectProps {
   display?: (label: React.ReactNode, value: string) => React.ReactNode;
   /** Hide the trigger's chevron (when the caller draws its own). */
   bare?: boolean;
+  /** A sticky search field at the top of the menu (matches each option's data-search, else its text, and its value). */
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  /** Changing this clears the search (e.g. the connector or prompt type changed). */
+  resetKey?: string;
 }
 
-export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, children, className = "", style, disabled, title, display, bare, ...rest }) => {
+export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, children, className = "", style, disabled, title, display, bare, searchable, searchPlaceholder = "Search…", emptyText = "No results", resetKey, ...rest }) => {
   const opts = optionsOf(children);
+  const [q, setQ] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  // What the menu lists: everything, or what matches the search. The chosen value never changes because of a search.
+  const shown = searchable && q ? filterOptions(opts, q).map((x) => x.opt) : opts;
   const v = value == null ? "" : String(value);
   const cur = opts.find((o) => o.value === v) || opts[0];
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean; maxH: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const listId = React.useId().replace(/:/g, "");
   const list = useRef<HTMLDivElement>(null);
 
   const place = useCallback(() => {
@@ -65,18 +77,27 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, chi
     window.addEventListener("resize", re); window.addEventListener("scroll", re, true);
     return () => { document.removeEventListener("pointerdown", close, true); window.removeEventListener("resize", re); window.removeEventListener("scroll", re, true); };
   }, [open, place]);
-  useEffect(() => { if (open) { const i = Math.max(0, opts.findIndex((o) => o.value === v)); setHi(i); requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" })); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (open) {
+      const i = Math.max(0, opts.findIndex((o) => o.value === v)); setHi(i);
+      requestAnimationFrame(() => { list.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" }); if (searchable) searchRef.current?.focus({ preventScroll: true }); });
+    } else setQ("");
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setQ(""); }, [resetKey]);
+  const scrollTo = (n: number) => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-i="${n}"]`)?.scrollIntoView({ block: "nearest" }));
+  const onSearch = (text: string) => { setQ(text); setHi(0); if (list.current) list.current.scrollTop = 0; };
 
   const pick = (o: Opt) => { if (o.disabled) return; setOpen(false); if (o.value !== v) onChange({ target: { value: o.value } }); btn.current?.focus(); };
   const onKey = (e: React.KeyboardEvent) => {
     if (disabled) return;
+    const typing = e.currentTarget === searchRef.current;
     if (!open && ["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); setOpen(true); return; }
     if (!open) return;
-    if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setHi((h) => { const n = (h + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length; list.current?.querySelector<HTMLElement>(`[data-i="${n}"]`)?.scrollIntoView({ block: "nearest" }); return n; });
-    } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (opts[hi]) pick(opts[hi]); }
+      setHi((h) => { const n = moveHighlight(h, shown.length, e.key === "ArrowDown" ? 1 : -1); scrollTo(n); return n; });
+    } else if (e.key === "Enter" || (e.key === " " && !typing)) { e.preventDefault(); if (shown[hi]) pick(shown[hi]); }
     else if (e.key === "Tab") setOpen(false);
   };
 
@@ -97,17 +118,28 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, chi
       {host && createPortal(
         <AnimatePresence>
           {open && pos && (
-            <motion.div ref={list} role="listbox" aria-label={rest["aria-label"]} className="sos-tselect-menu"
+            <motion.div ref={list} role={searchable ? undefined : "listbox"} aria-label={rest["aria-label"]} className={`sos-tselect-menu${searchable ? " has-search" : ""}`}
               initial={{ opacity: 0, y: pos.up ? 6 : -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               style={{ position: "fixed", left: pos.left, width: pos.width, maxHeight: pos.maxH, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }), transformOrigin: pos.up ? "bottom" : "top" }}>
-              {opts.map((o, i) => (
-                <button key={o.value + i} type="button" role="option" aria-selected={o.value === v} data-i={i} disabled={o.disabled}
-                  onMouseEnter={() => setHi(i)} onClick={() => pick(o)} className={`sos-tselect-opt${i === hi ? " is-hi" : ""}`}>
-                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                  {o.value === v && <Check className="w-3.5 h-3.5 shrink-0" />}
-                </button>
-              ))}
+              {searchable && (
+                <div className="sos-tselect-search">
+                  <Search className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                  <input ref={searchRef} type="text" value={q} onChange={(e) => onSearch(e.target.value)} onKeyDown={onKey} placeholder={searchPlaceholder}
+                    role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={`${listId}-list`} aria-label={searchPlaceholder.replace(/…$/, "")}
+                    aria-activedescendant={shown[hi] ? `${listId}-${hi}` : undefined} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="go" />
+                </div>
+              )}
+              <div id={`${listId}-list`} role={searchable ? "listbox" : undefined} aria-label={searchable ? rest["aria-label"] : undefined}>
+                {shown.map((o, i) => (
+                  <button key={o.value + i} id={`${listId}-${i}`} type="button" role="option" aria-selected={o.value === v} data-i={i} disabled={o.disabled} tabIndex={searchable ? -1 : undefined}
+                    onMouseEnter={() => setHi(i)} onClick={() => pick(o)} className={`sos-tselect-opt${i === hi ? " is-hi" : ""}`}>
+                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                    {o.value === v && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                ))}
+                {searchable && !shown.length && <p className="sos-tselect-empty" role="status">{emptyText}</p>}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>,

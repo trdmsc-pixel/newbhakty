@@ -4,53 +4,45 @@
  * otherwise eases an estimate from elapsed time so the bar never sits still or runs backwards.
  * Everything animates with transform/opacity only (GPU-light, 60/120 fps).
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, animate, type MotionValue } from "motion/react";
 import { Check } from "lucide-react";
 
-export type GenLike = { status: string; started_at?: string; updated_at?: string; percent?: number | null; percent_live?: boolean };
+import { genView, type GenLike, type GenView } from "../prompts/genProgress";
+export type { GenLike } from "../prompts/genProgress";
 
-const TAU = { video: 75, image: 20 } as const; // seconds to ~63% of the estimate curve
-
-/** Current progress (0–100), whether it is the MCP's real number, and elapsed seconds. */
-export function useGenPercent(gen: GenLike | null, kind: "video" | "image" = "video") {
+/**
+ * What the preview shows: the stage the provider reported, its real percentage if it sent one (else null →
+ * indeterminate bar), and elapsed time. `resultReady` = the new file is saved and in the preview.
+ * The clock ticks once a second while a run is active and the tab is visible.
+ */
+export function useGenView(gen: (GenLike & { started_at?: string | null }) | null, resultReady = false): GenView & { secs: number; real: boolean } {
+  const view = genView(gen, resultReady);
+  const active = !!view?.active;
   const [now, setNow] = useState(() => Date.now());
-  const live = !!gen && /^(submitting|queued|processing)$/.test(gen.status);
   useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
+    if (!active) return;
+    setNow(Date.now());
+    const t = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     return () => clearInterval(t);
-  }, [live]);
-  const floor = useRef(0);
-  const startedKey = gen?.started_at || "";
-  const lastKey = useRef(startedKey);
-  if (lastKey.current !== startedKey) { lastKey.current = startedKey; floor.current = 0; }
-  if (!gen) return { pct: 0, real: false, secs: 0 };
-  const started = gen.started_at ? new Date(gen.started_at).getTime() : now;
-  const secs = Math.max(0, ((live ? now : new Date(gen.updated_at || now).getTime()) - started) / 1000);
-  if (gen.status === "completed") { floor.current = 100; return { pct: 100, real: true, secs }; }
-  if (gen.status === "failed") return { pct: floor.current, real: false, secs };
-  const real = gen.percent_live && gen.percent != null;
-  let pct: number;
-  if (real) pct = Number(gen.percent);
-  else {
-    const est = 3 + 91 * (1 - Math.exp(-secs / TAU[kind]));
-    pct = gen.status === "submitting" ? Math.min(est, 8) : gen.status === "queued" ? Math.min(est, 18) : est;
-  }
-  pct = Math.max(floor.current, Math.min(99, pct));
-  floor.current = pct;
-  return { pct, real: !!real, secs };
+  }, [active]);
+  if (!gen || !view) return { stage: "queued", pct: null, label: "", active: false, secs: 0, real: false };
+  const started = gen.started_at ? Date.parse(gen.started_at) : NaN;
+  const end = active ? now : gen.updated_at ? Date.parse(gen.updated_at) : now;
+  const secs = Number.isFinite(started) ? Math.max(0, (end - started) / 1000) : 0;
+  return { ...view, secs, real: view.pct != null && view.stage !== "complete" };
 }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** The animated percentage, ring and liquid bar. */
-export const GenMeter: React.FC<{ pct: number; real: boolean; done?: boolean; failed?: boolean; label: string; sub?: React.ReactNode; secs: number; steps?: { label: string; on: boolean; done: boolean }[] }> = ({ pct, real, done, failed, label, sub, secs, steps }) => {
+export const GenMeter: React.FC<{ pct: number | null; real: boolean; done?: boolean; failed?: boolean; label: string; sub?: React.ReactNode; secs: number; steps?: { label: string; on: boolean; done: boolean }[] }> = ({ pct, real, done, failed, label, sub, secs, steps }) => {
   const reduce = useReducedMotion();
-  const target = useMotionValue(pct);
+  const indet = pct == null && !done && !failed;
+  const target = useMotionValue(pct ?? (done ? 100 : 0));
   // Soft overshoot gives the "jelly" settle each time a new number arrives.
   const v: MotionValue<number> = useSpring(target as MotionValue<number>, reduce ? { stiffness: 1000, damping: 100 } : { stiffness: 90, damping: 13, mass: 0.9 });
-  useEffect(() => { target.set(pct); }, [pct, target]);
+  useEffect(() => { target.set(pct ?? (done ? 100 : 0)); }, [pct, done, target]);
   const text = useTransform(v, (x) => `${Math.max(0, Math.min(100, Math.round(x)))}`);
   const scaleX = useTransform(v, (x) => Math.max(0.02, Math.min(1, x / 100)));
   const headX = useTransform(v, (x) => `${Math.max(2, Math.min(100, x))}%`);
@@ -73,7 +65,7 @@ export const GenMeter: React.FC<{ pct: number; real: boolean; done?: boolean; fa
               </linearGradient>
             </defs>
             <circle cx="24" cy="24" r={R} fill="none" stroke="var(--sos-border)" strokeWidth="4" />
-            <motion.circle cx="24" cy="24" r={R} fill="none" stroke={failed ? "var(--sos-danger-text)" : "url(#sosGenGrad)"} strokeWidth="4" strokeLinecap="round" strokeDasharray={C} style={{ strokeDashoffset: dash }} />
+            <motion.circle cx="24" cy="24" r={R} fill="none" stroke={failed ? "var(--sos-danger-text)" : "url(#sosGenGrad)"} strokeWidth="4" strokeLinecap="round" strokeDasharray={C} style={{ strokeDashoffset: indet ? C * 0.72 : dash }} className={indet ? "sos-gen-ring-indet" : undefined} />
           </svg>
           <span className="absolute inset-0 grid place-items-center">
             {done ? (
@@ -85,19 +77,21 @@ export const GenMeter: React.FC<{ pct: number; real: boolean; done?: boolean; fa
         </motion.div>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className="sos-gen-pct sos-tabular" aria-live="polite"><motion.span>{text}</motion.span><span className="sos-gen-pct-sign">%</span></span>
-            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: real ? "color-mix(in srgb, var(--sos-primary-fill) 16%, transparent)" : "var(--sos-surface)", color: real ? "var(--sos-primary)" : "var(--sos-text-3)" }} title={real ? "Reported live by the MCP" : "The MCP doesn't report a percentage — estimated from typical run time"}>
-              {done ? "done" : real ? "live" : "est."}
+            {indet
+              ? <span className="sos-gen-pct sos-gen-pct-stage" aria-live="polite">{label}</span>
+              : <span className="sos-gen-pct sos-tabular" aria-live="polite"><motion.span>{text}</motion.span><span className="sos-gen-pct-sign">%</span></span>}
+            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: real ? "color-mix(in srgb, var(--sos-primary-fill) 16%, transparent)" : "var(--sos-surface)", color: real ? "var(--sos-primary)" : "var(--sos-text-3)" }} title={real ? "Reported live by the MCP" : "This provider reports stages, not a percentage"}>
+              {done ? "done" : real ? "live" : "live stage"}
             </span>
             <span className="ml-auto text-[11.5px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{fmt(secs)}</span>
           </div>
-          <p className="text-[12.5px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{label}{sub}</p>
+          <p className="text-[12.5px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{indet ? null : label}{sub}</p>
         </div>
       </div>
-      <div className="sos-gen-track" aria-hidden>
-        <motion.div className="sos-gen-fill" style={{ scaleX }} />
+      <div className={`sos-gen-track${indet ? " is-indet" : ""}`} aria-hidden>
+        {indet ? <span className="sos-gen-indet" /> : <motion.div className="sos-gen-fill" style={{ scaleX }} />}
         {!done && !failed && !reduce && <span className="sos-gen-sheen" />}
-        {!done && !failed && <motion.span className="sos-gen-headwrap" style={{ x: headX }}><span className="sos-gen-head" /></motion.span>}
+        {!done && !failed && !indet && <motion.span className="sos-gen-headwrap" style={{ x: headX }}><span className="sos-gen-head" /></motion.span>}
       </div>
       {steps && (
         <div className="mt-2 flex items-center gap-3 overflow-x-auto" style={{ scrollbarWidth: "none" }}>

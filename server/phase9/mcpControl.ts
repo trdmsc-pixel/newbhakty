@@ -61,7 +61,7 @@ async function preview(sb: SupabaseClient, p: any) {
   const { data: servers } = await sb.from('studio_mcp_servers').select('id,name,enabled');
   const s = p.settings || {};
   const server = (servers || []).find((x: any) => x.id === s.mcp) || (servers || []).find((x: any) => p.tool !== 'any' && x.name.toLowerCase().includes(p.tool)) || null;
-  const running = p.generation && /^(queued|processing|submitting)$/.test(p.generation.status);
+  const running = p.generation && /^(queued|processing|submitting|finalizing)$/.test(p.generation.status);
   return {
     prompt: p.code, title: p.title, kind: p.kind, status: p.status,
     generation_mcp: server?.name || 'none picked — set settings.mcp with update_prompt first',

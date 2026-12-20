@@ -370,7 +370,7 @@ export const MediaTab: React.FC<{ items: LibItem[]; onUpdate: (it: LibItem, patc
 };
 
 /** Composer shelf: add generated media (references first) to the prompt as @image / @video. */
-export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd: (it: LibItem) => void }> = ({ items, used, onAdd }) => {
+const ReferenceShelfImpl: React.FC<{ items: LibItem[]; used: string[]; onAdd: (it: LibItem) => void }> = ({ items, used, onAdd }) => {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const sorted = [...items].sort((a, b) => Number(!!b.ref) - Number(!!a.ref));
@@ -402,6 +402,7 @@ export const ReferenceShelf: React.FC<{ items: LibItem[]; used: string[]; onAdd:
     </div>
   );
 };
+export const ReferenceShelf = React.memo(ReferenceShelfImpl);
 
 /* ---------- smart media names + a themed picker for swapping / adding references ---------- */
 const KIND_TAG: Record<string, string> = { CHAR: "Character", LOC: "Location", PROP: "Prop", STYLE: "Style", FX: "Effect", BG: "Background", SET: "Set" };

@@ -14,6 +14,7 @@ import type { Express, Request, Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { mcpCall } from "./mcpAuth.js";
+import { summarizeJobs } from "./genStatus.js";
 import { balanceOf, creditTotal, refWarnings } from "./mcpModels.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
 
@@ -268,8 +269,6 @@ export function refPlan(t: any, refs: PromptRef[] = []) {
   };
 }
 
-const DONE = /^(completed|succeeded|success|done|finished)$/;
-const FAIL = /^(failed|error|nsfw|ip_detected|cancel+ed|rejected)$/;
 
 async function findServer(sb: any, p: any) {
   const { data: servers } = await sb.from("studio_mcp_servers").select("id,name,url").eq("enabled", true).eq("purpose", "generate").order("position");
@@ -296,19 +295,24 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!sb) return res.status(503).json({ error: "Not configured." });
     const { data: p } = await sb.from("studio_prompts").select("*").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
     if (!p) return res.status(404).json({ error: "Prompt not found." });
-    if (p.generation && /^(queued|processing|submitting)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000)
+    if (p.generation && /^(queued|processing|submitting|finalizing)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000)
       return res.status(409).json({ error: "Already generating." });
     const server = await findServer(sb, p);
     if (!server) return res.status(400).json({ error: "Pick an MCP for this prompt first." });
     const stamp = () => new Date().toISOString();
+    // This run's start, kept on every write of it. (Reading it from the row fetched before the run began
+    // dropped it: every later write put back the previous run's value — usually none — so the preview had
+    // no start time, counted 0 s elapsed and sat at its first estimate, 3%, until completion.)
+    let runStart: string | undefined;
     const setGen = (g: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: p.settings?.model || null, quality: p.settings?.resolution || null, free: !!p.settings?.free, started_at: p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
+      sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: p.settings?.model || null, quality: p.settings?.resolution || null, free: !!p.settings?.free, started_at: runStart || p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
     const fail = async (msg: string, status = 502) => { await setGen({ status: "failed", error: msg }); return res.status(status).json({ error: msg }); };
 
     try {
       const isHf = /higgsfield/i.test(server.name + server.url);
       let refs: PromptRef[] = Array.isArray(p.references) ? p.references : [];
-      await setGen({ status: "submitting", started_at: stamp(), job_ids: [], previews: [] });
+      runStart = stamp();
+      await setGen({ status: "submitting", started_at: runStart, job_ids: [], previews: [], percent: null, percent_live: false, finalizing_since: null });
       // Balance before submitting — the difference after completion is the real cost, learned per model for estimates.
       const { balance: balance_before, tool: balance_tool } = await balanceOf(server.id).catch(() => ({ balance: null, tool: null }));
 
@@ -519,7 +523,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         const conversationId = String(req.body?.conversation_id || "");
         const cap = Math.max(0, Math.floor(Number(req.body?.max_credits) || 0));
         if (!conversationId || !cap) return res.status(400).json({ error: "Confirm Kiryu's plan and its price first." });
-        if (p.generation && /^(queued|processing|submitting)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000) return res.status(409).json({ error: "Already generating." });
+        if (p.generation && /^(queued|processing|submitting|finalizing)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000) return res.status(409).json({ error: "Already generating." });
         const stamp = () => new Date().toISOString();
         const { balance: balance_before, tool: balance_tool } = await balanceOf(server.id).catch(() => ({ balance: null, tool: null }));
         await sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: s.model || null, quality: s.resolution || null, status: "submitting", started_at: stamp(), updated_at: stamp(), job_ids: [], previews: [], phase: "kiryu", conversation_id: conversationId } }).eq("id", p.id);
@@ -728,7 +732,7 @@ export function registerPromptGenerateRoutes(app: Express) {
       }
     }
     if (!p || !g?.job_ids?.length) return res.json({ generation: g || null });
-    if (!/^(queued|processing|submitting)$/.test(g.status)) return res.json({ generation: g });
+    if (!/^(queued|processing|submitting|finalizing)$/.test(g.status)) return res.json({ generation: g });
     try {
       if (/descript/i.test(g.server || "")) {
         const out = await mcpCall(g.server_id, "wait_for_job", { job_id: g.job_ids[0], wait_seconds: 0 });
@@ -797,13 +801,9 @@ export function registerPromptGenerateRoutes(app: Express) {
         jobs = parseJobs(out, g.job_ids);
       }
       const previews = [...new Set([...(g.previews || []), ...jobs.flatMap((j) => j.urls)])].slice(0, 12);
-      const allDone = jobs.length > 0 && jobs.every((j) => DONE.test(j.status) || FAIL.test(j.status));
-      const anyOk = jobs.some((j) => DONE.test(j.status));
-      const status = allDone ? (anyOk ? "completed" : "failed") : jobs.some((j) => /process|running|generat|progress/.test(j.status)) ? "processing" : g.status === "submitting" ? "queued" : g.status;
-      const known = jobs.map((j) => (DONE.test(j.status) ? 100 : j.pct)).filter((x): x is number => x != null);
-      const live = known.length > 0 && jobs.some((j) => j.pct != null);
-      const percent = status === "completed" ? 100 : live ? Math.max(g.percent || 0, Math.round(known.reduce((a, b) => a + b, 0) / jobs.length)) : g.percent ?? null;
-      const next = { ...g, status, previews, jobs, percent, percent_live: live || !!g.percent_live, error: allDone && !anyOk ? jobs.map((j) => j.error).filter(Boolean).join("; ") || "Generation failed." : null, updated_at: new Date().toISOString() };
+      const sum = summarizeJobs(g, jobs, previews.length);
+      const status = sum.status;
+      const next = { ...g, status, previews, jobs, percent: sum.percent, percent_live: sum.percent_live, error: sum.error, finalizing_since: sum.finalizing_since ?? null, updated_at: new Date().toISOString() };
       const update: Record<string, unknown> = { generation: next };
       if (status === "completed" && /kreator|runway/i.test(g.server || "")) {
         const kept = await Promise.all(previews.map((u) => mirrorRef(sb, u, p.project_id, p.kind === "image" ? "image" : "video").catch(() => u)));
@@ -839,7 +839,13 @@ export function registerPromptGenerateRoutes(app: Express) {
         const meta = { tool: g.server || undefined, model: g.model_id || g.params?.model || undefined, ...((next as any).credits_used != null ? { credits: (next as any).credits_used } : {}) };
         update.results = [...(p.results || []), ...add.map((r: any) => ({ ...r, ...meta }))].slice(-24);
       } else if (status === "failed") update.status = "ready";
-      await sb.from("studio_prompts").update(update).eq("id", p.id);
+      let q = sb.from("studio_prompts").update(update).eq("id", p.id);
+      if (g.updated_at) q = q.eq("generation->>updated_at", g.updated_at);
+      const { data: wrote } = await q.select("id");
+      if (g.updated_at && !wrote?.length) {
+        const { data: cur } = await sb.from("studio_prompts").select("generation,results").eq("id", p.id).maybeSingle();
+        return res.json({ generation: cur?.generation || null, results: cur?.generation?.status === "completed" ? cur?.results : undefined, superseded: true });
+      }
       res.json({ generation: next, results: (update.results as any) || undefined });
     } catch (e: any) {
       res.status(e.status || 502).json({ error: e.message || "Couldn't read status.", generation: g });

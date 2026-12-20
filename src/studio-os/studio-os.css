@@ -754,3 +754,6 @@
     max-inline-size: min(76%, calc(100% - 2.375rem), 38rem);
   }
 }
+/* The skeleton band can't show through an inline background shorthand (it replaces the 200% gradient),
+   so don't run it there: same pixels, no per-frame style recalc and repaint on every pill button. */
+.sos-shimmer[style*="background:"] { animation: none; }

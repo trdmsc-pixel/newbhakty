@@ -32,7 +32,8 @@ import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type 
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptPanel, useScript } from "../components/ScriptPanel";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
-import { GenMeter, useGenPercent } from "../components/GenProgress";
+import { GenMeter, useGenView } from "../components/GenProgress";
+import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
 import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, aiOf, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
@@ -44,7 +45,7 @@ import { useTheme } from "../aura";
 import { isVideoUrl } from "../components/MediaLibrary";
 
 /* ---------- data ---------- */
-type GenStatus = "submitting" | "queued" | "processing" | "completed" | "failed";
+type GenStatus = "submitting" | "queued" | "processing" | "finalizing" | "completed" | "failed";
 interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number; project_url?: string | null; share_url?: string | null; progress?: string | null; percent?: number | null; percent_live?: boolean }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
@@ -94,22 +95,27 @@ const STATUS: Record<PStatus, { label: string; bg: string; fg: string }> = {
   approved: { label: "Approved", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)" },
 };
 /** What the status chip shows: the live generation first, then what the prompt has (a result means Generated). */
-type ShownStatus = PStatus | "processing" | "failed";
-const STATUS_SHOWN: Record<"processing" | "failed", { label: string; bg: string; fg: string }> = {
-  processing: { label: "Processing", bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface))", fg: "color-mix(in srgb, var(--sos-accent-2) 70%, var(--sos-text-1))" },
+type ShownStatus = PStatus | "queued" | "processing" | "finalizing" | "failed";
+const RUNNING_CHIP = { bg: "color-mix(in srgb, var(--sos-accent-2) 14%, var(--sos-surface))", fg: "color-mix(in srgb, var(--sos-accent-2) 70%, var(--sos-text-1))" };
+const STATUS_SHOWN: Record<"queued" | "processing" | "finalizing" | "failed", { label: string; bg: string; fg: string }> = {
+  queued: { label: "Queued", ...RUNNING_CHIP },
+  processing: { label: "Processing", ...RUNNING_CHIP },
+  finalizing: { label: "Finalizing", ...RUNNING_CHIP },
   failed: { label: "Failed", bg: "var(--sos-danger-bg)", fg: "var(--sos-danger-text)" },
 };
 function shownStatus(p: { status: PStatus; results?: unknown[] | null; generation?: Generation | null }, gen?: Generation | null): ShownStatus {
   if (p.status === "approved") return "approved";
   const g = gen === undefined ? p.generation : gen;
   if (g?.status === "submitting") return "generating";
-  if (g?.status === "queued" || g?.status === "processing") return "processing";
+  if (g?.status === "queued") return "queued";
+  if (g?.status === "processing") return "processing";
+  if (g?.status === "finalizing") return "finalizing";
   if (g?.status === "failed") return "failed";
   if (p.status === "generating") return "generating";
   if ((p.results || []).length > 0 || p.status === "generated") return "generated";
   return p.status === "draft" ? "draft" : "ready";
 }
-const statusView = (v: ShownStatus) => (v === "processing" || v === "failed" ? STATUS_SHOWN[v] : STATUS[v] || STATUS.ready);
+const statusView = (v: ShownStatus) => (v === "queued" || v === "processing" || v === "finalizing" || v === "failed" ? STATUS_SHOWN[v] : STATUS[v] || STATUS.ready);
 const STATUS_ORDER: PStatus[] = ["draft", "ready", "generating", "generated", "approved"];
 const PRIORITY: Record<string, { label: string; color: string }> = {
   urgent: { label: "Urgent", color: "#E5484D" }, high: { label: "High", color: "#F59E0B" },
@@ -1305,16 +1311,15 @@ const PromptCard: React.FC<{
   const [addErr, setAddErr] = useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const [gen, setGenRaw] = useState<Generation | null>(p.generation || null);
-  // While a new run starts, the DB (and realtime) can still hand back the previous run for a moment —
-  // ignore that so the live meter never blinks out between "Generate" and the first real status.
-  const stale = React.useRef<string | null>(null);
+  // Statuses arrive from three places (the poll, realtime, the list re-sync) and can land out of order.
+  // Keep only newer news about this run, and nothing about the previous run once a new one has started.
+  const prevRun = React.useRef<Generation | null>(null);
   const take = useCallback((g: Generation | null | undefined) => {
     if (!g) return;
-    if (stale.current && g.started_at === stale.current) return;
-    setGenRaw(g);
+    setGenRaw((cur) => (acceptGen(cur, g, prevRun.current) ? g : cur));
   }, []);
   useEffect(() => { take(p.generation); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const live = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const live = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
   const poll = useCallback(async () => {
     const r = await studioApi<{ generation: Generation | null; results?: MediaResult[] }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
     take(r.generation);
@@ -1336,11 +1341,14 @@ const PromptCard: React.FC<{
       if (!document.hidden) { try { await poll(); } catch { /* keep polling */ } }
       if (!stop) t = setTimeout(tick, 2500);
     };
+    // Back on the tab: fetch the latest status at once instead of waiting for the next tick.
+    const onVis = () => { if (!document.hidden && !stop) { clearTimeout(t); tick(); } };
+    document.addEventListener("visibilitychange", onVis);
     tick();
-    return () => { stop = true; clearTimeout(t); };
+    return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", onVis); };
   }, [live, poll]);
   const start = async (kiryu?: { conversation_id: string; max_credits: number }) => {
-    stale.current = gen?.started_at || p.generation?.started_at || null;
+    prevRun.current = gen || p.generation || null;
     setGenRaw({ server_id: gen?.server_id || "", server: gen?.server || "", params: gen?.params, status: "submitting", started_at: new Date().toISOString(), previews: [], percent: 0, percent_live: false });
     try {
       if (kiryu) await studioApi("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "run", ...kiryu } });
@@ -1396,7 +1404,7 @@ const PromptCard: React.FC<{
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "swap"; key: string } | null>(null);
   const mine = useMemo(() => library.filter((it) => it.promptId === p.id).sort((a, b) => a.index - b.index), [library, p.id]);
   // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
-  const genLive = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
+  const genLive = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
   const startCount = React.useRef<number | null>(null);
   const [waitDone, setWaitDone] = useState(false);
   const [reveal, setReveal] = useState(false);
@@ -1404,18 +1412,22 @@ const PromptCard: React.FC<{
     if (genLive) { if (startCount.current == null) startCount.current = mine.length; setWaitDone(false); return; }
     if (startCount.current == null) return;
     if (gen?.status !== "completed") { startCount.current = null; return; }
-    const t = setTimeout(() => { startCount.current = null; setWaitDone(true); }, 20000);
+    // The poll that reports "completed" also saves the file, so it lands within moments; give up after a minute.
+    const t = setTimeout(() => { startCount.current = null; setWaitDone(true); }, 60000);
     return () => clearTimeout(t);
   }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const landed = startCount.current != null && gen?.status === "completed" && mine.length > startCount.current;
+  // The file is saved and in the preview: show Complete · 100% for a beat, then reveal the result.
+  const [hold, setHold] = useState(false);
+  const holdTimers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => holdTimers.current.forEach(clearTimeout), []);
   useEffect(() => {
     if (!landed) return;
     startCount.current = null;
-    setReveal(true);
-    const t = setTimeout(() => setReveal(false), 1600);
-    return () => clearTimeout(t);
+    setHold(true);
+    holdTimers.current.push(setTimeout(() => { setHold(false); setReveal(true); }, 900), setTimeout(() => setReveal(false), 2500));
   }, [landed]);
-  const genShow = genLive || (gen?.status === "completed" && startCount.current != null && !landed && !waitDone);
+  const genShow = genLive || hold || (gen?.status === "completed" && startCount.current != null && !landed && !waitDone);
   if (editing) {
     return (
       <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
@@ -1513,7 +1525,7 @@ const PromptCard: React.FC<{
 
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
-      {genShow && gen && <GenStage gen={gen} kind={p.kind === "image" ? "image" : "video"} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+      {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
           stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
@@ -1644,8 +1656,8 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
   const m = models.find((x) => x.id === p.settings?.model || x.hf === p.settings?.model);
   const secs = parseInt(String(p.settings?.duration || ""), 10) || 5;
   const table = m ? creditsFor(m.cps, p.settings?.resolution, p.kind === "image" ? 1 : secs) : null;
-  const busy = !!gen && ["submitting", "queued", "processing"].includes(gen.status);
-  const { pct: busyPct } = useGenPercent(busy ? gen : null, p.kind === "image" ? "image" : "video");
+  const busy = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
+  const { pct: busyPct, label: busyLabel } = useGenView(busy ? gen : null, false);
   // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
   const [exact, setExact] = useState<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] } | null>(null);
   useEffect(() => {
@@ -1714,7 +1726,7 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
     {kiryuBtn}
     <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || !server} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
-      {busy ? <span className="sos-tabular">Generating {Math.round(busyPct)}%</span> : `Generate${server ? ` on ${server.name}` : ""}`}
+      {busy ? <span className="sos-tabular">{busyPct != null ? `Generating ${Math.round(busyPct)}%` : `${busyLabel}…`}</span> : `Generate${server ? ` on ${server.name}` : ""}`}
       {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
       {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
@@ -1723,16 +1735,18 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; onStart: 
 };
 
 /** The live run, playing inside the stage where the result will appear: fluid glow, light sweep, live progress. */
-const GenStage: React.FC<{ gen: Generation; kind: "video" | "image"; aspect?: string; poster?: LibItem | null; onCheck?: () => void }> = ({ gen, kind, aspect, poster, onCheck }) => {
-  const { pct, real, secs } = useGenPercent(gen, kind);
-  const idx = GEN_STEPS.findIndex((x) => x.id === gen.status);
-  const done = gen.status === "completed";
+const GenStage: React.FC<{ gen: Generation; ready: boolean; aspect?: string; poster?: LibItem | null; onCheck?: () => void }> = ({ gen, ready, aspect, poster, onCheck }) => {
+  const { stage, pct, label, real, secs } = useGenView(gen, ready);
+  const done = stage === "complete";
+  const at = STAGES.indexOf(stage === "sending" ? "queued" : stage);
   const preview = (gen.previews || []).find((u) => !isVideoUrl(u)) || (poster && !isVideoUrl(poster.url, poster.kind) ? poster.thumb || poster.url : undefined);
-  const label = done ? "Bringing it in" : gen.progress || GEN_STEPS[idx]?.label || "Working";
   const m = Math.floor(secs / 60), sec = String(Math.floor(secs % 60)).padStart(2, "0");
+  // A finished job whose file is already here never passes through Finalizing; only show that step when it happens.
+  const sawFinal = React.useRef(false);
+  if (stage === "finalizing") sawFinal.current = true;
   return (
     <div className="sos-ws-stage-wrap">
-      <div className={`sos-ws-genstage${done ? " is-done" : ""}`} style={{ aspectRatio: aspectCss(aspect), ["--ws-ar-n" as any]: aspectNum(aspect) }} role="status" aria-live="polite" aria-label={`${label} ${Math.round(pct)}%`}>
+      <div className={`sos-ws-genstage${done ? " is-done" : ""}`} style={{ aspectRatio: aspectCss(aspect), ["--ws-ar-n" as any]: aspectNum(aspect) }} role="status" aria-live="polite" aria-label={pct != null ? `${label} ${Math.round(pct)}%` : label}>
         {preview && <img src={preview} alt="" aria-hidden className="sos-ws-genstage-ghost" />}
         <span aria-hidden className="sos-ws-gen-blob b1" />
         <span aria-hidden className="sos-ws-gen-blob b2" />
@@ -1740,29 +1754,42 @@ const GenStage: React.FC<{ gen: Generation; kind: "video" | "image"; aspect?: st
         <span aria-hidden className="sos-ws-gen-sweep" />
         <span aria-hidden className="sos-ws-gen-grain" />
         <div className="sos-ws-gen-center">
-          <span className="sos-ws-gen-pct sos-tabular">{Math.round(pct)}<small>%</small></span>
-          <span className="sos-ws-gen-label">{label}{real ? <em> · live</em> : null}</span>
+          {pct != null
+            ? <><StagePct value={pct} /><span className="sos-ws-gen-label">{label}{real ? <em> · live</em> : null}</span></>
+            : <span className="sos-ws-gen-pct is-stage">{label}</span>}
           <span className="sos-ws-gen-sub sos-tabular">{gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""} · {m}:{sec}</span>
         </div>
         <div className="sos-ws-gen-steps">
-          {GEN_STEPS.map((x, i) => <span key={x.id} className={i < idx || done ? "is-done" : i === idx ? "is-on" : ""}>{x.label}</span>)}
+          {STAGES.map((x: GenStageId, i) => <span key={x} className={x === "finalizing" && !sawFinal.current ? "is-skip" : i < at || done ? "is-done" : i === at ? "is-on" : ""}>{STAGE_LABEL[x]}</span>)}
           {onCheck && !done && <button type="button" onClick={onCheck} className="sos-ws-gen-check">Check now</button>}
         </div>
-        <span aria-hidden className="sos-ws-gen-bar"><i style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, pct / 100))})` }} /></span>
+        <span aria-hidden className={`sos-ws-gen-bar${pct == null ? " is-indet" : ""}`}><i style={pct == null ? undefined : { transform: `scaleX(${Math.max(0.02, Math.min(1, pct / 100))})` }} /></span>
       </div>
     </div>
   );
 };
+/** A real percentage that glides between the values the provider sends instead of jumping. */
+const StagePct: React.FC<{ value: number }> = ({ value }) => {
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState(value);
+  const from = React.useRef(value);
+  useEffect(() => {
+    if (reduce) { setShown(value); from.current = value; return; }
+    const a = from.current, b = value, t0 = performance.now(), dur = 700;
+    let raf = 0;
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / dur); const v = a + (b - a) * (1 - Math.pow(1 - k, 3)); from.current = v; setShown(v); if (k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, reduce]);
+  return <span className="sos-ws-gen-pct sos-tabular">{Math.round(shown)}<small>%</small></span>;
+};
 
-const GEN_STEPS: { id: GenStatus; label: string }[] = [
-  { id: "submitting", label: "Sending" }, { id: "queued", label: "Queued" }, { id: "processing", label: "Processing" }, { id: "completed", label: "Generated" },
-];
 /** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
 const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:|"job_?id"\s*:/i.test(g.error || "");
 const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onRetry: () => void; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, kind = "video", onRetry, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
-  const live = ["submitting", "queued", "processing"].includes(gen.status);
-  const { pct, real, secs } = useGenPercent(gen, kind === "image" ? "image" : "video");
-  const idx = GEN_STEPS.findIndex((s) => s.id === gen.status);
+  const live = ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
+  const { stage, pct, label: stageLabel, real, secs } = useGenView(gen, false);
+  const at = STAGES.indexOf(stage === "sending" ? "queued" : stage);
   const failed = gen.status === "failed";
   const previews = gen.previews || [];
   // Seen live in this session → finish on the meter (100% + burst) before folding into the compact line.
@@ -1804,9 +1831,8 @@ const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onR
           </div>
         ) : (
           <>
-            <GenMeter pct={pct} real={real} done={gen.status === "completed"} secs={secs}
-              label={gen.status === "completed" ? "Generated — bringing it in" : gen.progress || GEN_STEPS[idx]?.label || "Working"} sub={meta}
-              steps={GEN_STEPS.map((s, i) => ({ label: s.label, done: i < idx || gen.status === "completed", on: i === idx && live }))} />
+            <GenMeter pct={pct} real={real} done={false} secs={secs} label={stageLabel} sub={meta}
+              steps={STAGES.filter((x) => x !== "finalizing" || stage === "finalizing").map((x) => ({ label: STAGE_LABEL[x], done: STAGES.indexOf(x) < at, on: STAGES.indexOf(x) === at && live }))} />
             {gen.project_url && <a href={gen.project_url} target="_blank" rel="noreferrer noopener" className="mt-2 inline-block text-[11.5px] font-semibold underline" style={{ color: "var(--sos-primary)" }}>Open in {gen.server}</a>}
           </>
         )}
@@ -1868,7 +1894,7 @@ const StatusBadge: React.FC<{ value: ShownStatus; detail?: string }> = ({ value,
   const st = statusView(value);
   return (
     <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}${detail ? ` · ${detail}` : ""}`}>
-      {value === "generating" || value === "processing" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
+      {value === "generating" || value === "queued" || value === "processing" || value === "finalizing" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
       {st.label}
       {detail && <span className="sos-ws-status-detail">{detail}</span>}
     </span>
