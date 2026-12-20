@@ -17,6 +17,7 @@ import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
 
 // Shell & UI
 import { AdminShell } from "./shell/AdminShell";
+import { AdminAppearance, useAdminAppearance } from "./shell/AdminAppearance";
 import { PublishPanel } from "./shell/PublishPanel";
 import { ADMIN_ROUTES, adminHref, readAdminLocation, resolveAdminTab } from "./adminRoutes";
 import { type PublishVersion, type SettingPatch, draftConflicts, editPatch, emptyDraft, invertVersion, overlaySettings, parseSavedDraft, patchEntries, rawValue, redoDraft, replacePatch, serializeDraft, undoDraft } from "./adminDraft";
@@ -136,25 +137,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     return () => document.documentElement.classList.remove("tcs-admin-root");
   }, []);
 
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    try { return localStorage.getItem("tcs_admin_volt_dark") !== "false"; } catch { return true; }
-  });
-  const toggleDarkMode = () => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      try { localStorage.setItem("tcs_admin_volt_dark", String(next)); } catch {}
-      return next;
-    });
-  };
-
-  const [glass, setGlass] = useState(() => {
-    try { return localStorage.getItem("tcs_admin_volt_glass") === "true"; } catch { return false; }
-  });
-  const toggleGlass = () => setGlass((prev) => {
-    const next = !prev;
-    try { localStorage.setItem("tcs_admin_volt_glass", String(next)); } catch {}
-    return next;
-  });
+  const appearance = useAdminAppearance();
+  const darkMode = appearance.dark;
 
   // Authentication State
   const [email, setEmail] = useState(() => localStorage.getItem("tcs_admin_email") || "studio@thechantingstudio.in");
@@ -690,10 +674,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   }, [editSettings]);
 
   // 1. Unauthenticated Login Screen
-  if (checkingAuth) return <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} grid place-items-center`} role="status">Opening Website Admin…</div>;
+  if (checkingAuth) return <div className={appearance.className + " grid place-items-center"} {...appearance.attributes} role="status">Opening Website Admin…</div>;
   if (!isAuthenticated) {
     return (
-      <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} min-h-screen flex items-center justify-center p-6 bg-[var(--a-surface-2)] text-[var(--a-text)] relative overflow-hidden`}>
+      <div className={appearance.className + " min-h-screen flex items-center justify-center p-6 text-[var(--a-text)] relative overflow-hidden"} {...appearance.attributes}>
         {/* Subtle Ambient Backlight Glow */}
         <div className="absolute w-[500px] h-[500px] bg-[var(--a-accent-soft)] rounded-full filter blur-[140px] pointer-events-none" />
 
@@ -797,8 +781,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       unreadInquiries={submissions.filter((s) => !s.status || s.status.toLowerCase() === "new" || s.status.toLowerCase() === "pending").length}
       userEmail={email}
       onLogout={handleLogout}
-      darkMode={darkMode}
-      glass={glass}
+      appearance={appearance}
       commandItems={commandItems}
       websiteBadges={websiteBadges}
       changeCount={changes.length}
@@ -836,10 +819,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         <div key={activeTab} className="w-full">
           {activeTab === "publish" && <PublishPanel changes={changes} live={liveSettings} conflicts={conflicts} versions={draft.versions} busy={isSavingSettings}
             submit={() => void handleSaveSettings()} undo={handleUndoSettings} redo={handleRedoSettings} canUndo={settingsHistory.length > 0} canRedo={settingsFuture.length > 0} stageRollback={stageRollback} resolve={resolveSetting} />}
-          {activeTab === "system" && <section className="a-publish-panel"><div className="a-publish-title"><div><h2>Volt appearance</h2><p>The theme only changes this Admin. Your live website design is managed in Pages.</p></div>
-            <button type="button" className="a-publish-secondary" onClick={toggleDarkMode}>{darkMode ? "Switch to Volt Light" : "Switch to Volt Dark"}</button>
-            <button type="button" className="a-publish-secondary" aria-pressed={glass} onClick={toggleGlass}>Glass effects: {glass ? "On" : "Off"}</button>
-          </div></section>}
+          {activeTab === "system" && <AdminAppearance appearance={appearance} />}
           {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
           {(["pages", "form", "faq"] as string[]).includes(activeTab) && (
             <HomepageTab

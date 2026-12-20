@@ -1,7 +1,8 @@
 /* Opt-in Studio OS only. The extra shell attribute is intentionally absent from client portals. */
 /* Shell layout for the layout theme — today Signal Deck (it replaced Prism; the prism-* names are the layout's).
    Signal Deck is always dark, so both blocks carry the same console palette. */
-[data-sos-theme=signal][data-prism-rail], [data-sos-theme=signal][data-prism-rail].studio-os-dark {
+[data-sos-theme=signal][data-prism-rail], [data-sos-theme=signal][data-prism-rail].studio-os-dark,
+.tcs-admin-studio[data-sos-theme=signal] {
   --sos-bg: #0c0c0d; --sos-canvas: #0c0c0d; --sos-canvas-gradient: #0c0c0d; --sos-surface: #151516; --sos-surface-2: #1e1e20;
   --sos-text-1: #f3f1ea; --sos-text-2: #c8c5bc; --sos-text-3: #94918a;
   --sos-border: #2b2b2e; --sos-primary: #ffd23f; --sos-primary-fill: #ffd23f; --sos-on-primary: #141414;

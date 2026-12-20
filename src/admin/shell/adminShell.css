@@ -1,18 +1,4 @@
 /* Admin only: Volt surfaces, 208px rail, no global site styling. */
-.tcs-admin.tcs-admin-volt {
-  --a-bg:#f3f4ee;--a-canvas-gradient:#f3f4ee;--a-surface-1:#fff;--a-surface-2:#eef0e7;--a-surface-3:#e2e7d8;
-  --a-line:#dce1d2;--a-line-strong:#aab19f;--a-text:#141810;--a-text-2:#40493a;--a-text-3:#505a49;
-  --a-accent:#3c620e;--a-accent-soft:#e8f5ce;--a-blue:#31571a;--a-focus:0 0 0 2px #446d1e;
-  --a-admin-primary:#a8da32;--a-admin-primary-text:#162009;--a-accent-grad:linear-gradient(125deg,#3c620e,#28430d);
-}
-.tcs-admin.tcs-admin-volt.tcs-admin-dark {
-  --a-bg:#0e100c;--a-canvas-gradient:#0e100c;--a-surface-1:#171b14;--a-surface-2:#20261d;--a-surface-3:#293024;
-  --a-line:#31392c;--a-line-strong:#596550;--a-text:#f2f6eb;--a-text-2:#c4ceba;--a-text-3:#acb7a3;
-  --a-accent:#c9f761;--a-accent-soft:#28371a;--a-blue:#b3e366;--a-focus:0 0 0 2px #c9f761;
-  --a-admin-primary:#c9f761;--a-admin-primary-text:#17200c;--a-accent-grad:linear-gradient(125deg,#c9f761,#a9df45);
-  color-scheme:dark;
-}
-.tcs-admin-volt :is(button, a, input, select, textarea):focus-visible {outline:2px solid var(--a-accent);outline-offset:2px}
 .a-admin-skip{position:fixed;left:12px;top:12px;z-index:280;transform:translateY(-200%);background:var(--a-surface-1);color:var(--a-text);padding:8px}
 .a-admin-skip:focus{transform:none}
 .a-admin-frame{display:flex;height:100dvh;overflow:hidden}

@@ -1,0 +1,77 @@
+/* One-way adapter: Admin's compact UI reads the actual Studio OS design tokens.
+   No changes to Studio OS layout or choice of theme; no effect on the public site. */
+.tcs-admin.tcs-admin-studio[data-sos-theme] {
+  --a-bg:var(--sos-canvas);
+  --a-canvas-gradient:var(--sos-canvas-gradient,var(--sos-canvas));
+  --a-surface-1:var(--sos-surface-solid,var(--sos-surface));
+  --a-surface-2:color-mix(in srgb,var(--sos-surface-2) 93%,var(--sos-canvas));
+  --a-surface-3:color-mix(in srgb,var(--a-surface-1) 90%,var(--sos-text-1));
+  --a-line:color-mix(in srgb,var(--sos-border) 88%,var(--sos-text-1));
+  --a-line-strong:color-mix(in srgb,var(--a-surface-1) 66%,var(--sos-text-1));
+  --a-text:var(--sos-text-1);
+  --a-text-2:color-mix(in srgb,var(--sos-text-1) 75%,var(--sos-text-2));
+  --a-text-3:color-mix(in srgb,var(--sos-text-1) 56%,var(--sos-text-3));
+  --a-accent:var(--sos-primary);
+  --a-accent-soft:color-mix(in srgb,var(--a-surface-1) 82%,var(--sos-primary-fill,var(--sos-primary)));
+  --a-blue:var(--sos-blue);
+  --a-admin-primary-fill:var(--sos-primary-fill,var(--sos-primary));
+  --a-admin-primary:var(--a-admin-primary-fill);
+  --a-admin-primary-text:var(--sos-on-primary,#fff);
+  --a-inverse:var(--sos-ink); --a-inverse-text:var(--sos-ink-text);
+  --a-accent-grad:var(--sos-grad);
+  --a-ok-bg:var(--sos-ok-bg);--a-ok-text:var(--sos-ok-text);
+  --a-warn-bg:var(--sos-warn-bg);--a-warn-text:var(--sos-warn-text);
+  --a-danger-bg:var(--sos-danger-bg);--a-danger-text:var(--sos-danger-text);
+  --a-info-bg:var(--sos-info-bg);--a-info-text:var(--sos-info-text);
+  --a-shadow:var(--sos-shadow);--a-shadow-floating:var(--sos-shadow-hover);
+  --a-focus:0 0 0 2px var(--sos-primary);--a-ease:var(--sos-ease);
+  background:var(--a-canvas-gradient);
+  color:var(--a-text);
+}
+.tcs-admin-studio[data-sos-theme="liquid"]{background-color:var(--sos-canvas)}
+.tcs-admin-studio[data-sos-theme="signal"]{--fx-c1:var(--deck-yellow);--fx-c2:var(--deck-orange);--fx-c3:var(--deck-yellow);background-image:radial-gradient(circle at 1px 1px,#ffffff0a 1px,transparent 0);background-size:22px 22px}
+.tcs-admin-studio { isolation:isolate; }
+.tcs-admin-studio :is(.a-admin-search,.a-admin-icon).border {border-color:var(--a-line);}
+.tcs-admin-studio .a-admin-frame{position:relative;z-index:1}
+.tcs-admin-studio :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--a-accent);outline-offset:2px}
+.tcs-admin-studio .a-publish-primary.sos-jelly,
+.tcs-admin-studio .a-admin-cta.sos-jelly:not(.sos-jelly-ghost){--jelly-bg:var(--a-admin-primary-fill);background:var(--a-admin-primary-fill);color:var(--a-admin-primary-text)}
+.tcs-admin-studio .a-admin-icon,
+.tcs-admin-studio .a-admin-search,
+.tcs-admin-studio .a-publish-primary,.tcs-admin-studio .a-publish-secondary,
+.tcs-admin-studio .ad-growth-button,.tcs-admin-studio .admin-editor-embedded,
+.tcs-admin-studio .a-admin-studio-segments button {border-radius:var(--sos-r-pill,999px)}
+.tcs-admin-studio[data-sos-theme="signal"] :is(.a-admin-icon,.a-admin-search,.a-publish-primary,.a-publish-secondary,.ad-growth-button,.admin-editor-embedded,.a-admin-studio-segments button){border-radius:9px}
+.tcs-admin-studio .a-admin-rail-group a[aria-current=page]{
+  background:var(--a-accent-soft);box-shadow:inset 2px 0 var(--a-accent);
+  transition:box-shadow var(--fx-out,220ms) var(--fx-ease,ease),background-color 160ms ease
+}
+@media (hover:hover) and (pointer:fine){
+  .tcs-admin-studio .a-admin-rail-group a[aria-current=page]:hover,
+  .tcs-admin-studio :is(.ad-growth-button,.admin-editor-embedded):hover:not(:disabled){box-shadow:var(--fx-quiet-on,none)}
+}
+.tcs-admin-studio .a-admin-rail-group a[aria-current=page]:focus-visible{box-shadow:var(--fx-quiet-on,none)}
+.tcs-admin-studio .admin-editor-mode{
+  border-radius:var(--sos-r-pill,999px);padding:2px;min-height:34px;
+  gap:2px;border:1px solid var(--a-line);background:var(--a-surface-2)
+}
+.tcs-admin-studio .admin-editor-mode > button{border:0;border-radius:var(--sos-r-pill,999px);min-height:30px}
+.tcs-admin-studio .admin-editor-mode > button[aria-pressed=true],
+.tcs-admin-studio .a-admin-studio-segments button[aria-pressed=true]{background:var(--a-admin-primary-fill);color:var(--a-admin-primary-text)}
+.tcs-admin-studio .ad-growth-button{transition:box-shadow var(--fx-out,220ms) var(--fx-ease,ease)}
+.tcs-admin-studio .a-admin-appearance-panel{display:grid;justify-items:start;gap:12px;padding:14px}
+.tcs-admin-studio .a-admin-appearance-panel h2{font-size:15px;font-weight:750;margin-bottom:3px}
+.tcs-admin-studio .a-admin-appearance-panel :is(p,small){font-size:12px;color:var(--a-text-2)}
+.a-admin-appearance-grid{display:grid;gap:12px}
+.a-admin-theme-grid{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.a-admin-theme-option{min-width:0;text-align:left;display:grid;gap:4px;padding:6px;border:1px solid var(--a-line);border-radius:var(--sos-r-md,14px);color:var(--a-text);background:var(--a-surface-1)}
+.a-admin-theme-option[aria-pressed=true]{background:var(--a-accent-soft);border-color:var(--a-accent)}
+.a-admin-theme-thumb{height:43px;border:1px solid;display:grid;place-items:center;border-radius:7px;overflow:hidden}
+.a-admin-theme-thumb>span{display:flex;align-items:center;gap:4px;width:58%;height:24px;border:1px solid;border-radius:5px;padding:2px 5px}
+.a-admin-theme-thumb i{height:3px;flex:1;border-radius:3px}.a-admin-theme-thumb b{width:11px;height:6px;border-radius:999px}
+.a-admin-theme-name{font-size:12px;font-weight:750;display:flex;align-items:center;justify-content:space-between}
+.a-admin-studio-segments{display:inline-flex;gap:3px;flex-wrap:wrap}
+.a-admin-studio-segments button{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:2px 8px;background:var(--a-surface-2);color:var(--a-text);font-size:12px}
+.a-admin-studio-segments button:disabled{opacity:.65;cursor:not-allowed}
+.tcs-admin-studio[data-sos-fx=off] :is(.a-admin-rail-group a,.ad-growth-button,.a-studio-ctl,.sos-jelly,.sos-pill-btn){transition:none!important;box-shadow:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){.tcs-admin-studio :is(.a-admin-rail-group a,.ad-growth-button,.a-studio-ctl){transition:none!important}}

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StudioLogo } from "../../brand/StudioLogo";
+import { AuraBackdrop } from "../../studio-os/aura";
+import type { AdminAppearanceState } from "./AdminAppearance";
 import { CommandPalette, type CommandItem } from "../ui/CommandPalette";
 import { ADMIN_ROUTES, ADMIN_SECTIONS, adminHref, type AdminTab, type AdminRoute } from "../adminRoutes";
 import { BarChart3, Building2, ClipboardList, Compass, ExternalLink, FileText, Film, FolderOpen, HelpCircle, Inbox, LogOut, Menu, MessageSquareQuote, Search, Settings, UploadCloud, X } from "lucide-react";
@@ -11,8 +13,7 @@ interface AdminShellProps {
   unreadInquiries?: number;
   userEmail?: string;
   onLogout: () => void;
-  darkMode: boolean;
-  glass?: boolean;
+  appearance: AdminAppearanceState;
   commandItems: CommandItem[];
   websiteBadges?: Record<string, number>;
   changeCount?: number;
@@ -22,7 +23,8 @@ interface AdminShellProps {
 }
 const ICONS = { publish: UploadCloud, pages: FileText, portfolio: Film, brand_logos: Building2, testimonials: MessageSquareQuote, form: ClipboardList, faq: HelpCircle, footer: Compass, ads: Search, submissions: Inbox, assets: FolderOpen, analytics: BarChart3, system: Settings };
 
-export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, unreadInquiries = 0, userEmail, onLogout, darkMode, glass = false, commandItems, websiteBadges = {}, changeCount = 0, saveStatus, children, overlay }) => {
+export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, unreadInquiries = 0, userEmail, onLogout, appearance, commandItems, websiteBadges = {}, changeCount = 0, saveStatus, children, overlay }) => {
+  const darkMode = appearance.dark;
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -72,7 +74,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
       <button type="button" onClick={onLogout}><LogOut size={15} aria-hidden="true"/>Sign out</button>
     </div>
   </>;
-  return <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} ${glass ? "a-admin-glass" : ""}`}>
+  return <div className={appearance.className} {...appearance.attributes}>
+    <AuraBackdrop on={appearance.aura && appearance.quality.level !== "off"} />
     {overlay}
     <a className="a-admin-skip" href="#admin-content" onClick={e=>{e.preventDefault();main.current?.focus();}}>Skip to admin content</a>
     <div className="a-admin-frame">
@@ -85,8 +88,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
           {mobile && <button ref={menuButton} type="button" className="a-admin-icon" aria-label="Open admin navigation" aria-expanded={nav} onClick={() => setNav(true)}><Menu size={20}/></button>}
           <span className="a-admin-context">WEBSITE <span aria-hidden="true">/</span> {page[2]}</span>
           <div className="a-admin-top-actions">
-            <button type="button" className="a-admin-search" onClick={() => setPalette(true)} aria-label="Search content and sections"><Search size={16} aria-hidden="true"/><span>Search</span><kbd>⌘K</kbd></button>
-            <a className="a-admin-icon" href="/" target="_blank" rel="noreferrer" aria-label="Open live website"><ExternalLink size={17} aria-hidden="true"/></a>
+            <button type="button" className="a-admin-search sos-pill-btn border" onClick={() => setPalette(true)} aria-label="Search content and sections"><Search size={16} aria-hidden="true"/><span>Search</span><kbd>⌘K</kbd></button>
+            <a className="a-admin-icon sos-pill-btn border" href="/" target="_blank" rel="noreferrer" aria-label="Open live website"><ExternalLink size={17} aria-hidden="true"/></a>
           </div>
         </header>
         <main ref={main} id="admin-content" className="a-admin-scroll" tabIndex={-1}>
