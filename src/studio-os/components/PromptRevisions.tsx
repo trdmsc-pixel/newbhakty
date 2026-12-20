@@ -230,7 +230,7 @@ export const FixWithClaude: React.FC<{
   const field: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
   return (
-    <section id={sectionId} className="sos-card p-4">
+    <section id={sectionId} className="sos-card sos-ws-claude-panel">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Wand2 className="w-[18px] h-[18px]" /></span>
         <div className="min-w-0">
@@ -241,11 +241,11 @@ export const FixWithClaude: React.FC<{
       <ThemedSelect value={p.id} onChange={(e) => setFocusId(e.target.value)} className="mt-3 w-full h-9 rounded-xl px-2.5 text-[12.5px] font-semibold outline-none border" style={field} aria-label="Prompt to fix">
         {prompts.map((x) => <option key={x.id} value={x.id}>{x.code} — {x.title}{x.revision ? ` (rev ${x.revision})` : ""}</option>)}
       </ThemedSelect>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
+      <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="What needs fixing">
         {ISSUES.map((i) => {
           const on = issues.includes(i);
           return (
-            <button key={i} type="button" onClick={() => setIssues((xs) => (on ? xs.filter((x) => x !== i) : [...xs, i]))} className="h-7 px-2.5 rounded-full text-[11px] font-semibold"
+            <button key={i} type="button" onClick={() => setIssues((xs) => (on ? xs.filter((x) => x !== i) : [...xs, i]))} className="sos-ws-claude-issue px-2.5 rounded-full text-[11px] font-semibold" aria-pressed={on}
               style={on ? { background: CLAUDE_REV.ring, color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{i}</button>
           );
         })}

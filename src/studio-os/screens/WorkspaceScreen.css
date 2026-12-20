@@ -246,9 +246,9 @@
 .sos-ws-phone-select.is-small { height: 36px; font-size: 12.5px; padding: 0 10px 0 12px; border-radius: 12px; }
 
 /* Audit 2026-12-20: compact filmstrip, revision sticker, generated spec */
-[data-ai-text][data-has-revision]{margin-top:19px;padding-top:27px}
+[data-ai-text][data-has-revision]{margin-top:22px;padding-top:29px}
 [data-ai-text] .sos-ws-revision-sticker{
-  position:absolute; right:13px; top:-14px; z-index:2; display:inline-flex; align-items:center; gap:5px;
+  position:absolute; right:16px; top:-14px; z-index:2; display:inline-flex; align-items:center; gap:5px;
   min-height:30px; padding:4px 11px; border-radius:999px; transform:rotate(-2deg);
   font-size:10.5px; letter-spacing:.06em; font-weight:800; color:var(--sos-text-1);
   background:linear-gradient(110deg,var(--sos-surface),var(--sos-violet-soft));
@@ -273,4 +273,28 @@
 
 /* Keep prompt completion inside its existing indicator slot, never as another badge. */
 .sos-ws-page-state { display: inline-grid; place-items: center; width: 12px; height: 14px; flex: 0 0 12px; }
-.sos-ws-page-state-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* Fixed slots keep the bar steady; selection highlights the chip without changing its state. */
+.sos-ws-page-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ws-marker, currentColor); }
+.sos-ws-page-state[data-status="draft"] { --ws-marker: #687184; }
+.sos-ws-page-state[data-status="draft"] .sos-ws-page-state-dot { background: transparent; border: 1.5px solid var(--ws-marker); }
+.sos-ws-page-state[data-status="ready"] { --ws-marker: #657524; }
+.sos-ws-page-state[data-status="generated"] { --ws-marker: #9c5a00; }
+.sos-ws-page-state[data-status="generated"] .sos-ws-page-state-dot { width: 6.5px; height: 6.5px; transform: rotate(45deg); border-radius: 1px; }
+.sos-ws-page-state[data-status="approved"] { --ws-marker: #08776d; }
+.studio-os-dark .sos-ws-page-state[data-status="draft"] { --ws-marker: #afb8cb; }
+.studio-os-dark .sos-ws-page-state[data-status="ready"] { --ws-marker: #bad273; }
+.studio-os-dark .sos-ws-page-state[data-status="generated"] { --ws-marker: #ffbb55; }
+.studio-os-dark .sos-ws-page-state[data-status="approved"] { --ws-marker: #55d0b8; }
+.sos-ws-page-chip[aria-current="page"] .sos-ws-page-state-dot { box-shadow: 0 0 0 1px #172033; }
+.sos-ws-page-chip[aria-current="page"] .sos-ws-page-state[data-status="draft"] .sos-ws-page-state-dot { background: #172033; }
+.sos-ws-pager-count { min-height: 34px; border-radius: 8px; color: var(--sos-text-2); }
+.sos-ws-pager-count:not(:disabled):hover { background: var(--sos-surface-2); color: var(--sos-text-1); }
+.sos-ws-pager-count:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: -1px; }
+.sos-ws-claude-edge { padding-inline-start: max(16px, env(safe-area-inset-left)); padding-inline-end: max(16px, env(safe-area-inset-right)); }
+.sos-ws-claude-panel { padding: clamp(16px,1.2vw,18px); }
+.sos-ws-claude-issue { min-height: 30px; padding-block: 3px; white-space: normal; }
+.sos-ws-pushed-by { padding-inline: 8px; }
+@media (pointer: coarse) {
+  .sos-ws-pager-count { min-height: 44px; }
+  .sos-ws-claude-issue { min-height: 36px; }
+}

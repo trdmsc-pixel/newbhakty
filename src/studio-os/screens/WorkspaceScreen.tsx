@@ -42,6 +42,7 @@ import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
+import { nextGeneratedIndex } from "../prompts/promptMarkers";
 import "./WorkspaceStage.css";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
@@ -1119,7 +1120,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
               drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 0.5 }} onDragEnd={(_, i) => { if (i.offset.x > 100 || i.velocity.x > 600) setClaudeOpen(false); }}
               className="sos-ws-drawer absolute top-0 right-0 bottom-0 sos-ws-claude-drawer flex flex-col" id="sos-ws-claude-panel" aria-label="Project and Claude" role="dialog" aria-modal="true" tabIndex={-1} {...claudeDrawer}
               style={{ background: "var(--sos-canvas, var(--sos-surface))", borderLeft: "1px solid var(--sos-border)", boxShadow: "-24px 0 60px -30px rgba(16,24,40,.45)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-              <div className="px-4 py-3 flex items-center gap-2 border-b" style={{ borderColor: "var(--sos-border)" }}>
+              <div className="sos-ws-claude-edge px-4 py-3 flex items-center gap-2 border-b" style={{ borderColor: "var(--sos-border)" }}>
                 <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }}><Wand2 className="w-[18px] h-[18px]" /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--sos-text-3)" }}>{current.code} · Claude</p>
@@ -1127,7 +1128,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                 </div>
                 <button type="button" onClick={() => setClaudeOpen(false)} data-workspace-drawer-close className="w-8 h-8 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>
               </div>
-              <div className="flex-1 overflow-y-auto p-3 sos-scroll-thin">{projectPanel("ws-fix-drawer")}</div>
+              <div className="sos-ws-claude-edge flex-1 min-h-0 overflow-y-auto pt-3 pb-4 sos-scroll-thin">{projectPanel("ws-fix-drawer")}</div>
             </motion.aside>
           </div>
       )}
@@ -1468,6 +1469,9 @@ const PromptPager: React.FC<{
   const strip = React.useRef<HTMLDivElement>(null);
   const n = prompts.length;
   const cur = prompts[Math.min(page, n - 1)];
+  const statusLegendId = React.useId();
+  const statusLegend = "Prompt status: Draft is a hollow ring. Ready is an olive dot. Generated is an amber diamond. Approved is a teal dot.";
+  const nextGenerated = nextGeneratedIndex(prompts, page, (p) => shownStatus(p as any) === "generated" && Boolean(p.results?.some((r) => r.url)));
   useEffect(() => {
     if (view !== "pages") return;
     const onKey = (e: KeyboardEvent) => {
@@ -1504,18 +1508,18 @@ const PromptPager: React.FC<{
     <div className="space-y-3">
       <div className="sos-card sos-ws-pager flex items-center">
         {view === "pages" && <Arrow d={-1} />}
-        <div ref={strip} className="sos-fade-x flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
+        <span id={statusLegendId} className="sr-only">{statusLegend}</span>
+        <div ref={strip} className="sos-fade-x flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" role="group" aria-label="Prompts" aria-describedby={statusLegendId} style={{ scrollbarWidth: "none" }}>
           {prompts.map((p, i) => {
             const active = view === "pages" && i === page;
             const status = shownStatus(p as any);
             const meta = statusView(status);
-            const hasResult = (status === "generated" || status === "approved") && Boolean(p.results?.some((result) => result.url));
             return (
               <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={`${p.title} · ${meta.label}`} aria-label={`${p.code}: ${p.title}, ${meta.label}`}
                 className="sos-ws-page-chip relative shrink-0 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" aria-current={active ? "page" : undefined} style={{ color: active ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
                 {active && <span aria-hidden className="sos-ws-page-highlight pointer-events-none absolute inset-0 rounded-full sos-workspace-chip-reveal" style={{ backgroundColor: "var(--sos-primary-fill)" }} />}
-                <span aria-hidden="true" className="sos-ws-page-state relative z-[1]" style={{ color: active ? "var(--sos-on-primary, #fff)" : hasResult ? "var(--sos-ok-text, var(--sos-text-1))" : meta.fg }}>
-                  {hasResult ? <Check size={12} strokeWidth={2.6} /> : <span className="sos-ws-page-state-dot" />}
+                <span aria-hidden="true" className="sos-ws-page-state relative z-[1]" data-status={status} style={{ color: meta.fg }}>
+                  <span className="sos-ws-page-state-dot" />
                 </span>
                 <span className="relative z-[1] sos-tabular sos-ws-prompt-number">{p.code.split("-").pop()}</span>
                 <span className="relative z-[1] sos-ws-chip-title truncate font-medium hidden md:inline">{p.title}</span>
@@ -1523,7 +1527,12 @@ const PromptPager: React.FC<{
             );
           })}
         </div>
-        {view === "pages" && <span className="text-[12px] font-semibold sos-tabular whitespace-nowrap px-1" style={{ color: "var(--sos-text-3)" }}>{Math.min(page + 1, n)} / {n}</span>}
+        {view === "pages" && <button type="button" className="sos-ws-pager-count text-[12px] font-semibold sos-tabular whitespace-nowrap px-1"
+          disabled={nextGenerated < 0} onClick={() => { if (nextGenerated >= 0) go(nextGenerated, nextGenerated > page ? 1 : -1); }}
+          aria-label={`Prompt ${Math.min(page + 1, n)} of ${n}. ${nextGenerated >= 0 ? "Jump to next Generated prompt: " + prompts[nextGenerated].code : "No other Generated prompts in this view"}`}
+          title={`${nextGenerated >= 0 ? "Jump to next Generated prompt" : "No other Generated prompts in this view"}. ${statusLegend}`}>
+          {Math.min(page + 1, n)} / {n}
+        </button>}
         {view === "pages" && <Arrow d={1} />}
         <div className="inline-flex p-1 rounded-full gap-0.5 shrink-0" style={{ background: "var(--sos-surface-2)" }}>
           {([["pages", <SquareStack key="p" className="w-4 h-4" />, "One per page"], ["list", <LayoutList key="l" className="w-4 h-4" />, "Compact list"]] as const).map(([id, icon, label]) => (
@@ -2264,7 +2273,7 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
   const names = list.map(([k]) => aiOf(k)!.label);
   const title = `${scope ? scope + ": " : ""}${list.map(([k, n]) => `${n} prompt${n === 1 ? "" : "s"} pushed by ${aiOf(k)!.label}`).join(", ")}`;
   return (
-    <span className="sos-quiet-meta inline-flex items-center gap-1.5 h-9 px-1 text-[12px] font-semibold whitespace-nowrap max-w-[46vw] sm:max-w-none" style={{ ["--ai" as any]: top.fg }} title={title} aria-label={title}>
+    <span className="sos-quiet-meta sos-ws-pushed-by inline-flex items-center gap-1.5 h-9 text-[12px] font-semibold whitespace-nowrap max-w-[46vw] sm:max-w-none" style={{ ["--ai" as any]: top.fg }} title={title} aria-label={title}>
       <Bot className="w-3.5 h-3.5 shrink-0" />
       <span className="hidden lg:inline truncate">{scope ? `${scope} · ` : ""}pushed by {names.join(" + ")}</span>
       <span className="lg:hidden truncate">{names.join(" + ")}</span>
