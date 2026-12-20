@@ -154,6 +154,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const [ownerIdentity, setOwnerIdentity] = useState("");
   const [password, setPassword] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState("");
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const verifyAdminAccess=async (headers?:Record<string,string>)=>{
@@ -172,6 +173,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         setOwnerIdentity(account?.data?.session?.user?.id ?? "website-owner");
       }
       setIsAuthenticated(ok);
+      setCheckingAuth(false);
     });
     validate();
     const subscription=supabase?.auth?.onAuthStateChange(()=>window.setTimeout(validate,0)).data.subscription;
@@ -683,6 +685,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   }, [editSettings]);
 
   // 1. Unauthenticated Login Screen
+  if (checkingAuth) return <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} grid place-items-center`} role="status">Opening Website Admin…</div>;
   if (!isAuthenticated) {
     return (
       <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} min-h-screen flex items-center justify-center p-6 bg-[var(--a-surface-2)] text-[var(--a-text)] relative overflow-hidden`}>
@@ -872,8 +875,9 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               mediaAssets={mediaAssets}
               onOpenUpload={(workId) => handleOpenUpload(workId)}
             />
-            <details className="a-publish-panel"><summary className="p-3 cursor-pointer text-admin-meta font-semibold">Public gallery settings</summary>
+            <details className="a-publish-panel" open={route.pageField ? true : undefined}><summary className="p-3 cursor-pointer text-admin-meta font-semibold">Public gallery settings</summary>
               <HomepageTab group="gallery" embedded
+              {...{ focusFieldKey: route.pageField }}
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
               onSave={async () => { reviewSettings(); }}
@@ -895,6 +899,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
             <div className="space-y-8">
             <BrandLogosTab
               {...{ settings: editSettings, settingsPanel: (<HomepageTab group="brands" embedded
+              {...{ focusFieldKey: route.pageField }}
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
               onSave={async () => { reviewSettings(); }}
@@ -922,6 +927,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
             <div className="space-y-8">
             <TestimonialsTab
               {...{ settingsPanel: (<HomepageTab group="testimonials" embedded
+              {...{ focusFieldKey: route.pageField }}
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
               onSave={async () => { reviewSettings(); }}
@@ -948,7 +954,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {activeTab === "footer" && (
             <div className="space-y-8">
             <NavigationTab
-              {...{ settings: editSettings, settingsPanel: (<HomepageTab group="footer"
+              {...{ settings: editSettings, settingsPanel: (<HomepageTab group="footer" embedded
+              {...{ focusFieldKey: route.pageField }}
               editSettings={editSettings}
               onSettingChange={handleSettingChange}
               onSave={async () => { reviewSettings(); }}

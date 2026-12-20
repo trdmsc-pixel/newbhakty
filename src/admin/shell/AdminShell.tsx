@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StudioLogo } from "../../brand/StudioLogo";
 import { CommandPalette, type CommandItem } from "../ui/CommandPalette";
-import { ADMIN_ROUTES, ADMIN_SECTIONS, adminHref, type AdminTab } from "../adminRoutes";
+import { ADMIN_ROUTES, ADMIN_SECTIONS, adminHref, type AdminTab, type AdminRoute } from "../adminRoutes";
 import { BarChart3, Building2, ClipboardList, Compass, ExternalLink, FileText, Film, FolderOpen, HelpCircle, Inbox, LogOut, Menu, MessageSquareQuote, Search, Settings, UploadCloud, X } from "lucide-react";
 import "./adminShell.css";
 
@@ -27,7 +27,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
   const main = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuDialog = useRef<HTMLDialogElement>(null);
-  const sidebar = useRef<HTMLElement>(null);
   const [mobile, setMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 767px)");
@@ -56,7 +55,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
     <nav aria-label="Admin sections" className="a-admin-rail-links">
       {ADMIN_SECTIONS.map((section) => <div key={section.name} className="a-admin-rail-group">
         <h2>{section.name}</h2>
-        {section.pages.map(([id, , label]) => {
+        {(section.pages as readonly AdminRoute[]).map(([id, , label]) => {
           const Icon = ICONS[id];
           const badge = id === "publish" ? changeCount : id === "submissions" ? unreadInquiries : websiteBadges[id] || 0;
           return <a key={id} href={adminHref(id)} aria-current={activeTab === id ? "page" : undefined}
@@ -76,7 +75,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
     {overlay}
     <a className="a-admin-skip" href="#admin-content" onClick={e=>{e.preventDefault();main.current?.focus();}}>Skip to admin content</a>
     <div className="a-admin-frame">
-      {!mobile && <aside ref={sidebar} className="a-admin-rail">{navContent}</aside>}
+      {!mobile && <aside className="a-admin-rail">{navContent}</aside>}
       {mobile && <dialog className="a-admin-mobile-rail" ref={menuDialog} aria-label="Admin navigation" onClose={() => setNav(false)} onClick={(e) => { if (e.currentTarget === e.target) setNav(false); }}>
         <div className="a-admin-rail">{navContent}</div>
       </dialog>}

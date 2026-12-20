@@ -19,7 +19,8 @@ export const ADMIN_SECTIONS = [
     ["system","system","Appearance","Manage the editor theme and links"],
   ] },
 ] as const;
-export const ADMIN_ROUTES = ADMIN_SECTIONS.flatMap((section) => [...section.pages]);
+export type AdminRoute = (typeof ADMIN_SECTIONS)[number]["pages"][number];
+export const ADMIN_ROUTES: AdminRoute[] = ADMIN_SECTIONS.flatMap<AdminRoute>((section) => section.pages as readonly AdminRoute[]);
 export type AdminTab = (typeof ADMIN_SECTIONS)[number]["pages"][number][0];
 const ALIASES: Record<string, AdminTab> = { design: "pages", content: "pages", media: "assets", text: "pages", video: "pages", gallery: "portfolio", brands: "brand_logos", faq: "faq", form: "form", seo: "ads", footer: "footer", inquiries: "submissions" };
 
@@ -34,13 +35,13 @@ export function readAdminLocation(pathname: string, search = ""): { tab: AdminTa
   const slug = pathname.replace(/\/+$/, "").split("/")[2] ?? "";
   const tab = ADMIN_ROUTES.find(([, route]) => route === slug)?.[0] ?? resolveAdminTab(slug);
   const params = new URLSearchParams(search);
-  return { tab, workId: tab === "portfolio" ? (params.get("work") ?? "").slice(0, 160) : "", pageField: tab === "pages" ? (params.get("field") ?? "").slice(0, 160) : "" };
+  return { tab, workId: tab === "portfolio" ? (params.get("work") ?? "").slice(0, 160) : "", pageField: (params.get("field") ?? "").slice(0, 160) };
 }
 
 export function adminHref(tab: AdminTab, option?: { workId?: string; pageField?: string }): string {
   const slug = ADMIN_ROUTES.find(([id]) => id === tab)?.[1] ?? "pages";
   const params = new URLSearchParams();
   if (tab === "portfolio" && option?.workId) params.set("work", option.workId);
-  if (tab === "pages" && option?.pageField) params.set("field", option.pageField);
+  if (option?.pageField) params.set("field", option.pageField);
   return "/admin/" + slug + (params.size ? "?" + params.toString() : "");
 }
