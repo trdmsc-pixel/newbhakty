@@ -16,7 +16,7 @@ export const ADMIN_SECTIONS = [
   ] },
   { name: "System", pages: [
     ["assets","media","Media","Browse, upload and manage site assets"],
-    ["system","system","Appearance","Manage the editor theme and links"],
+    ["system","system","Appearance","Preview display preferences for this device"],
   ] },
 ] as const;
 export type AdminRoute = (typeof ADMIN_SECTIONS)[number]["pages"][number];
@@ -44,4 +44,14 @@ export function adminHref(tab: AdminTab, option?: { workId?: string; pageField?:
   if (tab === "portfolio" && option?.workId) params.set("work", option.workId);
   if (option?.pageField) params.set("field", option.pageField);
   return "/admin/" + slug + (params.size ? "?" + params.toString() : "");
+}
+
+export function sectionTone(tab: AdminTab) {
+  switch (tab) {
+    case "assets": return "media";
+    case "system": case "publish": return "design";
+    case "ads": return "seo";
+    case "submissions": case "form": case "analytics": return "leads";
+    default: return "content";
+  }
 }

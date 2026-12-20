@@ -5,7 +5,7 @@ import { Button } from "./Button";
 import { driveId, drivePoster, mediaUrl } from "../../home/useHome";
 import { uploadToCloudinary, MEDIA_UPLOAD_LIMIT_MB } from "../../lib/cloudinary";
 import { LibraryPicker } from "./LibraryPicker";
-import { resolveDuplicate, renameFile, type LibAsset } from "../mediaDuplicate";
+import { uploadDigest, rememberUpload, resolveDuplicate, renameFile, type LibAsset } from "../mediaDuplicate";
 import { describeMedia, imagePreview, pickPosterFrame, type MediaMeta } from "./mediaAI";
 
 /**
@@ -92,7 +92,8 @@ export const MediaField: React.FC<MediaFieldProps> = ({
       return;
     }
     const kind0: "image" | "video" = isVid ? "video" : "image";
-    const decision = await resolveDuplicate(file.name, kind0, assets);
+    const digest=await uploadDigest(file);
+    const decision = await resolveDuplicate(file.name, kind0, assets,digest);
     if (!decision) {
       if (fileRef.current) fileRef.current.value = "";
       return;
@@ -108,6 +109,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
     setProgress("Preparing…");
     try {
       const url = await uploadToCloudinary(file, (p) => setProgress(p));
+      rememberUpload(digest,url,file.size);
       onChange(url);
       const kind = file.type.startsWith("video") || /\.(mp4|webm|mov)$/i.test(file.name) ? "video" : "image";
       try {
@@ -214,12 +216,12 @@ export const MediaField: React.FC<MediaFieldProps> = ({
   };
 
   return (
-    <div className={`rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] p-3 sm:p-4 space-y-3 transition-all duration-150 hover:border-[var(--a-line-strong)] ${className}`}>
+    <div className={`a-media-input rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] p-3 sm:p-4 space-y-3 transition-all duration-150 hover:border-[var(--a-line-strong)] ${className}`}>
       <div className="flex flex-col xl:flex-row xl:items-center gap-3">
         {/* Thumbnail + Name details */}
         <div className="flex items-center gap-3.5 min-w-0 w-full overflow-hidden">
           <div
-            onMouseEnter={() => videoRef.current?.play().catch(() => {})}
+            onMouseEnter={e => { if(e.currentTarget.closest('[data-sos-fx="full"]') && !matchMedia("(prefers-reduced-motion: reduce)").matches) videoRef.current?.play().catch(() => {}); }}
             onMouseLeave={() => {
               if (videoRef.current) {
                 videoRef.current.pause();
@@ -277,7 +279,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
           )}
           {(assets.length > 0 || onOpenLibrary) && (
             <Button size="sm" variant="secondary" onClick={() => (assets.length ? setPicking(true) : onOpenLibrary?.())} icon={<FolderOpen className="w-3.5 h-3.5 text-[var(--a-accent)]" />}>
-              From library
+              {cleanUrl ? "Change" : "From library"}
             </Button>
           )}
           {picking && (
@@ -293,6 +295,8 @@ export const MediaField: React.FC<MediaFieldProps> = ({
               }}
             />
           )}
+          <details className="a-media-more">
+            <summary aria-label="More media actions">•••</summary>
           <Button
             size="sm"
             variant="secondary"
@@ -332,6 +336,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
               <X className="w-4 h-4" />
             </button>
           )}
+          </details>
         </div>
       </div>
 

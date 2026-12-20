@@ -13,7 +13,8 @@ import { VideoBlock, PortfolioTab as PortfolioTabType } from "../../types";
 import type { MediaAsset } from "../../context/SiteDataContext";
 import { mediaUrl } from "../../home/useHome";
 import { useSiteData } from "../../context/SiteDataContext";
-import { workCategoryOptions, toggleWorkCategory, mergeWorkOrdering } from "../workCatalogue";
+import { askConfirm } from "../../components/ConfirmDialog";
+import { videoDetails, workCategoryOptions, toggleWorkCategory, mergeWorkOrdering } from "../workCatalogue";
 import {
   Plus,
   Search,
@@ -35,6 +36,7 @@ export interface PortfolioTabProps {
   onAddWork: (work: Partial<VideoBlock>) => Promise<any>;
   onUpdateWork: (id: string, updates: Partial<VideoBlock>) => Promise<any>;
   onDeleteWork: (id: string) => Promise<boolean>;
+  onVisibility: (works:VideoBlock[])=>Promise<boolean>;
   onReorderWorks?: (works: VideoBlock[]) => Promise<boolean>;
   onAddTab: (type: "video" | "image") => Promise<any>;
   onUpdateTab: (id: string, name: string) => Promise<any>;
@@ -51,7 +53,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   onAddWork,
   onUpdateWork,
   onDeleteWork,
-  onReorderWorks,
+  onVisibility, onReorderWorks,
   onAddTab,
   onUpdateTab,
   onDeleteTab,
@@ -81,14 +83,40 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   const [dragWorkId, setDragWorkId] = useState<string | null>(null);
   const [overWorkId, setOverWorkId] = useState<string | null>(null);
   const [orderMode, setOrderMode] = useState(false);
+  const [offset,setOffset]=useState(0);
+  const [status,setStatus] = useState("all");
+  const [sort,setSort] = useState("manual");
+  const [bulk,setBulk] = useState(false);
+  const [checked,check] = useState<string[]>([]);
+  const [hover,preview] = useState<VideoBlock|null>(null);
   const q = search.trim().toLowerCase();
   const filteredWorks = portfolioWorks.filter((w) =>
+    (status==="all" || status===(w.confidential?"private":w.published?"listed":"hidden")) &&
     (activeTabFilter === "all" || w.tab_id === activeTabFilter) &&
     (!q || [w.title, w.creator, w.client, w.category, w.workCategory, w.slug].filter(Boolean).join(" ").toLowerCase().includes(q))
   );
-  const reorderEnabled = Boolean(onReorderWorks && orderMode && !q);
+  if(sort==="title") filteredWorks.sort((a,b)=>(a.title||"").localeCompare(b.title||""));
+  if(sort==="year") filteredWorks.sort((a,b)=>(b.year||"").localeCompare(a.year||""));
+  const reorderEnabled = Boolean(onReorderWorks && orderMode && !q && sort==="manual" && !bulk);
+  const batchSize=reorderEnabled?12:bulk?18:32;
+  const start=Math.min(offset,Math.floor(Math.max(0,filteredWorks.length-1)/batchSize)*batchSize);
+  React.useEffect(()=>setOffset(0),[q,activeTabFilter,sort,status,batchSize]);
+  React.useEffect(()=>{
+    const i=filteredWorks.findIndex(w=>w.id===focusedWorkId);
+    if(i>=0)setOffset(Math.floor(i/batchSize)*batchSize);
+  },[focusedWorkId,portfolioWorks.length]);
+  const chosen = filteredWorks.filter(w=>checked.includes(w.id) && !w.confidential);
+  async function visibility(published:boolean) {
+    if (!chosen.length || isSaving || !await askConfirm((published?"Show ":"Hide ")+chosen.length+" selected films on the live website?")) return;
+    setIsSaving(true);
+    try {
+      if(!await onVisibility(portfolioWorks.map(w=>chosen.includes(w)?{...w,published}:w))) throw Error();
+      check([]); setBulk(false); setMessage("Film visibility saved.");
+    } catch { setMessage("Visibility could not be confirmed. Refresh to check the live list."); }
+    finally { setIsSaving(false); }
+  }
   React.useEffect(() => {
-    if (focusedWorkId && focusedWorkId !== effectOnFocus.current) { setSearch(""); setActiveTabFilter("all"); }
+    if (focusedWorkId && focusedWorkId !== effectOnFocus.current) { setSearch(""); setActiveTabFilter("all"); setStatus("all"); }
     effectOnFocus.current = focusedWorkId;
   }, [focusedWorkId]);
 
@@ -129,6 +157,23 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   const selectedWork = portfolioWorks.find((w) => w.id === selectedWorkId) || null;
   const [drafts, setDrafts] = useState<Record<string, Partial<VideoBlock>>>({});
   const editFilm = selectedWork ? { ...selectedWork, ...drafts[selectedWork.id] } : {};
+  React.useEffect(()=>{
+    if(!selectedWorkId || !drafts[selectedWorkId]?.videoUrl) return;
+    const url = drafts[selectedWorkId].videoUrl!;
+    const video = document.createElement("video");
+    video.preload="metadata";
+    video.onloadedmetadata=()=>{
+      const info=videoDetails(video.videoWidth,video.videoHeight,video.duration);
+      if(!info) return;
+      setDrafts(prev=>{
+        const draft=prev[selectedWorkId];
+        if(draft?.videoUrl!==url) return prev;
+        return {...prev,[selectedWorkId]:{...info,ratio:info.aspect==="9:16"?"portrait":info.aspect==="4:5"?"video-post":"landscape",...draft}};
+      });
+    };
+    video.src=mediaUrl(url);
+    return ()=>{video.onloadedmetadata=null; video.removeAttribute("src");video.load();};
+  },[selectedWorkId,drafts[selectedWorkId]?.videoUrl]);
   const categoryOptions = workCategoryOptions(siteSettings.hp_work_filters, editFilm.workCategory);
 
   const handleFieldChange = (key: keyof VideoBlock, val: any) => {
@@ -138,6 +183,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
       ...prev,
       [selectedWorkId]: key === "videoUrl"
         ? { ...prev[selectedWorkId], videoUrl: val, highResVideoUrl: val }
+        : key==="aspect" ? {...prev[selectedWorkId],aspect:val,ratio:val==="9:16"?"portrait":val==="4:5"?"video-post":"landscape"}
         : { ...prev[selectedWorkId], [key]: val },
     }));
   };
@@ -161,6 +207,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
     const newFilm: Partial<VideoBlock> = {
       title: "Untitled Production Film",
       category: "Brand Film",
+      workCategory: "brand",
       videoUrl: "",
       imageUrl: "",
       tab_id: (activeTabFilter !== "all" ? activeTabFilter : portfolioTabs[0]?.id) || "default",
@@ -199,35 +246,47 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(260px,0.9fr)_minmax(0,1.4fr)] gap-4 items-start">
+      <div className="a-work-list grid gap-3">
         <section aria-label="Work catalogue" className="min-w-0 rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] overflow-hidden">
-          <div className="p-3 border-b border-[var(--a-line)] space-y-2">
+          <div className="a-film-filter p-3 border-b border-[var(--a-line)] space-y-2">
             <TextInput type="search" aria-label="Search films" icon={<Search className="w-4 h-4" />} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search films or clients" className="!h-10 !rounded-lg" />
             <div className="flex flex-wrap gap-2 items-center">
               <select aria-label="Portfolio category" value={activeTabFilter} onChange={(e) => setActiveTabFilter(e.target.value)} className="h-10 min-w-0 max-w-full rounded-lg px-2 border border-[var(--a-line)] bg-[var(--a-surface-2)] text-[var(--a-text)] text-sm">
                 <option value="all">All categories</option>
                 {portfolioTabs.map((t) => <option key={t.id} value={t.id}>{t.tab_title}</option>)}
               </select>
-              {onReorderWorks && <button type="button" aria-pressed={orderMode} disabled={Boolean(q)} title={q ? "Clear search to reorder" : undefined} onClick={() => setOrderMode(!orderMode)} className="h-10 px-2 rounded-lg border border-[var(--a-line)] text-xs disabled:opacity-60">{orderMode ? "Done ordering" : "Reorder"}</button>}
+              <select aria-label="Film status" value={status} onChange={e=>setStatus(e.target.value)}>
+                <option value="all">All status</option><option value="listed">Listed</option><option value="hidden">Hidden</option><option value="private">Confidential</option>
+              </select>
+              <select aria-label="Sort films" value={sort} onChange={e=>{setSort(e.target.value);setOrderMode(false);}}>
+                <option value="manual">Manual</option><option value="title">Title A–Z</option><option value="year">Newest year</option>
+              </select>
+              <button type="button" aria-pressed={bulk} onClick={()=>{setBulk(!bulk);check([]);setOrderMode(false);}}>{bulk?"Cancel":"Select"}</button>
+              {!bulk && sort==="manual" && onReorderWorks && <button type="button" aria-pressed={orderMode} disabled={Boolean(q)} title={q ? "Clear search to reorder" : undefined} onClick={() => setOrderMode(!orderMode)} className="h-10 px-2 rounded-lg border border-[var(--a-line)] text-xs disabled:opacity-60">{orderMode ? "Done ordering" : "Reorder"}</button>}
+              {bulk && <><button type="button" disabled={!chosen.length||isSaving} onClick={()=>void visibility(true)}>Show ({chosen.length})</button>
+                <button type="button" disabled={!chosen.length||isSaving} onClick={()=>void visibility(false)}>Hide</button></>}
               <span role="status" className="text-xs text-[var(--a-text-2)] ms-auto">{filteredWorks.length} {filteredWorks.length === 1 ? "film" : "films"}</span>
             </div>
           </div>
           {filteredWorks.length === 0 ? <div className="p-5 text-sm text-[var(--a-text-2)]">{q ? "No films match. Try a title, client or genre." : "No films in this category yet. Add a film or choose another category."}</div> :
-          <ul className="list-none m-0 p-1 max-h-[min(66vh,720px)] overflow-y-auto divide-y divide-[var(--a-line)]">
-            {filteredWorks.map((work, idx) => {
+          <ul key={start} className="list-none m-0 p-1 max-h-[min(66vh,720px)] overflow-y-auto divide-y divide-[var(--a-line)]">
+            {filteredWorks.slice(start,start+batchSize).map((work, position) => {
+              const idx=start+position;
               const picked = selectedWorkId === work.id;
               return <li key={work.id} draggable={reorderEnabled} onDragStart={(e) => { setDragWorkId(work.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", work.id); }}
                 onDragOver={(e) => { if (!dragWorkId || !reorderEnabled) return; e.preventDefault(); setOverWorkId(work.id); }}
                 onDragLeave={() => setOverWorkId(null)} onDragEnd={() => { setDragWorkId(null); setOverWorkId(null); }} onDrop={(e) => { e.preventDefault(); if (reorderEnabled) void handleDropWork(work.id); }}
                 className={`flex items-center gap-1 ${overWorkId === work.id ? "ring-1 ring-inset ring-[var(--a-accent)]" : ""}`}>
                 {reorderEnabled && <GripVertical className="w-4 h-4 shrink-0 text-[var(--a-text-2)] cursor-grab" aria-hidden="true" />}
-                <button type="button" aria-current={picked ? "true" : undefined} onClick={() => { setMessage(""); setSelectedWorkId(work.id); }}
+                {bulk && <input type="checkbox" aria-label={"Select "+work.title} disabled={work.confidential} checked={checked.includes(work.id)}
+                  onChange={e=>check(e.target.checked?[...checked,work.id]:checked.filter(id=>id!==work.id))}/>}
+                <button type="button" onMouseEnter={()=>preview(work)} onMouseLeave={()=>preview(null)} onFocus={()=>preview(work)} onBlur={()=>preview(null)} aria-current={picked ? "true" : undefined} onClick={() => { setMessage(""); setSelectedWorkId(work.id); }}
                   className={`min-w-0 flex-1 flex items-center gap-2.5 text-left px-2 py-2 min-h-12 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--a-accent)] ${picked ? "bg-[var(--a-accent-soft)]" : "hover:bg-[var(--a-surface-2)]"}`}>
                   <span className="w-11 h-8 grid place-items-center rounded-md overflow-hidden bg-[var(--a-surface-2)] shrink-0">
                     {work.imageUrl ? <img src={work.imageUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <Film size={16} aria-hidden="true" />}
                   </span>
                   <span className="flex-1 min-w-0"><strong className="block truncate text-sm">{work.title}</strong><span className="block text-xs text-[var(--a-text-2)] truncate">{[work.client || work.creator, work.category || "Film", work.duration].filter(Boolean).join(" · ")}</span></span>
-                  <span className="shrink-0 text-xs text-[var(--a-text-2)]">{work.confidential ? "Confidential" : work.published ? "Listed" : "Hidden"}</span>
+                  {drafts[work.id] && <i className="a-dirty" title="Unsaved edits"/>}<span className="shrink-0 text-xs text-[var(--a-text-2)]">{work.confidential ? "Confidential" : work.published ? "Listed" : "Hidden"}</span>
                 </button>
                 {reorderEnabled && <div className="flex shrink-0">
                   <button type="button" disabled={idx === 0} aria-label={`Move ${work.title} up`} className="w-8 h-10 grid place-items-center disabled:opacity-40" onClick={() => void handleMoveWork(idx, "up")}><ArrowUp size={15} /></button>
@@ -236,6 +295,11 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
               </li>;
             })}
           </ul>}
+          {filteredWorks.length>batchSize && <div className="a-work-pager">
+            <button type="button" disabled={start===0} onClick={()=>setOffset(start-batchSize)}>Previous</button>
+            <span>{start+1}–{Math.min(start+batchSize,filteredWorks.length)}</span>
+            <button type="button" disabled={start+batchSize>=filteredWorks.length} onClick={()=>setOffset(start+batchSize)}>Next</button>
+          </div>}
         </section>
 
         <section aria-label="Film details" ref={detailsRef} tabIndex={-1} className="min-w-0 scroll-mt-20">
@@ -251,7 +315,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                 },
                 {
                   label: "Client",
-                  value: editFilm.creator || "Studio",
+                  value: editFilm.client || editFilm.creator || "Studio",
                 },
               ]}
             >
@@ -281,7 +345,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 mb-3">
+              <div className="a-film-actions flex items-center gap-2 mb-3">
                 <Button variant="accent" size="sm" loading={isSaving} disabled={!drafts[selectedWork.id]} onClick={handleSaveSelectedFilm} icon={<Save size={14} />}>Save details</Button>
                 <button type="button" onClick={() => setSelectedWorkId("")} className="min-h-10 text-xs px-2 text-[var(--a-text-2)]">Close details</button>
                 <details className="relative ms-auto group">
@@ -300,7 +364,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     />
                   </Field>
 
-                  <Field label="Client / Creator">
+                  <Field label="Creator credit">
                     <TextInput
                       value={editFilm.creator || ""}
                       onChange={(e) => handleFieldChange("creator", e.target.value)}
@@ -308,7 +372,14 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     />
                   </Field>
 
-                  <Field label="Category / Genre">
+                  <Field label="Homepage category">
+                    <select className="ad-growth-control w-full" aria-label="Homepage category" value={editFilm.workCategory?.split(",")[0]?.trim().toLowerCase() || ""}
+                      onChange={e=>handleFieldChange("workCategory",[e.target.value,...(editFilm.workCategory||"").split(",").slice(1).map(x=>x.trim()).filter(x=>x && x.toLowerCase()!==e.target.value)].filter(Boolean).join(", "))}>
+                      <option value="">Unassigned</option>
+                      {categoryOptions.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Genre label">
                     <TextInput
                       value={editFilm.category || ""}
                       onChange={(e) => handleFieldChange("category", e.target.value)}
@@ -335,17 +406,19 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     />
                   </Field>
 
-                  <Field label="Aspect Ratio Format">
-                    <Select
-                      value={editFilm.ratio || "landscape"}
-                      onChange={(val) => handleFieldChange("ratio", val as any)}
-                      options={[
-                        { value: "landscape", label: "Landscape (16:9 Cinema)" },
-                        { value: "portrait", label: "Portrait (9:16 Vertical)" },
-                        { value: "video-post", label: "Video Post (4:5 Social)" },
-                      ]}
-                    />
-                  </Field>
+                    <Field label="Frame / aspect">
+                      <Select
+                        value={editFilm.aspect || (editFilm.ratio==="portrait"?"9:16":editFilm.ratio==="video-post"?"4:5":"16:9")}
+                        onChange={(val) => handleFieldChange("aspect", val)}
+                        options={[
+                          { value: "16:9", label: "16:9" },
+                          { value: "2.39:1", label: "2.39:1 anamorphic" },
+                          { value: "9:16", label: "9:16 vertical" },
+                          { value: "1:1", label: "1:1" },
+                          { value: "4:5", label: "4:5" },
+                        ]}
+                      />
+                    </Field>
                 </div>
 
               </Disclosure>
@@ -387,19 +460,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                         </label>)}
                       </div>
                     </fieldset>
-                    <Field label="Frame / aspect">
-                      <Select
-                        value={editFilm.aspect || "16:9"}
-                        onChange={(val) => handleFieldChange("aspect", val)}
-                        options={[
-                          { value: "16:9", label: "16:9" },
-                          { value: "2.39:1", label: "2.39:1 anamorphic" },
-                          { value: "9:16", label: "9:16 vertical" },
-                          { value: "1:1", label: "1:1" },
-                          { value: "4:5", label: "4:5" },
-                        ]}
-                      />
-                    </Field>
+
                   </div>
                   <Field label="Lightbox brief (2–3 lines)">
                     <TextArea value={editFilm.summary || ""} onChange={(e) => handleFieldChange("summary", e.target.value)} placeholder="What it was, who it was for, what it had to do." />
@@ -443,8 +504,16 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
               </Disclosure>
             </DetailPanel>
           ) : (
-            <div className="rounded-[1.75rem] bg-[var(--a-surface-1)] border border-[var(--a-line)] p-12 text-center text-[var(--a-text-3)]">
-              No film selected. Click an item on the left or add a new film.
+            <div className="a-film-preview">
+              {(() => {
+                const work = hover || filteredWorks[0];
+                if (!work) return <p>Choose a different filter or add a film to start.</p>;
+                return <>
+                  {work.imageUrl && <img src={mediaUrl(work.imageUrl)} alt="" />}
+                  <div><strong>{work.title}</strong><p>{[work.client,work.category,work.duration].filter(Boolean).join(" · ")}</p></div>
+                  <button type="button" className="a-publish-secondary" onClick={()=>setSelectedWorkId(work.id)}>Edit film</button>
+                </>;
+              })()}
             </div>
           )}
         </section>

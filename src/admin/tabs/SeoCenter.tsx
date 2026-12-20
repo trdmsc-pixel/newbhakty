@@ -3,8 +3,9 @@ import { askConfirm } from "../../components/ConfirmDialog";
 import type { VideoBlock } from "../../types";
 import { adminAuthHeaders } from "../../lib/adminAuth";
 import { SeoPreview, seoEditablePages, type PageId } from "./SeoPreview";
-import { services } from "../../home/services";
+
 import "./growth.css";
+import { TrackingCheck } from "./TrackingCheck";
 import { TextInput, TextArea } from "../ui/TextInput";
 
 const areas = ["Site Health", "Keywords", "Indexing", "Video SEO", "AI Search", "Competitors", "Backlinks", "Content SEO", "Performance", "Integrations"] as const;
@@ -26,8 +27,6 @@ const links = {
 const button = "ad-growth-button";
 const publicPages = [
   ...Object.entries(seoEditablePages).map(([id,p])=>({path:p.path,label:p.label,editId:id as PageId})),
-  ...services.filter(p=>p.path!=="/brand-films").map(p=>({path:p.path,label:p.label,editId:undefined})),
-  {path:"/thank-you",label:"Thank-you confirmation",editId:undefined},
 ];
 const paths = publicPages.map(p=>p.path);
 async function readPage(path: string) {
@@ -36,7 +35,7 @@ async function readPage(path: string) {
   return { path, status: response.status, title: doc.title, description: doc.querySelector('meta[name="description"]')?.getAttribute("content"),
     canonical: doc.querySelector('link[rel="canonical"]')?.getAttribute("href"), h1: doc.querySelectorAll("h1").length,
     robots: [response.headers.get("x-robots-tag"),doc.querySelector('meta[name="robots"]')?.getAttribute("content")].filter(Boolean).join(", "),
-    image: doc.querySelector('meta[property="og:image"]')?.getAttribute("content") };
+    schema: doc.querySelectorAll('script[type="application/ld+json"]').length, image: doc.querySelector('meta[property="og:image"]')?.getAttribute("content") };
 }
 type Audit = Awaited<ReturnType<typeof readPage>>;
 const Research: React.FC<{area: keyof typeof register}> = ({ area }) => {
@@ -104,32 +103,32 @@ export function SeoCenter({ works, settings, change }: { works: VideoBlock[]; se
   const health = area === "Site Health" || area === "Indexing" || area === "Content SEO";
   return <section className="ad-growth">
     <div className="flex flex-wrap items-end gap-3 justify-between">
-      <div><p className="text-xs text-[var(--a-text-2)]">GROWTH / SEARCH</p><h2 className="text-admin-h3 font-semibold">SEO & Growth</h2></div>
+      <h2 className="text-admin-h3 font-semibold">Page inventory</h2>
       <label className="text-sm">Tool <select className="ad-growth-control ml-2" value={area} onChange={e=>select(e.target.value as Area)}>
         {areas.map(name=><option key={name}>{name}</option>)}</select></label>
     </div>
-    {health && <div className="space-y-3">
+    {health && <>
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-semibold">Page inventory</h3>
+
         <button disabled={busy} className={button} onClick={scan}>{busy?"Checking…":"Inspect published pages"}</button>
       </div>
-      <p className="text-sm text-[var(--a-text-2)]">Select a page for metadata, indexing details, and editable draft fields where available.</p>
       {message && <p role="status">{message}</p>}
-      <div className="ad-growth-table"><table>
-        <caption className="sr-only">Published website SEO inventory</caption>
-        <thead><tr><th scope="col">Page</th><th scope="col">Response</th><th scope="col">Search title</th><th scope="col">Description</th><th scope="col">Sitemap</th><th scope="col">Editor</th></tr></thead>
-        <tbody>{publicPages.map(p=>{const a=audit.find(x=>x.path===p.path); return <tr key={p.path}>
-          <td><button className="underline underline-offset-4 min-h-10 text-left" type="button" aria-pressed={selected===p.path} onClick={()=>setSelected(p.path)}>{p.label}</button><small className="block text-[var(--a-text-2)]">{p.path}</small></td>
-          <td>{a?`HTTP ${a.status}`:"Not checked"}</td>
-          <td>{a ? a.title || "Missing" : "—"}</td>
-          <td>{a ? (a.description ? `${a.description.length} characters` : "Missing") : "—"}</td>
-          <td>{indexing ? (indexing.urls.includes("https://www.thechantingstudio.in"+p.path) ? "Listed" : "Not listed") : "—"}</td>
-          <td>{p.editId ? "Draft editable" : "Read only"}</td>
-        </tr>;})}</tbody>
-      </table></div>
-      <section className="rounded-xl border border-[var(--a-line)] p-4 space-y-3" aria-label={`SEO details for ${page.label}`}>
+      <div className="a-seo-split">
+        <nav aria-label="Page inventory">
+          {publicPages.map(p=>{
+            const a=audit.find(x=>x.path===p.path);
+            return <button type="button" key={p.path} aria-pressed={selected===p.path} onClick={()=>setSelected(p.path)}>
+              <strong>{p.label}</strong><small>{p.path}</small>
+              <small>{p.editId?"Editable":"Read only"} · {a ? "HTTP "+a.status : "Not checked"}
+                {indexing && (indexing.urls.includes("https://www.thechantingstudio.in"+p.path) ? " · Listed":" · Outside sitemap")}</small>
+            </button>;
+          })}
+        </nav>
+      <section key={page.path} className="rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] p-4 space-y-3" aria-label={`SEO details for ${page.label}`}>
         <h3 className="font-semibold">{page.label} <small className="text-[var(--a-text-2)]">{page.path}</small></h3>
         {activeAudit && <dl className="space-y-1 text-sm break-words">
+          <div><dt className="inline font-semibold">Search title </dt><dd className="inline">{activeAudit.title || "Missing"}</dd></div>
+          <div><dt className="inline font-semibold">Structured data </dt><dd className="inline">{activeAudit.schema} JSON-LD blocks</dd></div>
           <div><dt className="inline font-semibold">Canonical: </dt><dd className="inline">{activeAudit.canonical || "Missing"}{activeAudit.canonical!=="https://www.thechantingstudio.in"+page.path?" · review target":""}</dd></div>
           <div><dt className="inline font-semibold">Robots: </dt><dd className="inline">{activeAudit.robots || "Default"}</dd></div>
           <div><dt className="inline font-semibold">Search description: </dt><dd className="inline">{activeAudit.description || "Missing"}</dd></div>
@@ -137,11 +136,12 @@ export function SeoCenter({ works, settings, change }: { works: VideoBlock[]; se
         </dl>}
         {page.editId ? <SeoPreview settings={settings} change={change} pageId={page.editId} /> : <p className="text-sm text-[var(--a-text-2)]">This route’s metadata is maintained with its page definition, not an Admin draft field.</p>}
       </section>
+      </div>
       {area==="Indexing" && <><p>Check actual Google index status in <a className="underline" href={links["Google Search Console"]} target="_blank" rel="noreferrer">URL Inspection</a>.</p>{indexing && <details><summary>Published robots.txt</summary><pre className="overflow-auto">{indexing.robots}</pre></details>}</>}
-    </div>}
+    </>}
     {area==="Video SEO" && <><p>{publicFilms.length} published films eligible for review. Edit film details in Work.</p>{publicFilms.map(w=><p key={w.id} className="border-t border-[var(--a-line)] py-2"><strong>{w.title}</strong> · {[!w.imageUrl && "Missing poster",!(w.summary || w.description) && "Missing summary",!(w.highResVideoUrl || w.videoUrl) && "Missing video",!w.slug && "Missing slug"].filter(Boolean).join(" · ") || "Poster, summary, video and slug present"}</p>)}</>}
     {area==="Performance" && <p>Record measurements from <a className="underline" href={links["PageSpeed Insights"]} target="_blank" rel="noreferrer">PageSpeed Insights</a> or Search Console.</p>}
     {area in register && <Research key={area} area={area as keyof typeof register} />}
-    {area==="Integrations" && <><p>Open the provider reports with your studio account. These links use your existing provider sessions.</p><div className="flex flex-wrap gap-2">{Object.entries(links).map(([name,url])=><a key={name} className={button} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}</div></>}
+    {area==="Integrations" && <><TrackingCheck settings={settings}/><p>Open the provider reports with your studio account. These links use your existing provider sessions.</p><div className="flex flex-wrap gap-2">{Object.entries(links).map(([name,url])=><a key={name} className={button} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}</div></>}
   </section>;
 }

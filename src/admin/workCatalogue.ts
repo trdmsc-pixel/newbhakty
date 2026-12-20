@@ -40,3 +40,11 @@ export function mergeWorkOrdering<T extends { id: string }>(all: T[], reordered:
   let i = 0;
   return all.map((item) => ids.has(item.id) ? reordered[i++] || item : item);
 }
+
+export function videoDetails(width:number, height:number, seconds:number) {
+  if (![width,height,seconds].every(n=>Number.isFinite(n) && n>0)) return null;
+  const ratios = [["9:16",9/16],["4:5",.8],["1:1",1],["16:9",16/9],["2.39:1",2.39]] as const;
+  const aspect = ratios.reduce((a,b)=>Math.abs(a[1]-width/height)<=Math.abs(b[1]-width/height)?a:b)[0];
+  const length = Math.round(seconds);
+  return {aspect, duration:Math.floor(length/60)+":"+String(length%60).padStart(2,"0")};
+}

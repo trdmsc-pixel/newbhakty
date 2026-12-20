@@ -35,7 +35,22 @@ function nextVersionName(name: string, assets: LibAsset[]) {
 }
 
 /** Returns what to do. `null` = cancelled. No duplicate → upload under the same name. */
-export async function resolveDuplicate(name: string, kind: "image" | "video", assets: LibAsset[]): Promise<DupDecision> {
+export async function resolveDuplicate(name: string, kind: "image" | "video", assets: LibAsset[], digest=""): Promise<DupDecision> {
+  if(digest) {
+    let url: string|null=null;
+    try { url=localStorage.getItem("tcs_admin_upload_"+digest); } catch {}
+    const same=assets.find(a=>a.url===url && a.type===kind);
+    if(same) {
+      const choice=await askChoice({
+        title:"Matching upload found",
+        message:"The same source file was uploaded from this device as "+same.name+".",
+        choices:[{id:"use",label:"Reuse library file",tone:"primary"},{id:"both",label:"Upload a separate copy"}],
+      });
+      if(choice==="use") return {kind:"use",asset:same};
+      if(choice==="both") return {kind:"upload",name:nextVersionName(name,assets)};
+      return null;
+    }
+  }
   const dup = findDuplicate(name, kind, assets);
   if (!dup) return { kind: "upload", name };
   const v2 = nextVersionName(name, assets);
@@ -55,3 +70,20 @@ export async function resolveDuplicate(name: string, kind: "image" | "video", as
 }
 
 export const renameFile = (f: File, name: string) => (f.name === name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified }));
+
+// Compare original files before any video optimisation. Avoid allocating
+// multi-gigabyte buffers on mobile devices. Older uploads retain name checks.
+export async function uploadDigest(file:File) {
+  if(file.size>50*1024*1024 || !globalThis.crypto?.subtle) return "";
+  try {
+    const bytes = await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+    return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+  } catch { return ""; }
+}
+export function rememberUpload(digest:string,url:string,size:number) {
+  if(!digest || !url.startsWith("/api/media/")) return;
+  try {
+    localStorage.setItem("tcs_admin_upload_"+digest,url);
+    localStorage.setItem("tcs_admin_source_size_"+url,String(size));
+  } catch { /* file upload must still succeed */ }
+}

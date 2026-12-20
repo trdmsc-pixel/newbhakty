@@ -181,6 +181,12 @@ const loadScript = (src: string) => {
  *  - Meta Pixel and Clarity load only once consent allows.
  */
 let websiteConsentAllowed = false;
+
+// Only measure actual player playback or explicit enquiry actions. Keep the
+// older engagement series available for comparisons across the rollout.
+export function measureAction(stage:"website_play"|"website_cta", film?:string) {
+  if(websiteConsentAllowed && getConsent()!=="denied") void recordWebsiteFunnelStep(stage,film);
+}
 export function applyConsent(mode: ConsentMode, tagIds: TagIds) {
   const w = W();
   if (!w) return;
@@ -259,6 +265,7 @@ export function track(
   if (websiteConsentAllowed && getConsent() !== "denied") {
     const step = name === "Lead" ? "website_lead" : name === "InitiateCheckout" ? "website_form_start" : "website_engaged";
     void recordWebsiteFunnelStep(step);
+    if(name==="Contact") measureAction("website_cta");
   }
   try {
     if (started && w.fbq) {

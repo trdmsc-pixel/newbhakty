@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { VideoBlock } from "../../types";
 import type { Home } from "../useHome";
-import { track } from "../tracking";
+import { track, measureAction } from "../tracking";
 import { drivePoster, mediaUrl } from "../useHome";
 import { AutoVideo, HoverVideo, canHover, noSave, IconArrow, IconClose, IconLeft, IconPlay, IconRight, Reveal, embedUrl, firstFrame, isVideoFile, prefersReducedMotion } from "./Media";
 
@@ -422,6 +422,7 @@ export const Player: React.FC<{ url: string; poster?: string; title: string; aut
       preload="metadata"
       aria-label={title}
       {...noSave}
+      onPlaying={()=>measureAction("website_play",title)}
       onTimeUpdate={(e) => onTime?.((e.target as HTMLVideoElement).currentTime)}
     />
   );

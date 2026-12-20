@@ -27,7 +27,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, i
   const listId = useId();
   const results = useMemo(()=>{
     const q=query.trim().toLowerCase(), words=q.split(/\s+/).filter(Boolean);
-    if(!q) return items.filter(item=>item.id.startsWith("route:")).slice(0,12);
+    if(!q) return items.filter(item=>item.id.startsWith("route:"));
     return items.filter(({title,subtitle})=>words.every(w=>`${title} ${subtitle || ""}`.toLowerCase().includes(w)))
       .map(item=>({item,score:item.title.toLowerCase()===q?0:item.title.toLowerCase().startsWith(q)?1:item.title.toLowerCase().includes(q)?2:3}))
       .sort((a,b)=>a.score-b.score).slice(0,25).map(({item})=>item);
@@ -50,8 +50,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, i
       <header><h2 id={labelId}>Search Admin</h2><button type="button" className="a-admin-icon" onClick={()=>closeRef.current()} aria-label="Close search"><X size={17}/></button></header>
       <div className="a-admin-palette-input">
         <Search size={17} aria-hidden="true"/>
-        <input ref={input} autoComplete="off" aria-label="Search films, page fields and sections" role="combobox" aria-autocomplete="list" aria-controls={listId}
-          aria-expanded={open} aria-activedescendant={results[index] ? listId+"-"+index : undefined} placeholder="Search films, page fields and sections…"
+        <input ref={input} autoComplete="off" aria-label="Search films, fields, leads, media or FAQ" role="combobox" aria-autocomplete="list" aria-controls={listId}
+          aria-expanded={open} aria-activedescendant={results[index] ? listId+"-"+index : undefined} placeholder="Search films, fields, leads, media or FAQ…"
           value={query} onChange={e=>{setQuery(e.target.value);setIndex(0);}} onKeyDown={e=>{
             if(e.key==="ArrowDown" || e.key==="ArrowUp"){e.preventDefault();if(results.length)setIndex(i=>(i+(e.key==="ArrowDown"?1:-1)+results.length)%results.length);}
             if(e.key==="Enter"){e.preventDefault();pick(results[index]);}

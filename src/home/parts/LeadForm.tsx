@@ -264,7 +264,12 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
         <span data-on="true">01 · {h.s("hp_form_step1")}</span>
         <span data-on={step === 2 ? "true" : "false"}>02 · {h.s("hp_form_step2")}</span>
       </div>}
-      <form onSubmit={submit} noValidate>
+      <form onSubmit={submit} noValidate onChangeCapture={()=>{
+        if(oneStep && !preview && !startedRef.current){
+          startedRef.current=true;
+          track("InitiateCheckout",{content_name:"Project brief",hero_variant:heroVariant,lane});
+        }
+      }}>
         {testError && <p className="hp-err" role="alert">{testError}</p>}
         {(oneStep || step === 1) && (
           <>

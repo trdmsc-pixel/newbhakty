@@ -1,3 +1,4 @@
+import { pageSeo, socialImage } from "./pageSeo";
 import { services } from "./services";
 import { scrollToY, startSmoothScroll } from "./smoothScroll";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -5,7 +6,7 @@ import "./home.css";
 import { useSiteData } from "../context/SiteDataContext";
 import { useHome, type Home } from "./useHome";
 import { HOME_DEFAULTS, PAGE_SECTIONS } from "./schema";
-import { applyConsent, captureAttribution, isPaidVisit, needsBanner, searchKeyword, setConsent, track, type ConsentMode } from "./tracking";
+import { measureAction, applyConsent, captureAttribution, isPaidVisit, needsBanner, searchKeyword, setConsent, track, type ConsentMode } from "./tracking";
 import { WorkSection, isPublic, fullVideoOf, categoriesOf } from "./parts/Work";
 import { ExtraSection, type Extra } from "./parts/Extras";
 import { ReelLightbox } from "./parts/Reel";
@@ -224,16 +225,28 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
 
   // ── SEO: title, description, canonical, structured data
   useEffect(() => {
-    const title = service ? service.heading + " | The Chanting Studio" : thanks ? h.s("hp_thankyou_title") : lane ? h.s(`hp_v_${lane}_title`) : h.s("hp_seo_title");
-    const desc = service ? service.statement : lane ? h.s(`hp_v_${lane}_desc`) : h.s("hp_seo_description");
+    const path = thanks ? "/thank-you" : service?.path || (lane==="brand"?"/brand-films":lane==="epic"?"/epic-cinema":"/");
+    const page = Object.values(pageSeo).find(p=>p.path===path) || pageSeo.home;
+    const title = h.s(page.title);
+    const desc = h.s(page.description);
+    const image = socialImage(h.s(page.image));
+    setMeta('meta[property="og:image"]',"content",image);
+    setMeta('meta[name="twitter:image"]',"content",image);
+    let robots=document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const old=robots?.content;
+    if(!robots){ robots=document.createElement("meta"); robots.name="robots"; document.head.appendChild(robots); }
+    robots.content=thanks?"noindex, nofollow":h.b(page.index)?"index, follow":"noindex, follow";
     if (title) document.title = title;
     setMeta('meta[name="description"]', "content", desc);
     setMeta('meta[property="og:title"]', "content", title);
     setMeta('meta[property="og:description"]', "content", desc);
     setMeta('meta[name="twitter:title"]', "content", title);
     setMeta('meta[name="twitter:description"]', "content", desc);
-    const path = service ? service.path : thanks ? "/thank-you" : lane === "brand" ? "/brand-films" : lane === "epic" ? "/epic-cinema" : "/";
-    setMeta('link[rel="canonical"]', "href", `https://www.thechantingstudio.in${path}`);
+    const canonical="https://www.thechantingstudio.in"+path;
+    setMeta('link[rel="canonical"]',"href",canonical);
+    setMeta('meta[property="og:url"]',"content",canonical);
+    setMeta('meta[name="twitter:url"]',"content",canonical);
+    return ()=>{if(old===undefined)robots.remove();else robots.content=old;};
   }, [h, lane, thanks, service]);
 
   useEffect(() => {
@@ -281,7 +294,8 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
 
   // ── navigation helpers
   const go = useCallback(
-    (target: string) => {
+    (target: string, initial=false) => {
+      if(!initial && target==="#contact") measureAction("website_cta");
       if (!target) return;
       if (target === "#top") {
         scrollToY(0);
@@ -336,7 +350,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
   // ── initial hash (e.g. /#contact from an ad)
   useEffect(() => {
     if (window.location.hash && window.location.hash.length > 1) {
-      const t = setTimeout(() => go(window.location.hash), 400);
+      const t = setTimeout(() => go(window.location.hash,true), 400);
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

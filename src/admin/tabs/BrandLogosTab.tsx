@@ -1,3 +1,5 @@
+import { RecordPager, pageLength } from "../ui/RecordPager";
+import { SearchTarget } from "../editorContext";
 import React, { useState } from "react";
 import { PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
@@ -46,6 +48,7 @@ export interface BrandLogosTabProps {
   brandLogos: BrandLogo[];
   settingsPanel?: React.ReactNode;
   settings?: Record<string, string>;
+  onReorder: (logos:BrandLogo[])=>Promise<boolean>;
   onAddLogo: (name: string, logoUrl: string) => Promise<any>;
   onUpdateLogo: (id: string, updates: Partial<BrandLogo>) => Promise<any>;
   onDeleteLogo: (id: string) => Promise<boolean>;
@@ -55,19 +58,39 @@ export interface BrandLogosTabProps {
 
 export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
   brandLogos, settings = {}, settingsPanel,
-  onAddLogo,
+  onReorder, onAddLogo,
   onUpdateLogo,
   onDeleteLogo,
   mediaAssets,
   onOpenUpload,
 }) => {
+  const drag = React.useRef("");
+  const [moving,setMoving] = useState(false);
+  const [notice,setNotice] = useState("");
+  const reorder = async (id:string, position:number) => {
+    const from = brandLogos.findIndex(l=>l.id===id);
+    if (moving || from<0 || position<0 || position>=brandLogos.length || position===from) return;
+    const next = [...brandLogos];
+    next.splice(position,0,...next.splice(from,1));
+    setMoving(true); setNotice("");
+    try {
+      if(!await onReorder(next)) throw Error();
+      setSelection(id); setNotice("Logo order saved.");
+    } catch { setNotice("Could not save the new order. Refresh to verify."); }
+    finally { setMoving(false); }
+  };
   const siteSurface = settings["hp_color_surface"];
+  const target = React.useContext(SearchTarget);
+  React.useEffect(()=>{
+    if(target?.type==="brand_logos") { setQuery(""); setSelection(target.id); }
+  },[target]);
   const [selection, setSelection] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const visibleCount = brandLogos.filter((l) => l.is_visible !== false).length;
   const shown = brandLogos.filter((l) => !query.trim() || l.name.toLowerCase().includes(query.trim().toLowerCase()));
   const [addModalOpen, setAddModalOpen] = useState(false);
   const current = shown.find((l) => l.id === selection) ?? shown[0];
+  const offset = current ? Math.floor(shown.indexOf(current)/pageLength)*pageLength : 0;
 
   const [newName, setNewName] = useState("");
   const [newUrl, setNewUrl] = useState("");
@@ -97,8 +120,12 @@ export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
           <div className="admin-collection-filters">
             <TextInput icon={<Search size={16} />} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search brands" placeholder="Search brands…" className="!h-9" />
           </div>
-          <nav className="admin-collection-list" aria-label="Choose brand">
-            {shown.map((logo) => <button type="button" key={logo.id} className="admin-collection-row" aria-current={current?.id === logo.id ? "true" : undefined} onClick={() => setSelection(logo.id)}>
+          <RecordPager total={shown.length} offset={offset} select={index=>setSelection(shown[index].id)} />
+          <nav key={offset} className="admin-collection-list" aria-label="Choose brand">
+            {shown.slice(offset,offset+pageLength).map((logo) => <button type="button" key={logo.id} draggable={!moving && !query}
+              onDragStart={()=>{drag.current=logo.id;}} onDragEnd={()=>{drag.current="";}}
+              onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void reorder(drag.current,brandLogos.indexOf(logo));}}
+              className="admin-collection-row" aria-current={current?.id === logo.id ? "true" : undefined} onClick={() => setSelection(logo.id)}>
               <span className="min-w-0 flex-1 truncate">{logo.name}</span><span className="admin-collection-status">{logo.is_visible === false ? "Hidden" : "Visible"}</span><ChevronRight size={14} aria-hidden />
             </button>)}
             {!shown.length && <p className="admin-collection-empty">{brandLogos.length ? "No logos match. Try a different brand name." : "Add a partner logo to start the brand marquee."}</p>}
@@ -108,6 +135,8 @@ export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
           {current ? <div className="admin-collection-detail">
             <div className="admin-collection-toolbar">
               <h2 className="admin-collection-title">{current.name}</h2>
+              <button type="button" className="a-admin-icon" disabled={moving || current===brandLogos[0]} onClick={()=>void reorder(current.id,brandLogos.indexOf(current)-1)} aria-label="Move logo up">↑</button>
+              <button type="button" className="a-admin-icon" disabled={moving || current===brandLogos.at(-1)} onClick={()=>void reorder(current.id,brandLogos.indexOf(current)+1)} aria-label="Move logo down">↓</button>
               <details className="admin-collection-actions"><summary aria-label="Brand actions"><Ellipsis size={17} aria-hidden /></summary>
                 <div><button type="button" onClick={async (event) => { event.currentTarget.closest("details")?.removeAttribute("open"); if (await onDeleteLogo(current.id)) setSelection(null); }}>Delete brand logo…</button></div>
               </details>
@@ -116,12 +145,19 @@ export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
               <SiteLogo logo={current} className="max-h-14 max-w-full" />
             </div>
             <ToneNote logo={current} />
+            {notice && <p role="status">{notice}</p>}
+            <Field label="Client name" htmlFor="brand-name">
+              <form key={current.id+current.name} className="flex gap-2" onSubmit={e=>{e.preventDefault(); const name=String(new FormData(e.currentTarget).get("name")||"").trim(); if(name && name!==current.name) void onUpdateLogo(current.id,{name});}}>
+                <TextInput id="brand-name" name="name" required defaultValue={current.name} />
+                <button type="submit" className="a-publish-secondary">Save</button>
+              </form>
+            </Field>
             <label className="admin-collection-meta grid gap-1">Logo display
               <select className="admin-collection-select" value={current.display_mode || "auto"} onChange={(event) => onUpdateLogo(current.id, { display_mode: event.target.value as LogoDisplayMode })}>
                 <option value="auto">Auto contrast</option><option value="original">Original colours</option><option value="light">Always light</option>
               </select>
             </label>
-            <Toggle checked={current.is_visible !== false} onChange={(value) => onUpdateLogo(current.id, { is_visible: value })} label="Show brand logo" />
+            <Toggle checked={current.is_visible !== false} onChange={(value) => onUpdateLogo(current.id, { is_visible: value })} label="Logo cleared for public display" />
           </div> : <p className="admin-collection-empty">Choose a logo to see its preview and display options.</p>}
         </section>
       </div>

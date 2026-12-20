@@ -59,10 +59,16 @@
       "source": "/thank-you",
       "destination": "/thank-you.html"
     },
-    {
-      "source": "/((?!api).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/admin/:path*", "destination": "/index.html" },
+    { "source": "/portal/:path*", "destination": "/index.html" },
+    { "source": "/studio-os/:path*", "destination": "/index.html" },
+    { "source": "/i/:path*", "destination": "/index.html" },
+    { "source": "/client", "destination": "/index.html" },
+    { "source": "/mobile-app", "destination": "/index.html" },
+    { "source": "/cinematic-websites", "destination": "/index.html" },
+    { "source": "/terms", "destination": "/index.html" },
+    { "source": "/privacy", "destination": "/index.html" },
+    { "source": "/refunds", "destination": "/index.html" }
   ],
   "functions": {
     "api/index.ts": {

@@ -71,14 +71,14 @@ interface SiteDataContextProps {
   refreshAllData: () => Promise<void>;
   updateSiteSetting: (key: string, value: string) => Promise<boolean>;
   updateMultipleSiteSettings: (settings: SiteSettings) => Promise<boolean>;
-  updateNavigationMenu: (menuItems: NavigationMenuItem[]) => Promise<boolean>;
-  updatePortfolioWorks: (works: VideoBlock[]) => Promise<boolean>;
-  updatePricingTiers: (tiers: PricingTier[]) => Promise<boolean>;
-  updatePortfolioTabs: (tabs: PortfolioTab[]) => Promise<boolean>;
+  updateNavigationMenu: (menuItems: NavigationMenuItem[], confirmedRemoval?: string) => Promise<boolean>;
+  updatePortfolioWorks: (works: VideoBlock[], confirmedRemoval?: string) => Promise<boolean>;
+  updatePricingTiers: (tiers: PricingTier[], confirmedRemoval?: string) => Promise<boolean>;
+  updatePortfolioTabs: (tabs: PortfolioTab[], confirmedRemoval?: string) => Promise<boolean>;
   addMediaAsset: (name: string, url: string, type: "image" | "video") => Promise<MediaAsset | null>;
   deleteMediaAsset: (id: string, opts?: { silent?: boolean }) => Promise<boolean>;
-  updateBrandLogos: (logos: BrandLogo[]) => Promise<boolean>;
-  updateTestimonials: (testimonials: Testimonial[]) => Promise<boolean>;
+  updateBrandLogos: (logos: BrandLogo[], confirmedRemoval?: string) => Promise<boolean>;
+  updateTestimonials: (testimonials: Testimonial[], confirmedRemoval?: string) => Promise<boolean>;
 }
 
 const SiteDataContext = createContext<SiteDataContextProps | undefined>(undefined);
@@ -510,23 +510,19 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 2. UPDATE ALL NAVIGATION MENU
-  const updateNavigationMenu = async (menuItems: NavigationMenuItem[]): Promise<boolean> => {
+  const updateNavigationMenu = async (menuItems: NavigationMenuItem[], confirmedRemoval?: string): Promise<boolean> => {
     setNavigationMenu(menuItems);
     localStorage.setItem("bhakty_navigation_menu", JSON.stringify(menuItems));
 
     if (isSupabaseConfigured && supabase) {
       try {
-        // First delete any items not in the updated list
-        const activeIds = menuItems.map(item => item.id).filter(isValidUUID);
-        if (activeIds.length > 0) {
-          const { error: delErr } = await supabase.from("navigation_menu").delete().not("id", "in", `(${activeIds.join(",")})`);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { error: delErr } = await supabase.from("navigation_menu").delete().neq("id", "00000000-0000-0000-0000-000000000000");
-          if (delErr) throw new Error(delErr.message);
+        // An incomplete or stale collection never implies permission to delete other rows.
+        if (confirmedRemoval && isValidUUID(confirmedRemoval)) {
+          const { error, data } = await supabase.from("navigation_menu").delete().eq("id", confirmedRemoval).select("id").single();
+          if (error || !data) throw new Error(error?.message || "Removal could not be verified.");
         }
-
-        for (const item of menuItems) {
+        for (const [i,item] of menuItems.entries()) {
+          if(navigationMenu[i]===item) continue;
           const payload: any = {
             label: item.label,
             target_url: item.target_url,
@@ -555,7 +551,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 3. UPDATE PORTFOLIO WORKS
-  const updatePortfolioWorks = async (works: VideoBlock[]): Promise<boolean> => {
+  const updatePortfolioWorks = async (works: VideoBlock[], confirmedRemoval?: string): Promise<boolean> => {
     const taggedWorks = works.map(w => ({ ...w, page: activePage }));
     setPortfolioWorks(prev => {
       const otherPageWorks = prev.filter(w => (w.page || "ai") !== activePage);
@@ -564,25 +560,14 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (isSupabaseConfigured && supabase) {
       try {
-        // First delete any items not in the updated list for this page
-        const activeIds = works.map(w => w.id).filter(isValidUUID);
-        if (activeIds.length > 0) {
-          const { error: delErr } = await supabase
-            .from("portfolio_works")
-            .delete()
-            .eq("page", activePage)
-            .not("id", "in", `(${activeIds.join(",")})`);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { error: delErr } = await supabase
-            .from("portfolio_works")
-            .delete()
-            .eq("page", activePage);
-          if (delErr) throw new Error(delErr.message);
+        // An incomplete or stale collection never implies permission to delete other rows.
+        if (confirmedRemoval && isValidUUID(confirmedRemoval)) {
+          const { error, data } = await supabase.from("portfolio_works").delete().eq("id", confirmedRemoval).eq("page", activePage).select("id").single();
+          if (error || !data) throw new Error(error?.message || "Removal could not be verified.");
         }
-
         for (let i = 0; i < works.length; i++) {
           const w = works[i];
+          if (filteredWorks[i] === w) continue;
           const payload: any = {
             title: w.title,
             category: w.category,
@@ -634,7 +619,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 4. UPDATE PRICING TIERS
-  const updatePricingTiers = async (tiers: PricingTier[]): Promise<boolean> => {
+  const updatePricingTiers = async (tiers: PricingTier[], confirmedRemoval?: string): Promise<boolean> => {
     const taggedTiers = tiers.map(t => ({ ...t, page: activePage }));
     setPricingTiers(prev => {
       const otherPageTiers = prev.filter(t => (t.page || "ai") !== activePage);
@@ -645,25 +630,14 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (isSupabaseConfigured && supabase) {
       try {
-        // First delete any items not in the updated list for this page
-        const activeIds = tiers.map(t => t.id).filter(isValidUUID);
-        if (activeIds.length > 0) {
-          const { error: delErr } = await supabase
-            .from("pricing_tiers")
-            .delete()
-            .eq("page", activePage)
-            .not("id", "in", `(${activeIds.join(",")})`);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { error: delErr } = await supabase
-            .from("pricing_tiers")
-            .delete()
-            .eq("page", activePage);
-          if (delErr) throw new Error(delErr.message);
+        // An incomplete or stale collection never implies permission to delete other rows.
+        if (confirmedRemoval && isValidUUID(confirmedRemoval)) {
+          const { error, data } = await supabase.from("pricing_tiers").delete().eq("id", confirmedRemoval).eq("page", activePage).select("id").single();
+          if (error || !data) throw new Error(error?.message || "Removal could not be verified.");
         }
-
         for (let i = 0; i < tiers.length; i++) {
           const t = tiers[i];
+          if (filteredTiers[i] === t) continue;
           const payload: any = {
             tier_name: t.name,
             tagline: t.tagline,
@@ -711,7 +685,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 4b. UPDATE PORTFOLIO TABS
-  const updatePortfolioTabs = async (tabs: PortfolioTab[]): Promise<boolean> => {
+  const updatePortfolioTabs = async (tabs: PortfolioTab[], confirmedRemoval?: string): Promise<boolean> => {
     const taggedTabs = tabs.map((t, idx) => ({ ...t, page: activePage, display_order: idx + 1 }));
     setPortfolioTabs(prev => {
       const otherPageTabs = prev.filter(t => (t.page || "ai") !== activePage);
@@ -722,25 +696,14 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (isSupabaseConfigured && supabase) {
       try {
-        // First delete any items not in the updated list for this page
-        const activeIds = tabs.map(t => t.id).filter(isValidUUID);
-        if (activeIds.length > 0) {
-          const { error: delErr } = await supabase
-            .from("portfolio_tabs")
-            .delete()
-            .eq("page", activePage)
-            .not("id", "in", `(${activeIds.join(",")})`);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { error: delErr } = await supabase
-            .from("portfolio_tabs")
-            .delete()
-            .eq("page", activePage);
-          if (delErr) throw new Error(delErr.message);
+        // An incomplete or stale collection never implies permission to delete other rows.
+        if (confirmedRemoval && isValidUUID(confirmedRemoval)) {
+          const { error, data } = await supabase.from("portfolio_tabs").delete().eq("id", confirmedRemoval).eq("page", activePage).select("id").single();
+          if (error || !data) throw new Error(error?.message || "Removal could not be verified.");
         }
-
         for (let i = 0; i < tabs.length; i++) {
           const t = tabs[i];
+          if (filteredTabs[i] === t) continue;
           const payload: any = {
             tab_title: t.tab_title,
             tab_type: t.tab_type,
@@ -862,7 +825,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 7. UPDATE BRAND LOGOS
-  const updateBrandLogos = async (logos: BrandLogo[]): Promise<boolean> => {
+  const updateBrandLogos = async (logos: BrandLogo[], confirmedRemoval?: string): Promise<boolean> => {
     const taggedLogos = logos.map(l => ({ ...l, page: "ai" }));
     setBrandLogos(prev => {
       const otherPageLogos = prev.filter(l => (l.page || "ai") !== "ai");
@@ -871,24 +834,14 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (isSupabaseConfigured && supabase) {
       try {
-        const activeIds = logos.map(l => l.id).filter(isValidUUID);
-        if (activeIds.length > 0) {
-          const { error: delErr } = await supabase
-            .from("brand_logos")
-            .delete()
-            .eq("page", "ai")
-            .not("id", "in", `(${activeIds.join(",")})`);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { error: delErr } = await supabase
-            .from("brand_logos")
-            .delete()
-            .eq("page", "ai");
-          if (delErr) throw new Error(delErr.message);
+        // An incomplete or stale collection never implies permission to delete other rows.
+        if (confirmedRemoval && isValidUUID(confirmedRemoval)) {
+          const { error, data } = await supabase.from("brand_logos").delete().eq("id", confirmedRemoval).eq("page", "ai").select("id").single();
+          if (error || !data) throw new Error(error?.message || "Removal could not be verified.");
         }
-
         for (let i = 0; i < logos.length; i++) {
           const l = logos[i];
+          if (filteredLogos[i] === l) continue;
           const payload: any = {
             url: l.url,
             name: l.name || "",
@@ -919,22 +872,19 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // 8. UPDATE TESTIMONIALS
-  const updateTestimonials = async (items: Testimonial[]): Promise<boolean> => {
+  const updateTestimonials = async (items: Testimonial[], confirmedRemoval?: string): Promise<boolean> => {
     setTestimonials(items);
 
     if (isSupabaseConfigured && supabase) {
       try {
-        const activeIds = items.map(t => t.id).filter(isValidUUID);
-        if (activeIds.length > 0) {
-          const { error: delErr } = await supabase.from("testimonials").delete().not("id", "in", `(${activeIds.join(",")})`);
-          if (delErr) throw new Error(delErr.message);
-        } else {
-          const { error: delErr } = await supabase.from("testimonials").delete().neq("id", "00000000-0000-0000-0000-000000000000");
-          if (delErr) throw new Error(delErr.message);
+        // An incomplete or stale collection never implies permission to delete other rows.
+        if (confirmedRemoval && isValidUUID(confirmedRemoval)) {
+          const { error, data } = await supabase.from("testimonials").delete().eq("id", confirmedRemoval).select("id").single();
+          if (error || !data) throw new Error(error?.message || "Removal could not be verified.");
         }
-
         for (let i = 0; i < items.length; i++) {
           const t = items[i];
+          if (testimonials[i] === t) continue;
           const payload: any = {
             client_name: t.client_name,
             role: t.role || "",

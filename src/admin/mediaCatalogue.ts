@@ -28,7 +28,7 @@ export function matchesMedia(group: AssetGroup, search: string) {
 export function mediaUsage(settings: Record<string, string>, works: VideoBlock[], brands: BrandLogo[], testimonials: Testimonial[]) {
   const index = new Map<string, Set<string>>();
   function add(url: unknown, where: string) {
-    if (typeof url !== "string" || !/^(https?:\/\/|\/api\/media\/)/i.test(url.trim())) return;
+    if (typeof url !== "string" || !/^(https?:\/\/|\/(?!\/))/i.test(url.trim())) return;
     const key = mediaIdentity(url);
     if (!index.has(key)) index.set(key, new Set());
     index.get(key)?.add(where);

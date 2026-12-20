@@ -1,3 +1,6 @@
+import { LaunchReview } from "./shell/LaunchReview";
+import { rememberUpload, uploadDigest, resolveDuplicate, renameFile } from "./mediaDuplicate";
+import { DraftContext, SearchTarget, readFaq } from "./editorContext";
 import { SeoCenter } from "./tabs/SeoCenter";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { AdminCopilot } from "./copilot/AdminCopilot";
@@ -18,6 +21,7 @@ import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
 // Shell & UI
 import { AdminShell } from "./shell/AdminShell";
 import { AdminAppearance, useAdminAppearance } from "./shell/AdminAppearance";
+import "./shell/workspace.css";
 import { PublishPanel } from "./shell/PublishPanel";
 import { ADMIN_ROUTES, adminHref, readAdminLocation, resolveAdminTab } from "./adminRoutes";
 import { type PublishVersion, type SettingPatch, draftConflicts, editPatch, emptyDraft, invertVersion, overlaySettings, parseSavedDraft, patchEntries, rawValue, redoDraft, replacePatch, serializeDraft, undoDraft } from "./adminDraft";
@@ -29,7 +33,7 @@ import { Chip } from "./ui/Chip";
 
 // Tabs
 import { HomepageTab, launchTodos } from "./tabs/HomepageTab";
-import { HOME_SCHEMA, ADMIN_GROUPS, groupOf, type AdminGroup } from "../home/schema";
+import { HOME_DEFAULTS, HOME_SCHEMA, ADMIN_GROUPS, groupOf, type AdminGroup } from "../home/schema";
 import { BrandLogosTab } from "./tabs/BrandLogosTab";
 import { PortfolioTab } from "./tabs/PortfolioTab";
 import { TestimonialsTab } from "./tabs/TestimonialsTab";
@@ -109,7 +113,7 @@ function playToneSequence(notes: number[], stepSeconds: number, peakGain: number
 
 export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => void }) {
   const {
-    siteSettings,
+    siteSettings, isLoading,
     portfolioWorks,
     portfolioTabs = [],
     pricingTiers,
@@ -210,9 +214,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   };
 
   const [route, setRoute] = useState(() => readAdminLocation(window.location.pathname, window.location.search));
+  const [target, setTarget] = useState<{type:string;id:string}|null>(null);
   const activeTab = route.tab;
   useEffect(() => {
-    const update = () => setRoute(readAdminLocation(window.location.pathname, window.location.search));
+    const update = () => { setTarget(null); setRoute(readAdminLocation(window.location.pathname, window.location.search)); };
     window.addEventListener("popstate", update);
     if (window.location.pathname === "/admin" || window.location.pathname === "/admin/" || window.location.hash === "#admin") {
       window.history.replaceState(window.history.state, "", adminHref("pages"));
@@ -221,6 +226,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     return () => window.removeEventListener("popstate", update);
   }, []);
   const handleTabChange = (input: string, options?: { workId?: string; pageField?: string }) => {
+    setTarget(null);
     const tab = input === "media" ? "pages" : resolveAdminTab(input);
     const href = adminHref(tab, options);
     if (href === window.location.pathname + window.location.search) return;
@@ -241,6 +247,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const conflicts = useMemo(()=>liveSettings ? draftConflicts(patch, liveSettings) : [],[patch,liveSettings]);
   const editSettings = useMemo(()=>overlaySettings(siteSettings ?? {},liveSettings,patch),[siteSettings,liveSettings,patch]);
   const hasUnsavedSettings = changes.length > 0;
+  const [verification, setVerification] = useState<"pending"|"done"|"failed">("pending");
+  const [retry, setRetry] = useState(0);
   const fetchLiveSettings = async (signal?: AbortSignal) => {
     const response = await fetch("/api/admin/publish", { headers: await adminAuthHeaders(), cache: "no-store", signal });
     if (!response.ok) throw new Error("The live setting values could not be verified.");
@@ -249,17 +257,25 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     return body.settings as Record<string,string>;
   };
   useEffect(() => {
-    if (!isAuthenticated || !storageKey) { setDraft(emptyDraft()); setDraftScope(""); setLiveSettings(null); return; }
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(storageKey); } catch {}
-    setDraft(parseSavedDraft(saved));
-    setDraftScope(storageKey);
+    if (!isAuthenticated || !storageKey) { setDraft(emptyDraft()); setDraftScope(""); setLiveSettings(null); setVerification("pending"); return; }
+    if(draftScope!==storageKey){
+      let saved: string | null = null;
+      try { saved = localStorage.getItem(storageKey); } catch {}
+      setDraft(parseSavedDraft(saved));
+      setDraftScope(storageKey);
+    }
     const controller = new AbortController();
-    const read = () => { void fetchLiveSettings(controller.signal).then(v => { if(!controller.signal.aborted) setLiveSettings(v); }).catch(() => {}); };
+    let sequence = 0;
+    const read = () => {
+      const request = ++sequence;
+      void fetchLiveSettings(controller.signal).then(v => {
+        if(!controller.signal.aborted && request === sequence) { setLiveSettings(v); setVerification("done"); }
+      }).catch(() => { if(!controller.signal.aborted && request === sequence) setVerification("failed"); });
+    };
     read();
     window.addEventListener("focus", read);
     return () => { controller.abort(); window.removeEventListener("focus", read); };
-  }, [isAuthenticated,storageKey]);
+  }, [isAuthenticated,storageKey,retry]);
   useEffect(() => {
     if (!storageKey || draftScope !== storageKey) return;
     try {
@@ -271,18 +287,20 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   }, [storageKey,draftScope,draft.patch,draft.versions]);
 
   const handleSettingChange = (key: string, value: string) => {
+    if (publishBusy.current) { toast.error("Please wait for publishing to finish."); return; }
     if (!liveSettings || draftScope !== storageKey) {
       toast.error("Live settings are still loading. No draft edit was saved.");
       return;
     }
     setDraft(prev => editPatch(prev,key,value,liveSettings));
   };
-  const handleUndoSettings = () => setDraft(undoDraft);
-  const handleRedoSettings = () => setDraft(redoDraft);
+  const handleUndoSettings = () => {if(!publishBusy.current) setDraft(undoDraft);};
+  const handleRedoSettings = () => {if(!publishBusy.current) setDraft(redoDraft);};
   const reviewSettings = () => handleTabChange("publish");
   const resolveSetting = (key: string, keep: boolean) => {
     if (!liveSettings) return;
     setDraft(prev => {
+      if (publishBusy.current) return prev;
       const next: SettingPatch = { ...prev.patch };
       if (!keep || rawValue(liveSettings,key) === next[key]?.value) delete next[key];
       else if (next[key]) next[key] = { ...next[key], before: rawValue(liveSettings,key) };
@@ -325,6 +343,14 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   useEffect(() => {
     if (!isAuthenticated) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (activeTab==="system" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="s") {
+        e.preventDefault(); appearance.apply(); return;
+      }
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="z" && !(e.target as HTMLElement)?.closest("input,textarea,[contenteditable=true]")) {
+        e.preventDefault();
+        if(!publishBusy.current) e.shiftKey ? handleRedoSettings() : handleUndoSettings();
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         reviewSettings();
@@ -332,24 +358,25 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isAuthenticated,activeTab]);
+  }, [isAuthenticated,activeTab,appearance.preview]);
 
   // Inquiries / Form Submissions
+  const [leadError,setLeadError] = useState(false);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
   const [isLoadingSubmissions, setIsLoadingSubmissions] = useState(false);
 
   const fetchSubmissions = async () => {
-    if (!supabase) return;
+    if (!supabase) { setLeadError(true); return; }
+    setLeadError(false);
     setIsLoadingSubmissions(true);
     try {
       const { data, error } = await supabase
         .from("form_submissions")
         .select("*")
         .order("created_at", { ascending: false });
-      if (data && !error) {
-        setSubmissions(data);
-      }
+      if (data && !error) setSubmissions(data); else setLeadError(true);
     } catch (err) {
+      setLeadError(true);
       console.warn("Submissions fetch error:", err);
     } finally {
       setIsLoadingSubmissions(false);
@@ -359,7 +386,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   useEffect(() => {
     if (isAuthenticated) {
       fetchSubmissions();
-    }
+    } else { setSubmissions([]); }
   }, [isAuthenticated]);
 
   const handleUpdateSubmissionStatus = async (id:string,status:string)=>{
@@ -424,7 +451,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const handleDeleteWork = async (id: string) => {
     if (!await askConfirm("Are you sure you want to remove this film from the portfolio?")) return false;
     const updated = portfolioWorks.filter((w) => w.id !== id);
-    await updatePortfolioWorks(updated);
+    await updatePortfolioWorks(updated, id);
     toast.success("Film removed from curation");
     return true;
   };
@@ -461,7 +488,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const handleDeleteTab = async (id: string) => {
     if (!await askConfirm("Delete this portfolio category? Films under this category will remain.")) return false;
     const updated = portfolioTabs.filter((t) => t.id !== id);
-    await updatePortfolioTabs(updated);
+    await updatePortfolioTabs(updated, id);
     toast.success("Portfolio category removed");
     return true;
   };
@@ -495,7 +522,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const handleDeleteBrandLogo = async (id: string) => {
     if (!await askConfirm("Remove this client logo from the marquee?")) return false;
     const updated = brandLogos.filter((l) => l.id !== id);
-    await updateBrandLogos(updated);
+    await updateBrandLogos(updated, id);
     toast.success("Client logo removed");
     return true;
   };
@@ -531,7 +558,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const handleDeleteTestimonial = async (id: string) => {
     if (!await askConfirm("Delete this testimonial?")) return false;
     const updated = testimonials.filter((t) => t.id !== id);
-    await updateTestimonials(updated);
+    await updateTestimonials(updated, id);
     toast.success("Testimonial removed");
     return true;
   };
@@ -564,7 +591,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const handleDeleteNavItem = async (id: string) => {
     if (!await askConfirm("Delete this navigation item?")) return false;
     const updated = navigationMenu.filter((item) => item.id !== id);
-    await updateNavigationMenu(updated);
+    await updateNavigationMenu(updated, id);
     toast.success("Navigation link removed");
     return true;
   };
@@ -601,10 +628,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     let replaceOld: string | undefined;
     if (!file) return;
     e.target.value = "";
+    const digest=await uploadDigest(file);
     {
-      const { resolveDuplicate, renameFile } = await import("./mediaDuplicate");
       const isVid = file.type.startsWith("video") || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
-      const d = await resolveDuplicate(file.name, isVid ? "video" : "image", mediaAssets as any);
+      const d = await resolveDuplicate(file.name, isVid ? "video" : "image", mediaAssets, digest);
       if (!d) return;
       if (d.kind === "use") {
         if (uploadModal.targetKey) handleSettingChange(uploadModal.targetKey, d.asset.url);
@@ -631,6 +658,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
       // Add to global media assets
       const isVideo = file.type.startsWith("video") || file.name.endsWith(".mp4") || file.name.endsWith(".webm");
+      rememberUpload(digest,uploadedUrl,file.size);
       await addMediaAsset(file.name, uploadedUrl, isVideo ? "video" : "image");
       if (replaceOld) await deleteMediaAsset(replaceOld, { silent: true });
 
@@ -650,7 +678,18 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     }
   };
 
+  const inspect = (type:string, id:string) => { handleTabChange(type); setTarget({type,id}); };
+  const dirty = useMemo(()=>new Set(changes.map(change=>change.key)),[changes]);
+  const dirtyTabs = new Set<string>();
+  for(const section of HOME_SCHEMA) for(const field of section.fields) if(dirty.has(field.key)) {
+    const group = groupOf(section.id,field);
+    dirtyTabs.add(["design","text","media"].includes(group) ? "pages" : ADMIN_GROUPS.find(g=>g.id===group)?.tab || "pages");
+  }
+  if(appearance.dirty) dirtyTabs.add("system");
   const commandItems: CommandItem[] = [
+    ...submissions.map(s=>({ id:"lead:"+s.id,title:s.full_name || s.email || "Inquiry",subtitle:["Lead",s.company,s.email].filter(Boolean).join(" · "),action:()=>inspect("submissions",s.id) })),
+    ...mediaAssets.map(a=>({ id:"asset:"+a.id,title:a.name || "Media file",subtitle:"Media · "+a.type,action:()=>inspect("assets",a.id) })),
+    ...readFaq(editSettings.hp_faq ?? HOME_DEFAULTS.hp_faq).flatMap((row,i)=>row.q ? [{id:"faq:"+i,title:row.q,subtitle:"FAQ · "+row.a,action:()=>inspect("faq",String(i))}] : []),
     ...ADMIN_ROUTES.map(([id, , title, subtitle]) => ({ id: "route:" + id, title, subtitle, action: () => handleTabChange(id) })),
     ...portfolioWorks.map((w) => ({ id: "work:" + w.id, title: w.title || "Untitled film", subtitle: ["Work",w.client,w.category].filter(Boolean).join(" · "), icon: <Film size={16}/>, action: () => handleTabChange("portfolio", { workId: w.id }) })),
     ...HOME_SCHEMA.flatMap(section => section.fields.map(field => {
@@ -658,8 +697,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       const tab = ["design","text","media"].includes(group) ? "pages" : ADMIN_GROUPS.find(g=>g.id===group)?.tab ?? "pages";
       return { id: "field:" + field.key, title: field.label, subtitle: section.title + " · " + field.key, icon: <FileText size={16}/>, action: () => handleTabChange(tab, { pageField: field.key }) };
     })),
-    ...brandLogos.map(logo => ({ id:"brand:" + logo.id,title:logo.name || "Brand",subtitle:"Brands", action:()=>handleTabChange("brand_logos") })),
-    ...testimonials.map(entry => ({ id:"testimonial:"+entry.id,title:entry.client_name || "Testimonial",subtitle:entry.company || "Testimonials",action:()=>handleTabChange("testimonials") })),
+    ...brandLogos.map(logo => ({ id:"brand:" + logo.id,title:logo.name || "Brand",subtitle:"Brands", action:()=>inspect("brand_logos",logo.id) })),
+    ...testimonials.map(entry => ({ id:"testimonial:"+entry.id,title:entry.client_name || "Testimonial",subtitle:entry.company || "Testimonials",action:()=>inspect("testimonials",entry.id) })),
     { id:"upload",title:"Upload media",subtitle:"Add a film or still to the media library",action:()=>handleOpenUpload("") },
   ];
 
@@ -674,7 +713,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   }, [editSettings]);
 
   // 1. Unauthenticated Login Screen
-  if (checkingAuth) return <div className={appearance.className + " grid place-items-center"} {...appearance.attributes} role="status">Opening Website Admin…</div>;
+  if (checkingAuth) return <div className={appearance.className + " grid place-items-center"} {...appearance.attributes} role="status"><div className="a-skeleton" aria-label="Opening Website Admin"><i/><i/><i/><i/></div></div>;
   if (!isAuthenticated) {
     return (
       <div className={appearance.className + " min-h-screen flex items-center justify-center p-6 text-[var(--a-text)] relative overflow-hidden"} {...appearance.attributes}>
@@ -784,8 +823,9 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       appearance={appearance}
       commandItems={commandItems}
       websiteBadges={websiteBadges}
+      dirtyTabs={dirtyTabs}
       changeCount={changes.length}
-      saveStatus={hasUnsavedSettings ? (draftSaved ? "Draft saved on this device" : "Draft not saved to this device") : undefined}
+      saveStatus={appearance.dirty ? "Preview" : isSavingSettings ? "Publishing…" : !liveSettings ? "Checking…" : !draftSaved ? "Draft not saved" : hasUnsavedSettings ? "Draft saved locally" : "Up to date"}
       overlay={
 <AdminCopilot key={email.toLowerCase()}
         identity={email}
@@ -816,11 +856,17 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
       {/* Mount immediately and keep editor contrast steady during navigation. */}
       <MediaUploadContext.Provider value={{ onUploaded: (name, url, kind) => addMediaAsset(name, url, kind), assets: mediaAssets, removeAsset: (id) => deleteMediaAsset(id, { silent: true }) }}>
-        <div key={activeTab} className="w-full">
+        <DraftContext.Provider value={{dirty,reset:key=>resolveSetting(key,false)}}>
+        <SearchTarget.Provider value={target}>
+        <div key={activeTab} className="a-workspace" data-tab={activeTab}>
+          {verification==="failed" && <div role="alert" className="a-publish-warning">Live settings could not be refreshed. <button type="button" onClick={()=>{setVerification("pending");setRetry(n=>n+1);}}>Retry</button></div>}
+          {isLoading || (!liveSettings && ["pages","form","faq","ads"].includes(activeTab) && verification==="pending") || (activeTab==="submissions" && isLoadingSubmissions) ?
+            <div className="a-skeleton" role="status" aria-label="Loading editor"><i/><i/><i/><i/></div> : <>
+          {activeTab === "publish" && <LaunchReview settings={editSettings} leads={leadError||isLoadingSubmissions?null:submissions.filter(s=>!s.status||/^(new|pending)$/i.test(s.status)).length} open={handleTabChange}/>}
           {activeTab === "publish" && <PublishPanel changes={changes} live={liveSettings} conflicts={conflicts} versions={draft.versions} busy={isSavingSettings}
             submit={() => void handleSaveSettings()} undo={handleUndoSettings} redo={handleRedoSettings} canUndo={settingsHistory.length > 0} canRedo={settingsFuture.length > 0} stageRollback={stageRollback} resolve={resolveSetting} />}
           {activeTab === "system" && <AdminAppearance appearance={appearance} />}
-          {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
+
           {(["pages", "form", "faq"] as string[]).includes(activeTab) && (
             <HomepageTab
               key={activeTab}
@@ -846,6 +892,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
             onUndo={handleUndoSettings} onRedo={handleRedoSettings} canUndo={settingsHistory.length>0} canRedo={settingsFuture.length>0}
             mediaAssets={mediaAssets} workVideos={portfolioWorks.map(w=>({title:w.title,url:w.highResVideoUrl||w.videoUrl,poster:w.imageUrl}))} onOpenGroup={handleTabChange} />}
 
+          {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
           {activeTab === "portfolio" && (
             <div className="space-y-8">
             <PortfolioTab
@@ -856,13 +903,14 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onUpdateWork={handleUpdateWork}
               onDeleteWork={handleDeleteWork}
               onReorderWorks={handleReorderWorks}
+              onVisibility={updatePortfolioWorks}
               onAddTab={handleAddTab}
               onUpdateTab={handleUpdateTab}
               onDeleteTab={handleDeleteTab}
               mediaAssets={mediaAssets}
               onOpenUpload={(workId) => handleOpenUpload(workId)}
             />
-            <details className="a-publish-panel" open={route.pageField ? true : undefined}><summary className="p-3 cursor-pointer text-admin-meta font-semibold">Public gallery settings</summary>
+            <div className="a-gallery-settings">
               <HomepageTab group="gallery" embedded
               {...{ focusFieldKey: route.pageField }}
               editSettings={editSettings}
@@ -878,7 +926,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
               />
-            </details>
+            </div>
             </div>
           )}
 
@@ -901,6 +949,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onOpenGroup={handleTabChange}
               />) }}
               brandLogos={brandLogos}
+              onReorder={updateBrandLogos}
               onAddLogo={handleAddBrandLogo}
               onUpdateLogo={handleUpdateBrandLogo}
               onDeleteLogo={handleDeleteBrandLogo}
@@ -965,8 +1014,9 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
             </div>
           )}
 
+          {activeTab==="submissions" && leadError && <div className="a-publish-warning" role="alert">Could not verify the inbox. <button type="button" onClick={fetchSubmissions}>Retry</button></div>}
           {activeTab === "submissions" && (
-            <InquiriesTab
+            <InquiriesTab targetHours={Number(liveSettings?.hp_lead_sla)||24}
               submissions={submissions}
               {...{ loading: isLoadingSubmissions }}
               onUpdateStatus={handleUpdateSubmissionStatus}
@@ -975,7 +1025,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           )}
 
           {activeTab === "assets" && (
-            <AssetsTab
+            <AssetsTab draftSettings={editSettings}
               assets={mediaAssets}
               onDeleteAsset={deleteMediaAsset}
               onTriggerUpload={() => handleOpenUpload("")}
@@ -984,7 +1034,10 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
           {activeTab === "analytics" && <AnalyticsTab />}
 
+          </>}
         </div>
+        </SearchTarget.Provider>
+        </DraftContext.Provider>
       </MediaUploadContext.Provider>
 
       {/* Floating Upload Progress Modal */}

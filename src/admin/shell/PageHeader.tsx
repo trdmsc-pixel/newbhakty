@@ -20,7 +20,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   hasUnsavedChanges = false,
 }) => {
   return (
-    <div className="py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-[var(--a-line)] mb-3">
+    <div className="a-page-header py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-[var(--a-line)] mb-3">
       <div className="min-w-0">
         {eyebrow && (
           <p className="text-admin-eyebrow text-[var(--a-accent)] font-mono tracking-widest mb-2">

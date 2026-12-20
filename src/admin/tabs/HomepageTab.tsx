@@ -1,3 +1,5 @@
+import { DraftContext } from "../editorContext";
+import { FaqEditor } from "./FaqEditor";
 import React, { useMemo, useState } from "react";
 import { Field } from "../ui/Field";
 import { TextInput, TextArea } from "../ui/TextInput";
@@ -106,14 +108,16 @@ const MediaWithLibrary: React.FC<{ value: string; onChange: (v: string) => void;
 
 const SectionRow: React.FC<{ id: string; label: string; i: number; n: number; onMove: (a: number, b: number) => void }> = ({ id, label, i, n, onMove }) => {
   const st = React.useContext(SettingsContext);
+  const {dirty}=React.useContext(DraftContext);
   const on = (st.get(`hp_show_${id}`) || "true") === "true";
   return (
-    <div className={`flex items-center justify-between gap-3 px-4 py-1.5 bg-[var(--a-surface-1)] ${on ? "" : "opacity-60"}`}>
+    <div id={"hp-field-hp_show_"+id} className={`flex items-center justify-between gap-3 px-4 py-1.5 bg-[var(--a-surface-1)] ${on ? "" : "opacity-60"}`}>
       <span className="text-admin-body text-[var(--a-text)] flex-1 min-w-0 truncate">
         <span className="font-mono text-[var(--a-text-3)] mr-3">{String(i + 1).padStart(2, "0")}</span>
         {label}
       </span>
-      <Toggle checked={on} onChange={(c) => st.set(`hp_show_${id}`, String(c))} />
+      {dirty.has("hp_show_"+id) && <i className="a-dirty" title="Unpublished change"/>}
+      <Toggle ariaLabel={"Show "+label} checked={on} onChange={(c) => st.set(`hp_show_${id}`, String(c))} />
       <RowBtns i={i} n={n} move={onMove} />
     </div>
   );
@@ -207,12 +211,14 @@ const ItemsEditor: React.FC<{ value: Record<string, string>[]; item: ItemField[]
 const isEmpty = (f: HField, v: string) => !v.trim() || v === "[]" || (f.key === "hp_numbers" && parseJson<{ value: string }[]>(v, []).some((x) => !x.value));
 
 const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void }> = ({ f, value, set }) => {
-  const changed = value !== f.def;
+  const draft = React.useContext(DraftContext);
+  const changed = draft.dirty.has(f.key);
   const label = (
     <span className="inline-flex flex-wrap items-center gap-2">
       {f.label}
       {f.todo && isEmpty(f, value) && <span className="w-1.5 h-1.5 rounded-full bg-[var(--a-warning)]" title="Needs your input" />}
-      {f.review && <span className="text-[0.75rem] font-mono uppercase tracking-wider text-[var(--a-text-3)]">draft</span>}
+      {changed && <i className="a-dirty" title="Unpublished change"/>}
+      {f.review && <span className="text-[0.75rem] font-mono uppercase tracking-wider text-[var(--a-text-3)]">{changed ? "draft" : "published settings"}</span>}
     </span>
   );
   let control: React.ReactNode;
@@ -221,7 +227,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
       control = <TextArea id={`hp-input-${f.key}`} value={value} onChange={(e) => set(e.target.value)} rows={f.key === "hp_statement" ? 2 : 3} />;
       break;
     case "toggle":
-      control = <Toggle checked={value === "true"} onChange={(c) => set(String(c))} label={value === "true" ? "On" : "Off"} />;
+      control = <Toggle ariaLabel={f.label} checked={value === "true"} onChange={(c) => set(String(c))} label={value === "true" ? "On" : "Off"} />;
       break;
     case "color":
       control = (
@@ -243,7 +249,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
       );
       break;
     case "select":
-      control = <Select value={value} onChange={set} options={f.options || []} compact />;
+      control = <Select ariaLabel={f.label} value={value} onChange={set} options={f.options || []} compact />;
       break;
     case "media":
       control = <MediaWithLibrary value={value} onChange={set} kind={f.media || "auto"} />;
@@ -252,7 +258,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
       control = <ListEditor value={parseJson<string[]>(value, [])} onChange={(v) => set(JSON.stringify(v))} fixed={f.key === "hp_section_order" ? PAGE_SECTIONS.map((s) => ({ id: s.id, label: s.label })) : undefined} />;
       break;
     case "items":
-      control = <ItemsEditor value={parseJson<Record<string, string>[]>(value, [])} item={f.item || []} onChange={(v) => set(JSON.stringify(v))} />;
+      control = f.key==="hp_faq" ? <FaqEditor value={value} set={set}/> : <ItemsEditor value={parseJson<Record<string, string>[]>(value, [])} item={f.item || []} onChange={(v) => set(JSON.stringify(v))} />;
       break;
     default:
       control = <TextInput id={`hp-input-${f.key}`} value={value} onChange={(e) => set(e.target.value)} className="!h-10" />;
@@ -269,8 +275,8 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
       }>
         {control}
       </Field>
-      {changed && f.type !== "items" && f.type !== "list" && (
-        <button type="button" onClick={() => set(f.def)} className="mt-1 inline-flex items-center gap-1 text-[0.75rem] text-[var(--a-text-3)] hover:text-[var(--a-text)] cursor-pointer">
+      {changed && (
+        <button type="button" onClick={() => draft.reset(f.key)} className="mt-1 inline-flex items-center gap-1 text-[0.75rem] text-[var(--a-text-3)] hover:text-[var(--a-text)] cursor-pointer">
           <RotateCcw className="w-3 h-3" /> Reset
         </button>
       )}
@@ -288,7 +294,7 @@ const inAdvancedPanel = (f: HField, sectionTitle: string) =>
 
 const SectionPanel: React.FC<{ title: string; summary: string; fields: HField[]; val: (f: HField) => string; set: (k: string, v: string) => void; focusKey?: string; forceAll?: boolean }> = ({ title, summary, fields, val, set, focusKey, forceAll }) => {
   const [more, setMore] = useState(false);
-  React.useEffect(() => { if (focusKey) setMore(true); }, [focusKey]);
+  React.useEffect(() => { if (focusKey && fields.some(f=>f.key===focusKey && inAdvancedPanel(f,title))) setMore(true); }, [focusKey]);
   const visible = fields.filter((f) => !f.key.startsWith("hp_show_") || forceAll);
   const main = forceAll ? visible : visible.filter((f) => !inAdvancedPanel(f, title));
   const extra = forceAll ? [] : visible.filter((f) => inAdvancedPanel(f, title));
@@ -337,7 +343,7 @@ const LaunchStrip: React.FC<{ editSettings: Record<string, string>; onJump: (tab
   if (!todo.length) return null;
   const done = total - todo.length;
   return (
-    <div className="rounded-2xl border border-[var(--a-line)] bg-[var(--a-surface-1)]">
+    <div className="a-launch rounded-2xl border border-[var(--a-line)] bg-[var(--a-surface-1)]">
       <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 px-4 h-11 cursor-pointer text-left">
         <span className="w-1.5 h-1.5 rounded-full bg-[var(--a-warning)] shrink-0" />
         <span className="text-admin-meta text-[var(--a-text-2)] flex-1">
@@ -367,40 +373,28 @@ const LaunchStrip: React.FC<{ editSettings: Record<string, string>; onJump: (tab
 
 // ───────────────────────────────────────────── the tab
 
-const DESIGN_RAIL = [
-  { id: "layout", label: "Layout & sections" },
-  { id: "palette", label: "Colours & surfaces" },
-  { id: "type", label: "Typography" },
-  { id: "effects", label: "Background & motion" },
-] as const;
-type DesignRail = (typeof DESIGN_RAIL)[number]["id"];
 type PageMode = "design" | "text" | "media";
 type FormMode = "fields" | "messages" | "preview";
 const PAGE_MODES: { id: PageMode; label: string }[] = [{ id: "text", label: "Text" }, { id: "media", label: "Media" }, { id: "design", label: "Design" }];
 const FORM_MODES: { id: FormMode; label: string }[] = [{ id: "fields", label: "Fields" }, { id: "messages", label: "Messages" }, { id: "preview", label: "Preview & test" }];
 const FORM_MESSAGES = new Set(["form_labels", "form_after", "form_reply", "form_contact"]);
-const designRailOf = (section: string, key: string): DesignRail => {
-  if (/font|_scale$|_tracking$|kit$/.test(key)) return "type";
-  if (section === "colours" || /color|spectrum|accent/.test(key)) return "palette";
-  if (section === "background" || /motion|glow|grain/.test(key)) return "effects";
-  return "layout";
-};
 const matches = (s: typeof HOME_SCHEMA[number], f: HField, query: string) =>
   `${f.label} ${f.key} ${f.help || ""} ${s.title}`.toLowerCase().includes(query);
 
 export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editSettings, onSettingChange, hasUnsaved, onUndo, onRedo, canUndo, canRedo, mediaAssets = [], workVideos = [], onOpenGroup, navigationItems, initialSection, focusFieldKey }) => {
+  const {dirty} = React.useContext(DraftContext);
   const unified = group === "pages";
   const meta = unified ? { id: "pages", tab: "pages", label: "Pages", hint: "Homepage editor" } : ADMIN_GROUPS.find((g) => g.id === group)!;
   const val = (f: HField) => editSettings[f.key] == null ? f.def : String(editSettings[f.key]);
   const [q, setQ] = useState("");
-  const [active, setActive] = useState<string>(unified ? "hero" : "");
+  const [active, setActive] = useState<string>(unified ? "hero" : group==="form" ? "form_heading" : "");
   const [mode, setMode] = useState<PageMode>(initialSection ?? "text");
-  const [designRail, setDesignRail] = useState<DesignRail>("layout");
+
   const [formMode, setFormMode] = useState<FormMode>("fields");
   const [collapsed, setCollapsed] = useState(Boolean(embedded));
   const [focusKey, setFocusKey] = useState<string>();
   const isForm = group === "form";
-  const pageGroup = unified ? mode : group;
+
   const mediaOptions = useMemo<Opt[]>(() => [
     ...workVideos.filter((w) => w.url).map((w) => ({ value: w.url, label: w.title, meta: "work", previewUrl: w.poster })),
     ...mediaAssets.filter((a) => a.url).map((a) => ({ value: a.url, label: a.name, meta: a.type === "video" ? "video" : "image", previewUrl: a.type === "image" ? a.url : undefined })),
@@ -410,13 +404,14 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
     const fieldGroup = groupOf(id, f);
     return unified ? fieldGroup === "text" || fieldGroup === "design" || fieldGroup === "media" : fieldGroup === group;
   };
-  const sections = HOME_SCHEMA.map((s) => ({
-    ...s,
-    fields: s.fields.filter((f) => groupOf(s.id, f) === pageGroup
-      && (pageGroup !== "design" || designRailOf(s.id, f.key) === designRail)
-      && (!isForm || (formMode === "messages") === FORM_MESSAGES.has(s.id))),
-  })).filter((s) => s.fields.length);
-  const current = sections.find((s) => s.id === active) || sections[0];
+  const sections = HOME_SCHEMA.map(s=>({
+    ...s, fields:s.fields.filter(f=>supports(s.id,f) && (!isForm || (formMode==="messages")===FORM_MESSAGES.has(s.id))),
+  })).filter(s=>s.fields.length);
+  const current = sections.find(s=>s.id===active) || sections[0];
+  const modes = PAGE_MODES.filter(m=>current?.fields.some(f=>groupOf(current.id,f)===m.id));
+  const currentMode = modes.find(m=>m.id===mode)?.id || modes[0]?.id;
+  const visible = current?.fields.filter(f=>!unified || groupOf(current.id,f)===currentMode) ?? [];
+  const tone = unified ? currentMode==="text" ? "content":currentMode : group==="form"?"leads":group==="ads"?"seo":"content";
   const query = q.trim().toLowerCase();
   const hits = query ? HOME_SCHEMA.flatMap((s) => s.fields.filter((f) => supports(s.id, f) && matches(s, f, query)).map((f) => ({ section: s, field: f }))) : [];
   const choose = (key: string) => {
@@ -425,7 +420,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
     if (!section || !field) return false;
     const target = groupOf(section.id, field);
     if (unified && (target === "text" || target === "media" || target === "design")) setMode(target);
-    if (target === "design") setDesignRail(designRailOf(section.id, key));
+
     if (target === "form") setFormMode(FORM_MESSAGES.has(section.id) ? "messages" : "fields");
     setActive(section.id);
     setCollapsed(false);
@@ -458,7 +453,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
     onOpenGroup?.(tab);
   };
 
-  const selectSection = (id: string) => { setActive(id); setFocusKey(undefined); };
+  const selectSection = (id: string) => { setActive(id); setMode("text"); setFocusKey(undefined); };
   const commands = (
     <div className="admin-editor-head-actions">
       <IconButton label="Undo draft edit" shortcut="⌘Z" disabled={!canUndo} onClick={onUndo}><Undo size={16} /></IconButton>
@@ -469,41 +464,43 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
   const selectedForm = isForm && formMode === "preview";
   const showPreview = !embedded && (unified || group === "design" || group === "text" || group === "media" || group === "faq");
   const selectModes = <div className="admin-editor-mode" role="group" aria-label={isForm ? "Lead form view" : "Pages editor view"}>
-    {unified && PAGE_MODES.map((item) => <button type="button" key={item.id} aria-pressed={mode === item.id} onClick={() => { setMode(item.id); setActive(item.id === "text" ? "hero" : ""); }}>{item.label}</button>)}
-    {isForm && FORM_MODES.map((item) => <button type="button" key={item.id} aria-pressed={formMode === item.id} onClick={() => { setFormMode(item.id); setActive(""); setQ(""); }}>{item.label}</button>)}
+    {unified && modes.map((item) => <button type="button" key={item.id} data-tone={item.id==="text"?"content":item.id} aria-pressed={currentMode === item.id} onClick={() => setMode(item.id)}>{item.label}</button>)}
+    {isForm && FORM_MODES.map((item) => <button type="button" key={item.id} aria-pressed={formMode === item.id} onClick={() => { setFormMode(item.id); setActive(item.id==="fields"?"form_heading":""); setQ(""); }}>{item.label}</button>)}
   </div>;
 
   const body = (
     <MediaOptionsContext.Provider value={mediaOptions}>
       <SettingsContext.Provider value={{ get: (k) => editSettings[k] ?? HOME_SCHEMA.flatMap((x) => x.fields).find((f) => f.key === k)?.def ?? "", set: onSettingChange }}>
-        <div className="admin-editor-stack">
+        <div className="admin-editor-stack a-editor-body" data-tone={tone}>
           <div className="admin-editor-controls">
-            {(unified || isForm) && selectModes}
+            {isForm && selectModes}
             {!selectedForm && <TextInput icon={<Search size={16} />} aria-label="Find a page setting" placeholder={unified ? "Find a page setting…" : `Find in ${meta.label.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} clearable onClear={() => setQ("")} className="!h-9" />}
+            {!embedded && commands}
           </div>
-          {showPreview && !query && <SiteDraftPreview settings={editSettings} target={group === "faq" ? "faq" : "page"} section={current?.id} navigation={navigationItems} title={group === "faq" ? "Preview FAQ" : "Preview homepage draft"} />}
+          {showPreview && !query && <SiteDraftPreview initialOpen={window.matchMedia("(min-width: 1160px)").matches} settings={editSettings} target={group === "faq" ? "faq" : "page"} section={current?.id} navigation={navigationItems} title={group === "faq" ? "Preview FAQ" : "Preview homepage draft"} />}
           {selectedForm ? <SiteDraftPreview key="form-preview" target="form" settings={editSettings} initialOpen title="Preview & test lead form" /> : query ? <section className="admin-editor-panel" aria-label="Matching settings">
             <p className="admin-editor-muted" role="status">{hits.length} matching setting{hits.length === 1 ? "" : "s"}{hits.length > 20 ? " · showing first 20" : ""}</p>
             {hits.slice(0, 20).map(({ section, field }) => <button type="button" className="admin-editor-result" key={field.key} onClick={() => choose(field.key)}><span>{field.label}</span><span>{section.title}</span><ChevronRight size={15} aria-hidden /></button>)}
             {!hits.length && <p className="admin-editor-muted">Try a shorter or different search.</p>}
-          </section> : <div className={sections.length > 1 || pageGroup === "design" ? "admin-editor-split" : "admin-editor-stack"}>
-            {(sections.length > 1 || pageGroup === "design") && <nav className="admin-editor-rail" aria-label={`${meta.label} settings sections`}>
-              {pageGroup === "design" && <label className="admin-editor-picker">Design group
-                <select value={designRail} onChange={(event) => { setDesignRail(event.target.value as DesignRail); setActive(""); }}>
-                  {DESIGN_RAIL.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
-                </select>
-              </label>}
+          </section> : <div className={sections.length > 1 ? "admin-editor-split" : "admin-editor-stack"}>
+            {(sections.length > 1) && <nav className="admin-editor-rail" aria-label={`${meta.label} settings sections`}>
               <label className="admin-editor-picker admin-editor-section-mobile">Section
                 <select value={current?.id ?? ""} onChange={(event) => selectSection(event.target.value)}>
                   {sections.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}
                 </select>
               </label>
               <div className="admin-editor-section-desktop">
-                {sections.map((section) => <button type="button" key={section.id} aria-current={current?.id === section.id ? "true" : undefined} onClick={() => selectSection(section.id)}>{section.title.split(/[—(]/)[0].trim()}<ChevronRight size={14} aria-hidden /></button>)}
+                {sections.map((section) => <button type="button" key={section.id} aria-current={current?.id === section.id ? "true" : undefined} onClick={() => selectSection(section.id)} data-tone={section.fields.every(f=>groupOf(section.id,f)==="design")?"design":tone}><span>{section.title.split(/[—(]/)[0].trim()}</span>{section.fields.some(f=>dirty.has(f.key)) && <i className="a-dirty" title="Unpublished change"/>}<ChevronRight size={14} aria-hidden /></button>)}
               </div>
             </nav>}
-            <div className="admin-editor-stack min-w-0">
-              {current && <SectionPanel key={current.id} title={current.title} summary={current.summary} fields={current.fields} val={val} set={onSettingChange} focusKey={focusKey} />}
+            <div className="admin-editor-stack min-w-0 a-editor-detail">
+              {unified && modes.length>1 && selectModes}
+              {current && <SectionPanel key={current.id+currentMode} title={current.title} summary={current.summary} fields={visible} val={val} set={onSettingChange} focusKey={focusKey} />}
+              {current?.id==="form_routing" && <button type="button" className="a-publish-secondary" onClick={()=>jump("footer","contact_email")}>Studio email · {editSettings.contact_email || "studio@thechantingstudio.in"}</button>}
+              {current?.id==="form_reply" && <details className="admin-editor-panel"><summary>Preview auto-reply with sample values</summary>
+                <h3>{editSettings.hp_autoreply_subject || HOME_SCHEMA.flatMap(s=>s.fields).find(f=>f.key==="hp_autoreply_subject")?.def}</h3>
+                <p className="whitespace-pre-wrap">{val(current.fields.find(f=>f.key==="hp_autoreply_body")!).replaceAll("{first_name}","Sam").replaceAll("{project_type}","Brand film").replaceAll("{reply_promise}",editSettings.hp_reply_promise||"")}</p>
+              </details>}
               {group === "faq" && <p className="admin-editor-muted">Completed questions and answers update the website’s FAQ and its FAQPage structured data.</p>}
             </div>
           </div>}
@@ -513,7 +510,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
   );
 
   if (embedded) return (
-    <section className="admin-editor-panel">
+    <section className="admin-editor-panel a-embedded-panel">
       <button type="button" className="admin-editor-embedded" aria-expanded={!collapsed} onClick={() => setCollapsed((v) => !v)}>
         {collapsed ? <ChevronRight size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
         <span>{meta.label} · Page settings</span>
@@ -523,8 +520,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
   );
 
   return (
-    <div className="admin-editor-stack">
-      <div className="admin-editor-intro flex justify-end">{commands}</div>
+    <div className="admin-editor-stack a-editor-layout">
       {unified && <LaunchStrip editSettings={editSettings} onJump={jump} />}
       {body}
     </div>

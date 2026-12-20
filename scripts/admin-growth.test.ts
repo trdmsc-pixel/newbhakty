@@ -45,3 +45,33 @@ test("admin lead dry run uses auth and request validation, not the real lead rou
     else process.env.ADMIN_PASSWORD=previous;
   }
 });
+
+import { PLAY_STAGES, breakdown, leadCsv } from "../src/admin/tabs/growthMetrics";
+import { videoDetails } from "../src/admin/workCatalogue";
+import { pageSeo, socialImage } from "../src/home/pageSeo";
+import { HOME_DEFAULTS } from "../src/home/schema";
+
+test("film path does not treat historic engagement as a play or a CTA",()=>{
+  const events=["view","engaged","play","play","cta","form_start","lead"].map((stage,n)=>({
+    action_name:"website_"+stage,timestamp:new Date(n*1000).toISOString(),metadata:{session:"abc",film:"Test film"}
+  }));
+  assert.deepEqual(funnelSessions(events,PLAY_STAGES).map(s=>s.count),[1,1,1,1,1]);
+  assert.deepEqual(funnelSessions(events.filter(e=>e.action_name!=="website_play"),PLAY_STAGES).map(s=>s.count),[1,0,0,0,0]);
+  assert.deepEqual(breakdown(events,"film"),[{label:"Test film",count:1}]);
+});
+test("CSV escapes quotes, newlines and spreadsheet formulas",()=>{
+  const csv=leadCsv([{full_name:'A "Name"',company:"   =1+1",project_brief:"two\nlines"}]);
+  assert.ok(csv.includes('"A ""Name"""'));
+  assert.ok(csv.includes("'   =1+1"));
+  assert.ok(csv.includes('"two\nlines"'));
+});
+test("file metadata rounds seconds before formatting the duration",()=>{
+  assert.deepEqual(videoDetails(1080,1920,59.9),{duration:"1:00",aspect:"9:16"});
+  assert.equal(videoDetails(0,0,Infinity),null);
+});
+test("SEO inventory has one entry per page backed by declared publish keys",()=>{
+  const entries=Object.values(pageSeo);
+  assert.equal(new Set(entries.map(p=>p.path)).size,8);
+  for(const p of entries) for(const k of [p.title,p.description,p.image,p.index].filter(Boolean)) assert.ok(HOME_DEFAULTS[k],k);
+  assert.equal(socialImage("javascript:alert(1)"),"https://www.thechantingstudio.in/og.jpg");
+});

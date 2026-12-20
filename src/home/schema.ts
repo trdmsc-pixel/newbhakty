@@ -1,3 +1,4 @@
+import { pageFields } from "./pageSeo.js";
 /**
  * Homepage v2 — content schema.
  *
@@ -798,6 +799,14 @@ export const HOME_SCHEMA: HSection[] = [
     ],
   },
   {
+    id: "form_routing",
+    title:"Routing & reply target",
+    summary:"Website enquiries go to Leads and Studio OS. The studio email receives notifications unless the server has a routing override.",
+    fields:[
+      {key:"hp_lead_sla",label:"Reply target in hours",type:"number",min:1,max:168,step:1,def:"24",help:"Used to calculate overdue leads in the Website Admin inbox."},
+    ],
+  },
+  {
     id: "form_heading",
     title: "Heading & promise",
     summary: "Headline, intro, reply-time promise and step names",
@@ -1195,6 +1204,7 @@ export const HOME_SCHEMA: HSection[] = [
     fields: [
       { key: "hp_seo_title", label: "Page title", type: "text", def: "The Chanting Studio — AI-Native Cinematic Studio, Delhi" },
       { key: "hp_seo_description", label: "Meta description", type: "textarea", def: "Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed, from an AI-native film studio in Delhi working worldwide." },
+      ...pageFields,
       { key: "hp_thankyou_title", label: "/thank-you page title", type: "text", def: "Brief received — The Chanting Studio" },
     ],
   },

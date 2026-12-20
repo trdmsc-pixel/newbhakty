@@ -22,6 +22,11 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
     try{return localStorage.getItem("tcs_admin_copilot_engine")==="gemini"||localStorage.getItem("tcs_admin_copilot_engine")==="ai"?"gemini":"gemma";}catch{return "gemma";}
   });
   const [open, setOpen] = useState(false);
+  const popup = React.useRef<HTMLDialogElement>(null);
+  React.useEffect(()=>{
+    if(open) popup.current?.showModal();
+    else popup.current?.close();
+  },[open]);
   const [busy, setBusy] = useState(false);
   const [instruction, setInstruction] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -51,14 +56,15 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[0.75rem] font-semibold bg-[var(--a-accent-soft)] text-[var(--a-accent)] hover:brightness-95 cursor-pointer"
+        className="a-ai-button inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[0.75rem] font-semibold bg-[var(--a-accent-soft)] text-[var(--a-accent)] hover:brightness-95 cursor-pointer"
         aria-expanded={open}
-        title={`Write ${field} with AI`}
+        aria-label={`Write ${field} with AI`} title={`Write ${field} with AI`}
       >
-        <Sparkles className="w-3 h-3" /> Write with AI
+        <Sparkles className="w-3 h-3" /> <span>Write with AI</span>
       </button>
       {open && (
-        <div className="absolute right-0 top-9 z-[90] w-[min(92vw,380px)] rounded-[1.25rem] border border-[var(--a-line)] bg-[var(--a-surface-1)] shadow-[var(--a-shadow-floating)] p-3.5 space-y-3">
+        <dialog ref={popup} aria-label={`Write ${field} with AI`} onClose={()=>setOpen(false)} onKeyDown={e=>e.stopPropagation()}
+          className="m-auto text-[var(--a-text)] max-h-[80dvh] backdrop:bg-black/60 w-[min(92vw,380px)] rounded-[1.25rem] border border-[var(--a-line)] bg-[var(--a-surface-1)] shadow-[var(--a-shadow-floating)] p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[0.8125rem] font-semibold text-[var(--a-text)] truncate">✨ {field}</p>
             <button type="button" onClick={() => setOpen(false)} className="p-1 rounded-full text-[var(--a-text-3)] hover:text-[var(--a-text)] cursor-pointer" aria-label="Close">
@@ -99,7 +105,7 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
             </button>
           ))}
           {!suggestions.length && !busy && !error && <p className="text-[0.75rem] text-[var(--a-text-3)]">Three on-brand options. Click one to use it — then Save.</p>}
-        </div>
+        </dialog>
       )}
     </div>
   );

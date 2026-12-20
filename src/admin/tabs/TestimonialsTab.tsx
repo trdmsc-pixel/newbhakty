@@ -1,3 +1,5 @@
+import { RecordPager, pageLength } from "../ui/RecordPager";
+import { SearchTarget } from "../editorContext";
 import React, { useState } from "react";
 import { PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
@@ -20,6 +22,32 @@ export interface TestimonialsTabProps {
   onOpenUpload: () => void;
 }
 
+// These review notes are private to this browser. The public testimonials
+// table and site settings must never receive internal permission references.
+const SourceNotes: React.FC<{id:string}> = ({id}) => {
+  const key="tcs_quote_source:"+id;
+  const [note,setNote]=useState<{source:string;date:string}>(() => {
+    try {
+      const saved=JSON.parse(localStorage.getItem(key)||"{}");
+      return {source:String(saved.source||""),date:String(saved.date||"")};
+    } catch { return {source:"",date:""}; }
+  });
+  const [status,setStatus]=useState("");
+  return <details>
+    <summary className="cursor-pointer">Source & consent date · This device</summary>
+    <div className="space-y-2 py-2">
+      <label>Original source<TextInput placeholder="e.g. Written review" maxLength={120} value={note.source}
+        onChange={e=>{setStatus("Unsaved");setNote({...note,source:e.target.value});}}/></label>
+      <label>Consent date<TextInput type="date" value={note.date}
+        onChange={e=>{setStatus("Unsaved");setNote({...note,date:e.target.value});}}/></label>
+      <Button type="button" variant="secondary" size="sm" onClick={()=>{
+        try {localStorage.setItem(key,JSON.stringify(note));setStatus("Saved on this device");}
+        catch {setStatus("Storage unavailable");}
+      }}>Save notes</Button> <span role="status">{status}</span>
+    </div>
+  </details>;
+}
+
 export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
   testimonials, settingsPanel,
   onAddTestimonial,
@@ -28,6 +56,10 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
   mediaAssets,
   onOpenUpload,
 }) => {
+  const target = React.useContext(SearchTarget);
+  React.useEffect(()=>{
+    if(target?.type==="testimonials") { setQuery(""); setStatus("all"); setSelected(target.id); }
+  },[target]);
   const [editingItem, setEditingItem] = useState<Partial<Testimonial> | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -37,7 +69,8 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
   const shown = testimonials.filter((t) => (status === "all" || (t.approved === true) === (status === "approved"))
     && [t.client_name, t.company, t.role, t.text, (t as any).quote].some((x) => x?.toLowerCase().includes(query.trim().toLowerCase())));
   const current = shown.find((t) => t.id === selected) || shown[0];
-  const approved = testimonials.filter((t) => t.approved === true).length;
+  const offset = current ? Math.floor(shown.indexOf(current)/pageLength)*pageLength : 0;
+  const approved = testimonials.filter((t) => t.approved === true && t.text?.trim() && t.client_name?.trim()).length;
 
   const handleOpenAdd = () => {
     setEditingItem({
@@ -87,8 +120,9 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
               <option value="all">All approvals</option><option value="approved">Approved</option><option value="pending">Not approved</option>
             </select>
           </div>
-          <nav className="admin-collection-list" aria-label="Choose testimonial">
-            {shown.map((item) => <button key={item.id} type="button" className="admin-collection-row" aria-current={item.id === current?.id ? "true" : undefined} onClick={() => setSelected(item.id)}>
+          <RecordPager total={shown.length} offset={offset} select={index=>setSelected(shown[index].id)} />
+          <nav key={offset} className="admin-collection-list" aria-label="Choose testimonial">
+            {shown.slice(offset,offset+pageLength).map((item) => <button key={item.id} type="button" className="admin-collection-row" aria-current={item.id === current?.id ? "true" : undefined} onClick={() => setSelected(item.id)}>
               <span className="min-w-0 flex-1 truncate">{item.client_name}</span><span className="admin-collection-status">{item.approved === true ? "Approved" : "Pending"}</span><ChevronRight size={14} aria-hidden />
             </button>)}
             {!shown.length && <p className="admin-collection-empty">{testimonials.length ? "No matches. Try clearing the search or filter." : "No testimonials yet. Add a client quote you have permission to publish."}</p>}
@@ -110,7 +144,8 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
             </div>
             <p className="admin-collection-meta flex items-center gap-1.5"><Star size={14} aria-hidden /> {current.rating || 5}/5 · {current.video_url ? "Video + written quote" : "Written quote"}</p>
             <blockquote className="text-admin-body leading-relaxed text-[var(--a-text)] border-l-2 border-[var(--a-line)] pl-3">“{(current as any).quote || current.text}”</blockquote>
-            <Toggle checked={current.approved === true} onChange={(value) => onUpdateTestimonial(current.id, { approved: value })} label="Approved for the homepage" />
+            <Toggle checked={current.approved === true} onChange={(value) => onUpdateTestimonial(current.id, { approved: value })} label="Consent confirmed for homepage display" />
+            <SourceNotes key={current.id} id={current.id}/>
             <div><Button variant="secondary" size="sm" icon={<Edit2 size={14} />} onClick={() => handleOpenEdit(current)}>Edit testimonial</Button></div>
           </div> : <p className="admin-collection-empty">Choose a testimonial to see its source, quote, and approval.</p>}
         </section>
@@ -185,7 +220,7 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
               />
             </Field>
 
-            <Field label="Approved for the homepage" help="Only real quotes you have permission to publish. Nothing shows until at least one is approved.">
+            <Field label="Consent confirmed for homepage display" help="Only real quotes you have permission to publish. Nothing shows until at least one is approved.">
               <Toggle
                 checked={editingItem.approved === true}
                 onChange={(checked) => setEditingItem((prev) => ({ ...prev, approved: checked }))}
