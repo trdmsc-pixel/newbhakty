@@ -33,10 +33,10 @@ export const Chip: React.FC<ChipProps> = ({
   if (selected) {
     return (
       <span
-        className={`inline-flex items-center gap-1.5 h-[2.25rem] px-3.5 rounded-full text-[0.8125rem] font-sans font-semibold bg-white/20 text-white border border-white/30 shrink-0 ${className}`}
+        className={`a-studio-chip inline-flex items-center gap-1.5 min-h-7 px-2.5 rounded-full text-[0.75rem] font-sans font-semibold bg-[var(--a-admin-primary-fill,var(--a-accent))] text-[var(--a-admin-primary-text,#fff)] border border-transparent max-w-full min-w-0 ${className}`}
       >
-        {dot && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-        <span>{content}</span>
+        {dot && <span aria-hidden="true" className="w-1.5 h-1.5 shrink-0 rounded-full bg-current" />}
+        <span className="truncate">{content}</span>
       </span>
     );
   }
@@ -56,16 +56,16 @@ export const Chip: React.FC<ChipProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 h-[2.25rem] px-3.5 rounded-full text-[0.8125rem] font-sans font-semibold shrink-0 select-none max-w-full min-w-0 ${statusClasses} ${className}`}
+      className={`a-studio-chip inline-flex items-center gap-1.5 min-h-7 px-2.5 rounded-full text-[0.75rem] font-sans font-semibold shrink-0 select-none max-w-full min-w-0 ${statusClasses} ${className}`}
       title={typeof content === "string" ? content : undefined}
     >
       {dot && (
         <span
-          className={`w-2 h-2 rounded-full ${
+          aria-hidden="true" className={`w-1.5 h-1.5 shrink-0 rounded-full ${
             status === "live" || status === "replied"
-              ? "bg-emerald-400 animate-pulse"
+              ? "bg-current motion-safe:animate-pulse"
               : status === "new"
-              ? "bg-[var(--a-yellow-card)] animate-pulse"
+              ? "bg-current motion-safe:animate-pulse"
               : "bg-current"
           }`}
         />

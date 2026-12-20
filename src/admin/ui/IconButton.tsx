@@ -47,13 +47,13 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
           type="button"
           aria-label={label}
           disabled={disabled}
-          className={`relative inline-flex items-center justify-center rounded-full shrink-0 transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${sizeClasses} ${variantClasses} ${className}`}
+          className={`a-studio-ctl ${badge === undefined || badge === false ? "sos-pill-btn " : ""}relative inline-flex items-center justify-center rounded-full shrink-0 transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${sizeClasses} ${variantClasses} ${className}`}
           {...props}
         >
           {children}
 
           {badge !== undefined && badge !== false && (
-            <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-[1.25rem] px-1 rounded-full bg-gradient-to-r from-[var(--a-accent)] to-[var(--a-blue)] text-white text-[0.75rem] font-mono font-bold flex items-center justify-center shadow-md animate-in zoom-in-50">
+            <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-[1.25rem] px-1 rounded-full bg-[var(--a-admin-primary-fill,var(--a-accent))] text-[var(--a-admin-primary-text,#fff)] text-[0.75rem] font-mono font-bold flex items-center justify-center shadow-md animate-in zoom-in-50">
               {typeof badge === "number" || typeof badge === "string" ? badge : ""}
             </span>
           )}
