@@ -28,7 +28,7 @@ import { ThemedSelect } from "../components/ThemedSelect";
 import { MediaPicker, mediaName, MediaTab, PromptTitleText, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
-import { useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
+import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptPanel, useScript } from "../components/ScriptPanel";
@@ -36,7 +36,7 @@ import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, useGenView } from "../components/GenProgress";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
 import { binItems, binResult, restoreResult, type Binned } from "../prompts/resultBin";
-import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, aiOf, type RevisionRequest } from "../components/PromptRevisions";
+import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, actorName, aiOf, revisionLabel, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
@@ -238,7 +238,12 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   useEffect(() => { promptCache = prompts; if (fresh) persistPrompts(prompts); }, [prompts]); // eslint-disable-line react-hooks/exhaustive-deps
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
-  const [projectId, setProjectId] = useState<string | null>(() => { try { return localStorage.getItem("sos-workspace-project"); } catch { return null; } });
+  // URL is the source of truth for what's open (?project=&prompt=&result=); then this account's saved choice; then defaults.
+  const [urlSel] = useState(() => { try { const q = new URLSearchParams(window.location.search); return { project: q.get("project"), prompt: q.get("prompt"), result: q.get("result") != null ? Number(q.get("result")) : null }; } catch { return { project: null, prompt: null, result: null }; } });
+  const [projectId, setProjectId] = useState<string | null>(() => {
+    if (urlSel.project) return urlSel.project;
+    try { const u = readStoredUidSync(); const st = u ? readSelection(u) : null; return st?.projectId || localStorage.getItem("sos-workspace-project"); } catch { return null; }
+  });
   const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived" | "bin">("prompts");
   const [section, setSectionRaw] = useState<DeckSection>(() => { try { return (localStorage.getItem("sos-ws-section") as DeckSection) || "studio"; } catch { return "studio"; } });
   const [aiFocus, setAiFocus] = useState<{ id: string; project: string } | null>(null); // AI-feed jump in progress
@@ -257,8 +262,12 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   const [focusId, setFocusId] = useState<string | null>(null);
   // Refresh / re-sign-in recovery: the prompt to reopen (by id) for this account, applied once data has loaded.
   const uid = useAuthUid();
-  const restoreRef = React.useRef<(ProjectSel & { pid: string; filtersDone?: boolean; checking?: boolean }) | null>(null);
+  const restoreRef = React.useRef<(ProjectSel & { pid: string; filtersDone?: boolean; checking?: boolean; fromUrl?: boolean }) | null>((() => {
+    if (urlSel.prompt && projectId) return { pid: projectId, promptId: urlSel.prompt, fromUrl: true } as any;
+    try { const u = readStoredUidSync(); const sel = u && projectId ? readSelection(u).byProject[projectId] : null; return sel?.promptId ? { ...sel, pid: projectId! } : null; } catch { return null; }
+  })());
   const [restoreTick, setRestoreTick] = useState(0);
+  const restoredTo = React.useRef<string | null>(null);
   const lastPid = React.useRef<string | null>(null);
   useEffect(() => { purgeOldDrafts(); }, []);
 
@@ -455,6 +464,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   // 1) Account known → which project and prompt to reopen. Switching project later reopens that project's last prompt.
   useEffect(() => {
     if (!uid) return;
+    if (restoreRef.current?.fromUrl) { lastPid.current = restoreRef.current.pid; return; }
     const stored = readSelection(uid);
     const pid = stored.projectId && allProjects.some((x) => x.id === stored.projectId) ? stored.projectId : projectId;
     if (pid && pid !== projectId) setProjectId(pid);
@@ -463,6 +473,8 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   }, [uid, allProjects.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!uid || !current || lastPid.current === current.id) return;
+    // A URL restore for another project is still waiting for that project to load: leave it alone.
+    if (restoreRef.current?.fromUrl && restoreRef.current.pid !== current.id) return;
     lastPid.current = current.id;
     const sel = readSelection(uid).byProject[current.id];
     restoreRef.current = sel?.promptId ? { ...sel, pid: current.id } : null;
@@ -471,7 +483,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   // 2) Apply it only after the server rows are in, so the "first prompt" default can't win.
   useEffect(() => {
     const r = restoreRef.current;
-    if (!r || !current || r.pid !== current.id || !fresh) return;
+    if (!r || !current || r.pid !== current.id) return;
     if (!r.filtersDone) {
       r.filtersDone = true;
       setTab((r.tab as any) === "archived" || !r.tab ? "prompts" : (r.tab as any));
@@ -479,9 +491,9 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
       setRestoreTick((n) => n + 1);
       return;
     }
-    const target = projectAll.find((x) => x.id === r.promptId);
+    const target = projectAll.find((x) => x.id === r.promptId || x.code === r.promptId);
     if (!target) {
-      if (r.checking) return;
+      if (!fresh || r.checking) return;
       r.checking = true;
       // explain why it can't be reopened, then fall back to the list as it is
       (async () => {
@@ -498,8 +510,21 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     const i = pPrompts.findIndex((x) => x.id === target.id);
     if (i < 0) { setKind("all"); setCat("all"); setTagF(""); setBeatFilter(null); return; }
     setDir(1); setPage(i); setFocusId(target.id);
+    restoredTo.current = target.id;
     restoreRef.current = null;
   }, [restoreTick, fresh, current?.id, projectAll, pPrompts, ep, series]); // eslint-disable-line react-hooks/exhaustive-deps
+  // URL follows the open project and prompt (replaceState: no history spam).
+  useEffect(() => {
+    if (!current || restoreRef.current || !focusedId) return;
+    // The pass that finishes a restore still sees the old focus; wait until the restored prompt is the one shown.
+    if (restoredTo.current) { if (focusedId !== restoredTo.current) return; restoredTo.current = null; }
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get("project") === current.id && u.searchParams.get("prompt") === focusedId) return;
+      u.searchParams.set("project", current.id); u.searchParams.set("prompt", focusedId); u.searchParams.delete("result");
+      window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    } catch { /* */ }
+  }, [current?.id, focusedId, restoreTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // 3) Remember where you are (never while a restore is still pending).
   useEffect(() => {
     if (!uid || !current || !fresh || restoreRef.current || !focusedId) return;
@@ -1121,6 +1146,8 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                         <p className="text-[13px] mt-1 mb-4" style={{ color: "var(--sos-text-2)" }}>Write one here, or have Claude add them through the Studio OS connector.</p>
                         <button type="button" onClick={() => setAdding(true)} className="sos-jelly inline-flex items-center gap-1.5 h-10 px-4 text-[13px]"><Plus className="w-4 h-4" /> Write a prompt</button>
                       </div>
+                    ) : restoreRef.current && restoreRef.current.pid === current.id ? (
+                      <PromptSkeleton />
                     ) : (
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
@@ -1242,6 +1269,31 @@ const McpSummary: React.FC<{ onManage: () => void; active?: { mcp?: string | nul
 };
 
 /* ---------- pager: one prompt per page, or a compact list ---------- */
+/** ?result= : the result on stage, restored on reload for the prompt named in the URL. */
+const urlResultFor = (promptId: string): number | null => {
+  try { const q = new URLSearchParams(window.location.search); const r = q.get("result"); return q.get("prompt") === promptId && r != null && /^\d+$/.test(r) ? Number(r) : null; } catch { return null; }
+};
+const writeUrlResult = (promptId: string, index: number) => {
+  try {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("prompt") !== promptId || u.searchParams.get("result") === String(index)) return;
+    u.searchParams.set("result", String(index));
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  } catch { /* */ }
+};
+
+/** Shown while a reload restores the open prompt: same footprint as the card (header, badges, stage), no actions. */
+const PromptSkeleton: React.FC = () => (
+  <div className="sos-card sos-ws-prompt-card p-4 md:p-5" aria-busy="true" aria-label="Opening prompt">
+    <div className="flex items-center gap-2 h-8">
+      {[56, 64, 88, 72].map((w, i) => <span key={i} className="h-6 rounded-full sos-shimmer" style={{ width: w, background: "var(--sos-surface-2)" }} />)}
+      <span className="ml-auto flex gap-2">{[0, 1, 2].map((i) => <span key={i} className="w-9 h-9 rounded-full sos-shimmer" style={{ background: "var(--sos-surface-2)" }} />)}</span>
+    </div>
+    <div className="mt-3 rounded-2xl sos-shimmer" style={{ aspectRatio: "16 / 9", maxHeight: "min(560px, 70vh)", background: "var(--sos-surface-2)" }} />
+    <div className="mt-3 space-y-2">{[92, 78, 64].map((w, i) => <span key={i} className="block h-3 rounded-full sos-shimmer" style={{ width: `${w}%`, background: "var(--sos-surface-2)" }} />)}</div>
+  </div>
+);
+
 const PromptPager: React.FC<{
   prompts: PromptRow[]; view: "pages" | "list"; setView: (v: "pages" | "list") => void; page: number; dir: number;
   go: (n: number, d?: number) => void; render: (p: PromptRow) => React.ReactNode;
@@ -1427,6 +1479,8 @@ const PromptCard: React.FC<{
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [currentVersion, setCurrentVersion] = useState<number | undefined>(undefined);
+  const [currentSource, setCurrentSource] = useState<string | null | undefined>(undefined);
+  const onCurrentVersion = useCallback((v: number | undefined, src?: string | null) => { setCurrentVersion(v); setCurrentSource(src); }, []);
   const revisionHistory = React.useRef<HTMLDivElement>(null);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -1651,7 +1705,7 @@ const PromptCard: React.FC<{
       {(specSegs.length > 0 || tagList.length > 0) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} />}
       {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
-        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
+        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
           stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
             const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
             if (!a) return null;
@@ -1689,11 +1743,11 @@ const PromptCard: React.FC<{
       {(
         <>
         <div data-ai-text data-has-revision={p.revision || p.revision_note ? "" : undefined} className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
-          {(p.revision || p.revision_note) && (
-            <button type="button" className="sos-ws-revision-sticker" aria-label={"Prompt revision history" + (currentVersion ? ", v" + currentVersion : "")}
-              title={p.revision_note || "View prompt history"}
+          {(p.revision || p.revision_note || currentVersion) && (
+            <button type="button" className="sos-ws-revision-sticker" aria-label={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}, open history` : "Prompt revision history"}
+              title={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}${p.revision_note ? " — " + p.revision_note : ""}` : p.revision_note || "View prompt history"}
               onClick={() => { const history = revisionHistory.current; if (history) { history.scrollIntoView({ block: "nearest" }); history.focus({ preventScroll: true }); } else setExpanded(true); }}>
-              <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {currentVersion ? "REVISION · V" + currentVersion : "REVISION HISTORY"}
+              <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}
             </button>
           )}
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute bottom-2.5 right-2.5" />
@@ -1704,7 +1758,7 @@ const PromptCard: React.FC<{
           {long && <button type="button" onClick={() => { const closing = expanded; setExpanded(!expanded); if (closing) setTimeout(() => { const el = document.getElementById(`prompt-${p.id}`); const r = el?.getBoundingClientRect(); if (el && r && r.top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }} className="mt-1.5 text-[12px] font-semibold" style={{ color: "var(--sos-primary)" }}>{expanded ? "Show less" : "Show all"}</button>}
         </div>
         {!!p.revision && (
-          <div ref={revisionHistory} tabIndex={-1} aria-label="Prompt version history"><VersionBar p={p} onCurrentVersion={setCurrentVersion} onShow={(text, negative) => setShown(text ? { text, negative } : null)}
+          <div ref={revisionHistory} tabIndex={-1} aria-label="Prompt version history"><VersionBar p={p as any} onCurrentVersion={onCurrentVersion} onShow={(text, negative) => setShown(text ? { text, negative } : null)}
             onUse={(v) => { setShown(null); onPatch({ prompt: v.prompt, negative: v.negative, revised_at: new Date().toISOString(), revised_by: "studio", revision_note: `Restored v${v.version}` }); }} /></div>
         )}
         </>
@@ -1988,7 +2042,7 @@ const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onR
             {previews.map((u) => (
               <StudioPreviewLink key={u} original={u} target="_blank" rel="noreferrer" aria-label="Open generation preview"
                 className="relative shrink-0 w-40 h-24 rounded-xl overflow-hidden border" style={{ borderColor: "var(--sos-border)", background: "var(--sos-surface)" }}>
-                {/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u) ? <VideoPoster thumb={studioVideoPreview(u)?.poster} /> : <><span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span><img src={u} alt="" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></>}
+                {/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u) ? <VideoPoster src={u} thumb={studioVideoPreview(u)?.poster} /> : <><span className="absolute inset-0 grid place-items-center" style={{ color: "var(--sos-text-3)" }}><ExternalLink className="w-4 h-4" /></span><img src={u} alt="" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></>}
                 {live && <span className="absolute left-1.5 top-1.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-black/55 text-white">Preview</span>}
               </StudioPreviewLink>
             ))}

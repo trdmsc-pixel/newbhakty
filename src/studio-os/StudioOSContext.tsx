@@ -547,6 +547,8 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
     try {
       const q = new URLSearchParams(window.location.search);
       const pid = q.get("project");
+      // /studio-os/workspace?project=&prompt=&result= belongs to the Workspace (its own source of truth).
+      if (/\/workspace\/?$/.test(window.location.pathname)) return;
       if (pid && /^[0-9a-f-]{36}$/i.test(pid)) {
         openProject(pid, { tab: q.get("tab") || undefined, focus: q.get("focus") || undefined });
         window.history.replaceState(window.history.state, "", window.location.pathname);

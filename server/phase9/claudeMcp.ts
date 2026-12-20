@@ -468,6 +468,8 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
   const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName, entityType, entityId, action });
   // Which AI client is acting: stored on prompts and revisions so the panel can say "ChatGPT revision 2".
   const aiSource = ({ claude: "claude", chatgpt: "chatgpt", gemini: "gemini" } as Record<string, string>)[actorName.toLowerCase().replace(/\s+/g, "")] || "mcp";
+  // Revisions keep the client's own name (e.g. "muse") so the sticker can say "MUSE REVISION V3"; prompt.source stays in its fixed set.
+  const reviser = aiSource !== "mcp" ? aiSource : (actorName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "mcp");
 
   switch (name) {
     case "get_studio_overview":
@@ -751,7 +753,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       }
       if (!Object.keys(patch).length) throw new Error("Nothing to update");
       // A text change from an AI client is that client's revision (versioned by the database trigger).
-      if (patch.prompt || patch.negative) Object.assign(patch, { revised_at: new Date().toISOString(), revised_by: aiSource, revision_note: `Updated by ${actorName}` });
+      if (patch.prompt || patch.negative) Object.assign(patch, { revised_at: new Date().toISOString(), revised_by: reviser, revision_note: `Updated by ${actorName}` });
       const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) throw new Error(`No prompt ${a.prompt_code}`);
@@ -885,7 +887,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       if (!cur) throw new Error(`No prompt ${code}`);
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
       const patch: Record<string, unknown> = {
-        prompt: text, status: "ready", revised_at: new Date().toISOString(), revised_by: aiSource, revision_note: note,
+        prompt: text, status: "ready", revised_at: new Date().toISOString(), revised_by: reviser, revision_note: note,
         ...(typeof a.negative === "string" ? { negative: a.negative.trim() || null } : {}),
         ...(typeof a.title === "string" && a.title.trim() ? { title: a.title.trim().slice(0, 160) } : {}),
         ...(Object.keys(set).length ? { settings: { ...((cur as any).settings || {}), ...set } } : {}),

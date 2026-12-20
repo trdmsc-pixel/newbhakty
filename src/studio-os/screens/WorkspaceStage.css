@@ -893,3 +893,38 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
     color: var(--sos-text-3); overflow-wrap: anywhere;
   }
 }
+
+/* ===== Video previews: posters, true aspect, contain + blurred fill, never black ===== */
+.sos-vposter { background: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--sos-accent-1, #6d5dfc) 26%, #10121a), transparent 70%), radial-gradient(100% 80% at 80% 90%, color-mix(in srgb, var(--sos-accent-3, #00d1b2) 22%, #10121a), transparent 70%), #12141c; }
+.sos-media-backdrop { position: absolute; inset: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(26px) saturate(1.25) brightness(.62); transform: translateZ(0); pointer-events: none; }
+.sos-ws-stage-media { background: #10121a; }
+.sos-ws-stage-media .sos-ws-stage-frame img:not(.sos-media-backdrop) { object-fit: contain !important; }
+.sos-ws-stage-media[data-kind="video"]::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(180deg, rgb(8 10 18 / .55), rgb(8 10 18 / 0) 26%, rgb(8 10 18 / 0) 62%, rgb(8 10 18 / .7)); }
+/* tall (9:16) results stay centred and capped, never stretched across the card */
+.sos-ws-stage-media { max-height: min(560px, 70vh); }
+/* play button: a glass disc with the theme ring */
+.sos-ws-stage-play { width: 72px !important; height: 72px !important; background: rgb(10 12 20 / .45) !important; border: 1.5px solid rgb(255 255 255 / .55) !important;
+  box-shadow: 0 0 0 6px rgb(255 255 255 / .08), 0 12px 34px -8px rgb(0 0 0 / .7), 0 0 34px -6px var(--sos-glow, transparent) !important; }
+
+/* ===== Reference filmstrip: real image shape, small chrome ===== */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card { --ref-h: 54px; width: max(64px, calc(var(--ref-h) * var(--ref-ar, 1.333) + 6px)) !important; padding: 3px !important; border-radius: 12px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card--frames { min-width: 76px; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-thumb { height: var(--ref-h) !important; border-radius: 9px !important; background: color-mix(in srgb, var(--sos-surface-2) 85%, #000) !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ref-img { object-fit: contain !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-tag { height: 14px !important; padding: 0 4px !important; font-size: 8.5px !important; font-weight: 700; letter-spacing: .01em; left: 3px !important; bottom: 3px !important; opacity: .92;
+  background: rgb(8 10 18 / .72) !important; color: #fff !important; backdrop-filter: blur(4px); }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-caption { margin-top: 2px !important; font-size: 10.5px !important; line-height: 1.25; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+/* R / F / L: small letter buttons, big invisible hit area, clear selected state */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles { margin-top: 3px !important; gap: 3px !important; padding: 0 !important; background: transparent !important; justify-content: center; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button { position: relative; flex: 0 0 20px !important; width: 20px; height: 20px !important; min-height: 20px !important; border-radius: 7px !important;
+  font-size: 10px !important; font-weight: 800 !important; color: var(--sos-text-3) !important; background: var(--sos-surface-2) !important; box-shadow: none !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { content: ""; position: absolute; inset: -6px -3px; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button[aria-checked="true"] { color: var(--sos-on-primary, #fff) !important; background: var(--sos-primary-fill) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--sos-primary-fill) 60%, transparent), 0 4px 10px -4px var(--sos-glow, transparent) !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: 1px; }
+/* toolbar pills: smaller */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-toolbar { gap: 6px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-toolbar > :is(.sos-ws-ref-type, .sos-ws-ref-media) { height: 30px !important; padding-inline: 8px 10px !important; font-size: 11.5px !important; }
+@media (pointer: coarse) {
+  .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { inset: -10px -4px; }
+}

@@ -13,6 +13,7 @@ import { ArrowUpRight, Bookmark, BookmarkCheck, Check, ChevronLeft, ChevronRight
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
+import { useNearViewport, useVideoPoster } from "./videoPoster";
 
 export interface MediaResult { url: string; aspect?: string; duration?: string | number; resolution?: string; fps?: number; status?: string; prompt_version?: number; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean; hub_asset_id?: string }
 export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; promptAspect?: string }
@@ -74,6 +75,52 @@ export const StudioVideoPlayer: React.FC<React.VideoHTMLAttributes<HTMLVideoElem
     : <video {...props} src={original} />;
 };
 
+/** Review player for the popup: mounted only when opened, starts muted (no sound until you choose),
+ * resumes where you left off, and adds speed, loop, frame step and copy-timestamp. */
+const FPS = 24;
+export const ReviewVideo: React.FC<{ original: string; label: string; poster?: string; className?: string }> = ({ original, label, poster, className = "" }) => {
+  const v = React.useRef<HTMLVideoElement>(null);
+  const preview = studioVideoPreview(original);
+  const key = `sos-vpos:${original}`;
+  const [rate, setRate] = useState(1);
+  const [loop, setLoop] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const saved = React.useRef(0);
+  const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}.${String(Math.floor((t % 1) * FPS)).padStart(2, "0")}`;
+  const step = (d: number) => { const el = v.current; if (!el) return; el.pause(); el.currentTime = Math.max(0, Math.min(el.duration || 0, el.currentTime + d / FPS)); };
+  useEffect(() => { if (v.current) v.current.playbackRate = rate; }, [rate]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (e.key === ",") { e.preventDefault(); step(-1); }
+      if (e.key === ".") { e.preventDefault(); step(1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const btn = "h-8 px-2.5 rounded-full text-[11.5px] font-semibold text-white/85 hover:bg-white/15 sos-tabular";
+  return (
+    <div className="flex flex-col items-center gap-2 max-w-full max-h-full" onClick={(e) => e.stopPropagation()}>
+      <video ref={v} key={original} aria-label={`Video: ${label}`} poster={poster} controls muted autoPlay playsInline loop={loop} preload="metadata"
+        className={`max-w-full rounded-xl bg-black/40 object-contain ${className}`}
+        onLoadedMetadata={(e) => { const el = e.currentTarget; let t = 0; try { t = Number(localStorage.getItem(key)) || 0; } catch { /* */ } if (t > 1 && t < (el.duration || 0) - 1) el.currentTime = t; el.playbackRate = rate; }}
+        onTimeUpdate={(e) => { const t = e.currentTarget.currentTime; if (Math.abs(t - saved.current) > 2) { saved.current = t; try { localStorage.setItem(key, String(t)); } catch { /* */ } } }}
+        onEnded={() => { try { localStorage.removeItem(key); } catch { /* */ } }}>
+        {preview ? <source src={preview.url} type="video/mp4" /> : <source src={original} />}
+      </video>
+      <div className="flex flex-wrap items-center justify-center gap-1 rounded-full px-1.5 py-1" style={{ background: "rgba(255,255,255,.08)" }} role="toolbar" aria-label="Review controls">
+        <button type="button" className={btn} onClick={() => step(-1)} aria-label="Back one frame" title="Back one frame ( , )">‹ 1f</button>
+        <button type="button" className={btn} onClick={() => step(1)} aria-label="Forward one frame" title="Forward one frame ( . )">1f ›</button>
+        <span className="w-px h-4 bg-white/15 mx-0.5" />
+        {[0.5, 1, 1.5, 2].map((r) => <button key={r} type="button" className={btn} aria-pressed={rate === r} style={rate === r ? { background: "rgba(255,255,255,.2)", color: "#fff" } : undefined} onClick={() => setRate(r)} aria-label={`Speed ${r}×`}>{r}×</button>)}
+        <span className="w-px h-4 bg-white/15 mx-0.5" />
+        <button type="button" className={btn} aria-pressed={loop} style={loop ? { background: "rgba(255,255,255,.2)", color: "#fff" } : undefined} onClick={() => setLoop((l) => !l)} aria-label="Loop">Loop</button>
+        <button type="button" className={btn} onClick={async () => { const t = v.current?.currentTime || 0; try { await navigator.clipboard.writeText(fmt(t)); setCopied(true); setTimeout(() => setCopied(false), 1400); } catch { /* */ } }} aria-label="Copy timestamp">{copied ? "Copied" : "Copy time"}</button>
+      </div>
+    </div>
+  );
+};
+
 /** Keep normal link behavior for other media. Known MP4s open inside Workspace
  * instead of relying on GitHub's raw download MIME type for top-level navigation. */
 export const StudioPreviewLink: React.FC<React.AnchorHTMLAttributes<HTMLAnchorElement> & { original: string }> = ({ original, children, ...props }) => {
@@ -88,36 +135,47 @@ export const StudioPreviewLink: React.FC<React.AnchorHTMLAttributes<HTMLAnchorEl
     {open && preview && createPortal(
       <dialog ref={dialog} onClose={() => setOpen(false)} aria-label="Lightweight video preview" className="w-[min(92vw,860px)] bg-black text-white overflow-hidden rounded-xl p-3 backdrop:bg-black/80">
         <button type="button" aria-label="Close preview" className="mb-2 ml-auto block rounded-full p-2" onClick={() => dialog.current?.close()}><X className="w-4 h-4" /></button>
-        <StudioVideoPlayer original={original} controls autoPlay playsInline className="w-full max-h-[74vh] object-contain" />
+        <ReviewVideo original={original} label="Reference video" poster={preview.poster} className="w-full max-h-[66vh]" />
       </dialog>, document.body
     )}
   </>;
 };
 
-/** A video tile must not request the original merely to paint a thumbnail. */
-export const VideoPoster: React.FC<{ thumb?: string; className?: string; fit?: "cover" | "contain" }> = ({ thumb, className = "", fit = "cover" }) => {
-  const poster = thumb && !isVideoUrl(thumb) ? thumb : undefined;
+/** A video tile paints a poster, never the video: a known poster first, else a one-time cached frame
+ * capture (only once the tile is near the screen), else a soft gradient — never a black box. */
+export const VideoPoster: React.FC<{ thumb?: string; src?: string; className?: string; fit?: "cover" | "contain"; backdrop?: boolean; onDims?: (w: number, h: number) => void }> = ({ thumb, src, className = "", fit = "cover", backdrop, onDims }) => {
+  const box = React.useRef<HTMLSpanElement>(null);
+  const near = useNearViewport(box);
+  const known = thumb && !isVideoUrl(thumb) ? thumb : undefined;
+  const p = useVideoPoster(src, known, near);
+  const [broken, setBroken] = useState<string | null>(null);
+  const poster = p.src && broken !== p.src ? p.src : undefined;
+  useEffect(() => { if (p.w && p.h) onDims?.(p.w, p.h); }, [p.w, p.h]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <span aria-hidden="true" className={`relative grid w-full h-full place-items-center text-white/65 ${className}`} style={{ background: "#171822" }}>
-      <Film className="w-5 h-5" />
-      {poster && <img key={poster} src={poster} alt="" loading="lazy" decoding="async" className={`absolute inset-0 w-full h-full object-${fit}`} onError={(e) => { e.currentTarget.hidden = true; }} />}
+    <span ref={box} aria-hidden="true" className={`sos-vposter relative grid w-full h-full place-items-center overflow-hidden ${className}`}>
+      {poster && backdrop && <img src={poster} alt="" decoding="async" className="sos-media-backdrop" />}
+      {poster
+        ? <img key={poster} src={poster} alt="" loading="lazy" decoding="async" className={`relative w-full h-full object-${fit}`}
+            onLoad={(e) => { const i = e.currentTarget; if (!p.w && i.naturalWidth) onDims?.(i.naturalWidth, i.naturalHeight); }} onError={() => setBroken(poster)} />
+        : <Film className="relative w-5 h-5 text-white/60" />}
     </span>
   );
 };
 
-const Media: React.FC<{ it: MediaResult; className?: string; fit?: "cover" | "contain"; reveal?: boolean }> = ({ it, className = "", fit = "cover", reveal }) => {
+const Media: React.FC<{ it: MediaResult; className?: string; fit?: "cover" | "contain"; reveal?: boolean; backdrop?: boolean; onDims?: (w: number, h: number) => void }> = ({ it, className = "", fit = "cover", reveal, backdrop, onDims }) => {
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const url = it.thumb || it.url;
   const ready = loadedUrl === url;
-  if (isVideoUrl(it.url, it.kind)) return <VideoPoster thumb={studioVideoPreview(it.url)?.poster || (it.thumb === it.url ? undefined : it.thumb)} className={className} fit={fit} />;
+  if (isVideoUrl(it.url, it.kind)) return <VideoPoster src={it.url} thumb={studioVideoPreview(it.url)?.poster || (it.thumb === it.url ? undefined : it.thumb)} className={className} fit={fit} backdrop={backdrop} onDims={onDims} />;
   const el = (
-    <img src={url} alt={it.label || ""} loading="lazy" decoding="async" onLoad={() => setLoadedUrl(url)} onError={() => setLoadedUrl(url)} className={`w-full h-full object-${fit} ${className}`} />
+    <img src={url} alt={it.label || ""} loading="lazy" decoding="async" onLoad={(e) => { setLoadedUrl(url); const i = e.currentTarget; if (i.naturalWidth) onDims?.(i.naturalWidth, i.naturalHeight); }} onError={() => setLoadedUrl(url)} className={`relative w-full h-full object-${fit} ${className}`} />
   );
-  if (!reveal) return el;
+  const back = backdrop ? <img src={url} alt="" aria-hidden decoding="async" className="sos-media-backdrop" /> : null;
+  if (!reveal) return back ? <span className="relative block w-full h-full overflow-hidden">{back}{el}</span> : el;
   return (
     <>
       {!ready && <span className="sos-media-skel" aria-hidden />}
-      <span className={`block w-full h-full sos-media-image-reveal${ready ? " is-ready" : ""}`}>{el}</span>
+      <span className={`relative block w-full h-full overflow-hidden sos-media-image-reveal${ready ? " is-ready" : ""}`}>{back}{el}</span>
     </>
   );
 };
@@ -172,10 +230,26 @@ export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [go, onClose]);
+  // Focus moves into the viewer, stays there (Tab cycles), and returns to whatever opened it.
+  const box = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("button[aria-label='Close']")?.focus());
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !box.current) return;
+      const f = [...box.current.querySelectorAll<HTMLElement>("button, [href], input, video, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.hasAttribute("disabled") && x.getClientRects().length);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", trap);
+    return () => { window.removeEventListener("keydown", trap); prev?.focus?.(); };
+  }, []);
   if (!it) return null;
   const saveName = () => { const n = name.trim(); if (n !== (it.label || "")) onUpdate(it, { label: n || undefined }); };
   return createPortal(
-    <motion.div className="fixed inset-0 z-[80] flex flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
+    <motion.div ref={box} className="fixed inset-0 z-[80] flex flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
       style={{ background: "rgba(8,8,14,.88)", backdropFilter: "blur(10px)" }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Generated media">
       <div className="flex items-center gap-3 px-4 md:px-6 py-3" onClick={(e) => e.stopPropagation()}>
         <span className="text-[12px] font-semibold text-white/70 sos-tabular whitespace-nowrap">{index + 1} / {items.length}</span>
@@ -188,7 +262,7 @@ export const MediaLightbox: React.FC<{ items: LibItem[]; index: number; onIndex:
           <motion.div key={it.url} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: EASE }}
             className="max-w-full max-h-full h-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
             {isVideoUrl(it.url, it.kind)
-              ? <StudioVideoPlayer original={it.url} controls autoPlay playsInline className="max-w-full max-h-[calc(100vh-190px)] rounded-xl" />
+              ? <ReviewVideo original={it.url} label={it.label || `${it.promptCode} result ${index + 1}`} poster={studioVideoPreview(it.url)?.poster} className="max-h-[calc(100vh-240px)]" />
               : <img src={it.url} alt={it.label || ""} className="max-w-full max-h-[calc(100vh-190px)] rounded-xl object-contain shadow-2xl" />}
           </motion.div>
         </AnimatePresence>
@@ -253,9 +327,11 @@ function useResultMeasurement(it?: LibItem): ResultSpec | undefined {
   const known = resolveResultSpec(it);
   const needs = !!it && (!known.aspect || !known.resolution || (video && !known.duration));
   const [sample, setSample] = useState<{ url: string; spec: ResultSpec } | null>(null);
+  // Videos are measured from the poster cache (one capture per device), never by loading the video here.
+  const vp = useVideoPoster(video && needs ? url : undefined, undefined, false);
   useEffect(() => {
     if (!url || !needs || knownMeasurements.has(url) || !/^https:\/\//i.test(url)) return;
-    if (video && studioVideoPreview(url)) return;
+    if (video) return;
     const media = video ? document.createElement("video") : new Image();
     let finished = false;
     const stop = () => {
@@ -285,13 +361,17 @@ function useResultMeasurement(it?: LibItem): ResultSpec | undefined {
     const timer = setTimeout(() => { if (!finished) stop(); }, 3500);
     return () => { clearTimeout(timer); if (!finished) stop(); };
   }, [url, video, needs]);
+  if (video && url && vp.w && vp.h) return knownMeasurements.get(url) || measuredResultSpec(vp.w, vp.h, vp.d, true);
   return url ? knownMeasurements.get(url) || (sample?.url === url ? sample.spec : undefined) : undefined;
 }
 
-export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow }) => {
+export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void; initialIndex?: number | null }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow, initialIndex }) => {
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [cur, setCur] = useState<number | null>(null);
+  // Real width/height of each result (from its poster or image), so the stage matches the footage, not the prompt setting.
+  const [dims, setDims] = useState<Record<string, number>>({});
+  const noteDims = useCallback((url: string, w: number, h: number) => { if (w > 0 && h > 0) setDims((d) => (Math.abs((d[url] || 0) - w / h) < 0.005 ? d : { ...d, [url]: w / h })); }, []);
+  const [cur, setCur] = useState<number | null>(() => (initialIndex != null && initialIndex >= 0 && initialIndex < items.length ? initialIndex : null));
   // Opens on the locked reference (else the newest); a result arriving later takes the stage.
   const refIdx = items.map((x) => !!x.ref).lastIndexOf(true);
   const defIdx = refIdx >= 0 ? refIdx : items.length - 1;
@@ -316,8 +396,8 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
       <div className={`sos-ws-stage-wrap${reveal ? " is-reveal" : ""}`}>
         <figure className="sos-ws-stage group/tile" onClick={() => setOpen(last)}>
           <div className="sos-ws-stage-top" onClick={(e) => e.stopPropagation()}>{stage.top}</div>
-          <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(it.aspect || aspect || it.promptAspect), ["--ws-ar-n" as any]: aspectNum(it.aspect || aspect || it.promptAspect) }}>
-            <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal /></motion.div></AnimatePresence>
+          <div className="sos-ws-stage-media" data-kind={isVideoUrl(it.url, it.kind) ? "video" : "image"} style={{ aspectRatio: dims[it.url] ? String(dims[it.url]) : aspectCss(it.aspect || aspect || it.promptAspect), ["--ws-ar-n" as any]: dims[it.url] || aspectNum(it.aspect || aspect || it.promptAspect) }}>
+            <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal fit="contain" backdrop onDims={(w, h) => noteDims(it.url, w, h)} /></motion.div></AnimatePresence>
           <span aria-hidden className="sos-ws-stage-scrim" />
           {isVideoUrl(it.url, it.kind) && <button type="button" className="sos-ws-stage-play" onClick={(e) => { e.stopPropagation(); setOpen(last); }} aria-label="Play the video"><Play className="w-5 h-5 fill-current" /></button>}
           {n > 1 && (

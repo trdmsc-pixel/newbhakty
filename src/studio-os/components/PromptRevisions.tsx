@@ -16,6 +16,7 @@ export interface RevisionRequest { status: "open" | "done" | "cancelled" | "seen
 export interface RevisablePrompt {
   id: string; code: string; title: string; kind: string; prompt: string; negative: string | null; project_id: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
+  source?: string | null;
 }
 interface Version { id: string; version: number; title: string | null; prompt: string; negative: string | null; source: string; note: string | null; feedback: string | null; created_at: string }
 
@@ -31,6 +32,8 @@ export const AI_SOURCES: Record<string, { label: string; bg: string; fg: string;
 };
 export const aiOf = (src?: string | null) => (src ? AI_SOURCES[src] : undefined);
 export const isAI = (src?: string | null) => !!aiOf(src);
+export { actorName, revisionLabel } from "../prompts/revisionLabel";
+import { actorName, revisionLabel } from "../prompts/revisionLabel";
 
 const ago = (d?: string | null) => {
   if (!d) return "";
@@ -104,7 +107,7 @@ const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
 );
 
 /* ---------- versions on the card ---------- */
-export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
+export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
   const [versions, setVersions] = useState<Version[]>([]);
   const [sel, setSel] = useState<number | null>(null); // null = current
   const [compare, setCompare] = useState(false);
@@ -120,7 +123,10 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
   }, [p.id, p.revision, p.revised_at]);
   useEffect(() => { onShow(null); }, [p.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const latest = versions[versions.length - 1]?.version;
-  useEffect(() => { onCurrentVersion?.(latest); }, [latest, onCurrentVersion]);
+  // v1 "original" belongs to whoever wrote the prompt.
+  const srcOf = (v?: Version) => (!v ? null : v.version === 1 && /^original$/i.test(v.source) ? p.source || v.source : v.source);
+  const latestSrc = srcOf(versions.find((x) => x.version === latest));
+  useEffect(() => { onCurrentVersion?.(latest, latestSrc); }, [latest, latestSrc, onCurrentVersion]);
   const a = versions[pair], b = versions[pair + 1];
   const parts = useMemo(() => (compare && a && b ? diffWords(a.prompt, b.prompt) : []), [compare, a, b]);
   if (versions.length < 2) return null;
@@ -130,7 +136,7 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
     const ver = versions.find((x) => x.version === v);
     onShow(v == null || v === latest ? null : ver?.prompt || null, ver?.negative);
   };
-  const label = (v: Version) => `v${v.version} · ${v.version === 1 ? "Original" : aiOf(v.source) ? `${aiOf(v.source)!.label} revision` : "Edited"} · ${ago(v.created_at)}${v.version === latest ? " (current)" : ""}`;
+  const label = (v: Version) => `${revisionLabel(srcOf(v), v.version)} · ${ago(v.created_at)}${v.version === latest ? " (current)" : ""}`;
   const viewing = sel != null && sel !== latest ? versions.find((x) => x.version === sel) : null;
 
   return (
@@ -160,14 +166,14 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
               <button type="button" disabled={pair <= 0} onClick={() => setPair((x) => x - 1)} className="p-1.5 rounded-full disabled:opacity-30" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Earlier pair"><ChevronLeft className="w-4 h-4" /></button>
               <p className="flex-1 text-center text-[12px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
                 v{a.version} <span style={{ color: "var(--sos-text-3)" }}>→</span> v{b.version}
-                <span className="ml-2 font-normal" style={{ color: aiOf(b.source)?.fg || "var(--sos-text-3)" }}>{aiOf(b.source) ? `by ${aiOf(b.source)!.label}` : b.version === 1 ? "original" : "edited in Studio OS"} · {ago(b.created_at)}</span>
+                <span className="ml-2 font-normal" style={{ color: aiOf(b.source)?.fg || "var(--sos-text-3)" }}>{revisionLabel(srcOf(b), b.version)} · {ago(b.created_at)}</span>
               </p>
               <button type="button" disabled={pair >= versions.length - 2} onClick={() => setPair((x) => x + 1)} className="p-1.5 rounded-full disabled:opacity-30" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} aria-label="Later pair"><ChevronRight className="w-4 h-4" /></button>
             </div>
             {(b.note || b.feedback) && (
               <div className="mt-2 rounded-xl px-3 py-2 text-[12px] space-y-0.5" style={{ background: aiOf(b.source)?.bg || "var(--sos-surface-2)" }}>
                 {b.feedback && <p style={{ color: "var(--sos-text-2)" }}><b>Your notes:</b> {b.feedback}</p>}
-                {b.note && <p style={{ color: aiOf(b.source)?.fg || "var(--sos-text-2)" }}><b>{aiOf(b.source) ? `${aiOf(b.source)!.label}'s fix:` : "Change:"}</b> {b.note}</p>}
+                {b.note && <p style={{ color: aiOf(b.source)?.fg || "var(--sos-text-2)" }}><b>{`${actorName(srcOf(b))}:`}</b> {b.note}</p>}
               </div>
             )}
             <div data-no-swipe className="sos-diff-box mt-2 rounded-xl p-3 pb-4 max-h-[340px] overflow-y-auto sos-scroll-thin break-words" style={{ background: "var(--sos-surface-2)", overscrollBehavior: "contain" }}>

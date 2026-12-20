@@ -295,7 +295,7 @@ export const ApproveToHub: React.FC<{
                 <div className="flex gap-2 overflow-x-auto no-scrollbar">
                   {results.map((x, i) => (
                     <button key={x.url + i} type="button" onClick={() => setPick(i)} className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden" style={{ boxShadow: i === pick ? "0 0 0 2.5px var(--sos-primary)" : "0 0 0 1px var(--sos-border)" }} aria-label={`Result ${i + 1}`}>
-                      {isVid(x.url, x.kind) ? <VideoPoster thumb={studioVideoPreview(x.url)?.poster || (x.thumb === x.url ? undefined : x.thumb)} /> : <img src={x.thumb || x.url} alt="" className="w-full h-full object-cover" loading="lazy" />}
+                      {isVid(x.url, x.kind) ? <VideoPoster src={x.url} thumb={studioVideoPreview(x.url)?.poster || (x.thumb === x.url ? undefined : x.thumb)} /> : <img src={x.thumb || x.url} alt="" className="w-full h-full object-cover" loading="lazy" />}
                       {i === pick && <span className="absolute inset-0 grid place-items-center" style={{ background: "color-mix(in srgb, var(--sos-primary-fill) 25%, transparent)" }}><Check className="w-4 h-4 text-white" /></span>}
                     </button>
                   ))}

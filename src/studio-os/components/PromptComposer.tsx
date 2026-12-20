@@ -352,7 +352,7 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
       <img src={r.url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
     </span>
   );
-  if (r.url && r.type === "video") return <span className="relative rounded-xl overflow-hidden shrink-0" style={s}><VideoPoster thumb={studioVideoPreview(r.url)?.poster} /></span>;
+  if (r.url && r.type === "video") return <span className="relative rounded-xl overflow-hidden shrink-0" style={s}><VideoPoster src={r.url} thumb={studioVideoPreview(r.url)?.poster} fit="contain" /></span>;
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
@@ -464,12 +464,14 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                 } as any : {})}>
                 <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
                   <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
-                    {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" className="relative w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
-                      r.url && r.type === "video" ? <VideoPoster thumb={studioVideoPreview(r.url)?.poster} /> :
+                    {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" decoding="async" className="sos-ref-img relative w-full h-full object-contain"
+                      onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) (i.closest(".sos-ws-ref-card") as HTMLElement | null)?.style.setProperty("--ref-ar", String(Math.min(2.4, Math.max(0.5, i.naturalWidth / i.naturalHeight)))); }}
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></> :
+                      r.url && r.type === "video" ? <VideoPoster src={r.url} thumb={studioVideoPreview(r.url)?.poster} fit="contain" /> :
                         <span className="w-full h-full grid place-items-center" style={{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
                     <span className={`absolute h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center ${compact ? "sos-ws-ref-tag bottom-1 left-1" : "left-1.5 top-1.5"}`} style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
                   </div>
-                  <p className={`mt-1 px-0.5 text-[11.5px] font-medium truncate ${compact ? "sos-ws-ref-caption" : ""}`} style={{ color: "var(--sos-text-2)" }}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
+                  <p className={`mt-1 px-0.5 text-[11.5px] font-medium truncate ${compact ? "sos-ws-ref-caption" : ""}`} style={{ color: "var(--sos-text-2)" }} title={r.label || r.media_id || "Reference"}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
                 </button>
                 {r.url && <StudioPreviewLink original={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></StudioPreviewLink>}
                 {showFrameRoles && (
@@ -484,12 +486,13 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                     next.focus();
                     next.click();
                   }} aria-label={`Role for @${r.key}`} className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
-                    {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {
+                    {([["image_references", compact ? "R" : "Ref"], ["start_image", compact ? "F" : "First"], ["end_image", compact ? "L" : "Last"]] as const).map(([role, lbl]) => {
                       const on = roleOf(r) === role;
                       return (
                         <button key={role} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={!editable} onClick={() => onChange?.(refs.map((x) => (x.key === r.key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x)))}
                           className="flex-1 h-5 rounded-full text-[10px] font-semibold transition-colors" style={on ? { background: "var(--sos-surface)", color: "var(--sos-primary)", boxShadow: "0 1px 4px -1px rgba(16,24,40,.2)" } : { color: "var(--sos-text-3)" }}
-                          title={role === "image_references" ? "Reference image (@mention)" : role === "start_image" ? "First frame of the video" : "Last frame of the video"}>{lbl}</button>
+                          aria-label={`@${r.key}: ${role === "image_references" ? "reference image" : role === "start_image" ? "first frame" : "last frame"}`}
+                          title={role === "image_references" ? "Ref — reference image (@mention)" : role === "start_image" ? "First — first frame of the video" : "Last — last frame of the video"}>{lbl}</button>
                       );
                     })}
                   </div>

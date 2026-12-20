@@ -17,7 +17,20 @@ const DRAFT_KEY = (uid: string, promptId: string) => `${DRAFT_PREFIX}${uid}:${pr
 const DRAFT_TTL = 30 * 24 * 3600 * 1000;
 
 /* ---------- signed-in account id ---------- */
-let cachedUid: string | null = null;
+/** The signed-in account, read synchronously from Supabase's saved session so a reload can restore before first paint. */
+function storedUid(): string | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || "";
+      if (!/^sb-.*-auth-token$/.test(k)) continue;
+      const v = JSON.parse(localStorage.getItem(k) || "null");
+      const id = v?.user?.id || v?.currentSession?.user?.id;
+      if (typeof id === "string") return id;
+    }
+  } catch { /* private mode */ }
+  return null;
+}
+let cachedUid: string | null = typeof window !== "undefined" ? storedUid() : null;
 export function useAuthUid(): string | null {
   const [uid, setUid] = useState<string | null>(cachedUid);
   useEffect(() => {
@@ -83,3 +96,4 @@ export function purgeOldDrafts() {
     }
   } catch { /* */ }
 }
+export const readStoredUidSync = () => cachedUid;
