@@ -1,3 +1,4 @@
+import { isOpenTaxInvoice, isRecordedAllocation } from "../../../invoicing/financeStatus";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Check, CircleSlash, Keyboard, Link2, Sparkles, UserPlus } from "lucide-react";
 import { useStudioOS } from "../../StudioOSContext";
@@ -434,13 +435,13 @@ const InvoiceFirst: React.FC<{ data: MoneyData; reload: () => Promise<void>; foc
   const clients = useMemo(() => new Map<string, MoneyClient>(data.clients.map((c) => [c.id, c])), [data.clients]);
   const legacyBy = useMemo(() => {
     const m = new Map<string, number>();
-    for (const a of data.allocations) if (a.method === "legacy_migrated") m.set(a.invoice_id, (m.get(a.invoice_id) || 0) + a.amount_invoice_ccy);
+    for (const a of data.allocations) if (isRecordedAllocation(a.method)) m.set(a.invoice_id, (m.get(a.invoice_id) || 0) + a.amount_invoice_ccy);
     return m;
   }, [data.allocations]);
   const list = useMemo(
     () =>
       data.invoices
-        .filter((i) => i.kind === "tax_invoice" && (i.status === "issued" || i.status === "partly_paid" || (i.status === "paid" && legacyBy.has(i.id))))
+        .filter((i) => isOpenTaxInvoice(i) || (i.kind === "tax_invoice" && i.status === "paid" && legacyBy.has(i.id)))
         .sort((a, b) => (a.issue_date || "").localeCompare(b.issue_date || "")),
     [data.invoices, legacyBy]
   );

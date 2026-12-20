@@ -1,3 +1,4 @@
+import { isOpenTaxInvoice } from "../../../invoicing/financeStatus";
 import React, { useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useStudioOS } from "../../StudioOSContext";
@@ -21,7 +22,7 @@ export const ClientsTab: React.FC<{ data: MoneyData; reload: () => Promise<void>
         const rec = data.receipts.filter((r) => r.client_id === c.id && r.status !== "ignored");
         const recFy = rec.filter((r) => r.txn_date >= fy.start && r.txn_date <= fy.end);
         const inv = data.invoices.filter((i) => i.client_id === c.id && i.kind === "tax_invoice" && i.status !== "cancelled");
-        const open = inv.filter((i) => i.amount_payable > 0.5);
+        const open = inv.filter(isOpenTaxInvoice);
         const outstandingByCcy = new Map<string, number>();
         for (const i of open) outstandingByCcy.set(i.currency, (outstandingByCcy.get(i.currency) || 0) + i.amount_payable);
         return {

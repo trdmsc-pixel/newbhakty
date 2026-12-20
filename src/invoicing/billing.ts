@@ -4,6 +4,7 @@
  * and what's missing — used by the project header, the Invoices audit and Money.
  */
 import type { InvoiceRow } from "./api";
+import { daysInvoiceOverdue } from "./financeStatus";
 
 export type BillingStep =
   | "no_fee"
@@ -34,10 +35,11 @@ interface ProjectLike {
   fee_amount?: number | null;
   currency?: string | null;
   status?: string;
+  client_id?: string | null;
   closed_at?: string | null;
 }
 
-const live = (r: InvoiceRow) => !!r.number && r.status !== "cancelled";
+const live = (r: InvoiceRow) => !!r.number && r.kind === "tax_invoice" && r.status !== "cancelled" && r.status !== "draft";
 
 export function projectInvoices(projectId: string, all: InvoiceRow[], links: Record<string, string[]>) {
   return all.filter((r) => live(r) && (r.project_id === projectId || (links[r.id] || []).includes(projectId)));
@@ -55,8 +57,7 @@ export function billingState(p: ProjectLike, invs: InvoiceRow[], delivered: bool
   // An invoice shared by several projects counts once per project — fine for a status read.
   const invoiced = invs.reduce((s, r) => s + Number(r.total || 0) - Number((r.doc as any)?.tdsAmount || 0), 0);
   const received = invs.reduce((s, r) => s + Number(r.amount_paid || 0), 0);
-  const today = new Date().toISOString().slice(0, 10);
-  const overdue = invs.some((r) => r.status !== "paid" && r.due_date && r.due_date < today);
+  const overdue = invs.some((r) => daysInvoiceOverdue(r) > 0);
   const base = { fee, invoiced, received, currency, invoices: invs, overdue };
   const target = fee > 0 ? fee : invoiced;
   const half = target / 2;
@@ -112,3 +113,15 @@ export const BILLING_TONE: Record<BillingState["tone"], { bg: string; text: stri
   danger: { bg: "var(--sos-danger-bg)", text: "var(--sos-danger-text)" },
   muted: { bg: "var(--sos-surface-2)", text: "var(--sos-text-3)" },
 };
+
+const BILLING_ATTENTION = new Set<BillingStep>(["advance_to_invoice", "advance_due", "balance_to_invoice", "balance_due"]);
+export function billingChecks<T extends ProjectLike>(projects: readonly T[], invoices: InvoiceRow[], links: Record<string, string[]>, gates: Parameters<typeof isDelivered>[1], demoClients: ReadonlySet<string> = new Set()) {
+  const realInvoices = invoices.filter((row) => !row.client_id || !demoClients.has(row.client_id));
+  return projects.flatMap((p) => {
+    if (["lead", "lost", "parked"].includes(p.status || "") || (p.client_id && demoClients.has(p.client_id))) return [];
+    const linked = projectInvoices(p.id, realInvoices, links);
+    if (!(Number(p.fee_amount) > 0) && !linked.length) return [];
+    const b = billingState(p, linked, isDelivered(p, gates));
+    return BILLING_ATTENTION.has(b.step) ? [{ p, b }] : [];
+  }).sort((a, b) => Number(b.b.tone === "danger") - Number(a.b.tone === "danger"));
+}

@@ -1,3 +1,4 @@
+import { StudioActionOverflow, confirmStudioDestruction, logStudioDestruction, PROJECT_DELETE_EFFECTS } from "../components/StudioActionOverflow";
 import { PrismProjectProgress } from "../components/PrismProjectProgress";
 import { useTheme as usePrismTheme } from "../aura";
 import { FeedbackIdentity, feedbackProjectStyle } from "./ClientFeedbackPills";
@@ -12,7 +13,7 @@ import { usePortalPresence } from "../components/PortalPresence";
 import { DeliveryTimelineCard } from "../components/DeliveryTimelineCard";
 import { ActivePill } from "../motion";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Trash2, Sparkles, UserPlus } from "lucide-react";
+import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Sparkles, UserPlus } from "lucide-react";
 import { FeedbackBadge, useClientFeedback } from "../components/ClientFeedbackContext";
 import { useStudioOS } from "../StudioOSContext";
 import { GateStatusChip, HealthPill, StackedAvatars } from "../components/StatusChip";
@@ -357,6 +358,7 @@ export const ProjectDetailScreen: React.FC = () => {
     pushToast,
     isOwner,
     supabaseSyncStatus,
+    viewer,
     setRoute,
     projectFocus,
   } = useStudioOS();
@@ -487,10 +489,13 @@ export const ProjectDetailScreen: React.FC = () => {
     setTab("deliverables");
   };
   const removeProject = async () => {
-    if (!await askConfirm(`Delete ${project.code} — ${project.title}? This permanently removes its stages, tasks, file entries and project payment trackers. Invoices, bank receipts, mail, inbox and portal messages are kept but unlinked. This can't be undone.`)) return;
+    if (!isOwner || !await confirmStudioDestruction("Delete " + project.code + " — " + project.title + "?", PROJECT_DELETE_EFFECTS, project.code)) return;
     const err = await deleteProject(project.id);
-    if (err) return pushToast(`Couldn't delete: ${err}`, "error");
-    pushToast(`${project.code} deleted`, "success");
+    if (err) return pushToast("Couldn't delete: " + err, "warn");
+    pushToast(project.code + " deleted", "success");
+    if (supabaseSyncStatus === "synced" && !(await logStudioDestruction(viewer.name, "project", project.id, "Deleted project " + project.code))) {
+      pushToast("Deletion succeeded, but the activity log entry could not be saved.", "warn");
+    }
     setRoute("projects");
   };
   const reopenProject = async () => {
@@ -652,11 +657,9 @@ export const ProjectDetailScreen: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4" /> Complete & close
                 </button>
               ))}
-            {isOwner && (
-              <button type="button" onClick={removeProject} className="sos-jelly sos-jelly-ghost inline-flex items-center gap-2 h-11 px-5 text-[13px]" style={{ color: "var(--sos-danger-text)" }}>
-                <Trash2 className="w-4 h-4" /> Delete
-              </button>
-            )}
+            {isOwner && <StudioActionOverflow label={"More actions for " + project.code} actions={[
+              { label: "Delete project", tone: "danger", hint: "Permanent; requires typing the project code", run: removeProject },
+            ]} />}
           </div>
         </div>
 

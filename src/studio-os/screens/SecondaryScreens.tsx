@@ -1,3 +1,4 @@
+import { StudioActionOverflow, confirmStudioDestruction, logStudioDestruction } from "../components/StudioActionOverflow";
 import React, { useEffect, useState } from "react";
 import { studioApi } from "../api";
 import { AnimatePresence, motion } from "motion/react";
@@ -17,10 +18,8 @@ import {
   Lock,
   Pencil,
   Plus,
-  RotateCcw,
   Send,
   Sparkles,
-  Trash2,
   Wallet,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
@@ -84,7 +83,37 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
     supabaseSyncStatus,
     pushToast,
     isOwner,
+    viewer,
+    reloadFromCloud,
   } = useStudioOS();
+
+  const archiveHoliday = async (holiday: { id: string; name: string; holiday_date: string }) => {
+    if (supabase && !isOwner) return;
+    const name = holiday.name + " (" + holiday.holiday_date + ")";
+    if (!await askConfirm({ title: "Remove " + name + "?", message: "This removes the holiday from schedule calculations. Cloud changes can be undone from the confirmation toast.", confirmLabel: "Remove holiday", tone: "danger" })) return;
+    if (!supabase) {
+      deleteHoliday(holiday.id);
+      return;
+    }
+    if (supabaseSyncStatus !== "synced") return pushToast("Reconnect Studio OS before changing a holiday.", "warn");
+    const db = supabase;
+    const archivedAt = new Date().toISOString();
+    const { data, error } = await db.from("studio_holidays").update({ archived_at: archivedAt }).eq("id", holiday.id).is("archived_at", null).select("id").maybeSingle();
+    if (error || !data) return pushToast(error?.message || "No holiday changed. Refresh and try again.", "warn");
+    const audited = await logStudioDestruction(viewer.name, "settings", holiday.id, "Removed holiday " + name);
+    pushToast(audited ? "Holiday removed from schedules" : "Holiday removed, but the activity log entry could not be saved.", audited ? "success" : "warn", {
+      label: "Undo",
+      duration: 10000,
+      onClick: async () => {
+        const { data: restored, error: restoreError } = await db.from("studio_holidays").update({ archived_at: null }).eq("id", holiday.id).eq("archived_at", archivedAt).select("id").maybeSingle();
+        if (restoreError || !restored) return pushToast(restoreError?.message || "Could not undo: the holiday changed elsewhere.", "warn");
+        const logged = await logStudioDestruction(viewer.name, "settings", holiday.id, "Restored holiday " + name);
+        pushToast(logged ? "Holiday restored to schedules" : "Holiday restored, but the activity log entry could not be saved.", logged ? "success" : "warn");
+        await reloadFromCloud();
+      },
+    });
+    await reloadFromCloud();
+  };
 
   const [overrun, setOverrun] = useState(String(settings.overrun_factor));
   const [latency, setLatency] = useState(String(settings.default_approval_latency_days));
@@ -497,15 +526,9 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
                   {h.name}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => deleteHoliday(h.id)}
-                className="p-1.5 rounded-full hover:opacity-70 shrink-0"
-                style={{ color: "var(--sos-text-3)" }}
-                aria-label={`Delete ${h.name}`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {(!supabase || isOwner) && <StudioActionOverflow label={"More actions for " + h.name} actions={[
+                { label: "Remove holiday", tone: "danger", run: () => archiveHoliday(h) },
+              ]} />}
             </div>
           ))}
         </div>
@@ -590,16 +613,11 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             </button>
           )}
           {isOwner && !import.meta.env.PROD && (
-          <button
-            type="button"
-            onClick={async () => {
-              if (await askConfirm("Reset ALL Studio OS data to the demo seed? This deletes your real projects, tasks and invoices.")) resetDemoData();
-            }}
-            className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-medium border"
-            style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}
-          >
-            <RotateCcw className="w-4 h-4" /> Reset Seed Data
-          </button>
+            <StudioActionOverflow label="More installation and seed data actions" actions={[
+              { label: "Reset seed data", tone: "danger", hint: "Development only", run: async () => {
+                if (await confirmStudioDestruction("Reset Studio OS to demo seed data?", "This deletes real projects, tasks and invoices in the connected environment.", "RESET SEED DATA", "Reset seed data")) resetDemoData();
+              } },
+            ]} />
           )}
         </div>
       </div>

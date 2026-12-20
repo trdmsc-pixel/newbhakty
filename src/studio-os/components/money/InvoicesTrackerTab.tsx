@@ -1,17 +1,18 @@
+import { daysInvoiceOverdue, isOpenTaxInvoice, isRecordedAllocation } from "../../../invoicing/financeStatus";
 import React, { useMemo, useState } from "react";
 import { FilePlus2, Percent } from "lucide-react";
 import { useStudioOS } from "../../StudioOSContext";
 import { ThemedSelect } from "../../../components/ThemedSelect";
 import { askPrompt } from "../../../components/ConfirmDialog";
 import { useMoneyHidden } from "../../privacy";
-import { MoneyData, MoneyInvoice, ccy, daysBetween, fmtDate, inr, invoiceRate, registerExternalInvoice, setTds, todayStr , type MoneyClient } from "./data";
+import { MoneyData, MoneyInvoice, ccy, fmtDate, inr, invoiceRate, registerExternalInvoice, setTds, todayStr , type MoneyClient } from "./data";
 import { Btn, ClientName, Empty, Field, Modal, Pill, Segmented, inputCls, inputStyle } from "./ui";
 
 type Bucket = "all" | "current" | "1-30" | "31-60" | "61-90" | "90+" | "paid";
 const bucketOf = (i: MoneyInvoice): Exclude<Bucket, "all"> => {
-  if (i.status === "paid" || i.amount_payable <= 0.5) return "paid";
-  if (!i.due_date || i.due_date >= todayStr()) return "current";
-  const d = daysBetween(i.due_date, todayStr());
+  if (!isOpenTaxInvoice(i)) return "paid";
+  const d = daysInvoiceOverdue(i);
+  if (!d) return "current";
   return d <= 30 ? "1-30" : d <= 60 ? "31-60" : d <= 90 ? "61-90" : "90+";
 };
 const BUCKET_LABEL: Record<Exclude<Bucket, "all">, string> = { current: "Not due", "1-30": "1–30 days late", "31-60": "31–60", "61-90": "61–90", "90+": "90+ days", paid: "Paid" };
@@ -98,8 +99,8 @@ export const InvoicesTrackerTab: React.FC<{ data: MoneyData; reload: () => Promi
             <tbody>
               {rows.map((i) => {
                 const al = byInv.get(i.id) || [];
-                const bank = al.filter((a) => a.method !== "legacy_migrated");
-                const recorded = al.filter((a) => a.method === "legacy_migrated").reduce((t, a) => t + a.amount_invoice_ccy, 0);
+                const bank = al.filter((a) => !isRecordedAllocation(a.method));
+                const recorded = al.filter((a) => isRecordedAllocation(a.method)).reduce((t, a) => t + a.amount_invoice_ccy, 0);
                 const bankCcy = bank.reduce((t, a) => t + a.amount_invoice_ccy, 0);
                 const bankInr = bank.reduce((t, a) => t + a.amount_inr, 0);
                 const fxDiff = i.currency !== "INR" && bank.length ? bankInr - bankCcy * invoiceRate(i) : null;

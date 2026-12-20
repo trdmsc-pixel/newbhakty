@@ -1,3 +1,4 @@
+import { StudioActionOverflow } from "../components/StudioActionOverflow";
 /**
  * Clients — three views over the same data:
  *  - Cards (collapsible), List (compact rows that expand), Directory (search +
@@ -10,8 +11,6 @@ import { GmailScanButton } from "../components/GmailScanButton";
 import { AnimatePresence, motion } from "motion/react";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
 import {
-  Archive,
-  ArchiveRestore,
   ArrowRightLeft,
   ChevronDown,
   Globe,
@@ -27,7 +26,6 @@ import {
   Reply,
   Search,
   Send,
-  Trash2,
   X,
 } from "lucide-react";
 import { studioApi } from "../api";
@@ -41,7 +39,7 @@ import { ActivePill, EASE } from "../motion";
 import type { ClientContact, StudioClient } from "../types";
 
 type View = "cards" | "list" | "directory";
-type Filter = "all" | "active" | "portal" | "waiting" | "unread" | "hidden";
+type Filter = "all" | "active" | "portal" | "waiting" | "unread" | "hidden" | "demo";
 const VIEW_KEY = "sos_clients_view";
 import { CLIENT_FOCUS_KEY } from "../components/ClientPulse";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -195,9 +193,9 @@ const ClientDetail: React.FC<{ client: StudioClient; actions: Actions }> = ({ cl
                     <option value="viewer">Viewer</option>
                   </ThemedSelect>
                 )}
-                <button type="button" onClick={() => a.onRemoveContact(ct)} className={smallBtn} style={{ color: "var(--sos-text-3)" }} aria-label={`Remove ${ct.name}`}>
-                  <Trash2 className="w-3 h-3" />
-                </button>
+                <StudioActionOverflow label={"More actions for " + ct.name} actions={[
+                  { label: "Remove contact", tone: "danger", run: () => a.onRemoveContact(ct) },
+                ]} />
               </div>
             )}
           </div>
@@ -498,6 +496,7 @@ export const ClientsScreen: React.FC = () => {
       .filter((c) => {
         if (Boolean(c.directory_archived_at) !== (filter === "hidden")) return false;
         const s = stats.get(c.id)!;
+        if (filter === "demo" && (!isOwner || !c.is_demo)) return false;
         if (filter === "active" && !s.active) return false;
         if (filter === "portal" && !s.portal) return false;
         if (filter === "waiting" && !s.waiting) return false;
@@ -520,7 +519,7 @@ export const ClientsScreen: React.FC = () => {
         const sb = stats.get(b.id)!;
         return sb.unread - sa.unread || sb.waiting - sa.waiting || sb.active - sa.active || a.name.localeCompare(b.name);
       });
-  }, [clients, stats, filter, query, projects]);
+  }, [clients, stats, filter, query, projects, isOwner]);
 
   useEffect(() => {
     if (view === "directory" && (!selected || !filtered.some((c) => c.id === selected))) setSelected(filtered[0]?.id || null);
@@ -566,10 +565,15 @@ export const ClientsScreen: React.FC = () => {
       }
     },
     onRemoveContact: async (ct) => {
-      if (!await askConfirm(`Remove ${ct.name} from this client?`)) return;
+      if (!await askConfirm({
+        title: "Remove " + ct.name + " from this client?",
+        message: ct.is_portal_user ? "This removes the contact from the directory and turns off their portal access." : "This removes the contact from the active client directory.",
+        confirmLabel: "Remove contact", tone: "danger",
+      })) return;
       try {
-        await studioApi(`/api/studio-os/contacts/${ct.id}`, { method: "DELETE" });
-        pushToast("Contact removed", "success");
+        const result = await studioApi<{ audit_recorded?: boolean }>("/api/studio-os/contacts/" + ct.id, { method: "DELETE" });
+        const logged = result.audit_recorded !== false;
+        pushToast(logged ? "Contact removed" : "Contact removed, but the audit entry could not be saved.", logged ? "success" : "warn");
         reloadFromCloud();
       } catch (err: any) {
         pushToast(err?.message || "Couldn't remove", "warn");
@@ -583,7 +587,20 @@ export const ClientsScreen: React.FC = () => {
       : `Restore ${c.name} to the active Clients list?`)) return;
     try {
       await studioApi(`/api/studio-os/clients/${encodeURIComponent(c.id)}/directory-archive`, { method: "PATCH", body: { hidden } });
-      pushToast(hidden ? "Client hidden from the active directory" : "Client restored to the active directory", "success");
+      pushToast(hidden ? "Client hidden from the active directory" : "Client restored to the active directory", "success", hidden ? {
+        label: "Undo",
+        duration: 10000,
+        onClick: async () => {
+          try {
+            await studioApi("/api/studio-os/clients/" + encodeURIComponent(c.id) + "/directory-archive", { method: "PATCH", body: { hidden: false } });
+            setFilter("all");
+            await reloadFromCloud();
+            pushToast("Client restored to the active directory", "success");
+          } catch (err) {
+            pushToast(err instanceof Error ? err.message : "Could not restore the client", "warn");
+          }
+        },
+      } : undefined);
       if (!hidden) setFilter("all");
       reloadFromCloud();
     } catch (err) {
@@ -593,6 +610,7 @@ export const ClientsScreen: React.FC = () => {
 
   /** Permanently delete a client and everything linked to them (typed-name confirmation). */
   const deleteClient = async (c: StudioClient) => {
+    if (!isOwner) return;
     const projectCount = projects.filter((p) => p.client_id === c.id).length;
     const typed = await askPrompt(
       [
@@ -602,7 +620,7 @@ export const ClientsScreen: React.FC = () => {
         "This cannot be undone.",
         "",
         `Type the client's name to confirm: ${c.name}`,
-      ].join("\n")
+      ].join("\n"), "", { tone: "danger", confirmLabel: "Delete client permanently" }
     );
     if (typed === null) return;
     if (typed.trim().toLowerCase() !== c.name.trim().toLowerCase()) return pushToast("Name didn't match — nothing was deleted", "warn");
@@ -622,8 +640,8 @@ export const ClientsScreen: React.FC = () => {
       <span className="flex flex-wrap items-center gap-1">
         {s.unread > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#B42318] text-white sos-pulse-badge">{s.unread} new</span>}
         {s.waiting > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }}>{s.waiting} awaiting</span>}
-        {s.active > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>{s.active} active</span>}
-        {s.portal && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>Portal</span>}
+        {s.active > 0 && <span className="text-[11px] font-medium px-1" style={{ color: "var(--sos-text-3)" }}>{s.active} active</span>}
+        {s.portal && <span className="text-[11px] font-medium px-1" style={{ color: "var(--sos-text-3)" }}>Portal</span>}
       </span>
     );
   };
@@ -640,16 +658,14 @@ export const ClientsScreen: React.FC = () => {
         <button type="button" onClick={() => setClientForm({ client: c })} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-2)" }} aria-label={`Edit ${c.name}`}>
           <Pencil className="w-3.5 h-3.5" />
         </button>
-        {isOwner && (c.directory_archived_at || (!c.contacts.length && sourceClients.find((source) => source.id === c.id)?.contacts.some((ct) => ct.directory_client_id && ct.is_portal_user))) && (
-          <button type="button" onClick={() => void setDirectoryHidden(c, !c.directory_archived_at)} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-2)" }} aria-label={c.directory_archived_at ? `Restore ${c.name} to active directory` : `Hide ${c.name} from active directory`} title={c.directory_archived_at ? "Restore to active directory" : "Hide from active directory without changing portal access"}>
-            {c.directory_archived_at ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
-          </button>
-        )}
-        {!/^internal/i.test(c.name) && !sourceClients.some((source) => source.contacts.some((ct) => ct.directory_client_id && (ct.client_id === c.id || ct.directory_client_id === c.id))) && (
-          <button type="button" onClick={() => deleteClient(c)} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#FDECEC]" style={{ color: "#B42318" }} aria-label={`Delete ${c.name}`} title="Delete client and all their data">
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        )}
+        {isOwner && <StudioActionOverflow label={"More actions for " + c.name} actions={[
+          ...(c.directory_archived_at || (!c.contacts.length && sourceClients.find((source) => source.id === c.id)?.contacts.some((ct) => ct.directory_client_id && ct.is_portal_user))
+            ? [{ label: c.directory_archived_at ? "Restore to active directory" : "Hide from active directory", hint: "Keeps portal access, projects and invoices", run: () => setDirectoryHidden(c, !c.directory_archived_at) }]
+            : []),
+          ...(!/^internal/i.test(c.name) && !sourceClients.some((source) => source.contacts.some((ct) => ct.directory_client_id && (ct.client_id === c.id || ct.directory_client_id === c.id)))
+            ? [{ label: "Delete client permanently", tone: "danger" as const, hint: "This cannot be undone", run: () => deleteClient(c) }]
+            : []),
+        ]} />}
       </span>
     ) : null;
 
@@ -659,6 +675,7 @@ export const ClientsScreen: React.FC = () => {
     { id: "waiting", label: "Awaiting approval" },
     { id: "portal", label: "Portal access" },
     { id: "unread", label: "Unread messages" },
+    ...(isOwner && clients.some((c) => c.is_demo && !c.directory_archived_at) ? [{ id: "demo" as const, label: "Demo clients" }] : []),
     ...(isOwner && clients.some((c) => c.directory_archived_at) ? [{ id: "hidden" as const, label: "Hidden clients" }] : []),
   ];
   const VIEWS: Array<{ id: View; label: string; icon: React.ReactNode }> = [
@@ -752,6 +769,7 @@ export const ClientsScreen: React.FC = () => {
             key={f.id}
             type="button"
             onClick={() => setFilter(f.id)}
+            aria-pressed={filter === f.id}
             className="px-3 h-8 rounded-full text-[12px] font-semibold border"
             style={filter === f.id ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)", borderColor: "var(--sos-ink)" } : { borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }}
           >
@@ -772,7 +790,9 @@ export const ClientsScreen: React.FC = () => {
 
       {filtered.length === 0 && (
         <div className="sos-card p-8 text-center text-[14px]" style={{ color: "var(--sos-text-3)" }}>
-          No clients match. {query && <button type="button" onClick={() => setQuery("")} style={{ color: "var(--sos-primary)" }}>Clear search</button>}
+          <p className="font-semibold" style={{ color: "var(--sos-text-1)" }}>{query || filter !== "all" ? "No clients match" : "No active clients yet"}</p>
+          <p className="mt-1">{query || filter !== "all" ? "Clear the search and filters to return to the active directory." : live ? "Use New client above to add a client and their contacts." : "Sign in with cloud sync to open your client directory."}</p>
+          {(query || filter !== "all") && <button className="mt-3 font-semibold min-h-10" type="button" onClick={() => { setQuery(""); setFilter("all"); }} style={{ color: "var(--sos-primary)" }}>Clear search and filters</button>}
         </div>
       )}
 

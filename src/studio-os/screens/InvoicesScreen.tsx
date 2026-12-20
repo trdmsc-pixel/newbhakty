@@ -1,3 +1,6 @@
+import { moneySummary } from "../components/money/data";
+import { StudioActionOverflow, confirmStudioDestruction, logStudioDestruction } from "../components/StudioActionOverflow";
+import { daysInvoiceOverdue, financeBadges, isRecordedAllocation } from "../../invoicing/financeStatus";
 import {TransferQueue} from "../components/TransferQueue";
 /**
  * Invoices — the studio's invoicing system inside Studio OS (ported from invoice-gen).
@@ -54,7 +57,7 @@ import { detectProjects, type ProjectMatch } from "../../invoicing/detect";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askChoice, askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { MoneyEye, PrivateAmount, privateMoney, useMoneyHidden } from "../privacy";
-import { BILLING_TONE, billingState, isDelivered, projectInvoices } from "../../invoicing/billing";
+import { BILLING_TONE, billingChecks, projectInvoices } from "../../invoicing/billing";
 
 export const INVOICE_INTENT_KEY = "sos_invoice_intent";
 const loadPdf = () => import("../../invoicing/renderPdf");
@@ -150,7 +153,7 @@ const STATUS: Record<string, { label: string; bg: string; text: string }> = {
 const todayStr = () => format(new Date(), "yyyy-MM-dd");
 const statusOf = (r: InvoiceRow) => {
   if (r.status === "issued") {
-    if (r.due_date && r.due_date < todayStr() && r.amount_payable > 0.5) return "overdue";
+    if (daysInvoiceOverdue(r)) return "overdue";
     if (r.status === "issued" && r.shared_with_client) return "shared";
   }
   return r.status;
@@ -161,10 +164,20 @@ const paidPct = (r: InvoiceRow) => {
 };
 const Chip: React.FC<{ s: string; row?: InvoiceRow }> = ({ s, row }) => {
   const c = STATUS[s] || STATUS.draft;
-  const late = s === "partly_paid" && row?.due_date && row.due_date < todayStr();
-  const label = s === "partly_paid" && row ? `${c.label} · ${paidPct(row)}%` : c.label;
+  const late = s === "partly_paid" && row && daysInvoiceOverdue(row) > 0;
+  const label = s === "partly_paid" && row ? c.label + " · " + paidPct(row) + "%" + (late ? " · overdue" : "") : c.label;
   return <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: c.bg, color: c.text, boxShadow: late ? "inset 0 0 0 1px #F59E0B" : undefined }} title={late ? "Part-paid — balance overdue" : undefined}>{label}</span>;
 };
+async function confirmInvoiceRemoval(row: InvoiceRow) {
+  return confirmStudioDestruction(
+    "Delete " + (row.number || "this draft") + "?",
+    row.number
+      ? "This removes the invoice, links and payment allocations from Invoices, Money and the client portal. Cancel instead to keep the issued number and history."
+      : "This removes the draft and its project links.",
+    row.number || "DELETE DRAFT",
+  );
+}
+
 /** What the client still has to pay in total: total less the TDS they deduct. */
 const invoiceDueAll = (r: InvoiceRow) => Math.max(0, Number(r.total || 0) - Number(r.tds_withheld ?? (r.doc as any)?.tdsAmount ?? 0));
 
@@ -457,13 +470,24 @@ export const InvoicesScreen: React.FC = () => {
   const [savingSettings, setSavingSettings] = useState(false);
   const [billing, setBilling] = useState<Record<string, ClientBilling>>({});
   const [links, setLinks] = useState<Record<string, string[]>>({});
-  const [allocSum, setAllocSum] = useState<Record<string, { bank: number; recorded: number }>>({});
+  const [financeRollup, setFinanceRollup] = useState<{ outstanding: number; overdue: number; toConfirm: number } | null>(null);
+  const [allocSum, setAllocSum] = useState<Record<string, { bank: number; recorded: number; recordedCount: number }> | null>(null);
   const [autoOpen, setAutoOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [inv, st, sv, bl, lk, al] = await Promise.all([listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({})), listLinks().catch(() => ({})), listAllocationSummary().catch(() => ({}))]);
+      const now = new Date();
+      const fyStart = now.getFullYear() - (now.getMonth() < 3 ? 1 : 0);
+      const [inv, st, sv, bl, lk, al, rollup] = await Promise.all([
+        listInvoices(), loadSettings(), listServices(), loadClientBilling().catch(() => ({})), listLinks().catch(() => ({})),
+        listAllocationSummary().catch(() => null), moneySummary(fyStart).catch(() => null),
+      ]);
+      setFinanceRollup(rollup?.outstanding && rollup?.recorded_not_matched ? {
+        outstanding: Number(rollup.outstanding.total_inr),
+        overdue: Number(rollup.outstanding.overdue_count),
+        toConfirm: Number(rollup.recorded_not_matched.count),
+      } : null);
       setAllocSum(al);
       setBilling(bl);
       setLinks(lk);
@@ -596,29 +620,21 @@ export const InvoicesScreen: React.FC = () => {
 
   // 50% advance → 50% on delivery: which projects are missing a step.
   const [auditOpen, setAuditOpen] = useState(false);
-  const audit = useMemo(() => {
-    if (loading) return [];
-    return projects
-      .filter((p) => !["lead", "lost", "parked"].includes(p.status) && (Number(p.fee_amount) > 0 || projectInvoices(p.id, rows, links).length))
-      .map((p) => ({ p, b: billingState(p, projectInvoices(p.id, rows, links), isDelivered(p, gates)) }))
-      .filter((x) => ["advance_to_invoice", "advance_due", "balance_to_invoice", "balance_due"].includes(x.b.step))
-      .sort((a, b) => Number(b.b.tone === "danger") - Number(a.b.tone === "danger"));
-  }, [loading, projects, rows, links, gates]);
-
+  const demoClients = useMemo(() => new Set(clients.filter((c) => c.is_demo).map((c) => c.id)), [clients]);
+  const audit = useMemo(() => loading ? [] : billingChecks(projects, rows, links, gates, demoClients), [loading, projects, rows, links, gates, demoClients]);
   const fy = financialYear();
   const stats = useMemo(() => {
-    let outstanding = 0, overdue = 0, paidFy = 0, drafts = 0;
-    rows.forEach((r) => {
-      const inr = (n: number) => n * (Number(r.fx_rate) || 1);
-      if (r.status === "draft") drafts++;
-      if (r.status === "issued" || r.status === "partly_paid") {
-        outstanding += inr(r.amount_payable);
-        if (r.due_date && r.due_date < todayStr() && r.amount_payable > 0.5) overdue++;
-      }
-      if (r.financial_year === fy && r.status !== "cancelled") paidFy += inr(r.amount_paid);
-    });
-    return { outstanding, overdue, paidFy, drafts };
-  }, [rows, fy]);
+    const { open, overdue, toConfirm } = financeBadges<InvoiceRow>(rows, allocSum || {}, demoClients);
+    const converted = (r: InvoiceRow, amount: number) => amount * (r.currency === "INR" ? 1 : Number(r.fx_rate) || 1);
+    const real = rows.filter((r) => !r.client_id || !demoClients.has(r.client_id));
+    return {
+      outstanding: open.reduce((amount, r) => amount + converted(r, Number(r.amount_payable)), 0),
+      overdue: overdue.length,
+      toConfirm,
+      paidFy: real.filter((r) => r.kind === "tax_invoice" && r.financial_year === fy && r.status !== "cancelled" && r.status !== "draft").reduce((amount, r) => amount + converted(r, Number(r.amount_paid)), 0),
+      drafts: real.filter((r) => r.status === "draft").length,
+    };
+  }, [rows, fy, allocSum, demoClients]);
 
   const clientName = (id: string | null) => {
     const c = clients.find((x) => x.id === id);
@@ -705,7 +721,7 @@ export const InvoicesScreen: React.FC = () => {
           {tab === "invoices" && viewer.isOwner && (
             <Btn icon={<Upload className="w-4 h-4" />} disabled={loading || !!error} onClick={() => setImportOpen(true)}>Import invoice</Btn>
           )}
-          <Btn tone="primary" disabled={loading || !!error} icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
+          <Btn tone={tab === "invoices" ? "primary" : "soft"} disabled={loading || !!error} icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
             New invoice
           </Btn>
         </div>
@@ -734,11 +750,12 @@ export const InvoicesScreen: React.FC = () => {
       <ScreenTransition id={tab}>
       {tab === "invoices" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
-              { label: "Outstanding", money: true, value: privateMoney(money(stats.outstanding, "INR")), sub: "issued, not yet paid" },
-              { label: "Overdue", value: String(stats.overdue), sub: "balance past due, incl. part-paid" },
-              { label: `Received FY ${fy}`, money: true, value: privateMoney(money(stats.paidFy, "INR")), sub: "payments recorded" },
+              { label: "Outstanding", money: true, value: privateMoney(money(financeRollup?.outstanding ?? stats.outstanding, "INR")), sub: "open tax invoices · excludes demo" },
+              { label: "Overdue", value: String(financeRollup?.overdue ?? stats.overdue), sub: "balance past due, incl. part-paid" },
+              { label: `Received FY ${fy}`, money: true, value: privateMoney(money(stats.paidFy, "INR")), sub: "recorded against invoices, not bank receipts" },
+              { label: "To confirm", value: financeRollup || allocSum ? String(financeRollup?.toConfirm ?? stats.toConfirm) : "—", sub: "recorded payments not matched to bank" },
               { label: "Drafts", value: String(stats.drafts), sub: "not issued yet" },
             ].map((s) => (
               <div key={s.label} className="sos-card p-4">
@@ -820,7 +837,8 @@ export const InvoicesScreen: React.FC = () => {
               <div className="p-10 text-center">
                 <FileText className="w-6 h-6 mx-auto mb-2" style={{ color: "var(--sos-text-3)" }} />
                 <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>No invoices here yet.</p>
-                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Create one, or use Generate Invoice on a project.</p>
+                <p className="text-[13px] mb-3" style={{ color: "var(--sos-text-3)" }}>{q.trim() || filter !== "all" ? "No invoice matches these filters." : "Create a draft, or open a project to use its billing details."}</p>
+                {q.trim() || filter !== "all" ? <Btn onClick={() => { setQ(""); setFilter("all"); }}>Clear filters</Btn> : <Btn disabled={!!error} onClick={() => setEditing({ draft: newDraft(), row: null })}>Create a draft</Btn>}
               </div>
             ) : (
               <div className="divide-y sos-rows" style={{ borderColor: "var(--sos-border)" }}>
@@ -833,7 +851,7 @@ export const InvoicesScreen: React.FC = () => {
                       key={r.id}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && setEditing({ draft: draftFromRow(r, links), row: r })}
+                      onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && setEditing({ draft: draftFromRow(r, links), row: r })}
                       onClick={() => setEditing({ draft: draftFromRow(r, links), row: r })}
                       style={{ ["--i" as any]: Math.min(ri, 14) }}
                       className="sos-row group w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-1 cursor-pointer"
@@ -842,8 +860,8 @@ export const InvoicesScreen: React.FC = () => {
                         <span className="block font-semibold sos-tabular text-[14px]" style={{ color: "var(--sos-text-1)" }}>{r.number || "Draft"}</span>
                         <span className="flex flex-wrap gap-1 mt-0.5">
                           {r.origin === "external" && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#E8F0FF", color: "#1D4FD8" }} title="Raised outside Studio OS; registered in Money">External</span>}
-                          {(allocSum[r.id]?.bank || 0) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#E7F7EE", color: "#17663F" }} title="Money matched from a bank receipt">Bank ✓</span>}
-                          {(allocSum[r.id]?.recorded || 0) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#FFF1E6", color: "#9A3412" }} title="Recorded on the invoice, not matched to a bank receipt yet">To confirm</span>}
+                          {(allocSum?.[r.id]?.bank || 0) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#E7F7EE", color: "#17663F" }} title="Money matched from a bank receipt">Bank ✓</span>}
+                          {(allocSum?.[r.id]?.recorded || 0) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "#FFF1E6", color: "#9A3412" }} title="Recorded on the invoice, not matched to a bank receipt yet">To confirm</span>}
                           {r.tds_withheld != null && Number(r.tds_withheld) > 0 && <span className="px-1.5 py-px rounded-full text-[10px] font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} title="Client deducted TDS">TDS</span>}
                         </span>
                       </span>
@@ -859,14 +877,17 @@ export const InvoicesScreen: React.FC = () => {
                           onClick={(e) => { e.stopPropagation(); setEditing({ draft: draftFromRow(r, links), row: r, edit: true }); }}>
                           <Pencil className="w-4 h-4" />
                         </button>
-                        <button type="button" aria-label={`Delete ${r.number || "draft"}`} title="Delete" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--sos-surface-2)]" style={{ color: "#B42318" }}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (!await askConfirm(r.number ? `Delete ${r.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
-                            try { await deleteInvoice(r); await refresh(); await reloadFromCloud(); pushToast(`${r.number || "Draft"} deleted.`, "success"); } catch (x: any) { pushToast(x?.message || "Delete failed.", "warn"); }
-                          }}>
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <StudioActionOverflow label={"More actions for " + (r.number || "draft")} actions={[
+                          { label: "Delete permanently", tone: "danger", hint: r.number ? "Cancel instead to retain numbering and history." : "Remove this draft and its links.", run: async () => {
+                            if (!await confirmInvoiceRemoval(r)) return;
+                            try {
+                              await deleteInvoice(r);
+                              const logged = await logStudioDestruction(viewer.name, "payment", r.id, "invoice_deleted");
+                              await refresh(); await reloadFromCloud();
+                              pushToast(logged ? (r.number || "Draft") + " deleted." : "Invoice deleted, but the audit entry could not be saved.", logged ? "success" : "warn");
+                            } catch (x: any) { pushToast(x?.message || "Delete failed.", "warn"); }
+                          } },
+                        ]} />
                       </span>
                     </div>
                   );
@@ -967,6 +988,7 @@ const InvoiceEditor: React.FC<{
   onDuplicate: (d: Draft) => void;
   pushToast: (m: string, t?: "success" | "info" | "warn") => void;
 }> = ({ initial, row, startEditing, settings, services, clients, projects, allRows, billing, onClose, onSaved, onDuplicate, pushToast }) => {
+  const { viewer } = useStudioOS();
   const [d, setD] = useState<Draft>(initial);
   const [busy, setBusy] = useState("");
   const [dirty, setDirty] = useState(!!initial.originatingImport);
@@ -1141,11 +1163,12 @@ const InvoiceEditor: React.FC<{
 
   const remove = async () => {
     if (!row?.id) return;
-    if (!await askConfirm(row.number ? `Delete ${row.number}?\n\nIt's removed from Invoices, Money and the client portal. GST invoice numbers should not have gaps — prefer Cancel if it was already sent.` : "Delete this draft?")) return;
+    if (!await confirmInvoiceRemoval(row)) return;
     setBusy("Deleting…");
     try {
       await deleteInvoice(row);
-      pushToast(`${row.number || "Draft"} deleted.`, "success");
+      const logged = await logStudioDestruction(viewer.name, "payment", row.id, "invoice_deleted");
+      pushToast(logged ? (row.number || "Draft") + " deleted." : "Invoice deleted, but the audit entry could not be saved.", logged ? "success" : "warn");
       onClose();
     } catch (e: any) {
       pushToast(e?.message || "Delete failed.", "warn");
@@ -1338,11 +1361,11 @@ const InvoiceEditor: React.FC<{
             </>
           )}
           {issued && <Btn icon={<Copy className="w-4 h-4" />} onClick={duplicate}>Duplicate</Btn>}
-          {issued && !cancelled && <Btn tone="danger" icon={<Ban className="w-4 h-4" />} onClick={cancel}>Cancel</Btn>}
-          {row?.id && (
-            <Btn tone="danger" icon={<Trash2 className="w-4 h-4" />} onClick={remove} disabled={!!busy}>
-              Delete
-            </Btn>
+          {row?.id && !busy && (
+            <StudioActionOverflow label={"More actions for " + (row.number || "draft")} actions={[
+              ...(issued && !cancelled ? [{ label: "Cancel invoice", hint: "Keep its issued number and history.", run: cancel }] : []),
+              { label: "Delete permanently", tone: "danger", hint: "Removes the invoice and its links. No undo.", run: remove },
+            ]} />
           )}
         </div>
       </div>
@@ -1410,7 +1433,7 @@ const InvoiceEditor: React.FC<{
         const dueAll = invoiceDueAll(row);
         const got = Number(row.amount_paid || 0);
         const pct = dueAll > 0 ? Math.min(100, Math.round((got / dueAll) * 100)) : 0;
-        const recorded = allocs.filter((a) => a.method === "legacy_migrated");
+        const recorded = allocs.filter((a) => isRecordedAllocation(a.method));
         const tdsShown = Number(row.tds_withheld ?? row.doc?.tdsAmount ?? 0);
         return (
           <div className="sos-card p-4 md:p-5 space-y-3">
@@ -1436,7 +1459,7 @@ const InvoiceEditor: React.FC<{
                   <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Nothing received yet. When the money lands, match the bank receipt to this invoice.</p>
                 ) : (
                   allocs.map((a) => {
-                    const bank = a.method !== "legacy_migrated";
+                    const bank = !isRecordedAllocation(a.method);
                     const when = bank ? a.receipt?.txn_date : a.payment?.paid_on || a.matched_at.slice(0, 10);
                     const ref = bank ? a.receipt?.bank_ref : a.payment?.reference;
                     return (
@@ -1755,9 +1778,10 @@ const PaymentModal: React.FC<{ currency: string; suggested: number; onClose: () 
 };
 
 // ─────────────────────────────────────────────── services
-const ServicesPanel: React.FC<{ services: ServiceRow[]; settings: Partial<SettingsData>; onChanged: () => void; pushToast: (m: string, t?: "success" | "info" | "warn") => void }> = ({ services, settings, onChanged, pushToast }) => {
+const ServicesPanel: React.FC<{ services: ServiceRow[]; settings: Partial<SettingsData>; onChanged: () => void; pushToast: ReturnType<typeof useStudioOS>["pushToast"] }> = ({ services, settings, onChanged, pushToast }) => {
   const [edit, setEdit] = useState<Partial<ServiceRow> | null>(null);
   const active = services.filter((s) => s.is_active);
+  const { viewer } = useStudioOS();
   return (
     <div className="space-y-3">
       <div className="flex justify-between items-center">
@@ -1789,7 +1813,27 @@ const ServicesPanel: React.FC<{ services: ServiceRow[]; settings: Partial<Settin
               <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{[s.category, s.sac_code ? `SAC ${s.sac_code}` : "", s.description].filter(Boolean).join(" · ")}</span>
             </button>
             <span className="text-[14px] font-semibold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{s.default_rate ? money(s.default_rate, s.currency || "INR") : "—"}</span>
-            <button type="button" aria-label="Remove service" style={{ color: "var(--sos-text-3)" }} onClick={async () => { await deleteService(s.id); onChanged(); }}><Trash2 className="w-4 h-4" /></button>
+            <StudioActionOverflow label={"More actions for " + s.name} actions={[
+              { label: "Archive service", hint: "Existing invoices are unchanged. You can undo this.", run: async () => {
+                if (!await askConfirm("Archive " + s.name + "? Existing invoice line items will not change.")) return;
+                try {
+                  await deleteService(s.id);
+                  const logged = await logStudioDestruction(viewer.name, "payment", s.id, "invoice_service_archived");
+                  onChanged();
+                  pushToast(logged ? "Service archived." : "Service archived, but the audit entry could not be saved.", logged ? "success" : "warn", {
+                    label: "Undo",
+                    onClick: async () => {
+                      try {
+                        await saveService({ id: s.id, is_active: true });
+                        const restoredLog = await logStudioDestruction(viewer.name, "payment", s.id, "invoice_service_restored");
+                        onChanged();
+                        pushToast(restoredLog ? "Service restored." : "Service restored, but the audit entry could not be saved.", restoredLog ? "success" : "warn");
+                      } catch (x: any) { pushToast(x?.message || "Couldn't restore the service.", "warn"); }
+                    },
+                  });
+                } catch (x: any) { pushToast(x?.message || "Couldn't archive the service.", "warn"); }
+              } },
+            ]} />
           </div>
         ))}
       </div>
