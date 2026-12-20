@@ -5,7 +5,6 @@ import { type RecordEdit, type Records } from "./copilot/adminRecords";
 import { adminAuthHeaders } from "../lib/adminAuth";
 import { motion, AnimatePresence } from "motion/react";
 import "./ui/tokens.css";
-import { tabTransition } from "./ui/motion";
 
 // Context & Libs
 import { useSiteData, NavigationMenuItem, MediaAsset, BrandLogo, Testimonial } from "../context/SiteDataContext";
@@ -106,7 +105,6 @@ function playToneSequence(notes: number[], stepSeconds: number, peakGain: number
   }
 }
 
-const TAB_ORDER: string[] = ADMIN_ROUTES.map(([key]) => key);
 
 export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => void }) {
   const {
@@ -148,6 +146,15 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       return next;
     });
   };
+
+  const [glass, setGlass] = useState(() => {
+    try { return localStorage.getItem("tcs_admin_volt_glass") === "true"; } catch { return false; }
+  });
+  const toggleGlass = () => setGlass((prev) => {
+    const next = !prev;
+    try { localStorage.setItem("tcs_admin_volt_glass", String(next)); } catch {}
+    return next;
+  });
 
   // Authentication State
   const [email, setEmail] = useState(() => localStorage.getItem("tcs_admin_email") || "studio@thechantingstudio.in");
@@ -220,7 +227,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
   const [route, setRoute] = useState(() => readAdminLocation(window.location.pathname, window.location.search));
   const activeTab = route.tab;
-  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
   useEffect(() => {
     const update = () => setRoute(readAdminLocation(window.location.pathname, window.location.search));
     window.addEventListener("popstate", update);
@@ -234,7 +240,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     const tab = input === "media" ? "pages" : resolveAdminTab(input);
     const href = adminHref(tab, options);
     if (href === window.location.pathname + window.location.search) return;
-    setTabDirection(TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(activeTab) ? 1 : -1);
     window.history.pushState(null, "", href);
     setRoute(readAdminLocation(window.location.pathname, window.location.search));
   };
@@ -793,6 +798,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       userEmail={email}
       onLogout={handleLogout}
       darkMode={darkMode}
+      glass={glass}
       commandItems={commandItems}
       websiteBadges={websiteBadges}
       changeCount={changes.length}
@@ -825,21 +831,17 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         className="hidden"
       />
 
-      {/* Tab content wrapped in AnimatePresence with direction-aware sliding fades */}
+      {/* Mount immediately and keep editor contrast steady during navigation. */}
       <MediaUploadContext.Provider value={{ onUploaded: (name, url, kind) => addMediaAsset(name, url, kind), assets: mediaAssets, removeAsset: (id) => deleteMediaAsset(id, { silent: true }) }}>
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          {...tabTransition(tabDirection)}
-          className="w-full"
-        >
+        <div key={activeTab} className="w-full">
           {activeTab === "publish" && <PublishPanel changes={changes} live={liveSettings} conflicts={conflicts} versions={draft.versions} busy={isSavingSettings}
             submit={() => void handleSaveSettings()} undo={handleUndoSettings} redo={handleRedoSettings} canUndo={settingsHistory.length > 0} canRedo={settingsFuture.length > 0} stageRollback={stageRollback} resolve={resolveSetting} />}
           {activeTab === "system" && <section className="a-publish-panel"><div className="a-publish-title"><div><h2>Volt appearance</h2><p>The theme only changes this Admin. Your live website design is managed in Pages.</p></div>
             <button type="button" className="a-publish-secondary" onClick={toggleDarkMode}>{darkMode ? "Switch to Volt Light" : "Switch to Volt Dark"}</button>
+            <button type="button" className="a-publish-secondary" aria-pressed={glass} onClick={toggleGlass}>Glass effects: {glass ? "On" : "Off"}</button>
           </div></section>}
           {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
-          {(["pages", "form", "faq", "ads"] as string[]).includes(activeTab) && (
+          {(["pages", "form", "faq"] as string[]).includes(activeTab) && (
             <HomepageTab
               key={activeTab}
               group={(activeTab === "pages" ? "pages" : ADMIN_GROUPS.find((g) => g.tab === activeTab)?.id || "design") as AdminGroup}
@@ -858,6 +860,11 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onOpenGroup={handleTabChange}
             />
           )}
+
+          {activeTab === "ads" && <HomepageTab group="ads" embedded focusFieldKey={route.pageField} editSettings={editSettings}
+            onSettingChange={handleSettingChange} onSave={async()=>{reviewSettings();}} isSaving={isSavingSettings} hasUnsaved={hasUnsavedSettings}
+            onUndo={handleUndoSettings} onRedo={handleRedoSettings} canUndo={settingsHistory.length>0} canRedo={settingsFuture.length>0}
+            mediaAssets={mediaAssets} workVideos={portfolioWorks.map(w=>({title:w.title,url:w.highResVideoUrl||w.videoUrl,poster:w.imageUrl}))} onOpenGroup={handleTabChange} />}
 
           {activeTab === "portfolio" && (
             <div className="space-y-8">
@@ -997,8 +1004,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
           {activeTab === "analytics" && <AnalyticsTab />}
 
-        </motion.div>
-      </AnimatePresence>
+        </div>
       </MediaUploadContext.Provider>
 
       {/* Floating Upload Progress Modal */}

@@ -87,3 +87,6 @@
 .a-admin-palette-results strong,.a-admin-palette-results small{display:block;overflow-wrap:anywhere}
 .a-admin-palette-results strong{font-size:12px}.a-admin-palette-results small,.a-admin-palette-body footer,.a-admin-palette-empty{font-size:11px;color:var(--a-text-3)}
 .a-admin-palette-body footer,.a-admin-palette-empty{padding:7px}
+
+.a-admin-glass {background:radial-gradient(ellipse at 18% 0,var(--a-accent-soft),transparent 44%),var(--a-bg)}
+.a-admin-glass :is(.a-admin-top,.a-admin-rail){background:color-mix(in srgb,var(--a-surface-1) 85%,transparent)}

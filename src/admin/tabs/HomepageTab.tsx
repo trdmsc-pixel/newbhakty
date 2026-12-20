@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { PageHeader } from "../shell/PageHeader";
 import { Field } from "../ui/Field";
 import { TextInput, TextArea } from "../ui/TextInput";
 import { MediaField } from "../ui/MediaField";
@@ -482,6 +481,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
             {(unified || isForm) && selectModes}
             {!selectedForm && <TextInput icon={<Search size={16} />} aria-label="Find a page setting" placeholder={unified ? "Find a page setting…" : `Find in ${meta.label.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} clearable onClear={() => setQ("")} className="!h-9" />}
           </div>
+          {showPreview && !query && <SiteDraftPreview settings={editSettings} target={group === "faq" ? "faq" : "page"} section={current?.id} navigation={navigationItems} title={group === "faq" ? "Preview FAQ" : "Preview homepage draft"} />}
           {selectedForm ? <SiteDraftPreview key="form-preview" target="form" settings={editSettings} initialOpen title="Preview & test lead form" /> : query ? <section className="admin-editor-panel" aria-label="Matching settings">
             <p className="admin-editor-muted" role="status">{hits.length} matching setting{hits.length === 1 ? "" : "s"}{hits.length > 20 ? " · showing first 20" : ""}</p>
             {hits.slice(0, 20).map(({ section, field }) => <button type="button" className="admin-editor-result" key={field.key} onClick={() => choose(field.key)}><span>{field.label}</span><span>{section.title}</span><ChevronRight size={15} aria-hidden /></button>)}
@@ -507,7 +507,6 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
               {group === "faq" && <p className="admin-editor-muted">Completed questions and answers update the website’s FAQ and its FAQPage structured data.</p>}
             </div>
           </div>}
-          {showPreview && <SiteDraftPreview settings={editSettings} target={group === "faq" ? "faq" : "page"} section={current?.id} navigation={navigationItems} title={group === "faq" ? "Preview FAQ" : "Preview homepage draft"} />}
         </div>
       </SettingsContext.Provider>
     </MediaOptionsContext.Provider>
@@ -525,7 +524,7 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
 
   return (
     <div className="admin-editor-stack">
-      <div className="admin-editor-intro"><PageHeader eyebrow={`WEBSITE · ${meta.hint.toUpperCase()}`} title={meta.label} actions={commands} /></div>
+      <div className="admin-editor-intro flex justify-end">{commands}</div>
       {unified && <LaunchStrip editSettings={editSettings} onJump={jump} />}
       {body}
     </div>

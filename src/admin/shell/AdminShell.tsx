@@ -12,6 +12,7 @@ interface AdminShellProps {
   userEmail?: string;
   onLogout: () => void;
   darkMode: boolean;
+  glass?: boolean;
   commandItems: CommandItem[];
   websiteBadges?: Record<string, number>;
   changeCount?: number;
@@ -21,7 +22,7 @@ interface AdminShellProps {
 }
 const ICONS = { publish: UploadCloud, pages: FileText, portfolio: Film, brand_logos: Building2, testimonials: MessageSquareQuote, form: ClipboardList, faq: HelpCircle, footer: Compass, ads: Search, submissions: Inbox, assets: FolderOpen, analytics: BarChart3, system: Settings };
 
-export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, unreadInquiries = 0, userEmail, onLogout, darkMode, commandItems, websiteBadges = {}, changeCount = 0, saveStatus, children, overlay }) => {
+export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, unreadInquiries = 0, userEmail, onLogout, darkMode, glass = false, commandItems, websiteBadges = {}, changeCount = 0, saveStatus, children, overlay }) => {
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -71,7 +72,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
       <button type="button" onClick={onLogout}><LogOut size={15} aria-hidden="true"/>Sign out</button>
     </div>
   </>;
-  return <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""}`}>
+  return <div className={`tcs-admin tcs-admin-volt ${darkMode ? "tcs-admin-dark" : ""} ${glass ? "a-admin-glass" : ""}`}>
     {overlay}
     <a className="a-admin-skip" href="#admin-content" onClick={e=>{e.preventDefault();main.current?.focus();}}>Skip to admin content</a>
     <div className="a-admin-frame">
