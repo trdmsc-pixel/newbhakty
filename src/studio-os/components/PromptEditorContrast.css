@@ -1,0 +1,54 @@
+/* Opaque editor surfaces keep contrast predictable even over translucent themes. */
+.sos-prompt-editor,
+.sos-prompt-editor-negative {
+  --prompt-editor-bg: #f8fafc;
+  --prompt-editor-text: #111827;
+  --prompt-editor-placeholder: #526174;
+  --prompt-editor-image: #e6e0fa;
+  --prompt-editor-video: #dceafd;
+  --prompt-editor-audio: #faedd2;
+  --prompt-editor-missing: #fae0e3;
+}
+.studio-os-root:is(.studio-os-dark, [data-sos-theme="signal"]) :is(.sos-prompt-editor, .sos-prompt-editor-negative) {
+  --prompt-editor-bg: #14161c;
+  --prompt-editor-text: #ffffff;
+  --prompt-editor-placeholder: #aeb8ca;
+  --prompt-editor-image: #352952;
+  --prompt-editor-video: #223954;
+  --prompt-editor-audio: #48331c;
+  --prompt-editor-missing: #51272e;
+}
+.sos-prompt-editor, .studio-os-root input.sos-prompt-editor-negative, input.sos-prompt-editor-negative {
+  background-color: var(--prompt-editor-bg);
+  color: var(--prompt-editor-text);
+  caret-color: var(--prompt-editor-text);
+}
+.sos-prompt-editor textarea.sos-prompt-editor-input {
+  background: transparent;
+  color: var(--prompt-editor-text);
+  -webkit-text-fill-color: currentColor;
+  caret-color: var(--prompt-editor-text);
+}
+.sos-prompt-editor textarea::placeholder, input.sos-prompt-editor-negative::placeholder {
+  color: var(--prompt-editor-placeholder);
+  -webkit-text-fill-color: var(--prompt-editor-placeholder);
+  opacity: 1;
+}
+/* The textarea is the only ink layer. The mirror adds background highlights, never a second copy of the text. */
+.sos-prompt-editor .sos-prompt-editor-highlight {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.sos-prompt-editor [data-ref-highlight="image"] { background-color: var(--prompt-editor-image); }
+.sos-prompt-editor [data-ref-highlight="video"] { background-color: var(--prompt-editor-video); }
+.sos-prompt-editor [data-ref-highlight="audio"] { background-color: var(--prompt-editor-audio); }
+.sos-prompt-editor [data-ref-highlight="missing"] { background-color: var(--prompt-editor-missing); }
+.sos-prompt-editor [data-ref-highlight] { border-radius: 4px; }
+[data-sos-theme="signal"] .sos-prompt-editor .sos-editor-text { font-family: var(--deck-mono); }
+@media (forced-colors: active) {
+  .sos-prompt-editor .sos-prompt-editor-highlight { visibility: hidden; }
+  .sos-prompt-editor textarea.sos-prompt-editor-input, input.sos-prompt-editor-negative { color: FieldText; caret-color: FieldText; }
+  .sos-prompt-editor textarea::placeholder, input.sos-prompt-editor-negative::placeholder {
+    color: GrayText; -webkit-text-fill-color: GrayText;
+  }
+}

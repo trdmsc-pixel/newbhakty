@@ -296,3 +296,8 @@
 .sos-ws-ref-frame-roles>button{min-height:28px!important;font-size:10.5px!important}
 @media(max-width:767px){.sos-ws-revision-sticker{transform:none}.sos-ws-ref-frame-roles>button{min-height:32px!important}}
 @media(prefers-reduced-motion:reduce){.sos-ws-revision-sticker{transform:none;transition:none}}
+
+/* Fade in the first live count only; cached values are painted immediately. */
+.sos-ws-count-in { animation: sos-ws-count-in 45ms ease-out both; }
+@keyframes sos-ws-count-in { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sos-ws-count-in { animation: none; } }

@@ -44,6 +44,8 @@ import "./WorkspaceScreen.css";
 import "./WorkspaceStage.css";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
+import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
+import { readWorkspacePromptCache, writeWorkspacePromptCache, readWorkspaceInParallel, workspaceCountRollups, readWorkspaceCountRollups, writeWorkspaceCountRollups, type WorkspaceCountRollup, type WorkspaceCountSlice } from "../prompts/workspaceCountCache";
 import { isVideoUrl } from "../components/MediaLibrary";
 
 /* ---------- data ---------- */
@@ -212,30 +214,32 @@ const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none bor
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 /* ---------- screen ---------- */
-/** Survives leaving and re-opening the tab, so Workspace paints instantly on return. */
-const PROMPT_STORE = "sos-ws-prompts-v1";
-/** …and survives a reload: the last rows paint at once from the browser, then refresh quietly behind them. */
-let promptCache: PromptRow[] | null = (() => {
-  try { const raw = localStorage.getItem(PROMPT_STORE); const rows = raw ? JSON.parse(raw) : null; return Array.isArray(rows) && rows.length ? rows : null; } catch { return null; }
-})();
-let storeTimer: ReturnType<typeof setTimeout> | null = null;
-const persistPrompts = (rows: PromptRow[]) => {
-  if (storeTimer) clearTimeout(storeTimer);
-  storeTimer = setTimeout(() => {
-    const save = () => { try { const s = JSON.stringify(rows); if (s.length < 4_000_000) localStorage.setItem(PROMPT_STORE, s); else localStorage.removeItem(PROMPT_STORE); } catch { try { localStorage.removeItem(PROMPT_STORE); } catch { /* */ } } };
-    const w = window as any;
-    if (w.requestIdleCallback) w.requestIdleCallback(save, { timeout: 4000 }); else save();
-  }, 1500);
+export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspaceOnly = false }) => {
+  const uid = useAuthUid();
+  return <WorkspaceForAccount key={uid || "no-account"} uid={uid} workspaceOnly={workspaceOnly} />;
 };
 
-export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspaceOnly = false }) => {
-  const { projects, clients, tasks, openProject: openStudioProject, toggleTaskDone, pushToast, isOwner } = useStudioOS() as any;
+const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null }> = ({ workspaceOnly, uid }) => {
+  const { projects, clients, tasks, openProject: openStudioProject, toggleTaskDone, pushToast, isOwner, initialStudioDataPending } = useStudioOS();
+  const countsStartedAt = React.useRef(performance.now());
   const { copied, copy } = useCopy();
-  const [prompts, setPromptsRaw] = useState<PromptRow[]>(() => promptCache || []);
-  const [loading, setLoading] = useState(() => !promptCache);
-  const setPrompts = setPromptsRaw;
-  // Cache committed arrays, not updater callbacks. Keep functional updates atomic.
-  useEffect(() => { promptCache = prompts; if (fresh) persistPrompts(prompts); }, [prompts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [timingMode] = useState(() => {
+    const mode = new URLSearchParams(window.location.search).get("countTiming");
+    return mode === "cold" || mode === "warm" ? mode : null;
+  });
+  const [cached] = useState(() => timingMode === "cold" ? null : readWorkspacePromptCache<PromptRow>(uid));
+  const [countCache] = useState<Record<string, WorkspaceCountRollup> | null>(() => timingMode === "cold" ? null : readWorkspaceCountRollups(uid));
+  const [prompts, setPrompts] = useState<PromptRow[]>(() => cached ?? []);
+  const [loading, setLoading] = useState(() => cached == null);
+  const [partialProjectId, setPartialProjectId] = useState<string | null>(null);
+  const countBudget = useWorkspaceCountBudget();
+  const requestEpoch = React.useRef(0);
+  const requestsActive = React.useRef(true);
+  useEffect(() => {
+    requestsActive.current = true;
+    try { localStorage.removeItem("sos-ws-prompts-v1"); } catch { /* old unscoped cache must never be read */ }
+    return () => { requestsActive.current = false; requestEpoch.current++; };
+  }, []);
   const [clientId, setClientId] = useState<string>("all");
   const [q, setQ] = useState("");
   // URL is the source of truth for what's open (?project=&prompt=&result=); then this account's saved choice; then defaults.
@@ -261,7 +265,6 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   const [adding, setAdding] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   // Refresh / re-sign-in recovery: the prompt to reopen (by id) for this account, applied once data has loaded.
-  const uid = useAuthUid();
   const restoreRef = React.useRef<(ProjectSel & { pid: string; filtersDone?: boolean; checking?: boolean; fromUrl?: boolean }) | null>((() => {
     if (urlSel.prompt && projectId) return { pid: projectId, promptId: urlSel.prompt, fromUrl: true } as any;
     try { const u = readStoredUidSync(); const sel = u && projectId ? readSelection(u).byProject[projectId] : null; return sel?.promptId ? { ...sel, pid: projectId! } : null; } catch { return null; }
@@ -274,27 +277,50 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   // fresh: true once rows came from the server this visit (cached rows can be stale — never judge "deleted" from them)
   const [fresh, setFresh] = useState(false);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
-  const load = useCallback(async (quiet = false) => {
-    if (!quiet && !promptCache) setLoading(true);
-    // Cold start: the open project's prompts first (small, fast), then everything.
-    if (!promptCache) {
-      let pid: string | null = null; try { pid = localStorage.getItem("sos-workspace-project"); } catch { /* */ }
-      if (pid) {
-        const first = await supabase.from("studio_prompts").select("*").eq("project_id", pid).is("archived_at", null).order("position").order("created_at");
-        if (!first.error && first.data?.length && !promptCache) { setPrompts(first.data as PromptRow[]); setLoading(false); }
-      }
-    }
-    const { data, error } = await supabase.from("studio_prompts").select("*").is("archived_at", null).order("position").order("created_at");
-    if (!error && data) { setPrompts(data as PromptRow[]); setFresh(true); setSyncedAt(Date.now()); }
-    setLoading(false);
-    return !error;
-  }, []);
-  // cached rows show instantly on return; refresh quietly behind them
-  useEffect(() => { load(Boolean(promptCache)); }, [load]);
+  const load = useCallback(async (quiet = false, selectedId?: string | null) => {
+    if (!supabase || !uid) { setLoading(false); return false; }
+    if (!quiet && cached == null) setLoading(true);
+    const epoch = ++requestEpoch.current;
+    const active = () => requestsActive.current && epoch === requestEpoch.current;
+    const db = supabase;
+    const rows = async (pid?: string) => {
+      let query = db.from("studio_prompts").select("*").is("archived_at", null);
+      if (pid) query = query.eq("project_id", pid);
+      const { data, error } = await query.order("position").order("created_at");
+      return !error && data ? data as PromptRow[] : null;
+    };
+    const ok = await readWorkspaceInParallel(
+      () => rows(),
+      selectedId && cached == null ? () => rows(selectedId) : undefined,
+      (all) => {
+        if (!active()) return;
+        setPrompts(all);
+        setFresh(true);
+        setLoading(false);
+        setSyncedAt(Date.now());
+      },
+      (selected) => {
+        if (!active() || !selectedId) return;
+        setPrompts(selected);
+        setPartialProjectId(selectedId);
+        setLoading(false);
+      },
+    );
+    if (active()) setLoading(false);
+    return ok;
+  }, [uid, cached]);
+  const firstProject = React.useRef(projectId || projects.find((p) => p.status === "active")?.id);
+  useEffect(() => { void load(cached != null, firstProject.current); }, [load]);
+  useEffect(() => {
+    if (!uid || !fresh) return;
+    // Keep disk writes off the first paint; update the cache for optimistic/realtime edits too.
+    const timer = window.setTimeout(() => writeWorkspacePromptCache(uid, prompts), 0);
+    return () => window.clearTimeout(timer);
+  }, [uid, fresh, prompts]);
   // ChatGPT / Claude / Gemini push prompts from outside — keep the panel live in real time:
   // each change is applied the moment it arrives, and a 1-second check catches anything the socket missed.
   useEffect(() => {
-    if (!deckPrefs.autoSync) return; // Settings → Live sync off: refresh by hand
+    if (!deckPrefs.autoSync || !supabase || !uid) return; // Settings → Live sync off: refresh by hand
     let queued: ReturnType<typeof setTimeout> | null = null;
     const bump = () => { if (queued) return; queued = setTimeout(() => { queued = null; load(true); }, 120); };
     const apply = (m: any) => {
@@ -329,16 +355,35 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     // Realtime delivers changes instantly; this is only a safety net, so it runs every 10s (not every second).
     const t = setInterval(tick, 10_000);
     return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
-  }, [load, deckPrefs.autoSync]);
+  }, [load, deckPrefs.autoSync, uid]);
 
   const allProjects: StudioProject[] = projects || [];
   const clientName = useCallback((id?: string) => (clients || []).find((c: any) => c.id === id)?.name || "", [clients]);
   const openTasks = useCallback((pid: string) => (tasks || []).filter((t: StudioTask) => t.project_id === pid && t.status !== "done"), [tasks]);
+  const taskCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of allProjects) counts[p.id] = 0;
+    for (const task of tasks) if (task.status !== "done") counts[task.project_id] = (counts[task.project_id] || 0) + 1;
+    return counts;
+  }, [allProjects, tasks]);
   const promptCount = useMemo(() => {
     const m: Record<string, number> = {};
-    prompts.forEach((p) => { m[p.project_id] = (m[p.project_id] || 0) + 1; });
-    return m;
-  }, [prompts]);
+    if (cached == null && !fresh && countCache) for (const [id, value] of Object.entries<WorkspaceCountRollup>(countCache)) m[id] = value.all.all;
+    if (partialProjectId) m[partialProjectId] = 0;
+    const rows: Record<string, number> = {};
+    prompts.forEach((p) => { rows[p.project_id] = (rows[p.project_id] || 0) + 1; });
+    return { ...m, ...rows };
+  }, [prompts, countCache, cached, fresh, partialProjectId]);
+  useEffect(() => {
+    if (!uid || !fresh) return;
+    const timer = window.setTimeout(() => {
+      const knownTasks = initialStudioDataPending && countCache
+        ? Object.fromEntries(Object.entries<WorkspaceCountRollup>(countCache).flatMap(([id, p]) => p.tasks == null ? [] : [[id, p.tasks]]))
+        : initialStudioDataPending ? null : taskCounts;
+      writeWorkspaceCountRollups(uid, workspaceCountRollups<PromptRow>(prompts, catsOf, knownTasks));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [uid, fresh, prompts, initialStudioDataPending, taskCounts, countCache]);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -367,8 +412,38 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     else if (options?.focus) setTab("tasks");
   };
   const currentId = current?.id;
+  const fullCountsKnown = cached != null || fresh;
+  const projectRowsKnown = fullCountsKnown || (currentId != null && currentId === partialProjectId);
+  const cachedRollup = currentId ? countCache?.[currentId] : undefined;
+  const usingRollup = !projectRowsKnown && cachedRollup != null;
+  const projectCountsKnown = projectRowsKnown || usingRollup;
+  const reportedCounts = React.useRef(new Set<string>());
+  const timing = React.useRef<{ first?: number; source?: string; network?: number; skeletonEnded?: number }>({});
+  const timingOutput = React.useRef<HTMLOutputElement>(null);
+  React.useLayoutEffect(() => {
+    if (!currentId || !projectCountsKnown) return;
+    const source = fresh ? "network" : cached != null || usingRollup ? "cache" : "selected";
+    if (reportedCounts.current.has(source)) return;
+    reportedCounts.current.add(source);
+    performance.mark(`workspace-counts:${source}-committed`);
+    const elapsed = Math.round(performance.now() - countsStartedAt.current);
+    timing.current.first ??= elapsed;
+    timing.current.source ??= source;
+    if (source === "network") timing.current.network = elapsed;
+  }, [currentId, projectCountsKnown, cached, fresh, usingRollup]);
+  React.useLayoutEffect(() => {
+    if (!timingMode || !timingOutput.current) return;
+    const raw = timing.current;
+    if (!countBudget || projectCountsKnown) raw.skeletonEnded ??= Math.round(performance.now() - countsStartedAt.current);
+    timingOutput.current.textContent = [
+      `Workspace count timing (${timingMode})`,
+      `first count: ${raw.first == null ? "waiting" : `${raw.first} ms ${raw.source}`}`,
+      `prompt skeleton ended: ${raw.skeletonEnded == null ? "waiting" : `${raw.skeletonEnded} ms`}`,
+      `background refresh: ${raw.network == null ? "waiting" : `${raw.network} ms`}`,
+    ].join(" · ");
+  });
   const projectAll = useMemo(() => currentId ? prompts.filter((p) => p.project_id === currentId) : [], [prompts, currentId]);
-  const epCount = useMemo(() => projectAll.reduce((max, p) => Math.max(max, p.episode || 0), current?.episode_count || 0), [current?.episode_count, projectAll]);
+  const epCount = useMemo(() => projectAll.reduce((max, p) => Math.max(max, p.episode || 0), Math.max(current?.episode_count || 0, usingRollup ? cachedRollup.maxEpisode : 0)), [current?.episode_count, projectAll, usingRollup, cachedRollup]);
   const series = epCount > 1;
   const [ep, setEpRaw] = useState<EpisodeSel>("all");
   useEffect(() => {
@@ -382,7 +457,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     setEpRaw(series ? saved : "all");
   }, [current?.id, series]); // eslint-disable-line react-hooks/exhaustive-deps
   const inEp = useCallback((p: PromptRow) => !series || ep === "all" || (ep === 0 ? !p.episode : p.episode === ep), [series, ep]);
-  const epCounts = useMemo(() => { const m: Record<number, number> = {}; projectAll.forEach((p) => { const k = p.episode || 0; m[k] = (m[k] || 0) + 1; }); return m; }, [projectAll]);
+  const epCounts = useMemo(() => { if (usingRollup) return Object.fromEntries(Object.entries<WorkspaceCountSlice>(cachedRollup.episodes).map(([e, counts]) => [e, counts.all])); const m: Record<number, number> = {}; projectAll.forEach((p) => { const k = p.episode || 0; m[k] = (m[k] || 0) + 1; }); return m; }, [projectAll, usingRollup, cachedRollup]);
   const hub = useHubAssets(current?.id || null);
   const hubByEp = useMemo(() => { const m: Record<number, number> = {}; hub.assets.forEach((a) => (a.episodes || []).forEach((e) => { m[e] = (m[e] || 0) + 1; })); return m; }, [hub.assets]);
   const [approveFor, setApproveFor] = useState<{ id: string; index?: number } | null>(null);
@@ -532,11 +607,13 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     saveSelection(uid, current.id, { promptId: focusedId, code: fp?.code || null, episode: ep, kind, cat, tag: tagF, tab });
   }, [uid, current?.id, fresh, focusedId, ep, kind, cat, tagF, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const countSlice = usingRollup ? series && ep !== "all" ? cachedRollup.episodes[ep] : cachedRollup.all : undefined;
   const catCounts = useMemo(() => {
+    if (usingRollup) return countSlice?.categories[kind] ?? {};
     const c: Record<string, number> = {};
     for (const p of allForProject) if (kind === "all" || p.kind === kind) for (const k of catsOf(p)) c[k] = (c[k] || 0) + 1;
     return c;
-  }, [allForProject, kind]);
+  }, [allForProject, kind, usingRollup, countSlice]);
   const allTags = useMemo(() => Array.from(new Set(allForProject.flatMap((p) => p.tags || []))).sort(), [allForProject]);
   const library: LibItem[] = useMemo(() => allForProject.flatMap((p) => (p.results || []).map((r, i) => ({
     ...r, kind: r.kind || (p.kind === "video" ? "video" : undefined), promptId: p.id, promptCode: p.code, promptTitle: p.title, index: i, promptAspect: p.settings?.aspect,
@@ -587,12 +664,20 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     if (error) { pushToast?.("Couldn't save — " + error.message, "warn"); load(true); return false; }
     return true;
   };
-  const [archived, setArchived] = useState<PromptRow[]>([]);
+  const [archivedRows, setArchivedRows] = useState<{ pid: string; rows: PromptRow[] } | null>(null);
+  const archiveKnown = archivedRows != null && archivedRows.pid === currentId;
+  const archived = useMemo(() => archivedRows && archivedRows.pid === currentId ? archivedRows.rows : [], [archivedRows, currentId]);
+  const setArchived = (change: (rows: PromptRow[]) => PromptRow[]) => {
+    if (!currentId) return;
+    setArchivedRows((prev) => ({ pid: currentId, rows: change(prev?.pid === currentId ? prev.rows : []) }));
+  };
+  const archiveRequest = React.useRef(0);
   const loadArchived = useCallback(async (pid?: string | null) => {
-    if (!pid) return setArchived([]);
-    const { data } = await supabase.from("studio_prompts").select("*").eq("project_id", pid).not("archived_at", "is", null).order("archived_at", { ascending: false }).limit(200);
-    setArchived((data as PromptRow[]) || []);
-  }, []);
+    const request = ++archiveRequest.current;
+    if (!pid || !supabase || !uid) return;
+    const { data, error } = await supabase.from("studio_prompts").select("*").eq("project_id", pid).not("archived_at", "is", null).order("archived_at", { ascending: false }).limit(200);
+    if (request === archiveRequest.current && !error && data) setArchivedRows({ pid, rows: data as PromptRow[] });
+  }, [uid]);
   useEffect(() => { loadArchived(current?.id); }, [current?.id, loadArchived]);
   // The project's Bin: deleted results from every prompt (archived ones too), newest first.
   const binList = useMemo(() => binItems([...projectAll, ...archived] as any[]) as unknown as BinRow[], [projectAll, archived]);
@@ -633,9 +718,13 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     pushToast?.(`${code} added`, "success");
   };
 
-  const counts = { all: allForProject.length, image: allForProject.filter((p) => p.kind === "image").length, video: allForProject.filter((p) => p.kind === "video").length };
-  const done = allForProject.filter((p) => p.status === "generated" || p.status === "approved").length;
-  const progress = allForProject.length ? Math.round((done / allForProject.length) * 100) : 0;
+  const counts = usingRollup ? { all: countSlice?.all ?? 0, image: countSlice?.image ?? 0, video: countSlice?.video ?? 0 } : { all: allForProject.length, image: allForProject.filter((p) => p.kind === "image").length, video: allForProject.filter((p) => p.kind === "video").length };
+  const mediaCount = usingRollup ? countSlice?.media ?? 0 : library.length;
+  const taskCount = initialStudioDataPending ? cachedRollup?.tasks : pTasks.length;
+  const countBadge = (value: number, known = projectCountsKnown, className?: string) =>
+    <WorkspaceCount value={known ? value : null} pending={countBudget} className={className} />;
+  const done = usingRollup ? countSlice?.done ?? 0 : allForProject.filter((p) => p.status === "generated" || p.status === "approved").length;
+  const progress = counts.all ? Math.round((done / counts.all) * 100) : 0;
 
   const projectPanel = (fixSectionId: string) => current && (
     <AnimatePresence mode="wait">
@@ -652,7 +741,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
           <h2 className="sos-ws-proj-title sos-display font-semibold" data-size={current.title.length <= 22 ? "l" : current.title.length <= 34 ? "m" : "s"} title={current.title} style={{ color: "var(--sos-text-1)" }}>{current.title}</h2>
           <div className="mt-3">
             <div className="flex items-center justify-between text-[11.5px] font-semibold sos-tabular mb-1.5" style={{ color: "var(--sos-text-2)" }}>
-              <span>{done}/{allForProject.length} generated</span><span>{progress}%</span>
+              <span>{projectCountsKnown ? `${done}/${counts.all} generated` : "Generation progress"}</span><WorkspaceCount value={projectCountsKnown ? `${progress}%` : null} pending={countBudget} width="3ch" />
             </div>
             <div className="sos-bar h-2 rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
               <span className="block h-full rounded-full" style={{ width: `${progress}%`, background: "var(--sos-grad-x)" }} />
@@ -667,9 +756,9 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
             </button>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            {[{ l: "Prompts", n: allForProject.length }, { l: "Video", n: counts.video }, { l: "Tasks", n: pTasks.length }].map((x) => (
+            {[{ l: "Prompts", n: counts.all }, { l: "Video", n: counts.video }, { l: "Tasks", n: taskCount ?? 0 }].map((x) => (
               <div key={x.l} className="rounded-xl py-2" style={{ background: "var(--sos-surface-2)" }}>
-                <p className="text-[16px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{x.n}</p>
+                <p className="text-[16px] font-bold sos-tabular" style={{ color: "var(--sos-text-1)" }}>{countBadge(x.n, x.l === "Tasks" ? taskCount != null : projectCountsKnown)}</p>
                 <p className="text-[10.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{x.l}</p>
               </div>
             ))}
@@ -782,7 +871,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
             {list.length === 0 && <p className="px-3 py-6 text-[13px] text-center" style={{ color: "var(--sos-text-3)" }}>No live projects{clientId !== "all" ? " for this client" : ""}.</p>}
             {list.map((p, i) => {
               const active = current?.id === p.id;
-              const open = openTasks(p.id).length;
+              const open = initialStudioDataPending ? countCache?.[p.id]?.tasks ?? 0 : taskCounts[p.id] || 0;
               const pc = promptCount[p.id] || 0;
               return (
                 <motion.button
@@ -867,10 +956,11 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   );
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  const tabsEl = <DeckTabs value={section} ready={fresh} onChange={(v) => startTransition(() => setSection(v))} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
+  const tabsEl = <DeckTabs value={section} ready={projectCountsKnown} pending={countBudget} onChange={(v) => startTransition(() => setSection(v))} files={mediaCount} pct={progress} />;
   return (
     <PremiereProject id={current?.id} code={current?.code}>
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
+      {timingMode && <output ref={timingOutput} aria-label="Workspace count timing" className="sr-only" />}
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
       <div className={`flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
       <div className="sos-ws-head-row flex flex-nowrap items-center gap-3 min-w-0">
@@ -1048,7 +1138,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                       {series && (
                         <ThemedSelect value={String(ep)} onChange={(e) => startTransition(() => setEp((e.target.value === "all" ? "all" : Number(e.target.value)) as EpisodeSel))} aria-label="Episode" className="sos-ws-phone-select">
                           <option value="all">All episodes · {projectAll.length}</option>
-                          {Array.from({ length: epCount }, (_, i) => i + 1).map((n) => <option key={n} value={String(n)}>Episode {n}{epCounts[n] ? ` · ${epCounts[n]}` : ""}</option>)}
+                          {Array.from({ length: epCount }, (_, i) => i + 1).map((n) => <option key={n} value={String(n)}>Episode {n}{projectCountsKnown && epCounts[n] ? ` · ${epCounts[n]}` : ""}</option>)}
                           {epCounts[0] ? <option value="0">Unassigned · {epCounts[0]}</option> : null}
                         </ThemedSelect>
                       )}
@@ -1063,13 +1153,13 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                     {tab === "prompts" && allForProject.length > 0 && (
                       <div className="sos-ws-phone-row is-filters">
                         <ThemedSelect value={cat} onChange={(e) => startTransition(() => setCat(e.target.value as any))} aria-label="Category" className="sos-ws-phone-select is-small">
-                          <option value="all">All · {counts[kind]}</option>
+                          <option value="all">All{projectCountsKnown ? ` · ${counts[kind]}` : ""}</option>
                           {CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0).map((c) => <option key={c.id} value={c.id}>{c.label} · {c.n}</option>)}
                         </ThemedSelect>
                         <ThemedSelect value={kind} onChange={(e) => startTransition(() => setKind(e.target.value as any))} aria-label="Video or image" className="sos-ws-phone-select is-small">
-                          <option value="all">All types · {counts.all}</option>
-                          <option value="video">Videos · {counts.video}</option>
-                          <option value="image">Images · {counts.image}</option>
+                          <option value="all">All types{projectCountsKnown ? ` · ${counts.all}` : ""}</option>
+                          <option value="video">Videos{projectCountsKnown ? ` · ${counts.video}` : ""}</option>
+                          <option value="image">Images{projectCountsKnown ? ` · ${counts.image}` : ""}</option>
                         </ThemedSelect>
                         {allTags.length > 0 && (
                           <ThemedSelect value={tagF} onChange={(e) => startTransition(() => setTagF(e.target.value))} aria-label="Tag" className="sos-ws-phone-select is-small">
@@ -1081,16 +1171,16 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                     )}
                   </div>
                 )}
-                {!phone && series && <EpisodeBar loading={!fresh} count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
+                {!phone && series && <EpisodeBar ready={projectCountsKnown} loading={countBudget} count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={usingRollup ? cachedRollup.all.all : projectAll.length} hub={hubByEp} />}
                 {/* Group related controls without combining their independent filter state. */}
                 {!phone && <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
-                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" loading={!fresh} value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: binList.length }] : [])]} /></div>
+                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" loading={countBudget} value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: projectCountsKnown ? counts.all : null }, { id: "media", label: "Media", count: projectCountsKnown ? mediaCount : null }, { id: "tasks", label: "Tasks", count: taskCount ?? null }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archiveKnown ? archived.length : null }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: projectCountsKnown && archiveKnown ? binList.length : null }] : [])]} /></div>
                   {tab === "prompts" && allForProject.length > 0 && (
                     <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
                     {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
                       <button key={c.id} type="button" onClick={() => startTransition(() => setCat(c.id))} aria-pressed={cat === c.id} className="sos-ws-filter-touch shrink-0 h-8 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
                         style={cat === c.id ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
-                        {c.label} {fresh ? <span key={`n${c.n}`} className="sos-tabular opacity-70 sos-enter-fade inline-block min-w-[2ch] text-center">{c.n}</span> : <span className="sos-skel-inline" style={{ ["--w" as any]: "2ch" }} />}
+                        {c.label} {countBadge(c.n, projectCountsKnown, "opacity-70")}
                       </button>
                     ))}
                     </div>
@@ -1105,9 +1195,9 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                     )}
                     <div className="sos-ws-kind inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }} role="group" aria-label="Video or image">
                       {(["all", "video", "image"] as const).map((k) => (
-                        <button key={k} type="button" onClick={() => startTransition(() => setKind(k))} title={`${k === "all" ? "All" : k === "video" ? "Videos" : "Images"} · ${counts[k]}`} aria-label={`${k} ${counts[k]}`} aria-pressed={kind === k} className="sos-ws-filter-touch relative h-8 px-2.5 2xl:px-3 rounded-full text-[12px] font-semibold capitalize" style={{ color: kind === k ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
+                        <button key={k} type="button" onClick={() => startTransition(() => setKind(k))} title={`${k === "all" ? "All" : k === "video" ? "Videos" : "Images"}${projectCountsKnown ? ` · ${counts[k]}` : ""}`} aria-label={projectCountsKnown ? `${k} ${counts[k]}` : k} aria-pressed={kind === k} className="sos-ws-filter-touch relative h-8 px-2.5 2xl:px-3 rounded-full text-[12px] font-semibold capitalize" style={{ color: kind === k ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
                           {kind === k && <ActivePill layoutId="ws-kind" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
-                          <span className="relative z-[1] inline-flex items-center gap-1">{k === "video" ? <Film className="w-3.5 h-3.5" /> : k === "image" ? <ImageIcon className="w-3.5 h-3.5" /> : null}<span className={k === "all" ? "" : "hidden 2xl:inline"}>{k}</span> {fresh ? <span key={`n${counts[k]}`} className="sos-tabular opacity-70 sos-enter-fade inline-block min-w-[2ch] text-center">{counts[k]}</span> : <span className="sos-skel-inline" style={{ ["--w" as any]: "2ch" }} />}</span>
+                          <span className="relative z-[1] inline-flex items-center gap-1">{k === "video" ? <Film className="w-3.5 h-3.5" /> : k === "image" ? <ImageIcon className="w-3.5 h-3.5" /> : null}<span className={k === "all" ? "" : "hidden 2xl:inline"}>{k}</span> {countBadge(counts[k], projectCountsKnown, "opacity-70")}</span>
                         </button>
                       ))}
                     </div>

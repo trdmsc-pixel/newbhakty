@@ -1,3 +1,5 @@
+import "./PromptEditorContrast.css";
+import { WorkspaceCount } from "./WorkspaceCount";
 /**
  * Prompt composer: unlimited-length editor with live @image1 / @video1 / @audio1 highlighting and
  * @-autocomplete from the prompt's references, a reference tray that counts against the chosen
@@ -86,14 +88,12 @@ export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { ton
   );
 };
 
-export const Pills = <T extends string>({ id, value, options, onChange, loading }: { id: string; value: T; options: { id: T; label: string; count?: number }[]; onChange: (v: T) => void; loading?: boolean }) => (
+export const Pills = <T extends string>({ id, value, options, onChange, loading }: { id: string; value: T; options: { id: T; label: string; count?: number | null }[]; onChange: (v: T) => void; loading?: boolean }) => (
   <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)", scrollbarWidth: "none" }}>
     {options.map((o) => (
       <button key={o.id} type="button" onClick={() => onChange(o.id)} aria-pressed={value === o.id} className="relative shrink-0 whitespace-nowrap h-8 px-3 sm:px-3.5 rounded-full text-[12.5px] font-semibold transition-colors" style={{ color: value === o.id ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
         {value === o.id && <ActivePill layoutId={id} style={{ background: "var(--sos-primary-fill)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 70%, transparent)" }} />}
-        <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count != null && (loading
-          ? <span key="s" className="sos-skel-inline" style={{ ["--w" as any]: "2ch" }} aria-label="Loading count" />
-          : <span key={`c${o.count}`} className="sos-tabular opacity-75 sos-enter-fade inline-block min-w-[2ch] text-center">{o.count}</span>)}</span>
+        <span className="relative z-[1] inline-flex items-center gap-1.5">{o.label}{o.count !== undefined && <WorkspaceCount value={o.count} pending={loading} className="opacity-75" />}</span>
       </button>
     ))}
   </div>
@@ -280,15 +280,19 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
 
   return (
     <div className="relative">
-      <div className="relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}>
-        <div ref={overlay} aria-hidden className={`absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`} style={{ color: "var(--sos-text-1)" }}>
-          {value ? splitMentions(value).map((p, i) => (p.key ? <span key={i} style={mentionStyle(keys.has(p.key), p.key.replace(/\d+$/, ""))}>{p.t}</span> : <React.Fragment key={i}>{p.t}</React.Fragment>)) : <span style={{ color: "var(--sos-text-3)" }}>{placeholder}</span>}
+      <div className="sos-prompt-editor relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]" style={{ borderColor: "var(--sos-border)" }}>
+        <div ref={overlay} aria-hidden className={`sos-prompt-editor-highlight absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`}>
+          {splitMentions(value).map((p, i) => p.key
+            ? <span key={i} data-ref-highlight={keys.has(p.key) ? p.key.replace(/\d+$/, "") : "missing"}>{p.t}</span>
+            : <React.Fragment key={i}>{p.t}</React.Fragment>)}
           {"​"}
         </div>
         <div ref={mirror} aria-hidden className={`absolute inset-0 invisible pointer-events-none overflow-hidden ${EDITOR_TEXT}`} />
         <CopyTextButton text={value} className="absolute top-2 right-2" />
         <textarea
           ref={ta}
+          aria-label="Prompt"
+          placeholder={placeholder}
           autoFocus={autoFocus}
           value={value}
           spellCheck
@@ -306,9 +310,9 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
             if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insert(options[hi].key); }
           }}
           data-no-swipe
-          className={`relative block w-full bg-transparent outline-none resize-none overflow-hidden ${EDITOR_TEXT}`}
+          className={`sos-prompt-editor-input relative block w-full bg-transparent outline-none resize-none overflow-hidden ${EDITOR_TEXT}`}
           // contain: reaching the first/last line doesn't drag the page behind; pan-y: vertical swipes scroll the text
-          style={{ color: "transparent", caretColor: "var(--sos-text-1)", overscrollBehavior: "contain", touchAction: "pan-y", WebkitOverflowScrolling: "touch" } as React.CSSProperties}
+          style={{ overscrollBehavior: "contain", touchAction: "pan-y", WebkitOverflowScrolling: "touch" } as React.CSSProperties}
         />
       </div>
 
@@ -865,7 +869,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
 
         <MentionEditor value={v.prompt} onChange={(p) => set("prompt", p)} refs={v.references} autoFocus onRequestRef={(t) => setAskRef(t)}
           placeholder="Describe the shot — subject, action, camera, lens, light, mood. Mention references with @image1, @video1, @audio1…" />
-        <input value={v.negative} onChange={(e) => set("negative", e.target.value)} placeholder="Negative prompt (optional)" className={inputCls} style={inputStyle} />
+        <input value={v.negative} onChange={(e) => set("negative", e.target.value)} aria-label="Negative prompt" placeholder="Negative prompt (optional)" className={`sos-prompt-editor-negative ${inputCls}`} style={{ borderColor: "var(--sos-border)" }} />
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           {(u.over.length > 0 || u.overTotal) && <span className="mr-auto text-[12px] font-semibold inline-flex items-center gap-1" style={{ color: "var(--sos-danger-text)" }}><AlertTriangle className="w-3.5 h-3.5" /> More references than {model.label} takes</span>}

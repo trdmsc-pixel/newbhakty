@@ -1,3 +1,4 @@
+import { WorkspaceCount } from "./WorkspaceCount";
 // Workspace sections — Prompt Studio · Files · Analytics · Settings.
 // Standard in every theme; Signal Deck restyles them as a console (signal.css).
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -74,7 +75,7 @@ export interface DeckPrompt {
 const done = (p: DeckPrompt) => p.status === "generated" || p.status === "approved";
 
 /* ---------- section tabs (top right of the workspace) ---------- */
-export const DeckTabs: React.FC<{ value: DeckSection; onChange: (s: DeckSection) => void; files: number; pct: number; ready?: boolean }> = ({ value, onChange, files, pct, ready = true }) => {
+export const DeckTabs: React.FC<{ value: DeckSection; onChange: (s: DeckSection) => void; files: number; pct: number; ready?: boolean; pending?: boolean }> = ({ value, onChange, files, pct, ready = true, pending }) => {
   const tabs: { id: DeckSection; n: string; label: string; icon: React.ReactNode; extra?: string }[] = [
     { id: "studio", n: "01", label: "Prompt Studio", icon: <Wand2 className="w-3.5 h-3.5" /> },
     { id: "files", n: "02", label: "Files", icon: value === "files" ? <FolderOpen className="w-3.5 h-3.5" /> : <Folder className="w-3.5 h-3.5" />, extra: String(files) },
@@ -86,9 +87,7 @@ export const DeckTabs: React.FC<{ value: DeckSection; onChange: (s: DeckSection)
       {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)} className="deck-tab deck-tab-slide">
           {value === t.id && <motion.span layoutId="deck-tab-pill" className="deck-tab-pill" transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.8 }} aria-hidden />}
-          <span className="deck-tab-in"><span className="deck-n deck-num">{t.n}.</span>{t.icon}<span>{t.label}</span>{t.extra && (ready
-            ? <span key="v" className="deck-n sos-enter-fade">({t.extra})</span>
-            : <span key="s" className="deck-n" aria-label="Loading"><span className="sos-skel-inline" style={{ ["--w" as any]: "3.4ch" }} /></span>)}</span>
+          <span className="deck-tab-in"><span className="deck-n deck-num">{t.n}.</span>{t.icon}<span>{t.label}</span>{t.extra != null && <WorkspaceCount value={ready ? `(${t.extra})` : null} pending={pending} className="deck-n" width="3.4ch" />}</span>
         </button>
       ))}
     </div>

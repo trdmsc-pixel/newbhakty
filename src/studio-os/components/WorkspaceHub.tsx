@@ -1,3 +1,4 @@
+import { WorkspaceCount } from "./WorkspaceCount";
 /**
  * Workspace ↔ Creative Hub ↔ client portal.
  *  - EpisodeBar: episode tabs for series projects (Ep 1 … Ep N, counts, "No episode").
@@ -21,7 +22,7 @@ import { revealWorkspaceChip } from "./workspaceNavigation";
 /* ---------- episodes ---------- */
 export type EpisodeSel = "all" | number; // 0 = prompts with no episode yet
 
-export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: (v: EpisodeSel) => void; counts: Record<number, number>; total: number; hub?: Record<number, number>; loading?: boolean }> = ({ count, value, onChange, counts, total, hub = {}, loading }) => {
+export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: (v: EpisodeSel) => void; counts: Record<number, number>; total: number; hub?: Record<number, number>; loading?: boolean; ready?: boolean }> = ({ count, value, onChange, counts, total, hub = {}, loading, ready = true }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ l: false, r: false });
   const sync = () => {
@@ -62,7 +63,7 @@ export const EpisodeBar: React.FC<{ count: number; value: EpisodeSel; onChange: 
                 style={{ color: on ? "#fff" : has ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
                 {on && <span aria-hidden className="absolute inset-0 pointer-events-none rounded-full sos-workspace-chip-reveal" style={{ background: "var(--sos-grad)" }} />}
                 <span className="relative z-[1]">{it.label}</span>
-                {loading ? <span className="relative z-[1] sos-skel-inline" style={{ ["--w" as any]: "18px", height: 18 }} aria-hidden /> : has && <span key={`n${it.n}`} className="relative z-[1] sos-tabular text-[10.5px] min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center sos-enter-fade" style={on ? { background: "rgba(255,255,255,.22)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{it.n}</span>}
+                {(!ready || has) && <WorkspaceCount value={ready ? it.n : null} pending={loading} width="18px" className="relative z-[1] h-[18px] px-1 rounded-full text-[10.5px] bg-[var(--sos-surface-2)] text-[var(--sos-text-2)]" />}
                 {typeof it.id === "number" && it.id > 0 && (hub[it.id] || 0) > 0 && <span className="relative z-[1] w-1.5 h-1.5 rounded-full" style={{ background: on ? "#fff" : "#14B8A6" }} title={`${hub[it.id]} in the Creative Hub`} />}
               </button>
             );
