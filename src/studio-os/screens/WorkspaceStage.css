@@ -928,3 +928,54 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 @media (pointer: coarse) {
   .studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { inset: -10px -4px; }
 }
+
+/* ===== Reference strip v3: one aligned row ≤72px, pills left with a clear gap, never overlapping ===== */
+.studio-os-root .sos-ws-ref-preview:has(> .sos-ws-ref-inline-rail):not(:has(.sos-ws-ref-aside, .sos-ws-ref-total.is-over)) {
+  display: flex !important; flex-wrap: nowrap; align-items: center; gap: 14px !important; min-height: 0; max-height: 76px;
+}
+.studio-os-root .sos-ws-ref-preview > .sos-ws-ref-toolbar {
+  flex: 0 0 auto !important; max-width: none !important; margin: 0 !important; display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 4px !important;
+}
+.studio-os-root .sos-ws-ref-preview > .sos-ws-ref-toolbar > :is(.sos-ws-ref-type, .sos-ws-ref-media) {
+  height: 28px !important; min-width: 0 !important; padding: 0 8px !important; gap: 4px !important; font-size: 11.5px !important; border-radius: 999px !important;
+}
+.studio-os-root .sos-ws-ref-preview > .sos-ws-ref-toolbar > :is(.sos-ws-ref-type, .sos-ws-ref-media) svg { width: 13px !important; height: 13px !important; }
+.studio-os-root .sos-ws-ref-preview > .sos-ws-ref-toolbar > .sos-ws-ref-type > span:nth-child(2) { width: auto !important; height: auto !important; }
+.studio-os-root .sos-ws-ref-preview > .sos-ws-ref-inline-rail { flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important; }
+.studio-os-root .sos-ws-ref-preview > .sos-ws-ref-inline-rail [data-no-swipe] { gap: 8px !important; padding-block: 2px !important; align-items: flex-start; }
+/* cards: 48px aspect-matched thumb, R/F/L under it, name only in the tooltip / hover preview */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card {
+  --ref-h: 48px; width: calc(var(--ref-h) * var(--ref-ar, 1.333) + 4px) !important; min-width: 44px !important; max-width: 110px;
+  padding: 2px !important; border-radius: 11px !important;
+}
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card--frames { min-width: 66px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-thumb { height: var(--ref-h) !important; border-radius: 9px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-caption { display: none !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-tag { height: 13px !important; padding: 0 4px !important; font-size: 8px !important; left: 2px !important; bottom: 2px !important; border-radius: 5px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles { margin-top: 3px !important; gap: 2px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button { flex: 0 0 18px !important; width: 18px !important; height: 18px !important; min-height: 18px !important; border-radius: 6px !important; font-size: 9.5px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles > button::before { inset: -8px -2px; }
+/* hover controls stay inside the small card */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card :is(.sos-ws-ref-remove, .sos-ws-ref-open) { width: 16px !important; height: 16px !important; top: 4px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card .sos-ws-ref-remove { right: 4px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card .sos-ws-ref-swap { top: 4px !important; left: 4px !important; height: 16px !important; font-size: 9px !important; }
+/* phone: pills shrink to icon + count, strip scrolls beside them */
+@media (max-width: 767px) {
+  .studio-os-root .sos-ws-ref-preview:has(> .sos-ws-ref-inline-rail):not(:has(.sos-ws-ref-aside, .sos-ws-ref-total.is-over)) { gap: 10px !important; }
+  .studio-os-root .sos-ws-ref-preview > .sos-ws-ref-toolbar > :is(.sos-ws-ref-type, .sos-ws-ref-media) { padding: 0 6px !important; height: 30px !important; }
+  .studio-os-root .sos-ws-ref-preview .sos-ws-ref-label, .studio-os-root .sos-ws-ref-preview .sos-ws-ref-limit { display: none !important; }
+}
+/* hover-expand preview */
+.sos-ref-peek { position: fixed; z-index: 120; pointer-events: none; padding: 6px; border-radius: 16px;
+  background: color-mix(in srgb, var(--sos-surface) 80%, var(--sos-canvas, #0b0c10)); border: 1px solid var(--sos-border);
+  box-shadow: 0 24px 50px -18px rgb(0 0 0 / .7), 0 0 30px -16px var(--sos-glow, transparent); animation: sos-ref-peek-in .16s cubic-bezier(.22, 1, .36, 1) both; }
+.sos-ref-peek-media { height: 150px; border-radius: 11px; overflow: hidden; background: color-mix(in srgb, var(--sos-surface-2) 85%, #000); display: grid; place-items: center; }
+.sos-ref-peek-media img { width: 100%; height: 100%; object-fit: contain; }
+.sos-ref-peek-name { margin-top: 6px; padding: 0 4px 2px; font-size: 12px; line-height: 1.35; color: var(--sos-text-1); overflow-wrap: anywhere; }
+.sos-ref-peek-name b { color: var(--sos-primary); margin-right: 4px; }
+@keyframes sos-ref-peek-in { from { opacity: 0; transform: translateY(4px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sos-ref-peek { animation: none; } }
+/* keep the whole strip within 72px: 1px card padding, 2px gap above R/F/L */
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-card { padding: 1px !important; }
+.studio-os-root .sos-ws-ref-preview .sos-ws-ref-frame-roles { margin-top: 2px !important; margin-bottom: 0 !important; }
+.studio-os-root .sos-ws-ref-preview:has(> .sos-ws-ref-inline-rail):not(:has(.sos-ws-ref-aside, .sos-ws-ref-total.is-over)) { max-height: 72px; }

@@ -4,6 +4,7 @@
  * model's limits, and the shot settings. References are links or MCP media ids — never stored files.
  */
 import { ThemedSelect } from "./ThemedSelect";
+import { createPortal } from "react-dom";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, AtSign, Check, ChevronDown, Coins, Copy, FolderOpen, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
@@ -364,14 +365,36 @@ const subscribeCompactReferences = (listener: () => void) => {
 };
 const readCompactReferences = () => typeof window !== "undefined" && window.matchMedia(compactReferenceQuery).matches;
 
+/** Larger preview of a reference while hovered: real shape, full name, kept on screen, never blocks the pointer. */
+const RefPeek: React.FC<{ r: PromptRef; rect: DOMRect }> = ({ r, rect }) => {
+  const W = 220, gap = 10;
+  const left = Math.max(8, Math.min(window.innerWidth - W - 8, rect.left + rect.width / 2 - W / 2));
+  const above = rect.top > 260;
+  const host = (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
+  return createPortal(
+    <div className="sos-ref-peek" role="tooltip" style={{ left, width: W, ...(above ? { bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap }) }}>
+      <div className="sos-ref-peek-media">
+        {r.url && r.type === "image" ? <img src={r.url} alt="" /> : r.url && r.type === "video" ? <VideoPoster src={r.url} thumb={studioVideoPreview(r.url)?.poster} fit="contain" /> : <span className="grid place-items-center w-full h-full" style={{ color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
+      </div>
+      <p className="sos-ref-peek-name"><b>@{r.key}</b> {r.label || r.media_id || "Reference"}</p>
+    </div>, host);
+};
+
 const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
+  // Hover a reference card (mouse) for a larger preview with its full name; the strip itself stays compact.
+  const [peek, setPeek] = useState<{ r: PromptRef; rect: DOMRect } | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekOn = (r: PromptRef, el: HTMLElement) => { if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return; if (peekTimer.current) clearTimeout(peekTimer.current); peekTimer.current = setTimeout(() => setPeek({ r, rect: el.getBoundingClientRect() }), 220); };
+  const peekOff = () => { if (peekTimer.current) clearTimeout(peekTimer.current); setPeek(null); };
+  useEffect(() => () => { if (peekTimer.current) clearTimeout(peekTimer.current); }, []);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [adding, setAdding] = useState<RefType | null>(null);
   const [referencesOpen, setReferencesOpen] = useState(false);
   const referencesId = React.useId();
   const phone = React.useSyncExternalStore(subscribeCompactReferences, readCompactReferences, () => false);
-  const collapseOnPhone = compact && phone;
+  // The strip is compact enough to sit inline on phones too (one row beside the pills), so it no longer folds away.
+  const collapseOnPhone = false && compact && phone;
 
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -449,6 +472,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
       )}
       {refs.length > 0 && (
         <div id={referencesId} className={compact ? "sos-ws-ref-inline-rail" : undefined} hidden={collapseOnPhone && !referencesOpen}>
+        {compact && peek && <RefPeek {...peek} />}
         {(!collapseOnPhone || referencesOpen) && <HScrollRow count={refs.length}>
           <AnimatePresence initial={false}>
             {refs.map((r, ri) => {
@@ -461,8 +485,9 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                   onDragOverCapture: (e: React.DragEvent) => { if (dragFrom == null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dragOver !== ri) setDragOver(ri); },
                   onDropCapture: (e: React.DragEvent) => { e.preventDefault(); if (dragFrom != null && dragFrom !== ri) { const o = reorderRefs(refs, dragFrom, ri); onReorder(o.refs, o.map); } setDragFrom(null); setDragOver(null); },
                   onDragEndCapture: () => { setDragFrom(null); setDragOver(null); },
-                } as any : {})}>
-                <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={onMention ? `Insert @${r.key}` : r.label || r.key}>
+                } as any : {})}
+                onMouseEnter={compact ? (e: React.MouseEvent<HTMLDivElement>) => peekOn(r, e.currentTarget) : undefined} onMouseLeave={compact ? peekOff : undefined}>
+                <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={`${r.label || r.media_id || "Reference"} · @${r.key}${onMention ? " — click to insert" : ""}`} aria-label={`@${r.key}: ${r.label || r.media_id || "reference"}`}>
                   <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" decoding="async" className="sos-ref-img relative w-full h-full object-contain"
                       onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) (i.closest(".sos-ws-ref-card") as HTMLElement | null)?.style.setProperty("--ref-ar", String(Math.min(2.4, Math.max(0.5, i.naturalWidth / i.naturalHeight)))); }}
