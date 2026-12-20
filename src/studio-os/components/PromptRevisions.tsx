@@ -17,6 +17,8 @@ export interface RevisablePrompt {
   id: string; code: string; title: string; kind: string; prompt: string; negative: string | null; project_id: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
   source?: string | null;
+  /** The version in use after a restore (null = the latest). */
+  current_version?: number | null;
 }
 interface Version { id: string; version: number; title: string | null; prompt: string; negative: string | null; source: string; note: string | null; feedback: string | null; created_at: string }
 
@@ -107,7 +109,7 @@ const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
 );
 
 /* ---------- versions on the card ---------- */
-export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
+export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null, preview?: { version: number; source: string | null } | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
   const [versions, setVersions] = useState<Version[]>([]);
   const [sel, setSel] = useState<number | null>(null); // null = current
   const [compare, setCompare] = useState(false);
@@ -120,13 +122,17 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
       setVersions(vs); setSel(null); setPair(Math.max(0, vs.length - 2));
     });
     return () => { alive = false; };
-  }, [p.id, p.revision, p.revised_at]);
+  }, [p.id, p.revision, p.revised_at, p.current_version]);
   useEffect(() => { onShow(null); }, [p.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const latest = versions[versions.length - 1]?.version;
   // v1 "original" belongs to whoever wrote the prompt.
   const srcOf = (v?: Version) => (!v ? null : v.version === 1 && /^original$/i.test(v.source) ? p.source || v.source : v.source);
-  const latestSrc = srcOf(versions.find((x) => x.version === latest));
-  useEffect(() => { onCurrentVersion?.(latest, latestSrc); }, [latest, latestSrc, onCurrentVersion]);
+  // The version in use: the restored one if a restore moved the pointer, else the latest.
+  const current = p.current_version && versions.some((x) => x.version === p.current_version) ? p.current_version : latest;
+  const currentSrc = srcOf(versions.find((x) => x.version === current));
+  const previewV = sel != null && sel !== current ? versions.find((x) => x.version === sel) : undefined;
+  const previewSrc = previewV ? srcOf(previewV) : null;
+  useEffect(() => { onCurrentVersion?.(current, currentSrc, previewV ? { version: previewV.version, source: previewSrc } : null); }, [current, currentSrc, previewV?.version, previewSrc, onCurrentVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const a = versions[pair], b = versions[pair + 1];
   const parts = useMemo(() => (compare && a && b ? diffWords(a.prompt, b.prompt) : []), [compare, a, b]);
   if (versions.length < 2) return null;
@@ -134,16 +140,16 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
   const pick = (v: number | null) => {
     setSel(v);
     const ver = versions.find((x) => x.version === v);
-    onShow(v == null || v === latest ? null : ver?.prompt || null, ver?.negative);
+    onShow(v == null || v === current ? null : ver?.prompt || null, ver?.negative);
   };
-  const label = (v: Version) => `${revisionLabel(srcOf(v), v.version)} · ${ago(v.created_at)}${v.version === latest ? " (current)" : ""}`;
-  const viewing = sel != null && sel !== latest ? versions.find((x) => x.version === sel) : null;
+  const label = (v: Version) => `${revisionLabel(srcOf(v), v.version)} · ${ago(v.created_at)}${v.version === current ? " (current)" : v.version === latest ? " (latest)" : ""}`;
+  const viewing = previewV || null;
 
   return (
     <div className="sos-ws-versions mt-3 rounded-2xl border p-2.5" style={{ borderColor: "var(--sos-border)" }}>
       <div className="sos-ws-versions-row flex flex-wrap items-center gap-2">
         <History className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-text-3)" }} />
-        <ThemedSelect value={sel ?? latest} onChange={(e) => pick(Number(e.target.value))} className="h-8 rounded-full pl-3 pr-2.5 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version">
+        <ThemedSelect value={sel ?? current} onChange={(e) => pick(Number(e.target.value))} className="h-8 rounded-full pl-3 pr-2.5 text-[12px] font-semibold outline-none border min-w-0 max-w-full" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }} aria-label="Prompt version">
           {[...versions].reverse().map((v) => <option key={v.id} value={v.version}>{label(v)}</option>)}
         </ThemedSelect>
         <button type="button" onClick={() => setCompare((c) => !c)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5"
@@ -152,7 +158,7 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
         </button>
         {viewing && (
           <>
-            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-warn-text)" }}>Viewing v{viewing.version}</span>
+            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-warn-text)" }}>Previewing v{viewing.version} — current is v{current}</span>
             <button type="button" onClick={() => onUse(viewing)} className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 text-white" style={{ background: "var(--sos-primary-fill)" }}><RotateCcw className="w-3.5 h-3.5" /> Use this version</button>
             <button type="button" onClick={() => pick(null)} className="h-8 px-2.5 rounded-full text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Back to current</button>
           </>

@@ -1480,7 +1480,9 @@ const PromptCard: React.FC<{
   const [expanded, setExpanded] = useState(false);
   const [currentVersion, setCurrentVersion] = useState<number | undefined>(undefined);
   const [currentSource, setCurrentSource] = useState<string | null | undefined>(undefined);
-  const onCurrentVersion = useCallback((v: number | undefined, src?: string | null) => { setCurrentVersion(v); setCurrentSource(src); }, []);
+  const [previewVer, setPreviewVer] = useState<{ version: number; source: string | null } | null>(null);
+  const { pushToast } = useStudioOS() as any;
+  const onCurrentVersion = useCallback((v: number | undefined, src?: string | null, preview?: { version: number; source: string | null } | null) => { setCurrentVersion(v); setCurrentSource(src); setPreviewVer(preview || null); }, []);
   const revisionHistory = React.useRef<HTMLDivElement>(null);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -1747,7 +1749,7 @@ const PromptCard: React.FC<{
             <button type="button" className="sos-ws-revision-sticker" aria-label={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}, open history` : "Prompt revision history"}
               title={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}${p.revision_note ? " — " + p.revision_note : ""}` : p.revision_note || "View prompt history"}
               onClick={() => { const history = revisionHistory.current; if (history) { history.scrollIntoView({ block: "nearest" }); history.focus({ preventScroll: true }); } else setExpanded(true); }}>
-              <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}
+              <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {previewVer ? <>PREVIEW · {revisionLabel(previewVer.source, previewVer.version)}</> : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}
             </button>
           )}
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute bottom-2.5 right-2.5" />
@@ -1759,7 +1761,14 @@ const PromptCard: React.FC<{
         </div>
         {!!p.revision && (
           <div ref={revisionHistory} tabIndex={-1} aria-label="Prompt version history"><VersionBar p={p as any} onCurrentVersion={onCurrentVersion} onShow={(text, negative) => setShown(text ? { text, negative } : null)}
-            onUse={(v) => { setShown(null); onPatch({ prompt: v.prompt, negative: v.negative, revised_at: new Date().toISOString(), revised_by: "studio", revision_note: `Restored v${v.version}` }); }} /></div>
+            onUse={async (v) => {
+              // Restore moves the "current" pointer to this version (no new version); the audit log records it.
+              setShown(null);
+              const { data, error } = await supabase.rpc("studio_restore_prompt_version", { p_prompt: p.id, p_version: v.version });
+              if (error) { pushToast?.(`Couldn't restore v${v.version} — ${error.message}`, "warn"); return; }
+              onLocal?.({ prompt: v.prompt, negative: v.negative, current_version: (data as any)?.latest === v.version ? null : v.version } as any);
+              pushToast?.(`Now using v${v.version}. Your next edit becomes v${((data as any)?.latest || v.version) + 1}.`, "success");
+            }} /></div>
         )}
         </>
       )}
