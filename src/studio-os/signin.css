@@ -1,0 +1,135 @@
+/* Sign-in showcase (Studio OS + client portal): theme tokens, jelly buttons, glass cards, small live illustrations.
+   Animations are transform / opacity only. */
+.sos-si { position: relative; min-height: 100dvh; overflow-x: clip; color: var(--sos-text-1); background: var(--sos-canvas, var(--sos-bg, var(--sos-surface))); isolation: isolate; }
+.sos-si-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.sos-si-bg span { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(80px); opacity: .32; will-change: transform; }
+.sos-si-bg span:nth-child(1) { left: -12vmax; top: -16vmax; background: var(--sos-accent-1, var(--sos-primary-fill)); animation: sos-si-drift 18s ease-in-out infinite alternate; }
+.sos-si-bg span:nth-child(2) { right: -14vmax; top: 8vmax; background: var(--sos-accent-2, var(--sos-primary-fill)); animation: sos-si-drift 22s ease-in-out -6s infinite alternate-reverse; }
+.sos-si-bg span:nth-child(3) { left: 30%; bottom: -26vmax; background: var(--sos-accent-3, var(--sos-primary-fill)); opacity: .22; animation: sos-si-drift 26s ease-in-out -12s infinite alternate; }
+@keyframes sos-si-drift { to { transform: translate3d(6vmax, 4vmax, 0) scale(1.08); } }
+
+.sos-si-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 14px) clamp(16px, 4vw, 40px) 14px;
+  background: color-mix(in srgb, var(--sos-canvas, var(--sos-surface)) 70%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
+  border-bottom: 1px solid color-mix(in srgb, var(--sos-border) 60%, transparent); }
+.sos-si-tag { align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--sos-primary); background: color-mix(in srgb, var(--sos-primary-fill) 14%, transparent); }
+
+/* Jelly buttons — glossy theme gradient, springy press. */
+.sos-si-jelly { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 28px; border-radius: 999px;
+  font-size: 15px; font-weight: 700; color: var(--sos-on-primary, #fff);
+  background: linear-gradient(180deg, rgb(255 255 255 / .28), rgb(255 255 255 / 0) 55%), var(--sos-grad, var(--sos-primary-fill));
+  box-shadow: inset 0 2px 1px rgb(255 255 255 / .5), inset 0 -3px 6px rgb(0 0 0 / .18), 0 14px 34px -10px var(--sos-glow, rgb(0 0 0 / .4));
+  transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s ease; }
+.sos-si-jelly:hover { transform: translateY(-2px) scale(1.03); box-shadow: inset 0 2px 1px rgb(255 255 255 / .6), inset 0 -3px 6px rgb(0 0 0 / .18), 0 18px 44px -8px var(--sos-glow, rgb(0 0 0 / .45)); }
+.sos-si-jelly:active { transform: scale(.94); transition-duration: .12s; }
+.sos-si-jelly::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 240%; pointer-events: none;
+  background: linear-gradient(100deg, transparent 38%, rgb(255 255 255 / .35) 50%, transparent 62%); animation: sos-si-sheen 3.6s cubic-bezier(.45, 0, .2, 1) infinite; }
+@keyframes sos-si-sheen { from { transform: translate3d(-81.667%, 0, 0); } 55%, to { transform: translate3d(58.333%, 0, 0); } }
+.sos-si-jelly.is-small { height: 38px; padding: 0 16px; font-size: 13px; }
+.sos-si-ghost { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--sos-text-2);
+  background: color-mix(in srgb, var(--sos-surface) 60%, transparent); border: 1px solid var(--sos-border); transition: transform .3s cubic-bezier(.34, 1.56, .64, 1), background-color .2s ease; }
+.sos-si-ghost:hover { background: var(--sos-surface-2); } .sos-si-ghost:active { transform: scale(.95); }
+
+.sos-si-main { max-width: 1180px; margin: 0 auto; padding: clamp(36px, 8vh, 88px) clamp(16px, 4vw, 40px) 40px; }
+.sos-si-hero { text-align: center; max-width: 760px; margin: 0 auto clamp(40px, 7vh, 72px); }
+.sos-si-eyebrow { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  color: var(--sos-primary); background: color-mix(in srgb, var(--sos-primary-fill) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sos-primary-fill) 30%, transparent); }
+.sos-si-title { margin-top: 18px; font-size: clamp(34px, 6.4vw, 68px); line-height: 1.02; font-weight: 800; letter-spacing: -0.035em; text-wrap: balance; }
+.sos-si-grad { background: var(--sos-grad-x, var(--sos-grad, var(--sos-primary-fill))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sos-si-sub { margin: 18px auto 0; max-width: 560px; font-size: clamp(15px, 1.6vw, 18px); line-height: 1.55; color: var(--sos-text-2); text-wrap: pretty; }
+.sos-si-cta { margin-top: 30px; display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* Feature cards */
+.sos-si-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sos-si-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 24px;
+  background: color-mix(in srgb, var(--sos-surface) 78%, transparent); border: 1px solid color-mix(in srgb, var(--sos-border) 80%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 18px 40px -26px rgb(0 0 0 / .55); transition: transform .4s cubic-bezier(.34, 1.56, .64, 1), box-shadow .3s ease; }
+.sos-si-card:hover { transform: translateY(-4px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 24px 50px -24px var(--sos-glow, rgb(0 0 0 / .6)); }
+.sos-si-card.is-wide { grid-column: span 2; }
+.sos-si-card-head { display: flex; align-items: center; gap: 10px; }
+.sos-si-card h2 { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+.sos-si-card p { font-size: 13px; line-height: 1.5; color: var(--sos-text-2); }
+.sos-si-ico { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 11px; color: var(--sos-primary);
+  background: color-mix(in srgb, var(--sos-primary-fill) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sos-primary-fill) 26%, transparent); }
+.sos-si-ico svg { width: 17px; height: 17px; }
+.sos-si-ico.is-lg { width: 42px; height: 42px; border-radius: 14px; margin-bottom: 12px; }
+.sos-si-ico.is-lg svg { width: 19px; height: 19px; }
+.sos-si-foot { margin-top: 36px; text-align: center; font-size: 12px; color: var(--sos-text-3); }
+
+/* Illustrations */
+.sos-si-art { margin-top: auto; padding-top: 8px; }
+.sos-si-stage { position: relative; overflow: hidden; height: 128px; border-radius: 16px; background: #0b0d14; display: grid; place-items: center; }
+.sos-si-blob { position: absolute; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(28px); opacity: .7; will-change: transform; }
+.sos-si-blob.a { left: -10%; top: -30%; background: var(--sos-accent-1, var(--sos-primary-fill)); animation: sos-si-drift 7s ease-in-out infinite alternate; }
+.sos-si-blob.b { right: -12%; bottom: -40%; background: var(--sos-accent-3, var(--sos-primary-fill)); animation: sos-si-drift 9s ease-in-out -3s infinite alternate-reverse; }
+.sos-si-stage-label { position: relative; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: #fff; text-shadow: 0 0 24px rgb(255 255 255 / .35); }
+.sos-si-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .1); overflow: hidden; }
+.sos-si-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 34%; background: var(--sos-grad-x, var(--sos-primary-fill)); animation: sos-si-indet 1.6s cubic-bezier(.45, 0, .2, 1) infinite; }
+@keyframes sos-si-indet { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(300%, 0, 0); } }
+.sos-si-steps { margin-top: 10px; display: flex; gap: 14px; justify-content: center; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--sos-text-3); }
+.sos-si-steps span { display: inline-flex; align-items: center; gap: 5px; }
+.sos-si-steps span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.sos-si-steps .is-done { color: var(--sos-text-2); } .sos-si-steps .is-on { color: var(--sos-primary); }
+.sos-si-steps .is-on::before { animation: sos-si-pulse 1.4s ease-in-out infinite; }
+@keyframes sos-si-pulse { 50% { transform: scale(1.6); opacity: .6; } }
+.sos-si-ai { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sos-si-ai-pill { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  color: var(--sos-primary); background: color-mix(in srgb, var(--sos-primary-fill) 13%, transparent); animation: sos-si-bob 3s ease-in-out infinite; }
+@keyframes sos-si-bob { 50% { transform: translateY(-3px); } }
+.sos-si-ai-line { flex-basis: 100%; font-size: 11.5px; color: var(--sos-text-3); }
+.sos-si-review { display: flex; align-items: center; gap: 10px; }
+.sos-si-thumb { width: 64px; height: 44px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--sos-accent-1, #555), var(--sos-accent-3, #222)); }
+.sos-si-review-rows { display: flex; flex-direction: column; gap: 5px; }
+.sos-si-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; width: max-content; }
+.sos-si-chip.is-sent { color: var(--sos-warn-text, #92400E); background: var(--sos-warn-bg, rgb(245 158 11 / .16)); }
+.sos-si-chip.is-ok { color: var(--sos-ok-text, #047857); background: var(--sos-ok-bg, rgb(16 185 129 / .14)); animation: sos-si-pop 3.2s cubic-bezier(.34, 1.56, .64, 1) infinite; }
+@keyframes sos-si-pop { 0%, 40% { transform: scale(.9); opacity: .4; } 55%, 100% { transform: scale(1); opacity: 1; } }
+.sos-si-money { display: grid; gap: 6px; }
+.sos-si-inv { display: flex; justify-content: space-between; align-items: center; height: 34px; padding: 0 12px; border-radius: 11px; font-size: 12px; font-weight: 600; background: var(--sos-surface-2); color: var(--sos-text-2); }
+.sos-si-inv b { display: inline-flex; align-items: center; gap: 1px; color: var(--sos-text-1); }
+.sos-si-inv.is-paid b { color: var(--sos-ok-text, #047857); }
+.sos-si-script { display: grid; gap: 6px; }
+.sos-si-script span { height: 7px; border-radius: 99px; background: color-mix(in srgb, var(--sos-text-3) 30%, transparent); transform-origin: left; animation: sos-si-write 4s ease-in-out infinite; }
+@keyframes sos-si-write { 0% { transform: scaleX(.2); } 40%, 100% { transform: scaleX(1); } }
+.sos-si-script em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; color: var(--sos-primary); margin-top: 2px; }
+.sos-si-track { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 11.5px; font-weight: 600; color: var(--sos-text-3); }
+.sos-si-track span { display: inline-flex; align-items: center; gap: 6px; }
+.sos-si-track i { width: 8px; height: 8px; border-radius: 50%; background: var(--sos-border); }
+.sos-si-track .is-done { color: var(--sos-text-2); } .sos-si-track .is-done i { background: var(--sos-ok-text, #10b981); }
+.sos-si-track .is-on { color: var(--sos-primary); } .sos-si-track .is-on i { background: var(--sos-primary-fill); animation: sos-si-pulse 1.4s ease-in-out infinite; }
+
+/* Sign-in panel */
+.sos-si-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgb(6 8 14 / .5);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.sos-si-panel { width: min(440px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 26px; border-radius: 28px;
+  background: color-mix(in srgb, var(--sos-surface) 96%, transparent); border: 1px solid color-mix(in srgb, var(--sos-border) 85%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 40px 80px -30px rgb(0 0 0 / .7), 0 0 60px -20px var(--sos-glow, transparent); }
+.sos-si-panel-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.sos-si-panel-sub { margin-top: 2px; font-size: 13px; color: var(--sos-text-3); }
+.sos-si-x { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--sos-text-3); background: var(--sos-surface-2); transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+.sos-si-x:active { transform: scale(.9); }
+.sos-si-panel .sos-pill-btn { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); background: linear-gradient(180deg, rgb(255 255 255 / .26), rgb(255 255 255 / 0) 55%), var(--sos-grad, var(--sos-primary-fill)) !important;
+  color: var(--sos-on-primary, #fff) !important; box-shadow: inset 0 2px 1px rgb(255 255 255 / .45), 0 12px 28px -12px var(--sos-glow, rgb(0 0 0 / .4)); }
+.sos-si-panel .sos-pill-btn:active { transform: scale(.95); }
+
+@media (max-width: 900px) { .sos-si-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .sos-si-grid { grid-template-columns: 1fr; gap: 12px; }
+  .sos-si-card.is-wide { grid-column: auto; }
+  .sos-si-main { padding-top: 36px; }
+  .sos-si-panel { padding: 22px; border-radius: 24px; }
+  .sos-si-modal { place-items: end center; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sos-si *, .sos-si *::before, .sos-si *::after { animation: none !important; }
+}
+.sos-si-card.is-full { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 24px; }
+.sos-si-card.is-full > .sos-si-card-head, .sos-si-card.is-full > p { grid-column: 1; }
+.sos-si-card.is-full > .sos-si-art { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0; }
+@media (max-width: 600px) { .sos-si-card.is-full { display: flex; } }
+/* the panel is solid glass: nothing behind it shows through the form */
+.sos-si-panel { background: color-mix(in srgb, var(--sos-surface) 72%, var(--sos-canvas, #0b0c10)); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); }
+.studio-os-root:not(.studio-os-dark) .sos-si-panel { background: color-mix(in srgb, var(--sos-surface) 88%, #fff); }

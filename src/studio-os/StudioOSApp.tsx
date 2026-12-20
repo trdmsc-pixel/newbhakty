@@ -40,6 +40,8 @@ import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
 import { AuraBackdrop, FX_PREFS, LAYOUT_THEME, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { AccountMenu } from "./components/AccountMenu";
+import { SignInShowcase } from "./components/SignInShowcase";
 import { TodayScreen } from "./screens/TodayScreen";
 import { BoardScreen } from "./screens/BoardScreen";
 const TimelineScreen = lazy(() => import("./screens/TimelineScreen").then((m) => ({ default: m.TimelineScreen })));
@@ -545,49 +547,6 @@ const StudioOSShell: React.FC<{
             </div>
           </div>
 
-          {/* Sidebar Bottom: Settings, Theme Toggle, Website Link, Logout */}
-          <div className="p-4 border-t space-y-2" style={{ borderColor: "var(--sos-border)" }}>
-            <button
-              type="button"
-              onClick={() => setRoute("settings")}
-              className="w-full flex items-center gap-2.5 px-3 h-9 rounded-full text-[13px] font-medium"
-              style={{
-                background: route === "settings" ? "var(--sos-surface-2)" : "transparent",
-                color: "var(--sos-text-2)",
-              }}
-            >
-              <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              {!railCompact && <span>Settings</span>}
-            </button>
-
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="w-full flex items-center gap-2.5 px-3 h-9 rounded-full text-[13px] font-medium"
-              style={{ color: "var(--sos-text-3)" }}
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              {!railCompact && <span>Public Website</span>}
-            </button>
-
-            <div className="flex items-center justify-between gap-2 pt-2">
-              {/* Sun · Moon · Aura pill */}
-              <ThemeSwitch className={railCompact ? "flex-col" : ""} />
-
-              {!railCompact && (
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  title={`Sign out (${userEmail})`}
-                  className="w-8 h-8 rounded-full flex items-center justify-center hover:opacity-80"
-                  style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-                  aria-label="Sign out"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
         </aside>
 
         {/* Main Content Column — offset by the fixed sidebar; only this side scrolls */}
@@ -650,25 +609,8 @@ const StudioOSShell: React.FC<{
 
               <StudioBell />
 
-              <div
-                className="hidden sm:flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-full border"
-                style={{ borderColor: "var(--sos-border)" }}
-              >
-                <div
-                  className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center"
-                  style={{ background: me?.color || "var(--sos-primary-fill)" }}
-                >
-                  {meInitials}
-                </div>
-                <div className="leading-tight">
-                  <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
-                    {meName}
-                  </p>
-                  <p className="text-[10px]" style={{ color: "var(--sos-text-3)" }}>
-                    {roleLabel}
-                  </p>
-                </div>
-              </div>
+              <AccountMenu name={meName} role={roleLabel} initials={meInitials} color={me?.color} email={userEmail}
+                settingsActive={route === "settings"} onSettings={() => setRoute("settings")} onPublicSite={onNavigateHome} onSignOut={onLogout} />
             </div>
           </header>
 
@@ -1055,32 +997,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
     return (
       <>
         <StudioOSLaunchLoader />
-        <div className="studio-os-root flex items-center justify-center p-4">
-        <div className="sos-card w-full max-w-md p-7 md:p-8 space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
-              <Lock className="w-5 h-5" />
-            </div>
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="text-[12px] font-medium inline-flex items-center gap-1"
-              style={{ color: "var(--sos-text-3)" }}
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to website
-            </button>
-          </div>
-
-          <div>
-            <StudioLogo surface="light" height={26} className="mb-4" />
-            <h1 className="sos-display text-[28px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>
-              Studio OS
-            </h1>
-            <p className="text-[14px] mt-1" style={{ color: "var(--sos-text-2)" }}>
-              Private production workspace for The Chanting Studio. Team access only.
-            </p>
-          </div>
-
+        <SignInShowcase variant="studio" themed onHome={onNavigateHome} startOpen={!!authError} form={
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-[12px] font-semibold mb-1.5" style={{ color: "var(--sos-text-2)" }}>
@@ -1140,8 +1057,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
               Team member? Email me a sign-in link
             </button>
           </form>
-        </div>
-      </div>
+        } />
       </>
     );
   }

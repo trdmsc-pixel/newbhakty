@@ -148,8 +148,6 @@ const claudeGenerate = (p: PromptRow) => {
     ? `Generate Studio OS prompt ${p.code} with the Higgsfield MCP (${m.label}).${refs}${unlim} Call list_prompts with prompt_code ${p.code}, follow its "higgsfield" instructions exactly — import any reference links with media_import_url, save their media_id back with update_prompt, then call ${p.kind === "image" ? "generate_image" : "generate_video"} with the given params — and save the result with save_prompt_result.`
     : `Generate Studio OS prompt ${p.code} with the PixVerse MCP.${refs} Call list_prompts with prompt_code ${p.code}, pass the prompt and its references in order (@image1 first) using PixVerse's own tool schema, then save the result with save_prompt_result.${relax}`;
 };
-const claudeWrite = (pr: StudioProject, n: number, kind: Kind) =>
-  `Read Studio OS project ${pr.code} — ${pr.title} (get_studio_overview + list_prompts), then write ${n} ${kind} prompts for it and push them to the Studio OS Workspace with add_prompts. Keep the look consistent across shots and set tool/settings for Higgsfield or PixVerse.`;
 const dueLabel = (d?: string) => {
   if (!d) return null;
   try {
@@ -217,9 +215,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   const [dir, setDir] = useState(1);
   useEffect(() => { try { localStorage.setItem("sos-workspace-view", view); } catch { /* */ } }, [view]);
   const [adding, setAdding] = useState(false);
-  const [askN, setAskN] = useState(6);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [askKind, setAskKind] = useState<Kind>("video");
   // Refresh / re-sign-in recovery: the prompt to reopen (by id) for this account, applied once data has loaded.
   const uid = useAuthUid();
   const restoreRef = React.useRef<(ProjectSel & { pid: string; filtersDone?: boolean; checking?: boolean }) | null>(null);
@@ -621,34 +617,6 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
             onRequest={async (id, req) => { await patch(id, { revision_request: req }); if (req?.status === "open") pushToast?.("Saved for Claude — paste the request in a chat with the Studio OS connector on", "success"); }} />
         )}
 
-        {/* Ask Claude */}
-        <section className="sos-card p-4">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }}><Bot className="w-[18px] h-[18px]" /></span>
-            <p className="text-[14px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>Ask Claude to write prompts</p>
-          </div>
-          <p className="text-[12px] mt-2" style={{ color: "var(--sos-text-2)" }}>Copy the request, paste it in Claude (Studio OS connector on). New prompts land in the middle column live.</p>
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>How many</span>
-            <div className="inline-flex items-center h-9 rounded-full px-1" style={{ background: "var(--sos-surface-2)" }}>
-              {[3, 6, 10].map((n) => (
-                <button key={n} type="button" onClick={() => setAskN(n)} className="relative h-8 w-9 rounded-full text-[12.5px] font-semibold sos-tabular" style={{ color: askN === n ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
-                  {askN === n && <ActivePill layoutId="ws-ask-n" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
-                  <span className="relative z-[1]">{n}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Type</span>
-            <Pills id="ws-ask-kind" value={askKind} onChange={setAskKind} options={[{ id: "video", label: "Video" }, { id: "image", label: "Image" }]} />
-          </div>
-          <div className="mt-3">
-            <Btn tone="primary" className="w-full justify-center" icon={copied === "ask" ? <Check className="w-4 h-4" /> : <Wand2 className="w-4 h-4" />} onClick={() => copy("ask", claudeWrite(current, askN, askKind))}>
-              {copied === "ask" ? "Copied" : "Copy request"}
-            </Btn>
-          </div>
-        </section>
       </motion.div>
     </AnimatePresence>
   );
@@ -790,6 +758,43 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     observer.observe(topbar);
     return () => observer.disconnect();
   }, []);
+  // Prompt Studio fits the viewport: the page stops scrolling, the centre pane scrolls on its own (side panels
+  // scroll on their own too). The grid's top and the shell's bottom padding are measured; 100dvh does the rest.
+  const gridRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || section !== "studio") return;
+    const main = grid.closest("main");
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const top = grid.getBoundingClientRect().top + window.scrollY;
+        const pb = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+        grid.style.setProperty("--ws-grid-top", `${Math.round(top)}px`);
+        grid.style.setProperty("--ws-grid-pb", `${Math.round(pb)}px`);
+      });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    let el = grid.previousElementSibling;
+    while (el) { ro.observe(el); el = el.previousElementSibling; }
+    const topbar = main?.previousElementSibling;
+    if (topbar) ro.observe(topbar);
+    window.addEventListener("resize", update);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("resize", update); };
+  }, [section, !!current]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => { const m = window.matchMedia("(max-width: 767px)"); const f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  const sectionSelect = (
+    <ThemedSelect value={section} onChange={(e) => startTransition(() => setSection(e.target.value as any))} aria-label="Workspace section"
+      className="sos-ws-phone-section h-10 pl-1 pr-2 rounded-xl text-[20px] font-semibold">
+      <option value="studio">Prompt Studio</option>
+      <option value="files">Files ({library.length})</option>
+      <option value="analytics">Analytics</option>
+      <option value="settings">Settings</option>
+    </ThemedSelect>
+  );
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const tabsEl = <DeckTabs value={section} onChange={(v) => startTransition(() => setSection(v))} files={library.length} pct={(() => { const l = allForProject; return l.length ? Math.round((l.filter((x) => x.status === "generated" || x.status === "approved").length / l.length) * 100) : 0; })()} />;
@@ -802,9 +807,9 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
         <div className="min-w-0 flex-1 flex items-start gap-3">
           {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
           <div className="min-w-0">
-            <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight truncate">
+            {phone && !deck ? <h1 className="sos-display tracking-[-0.02em] leading-tight min-w-0">{sectionSelect}</h1> : <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight truncate">
               {deck ? <span className="uppercase tracking-[-0.01em]" style={{ color: "var(--sos-text-1)" }}>{current ? `${current.title.split(/[·:—-]/)[0].trim()} console` : "Studio console"}</span> : <span className="sos-gradient-text">Workspace</span>}
-            </h1>
+            </h1>}
             <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>
           </div>
         </div>
@@ -840,7 +845,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
           {wideHead && <div className="sos-ws-section-tabs min-w-0 max-w-full">{tabsEl}</div>}
         </div>
       </div>
-        {!wideHead && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
+        {!wideHead && !(phone && !deck) && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
       </div>
 
       {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
@@ -939,9 +944,9 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
       {section !== "studio" && !current && <div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div>}
 
       {/* Desktop: three columns. Tablet: a collapsible tools rail + the prompts. Phone: the prompts. */}
-      {section === "studio" && <div className="grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
+      {section === "studio" && <div ref={gridRef} className="sos-ws-panes grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
         {/* Left — connectors + projects (desktop) */}
-        <div className="hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
+        <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
           <McpSummary onManage={() => setSection("settings")} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
           <aside className="sos-card p-3">
             <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
@@ -951,12 +956,12 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
         </div>
 
         {/* Right — desktop only; on tablet / phone it opens as the Claude drawer */}
-        <div className="hidden min-[1400px]:block min-w-0 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin">
+        <div className="sos-ws-side-pane hidden min-[1400px]:block min-w-0 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin">
           {projectPanel("ws-fix")}
         </div>
 
         {/* Center — the prompts */}
-        <div className="min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1">
+        <div className="sos-ws-center-pane min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1" data-ws-scroll>
           {current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
           {!current ? (
             <div className="sos-card p-10 text-center">
@@ -967,9 +972,48 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
           ) : (
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-3 xl:space-y-4">
-                {series && <EpisodeBar count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
+                {phone && (
+                  <div className="sos-ws-phone-bar" data-no-swipe>
+                    <div className="sos-ws-phone-row">
+                      {series && (
+                        <ThemedSelect value={String(ep)} onChange={(e) => startTransition(() => setEp((e.target.value === "all" ? "all" : Number(e.target.value)) as EpisodeSel))} aria-label="Episode" className="sos-ws-phone-select">
+                          <option value="all">All episodes · {projectAll.length}</option>
+                          {Array.from({ length: epCount }, (_, i) => i + 1).map((n) => <option key={n} value={String(n)}>Episode {n}{epCounts[n] ? ` · ${epCounts[n]}` : ""}</option>)}
+                          {epCounts[0] ? <option value="0">Unassigned · {epCounts[0]}</option> : null}
+                        </ThemedSelect>
+                      )}
+                      <ThemedSelect value={tab} onChange={(e) => startTransition(() => setTab(e.target.value as any))} aria-label="View" className="sos-ws-phone-select">
+                        <option value="prompts">Prompts · {allForProject.length}</option>
+                        <option value="media">Media · {library.length}</option>
+                        <option value="tasks">Tasks · {pTasks.length}</option>
+                        {(archived.length || tab === "archived") ? <option value="archived">Archived · {archived.length}</option> : null}
+                        {(binList.length || tab === "bin") ? <option value="bin">Bin · {binList.length}</option> : null}
+                      </ThemedSelect>
+                    </div>
+                    {tab === "prompts" && allForProject.length > 0 && (
+                      <div className="sos-ws-phone-row is-filters">
+                        <ThemedSelect value={cat} onChange={(e) => startTransition(() => setCat(e.target.value as any))} aria-label="Category" className="sos-ws-phone-select is-small">
+                          <option value="all">All · {counts[kind]}</option>
+                          {CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0).map((c) => <option key={c.id} value={c.id}>{c.label} · {c.n}</option>)}
+                        </ThemedSelect>
+                        <ThemedSelect value={kind} onChange={(e) => startTransition(() => setKind(e.target.value as any))} aria-label="Video or image" className="sos-ws-phone-select is-small">
+                          <option value="all">All types · {counts.all}</option>
+                          <option value="video">Videos · {counts.video}</option>
+                          <option value="image">Images · {counts.image}</option>
+                        </ThemedSelect>
+                        {allTags.length > 0 && (
+                          <ThemedSelect value={tagF} onChange={(e) => startTransition(() => setTagF(e.target.value))} aria-label="Tag" className="sos-ws-phone-select is-small">
+                            <option value="">All tags</option>
+                            {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
+                          </ThemedSelect>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {!phone && series && <EpisodeBar count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={projectAll.length} hub={hubByEp} />}
                 {/* Group related controls without combining their independent filter state. */}
-                <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
+                {!phone && <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
                   <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: allForProject.length }, { id: "media", label: "Media", count: library.length }, { id: "tasks", label: "Tasks", count: pTasks.length }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archived.length }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: binList.length }] : [])]} /></div>
                   {tab === "prompts" && allForProject.length > 0 && (
                     <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
@@ -999,7 +1043,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                     </div>
                     </div>
                   )}
-                </div>
+                </div>}
 
                 {tab === "bin" ? (
                   <BinList rows={binList} onRestore={(b) => restoreBinned(b.prompt.id, b.binIndex)}
@@ -1029,7 +1073,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
                       <div className="sos-card p-10 text-center">
                         <div className="w-14 h-14 rounded-2xl mx-auto grid place-items-center mb-3 sos-pop" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Sparkles className="w-6 h-6" /></div>
                         <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>No prompts for {current.code} yet</p>
-                        <p className="text-[13px] mt-1 mb-4" style={{ color: "var(--sos-text-2)" }}>Copy the request from the right panel into Claude, or write one here.</p>
+                        <p className="text-[13px] mt-1 mb-4" style={{ color: "var(--sos-text-2)" }}>Write one here, or have Claude add them through the Studio OS connector.</p>
                         <button type="button" onClick={() => setAdding(true)} className="sos-jelly inline-flex items-center gap-1.5 h-10 px-4 text-[13px]"><Plus className="w-4 h-4" /> Write a prompt</button>
                       </div>
                     ) : (

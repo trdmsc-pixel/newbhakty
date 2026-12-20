@@ -757,3 +757,20 @@
 /* The skeleton band can't show through an inline background shorthand (it replaces the 200% gradient),
    so don't run it there: same pixels, no per-frame style recalc and repaint on every pill button. */
 .sos-shimmer[style*="background:"] { animation: none; }
+
+/* Account menu (top bar): glass panel in the theme, jelly press on items. */
+.studio-os-root .sos-account-chip { transition: background-color .18s ease, transform .18s cubic-bezier(.34, 1.56, .64, 1); }
+.studio-os-root .sos-account-chip:hover { background: var(--sos-surface-2); }
+.studio-os-root .sos-account-chip:active { transform: scale(.97); }
+.studio-os-root .sos-account-menu {
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--sos-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--sos-border) 85%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 54px -18px rgb(0 0 0 / .55), 0 0 40px -18px var(--sos-glow, transparent);
+}
+.studio-os-root .sos-account-item { transition: background-color .15s ease, transform .18s cubic-bezier(.34, 1.56, .64, 1); }
+.studio-os-root .sos-account-item:hover { background: var(--sos-surface-2); }
+.studio-os-root .sos-account-item:active { transform: scale(.97); }
+.studio-os-root .sos-account-menu { background: color-mix(in srgb, var(--sos-surface) 74%, var(--sos-canvas, #0b0c10)); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); }
+.studio-os-root:not(.studio-os-dark) .sos-account-menu { background: color-mix(in srgb, var(--sos-surface) 90%, #fff); }

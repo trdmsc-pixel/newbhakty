@@ -6,6 +6,7 @@ import { UpdateBanner } from "../studio-os/components/UpdateBanner";
 import { EpisodeTracker, currentEpisode, episodeStates } from "../review/EpisodeTracker";
 import { NotificationBell, NotificationToast, usePortalNotifications, type PortalNotification } from "./PortalNotifications";
 import { SegToggle } from "../review/SegToggle";
+import { SignInShowcase } from "../studio-os/components/SignInShowcase";
 import { StudioLogo } from "../brand/StudioLogo";
 import { ThemeSwitch, useTheme } from "../studio-os/aura";
 import { PortalAppearance } from "./PortalAppearance";
@@ -323,19 +324,9 @@ const PortalLogin: React.FC = () => {
     setMessage("");
   };
 
-  return (
-    <div className="max-w-md mx-auto px-4">
-      <Brand />
-      <div className="sos-card p-7 md:p-8 space-y-6 mt-6">
-        <div>
-          <h1 className="sos-display text-[28px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>
-            Your productions
-          </h1>
-          <p className="text-[14px] mt-1" style={{ color: "var(--sos-text-2)" }}>
-            Follow progress, review cuts and approve stages with the studio.
-          </p>
-        </div>
-
+  const { dark } = useTheme();
+  const form = (
+      <div className="space-y-6">
         {mode === "password" ? (
           <form onSubmit={signIn} className="space-y-4">
             <label className="block">
@@ -414,13 +405,9 @@ const PortalLogin: React.FC = () => {
             </button>
           </form>
         )}
-        <p className="text-[12px] text-center" style={{ color: "var(--sos-text-3)" }}>
-          Access is by invitation from the studio.
-        </p>
       </div>
-      <Footer />
-    </div>
   );
+  return <SignInShowcase variant="portal" dark={dark} form={form} startOpen={state === "error" || state === "sent"} onHome={() => { window.location.href = "/"; }} />;
 };
 
 // ---------------------------------------------------------------------------
