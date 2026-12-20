@@ -1684,7 +1684,7 @@ const PromptCard: React.FC<{
         <h3 className="sos-ws-prompt-title" title={p.title}><PromptTitleText text={p.title} /></h3>
         <div className="sos-ws-prompt-identifiers">
             <span className="sos-ws-prompt-code text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
-            {aiOf(p.source) && <span className="sos-ws-prompt-source inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
+            {aiOf(p.source) && <span className="sos-ws-prompt-source inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg, ["--ai" as any]: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
           <StatusBadge value={shownStatus(p as any, gen)} detail={shownStatus(p as any, gen) === "generated" || shownStatus(p as any, gen) === "approved" ? resultDetail : undefined} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
@@ -2079,7 +2079,7 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
   const names = list.map(([k]) => aiOf(k)!.label);
   const title = `${scope ? scope + ": " : ""}${list.map(([k, n]) => `${n} prompt${n === 1 ? "" : "s"} pushed by ${aiOf(k)!.label}`).join(", ")}`;
   return (
-    <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap max-w-[46vw] sm:max-w-none" style={{ background: top.bg, color: top.fg }} title={title} aria-label={title}>
+    <span className="sos-quiet-meta inline-flex items-center gap-1.5 h-9 px-1 text-[12px] font-semibold whitespace-nowrap max-w-[46vw] sm:max-w-none" style={{ ["--ai" as any]: top.fg }} title={title} aria-label={title}>
       <Bot className="w-3.5 h-3.5 shrink-0" />
       <span className="hidden lg:inline truncate">{scope ? `${scope} · ` : ""}pushed by {names.join(" + ")}</span>
       <span className="lg:hidden truncate">{names.join(" + ")}</span>

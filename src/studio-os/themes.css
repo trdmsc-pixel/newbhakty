@@ -605,3 +605,19 @@
 .studio-os-root.studio-os-dark { --sos-text-quiet: var(--sos-text-3); }
 .studio-os-root:not(.studio-os-dark) .sos-tabular.opacity-70,
 .studio-os-root:not(.studio-os-dark) .sos-tabular.opacity-75 { opacity: 1; }
+
+/* ---------- Design tokens (type · radius · motion · chip) — new UI reads these, not literals ---------- */
+.studio-os-root {
+  --sos-fs-2xs: 10.5px; --sos-fs-xs: 11.5px; --sos-fs-sm: 12.5px; --sos-fs-md: 14px; --sos-fs-lg: 16px; --sos-fs-xl: 19px; --sos-fs-2xl: 24px; --sos-fs-display: 32px;
+  --sos-r-sm: 9px; --sos-r-md: 14px; --sos-r-lg: 20px; --sos-r-pill: 999px;
+  --sos-dur-fast: 160ms; --sos-dur: 220ms; --sos-dur-slow: 260ms; --sos-ease: cubic-bezier(.2, .8, .2, 1);
+  --sos-chip-h: 24px; --sos-chip-px: 10px;
+}
+/* ---------- Declutter: metadata is quiet text, the status chip is the only tinted chip on a card ---------- */
+.sos-quiet-meta { color: var(--sos-text-2) !important; background: transparent !important; }
+.sos-quiet-meta svg { color: var(--ai, var(--sos-primary)); }
+.sos-ws-seq .sos-ws-prompt-header .sos-ws-prompt-source,
+.sos-ws-seq > div .sos-ws-prompt-identifiers .sos-ws-prompt-source { background: transparent !important; color: var(--sos-text-2) !important; padding-inline: 2px !important; }
+.sos-ws-seq .sos-ws-prompt-identifiers .sos-ws-prompt-source svg { color: var(--ai, currentColor); }
+/* Over video the source keeps its pill so it stays legible. */
+.sos-ws-stage-top .sos-ws-prompt-source { background: rgb(10 12 20 / .55) !important; color: #fff !important; padding-inline: 10px !important; }
