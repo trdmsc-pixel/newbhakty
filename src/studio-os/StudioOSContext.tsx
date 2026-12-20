@@ -144,6 +144,7 @@ interface StudioOSContextValue {
   studioClosedForToday: boolean;
   completeEveningShutdown: (tomorrowTaskIds: string[]) => void;
   reopenStudio: () => void;
+  initialStudioDataPending: boolean;
   supabaseSyncStatus: "local" | "synced" | "schema_pending";
 
   // Focus Timer (persists active & pause sessions to studio_time_entries)
@@ -316,6 +317,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
   });
   const studioClosedForToday = closedDate === format(new Date(), "yyyy-MM-dd");
 
+  const [initialStudioDataPending, setInitialStudioDataPending] = useState(true);
   const [supabaseSyncStatus, setSupabaseSyncStatus] = useState<"local" | "synced" | "schema_pending">("local");
   const [viewer, setViewer] = useState<StudioViewer>({ memberId: null, name: "", role: "owner", isOwner: true, email: "" });
   const viewerRef = useRef(viewer);
@@ -424,8 +426,14 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
 
   useEffect(() => {
     mountedRef.current = true;
-    reloadFromCloud();
+    let active = true;
+    void reloadFromCloud().catch((error) => {
+      console.warn("Could not load the initial Studio OS data", error);
+    }).finally(() => {
+      if (active) setInitialStudioDataPending(false);
+    });
     return () => {
+      active = false;
       mountedRef.current = false;
     };
   }, [reloadFromCloud]);
@@ -1302,6 +1310,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
     studioClosedForToday,
     completeEveningShutdown,
     reopenStudio,
+    initialStudioDataPending,
     supabaseSyncStatus,
     activeTimerTaskId,
     timerRunning,

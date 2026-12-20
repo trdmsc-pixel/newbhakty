@@ -11,9 +11,10 @@ import { useUnseenInquiries } from "../inquiries";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { addDays, differenceInCalendarDays, format, formatDistanceToNowStrict, parseISO } from "date-fns";
-import { ArrowRight, Bell, BellOff, Check, Copy, Hourglass, MessageSquare, Moon, Pause, Play, Plus, RotateCcw, Square } from "lucide-react";
+import { ArrowRight, Bell, BellOff, Check, Copy, Hourglass, MessageSquare, Moon, Pause, Play, Plus, RotateCcw, Search, Square } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { generateBriefSummary } from "../forecastEngine";
+import { PlanningEmpty, PlanningLink, PlanningRowsSkeleton, planningAction, planningLinkStyle } from "../components/PlanningStates";
 import { TaskStatusSelect } from "../components/TaskStatusSelect";
 import { TeamLoadCard } from "../components/Team";
 import { AIBriefCard } from "../components/AIBriefCard";
@@ -78,6 +79,7 @@ export const TodayScreen: React.FC = () => {
     pushToast,
     updateTask,
     setRoute,
+    initialStudioDataPending,
   } = useStudioOS();
   const { updates, unread, markRead, markAllRead, soundOn, setSoundOn } = useClientPulse();
   const openUpdate = useOpenUpdate();
@@ -222,7 +224,7 @@ export const TodayScreen: React.FC = () => {
 
   const hour = now.getHours();
   const greeting = hour < 12 ? "Good morning, Shyam" : hour < 17 ? "Good afternoon, Shyam" : "Good evening, Shyam";
-  const headline = (() => {
+  const headline = initialStudioDataPending ? "Your priorities at a glance." : (() => {
     const bits: string[] = [];
     if (unread) bits.push(`${unread} new client update${unread > 1 ? "s" : ""}`);
     else if (clientChanges) bits.push(`${clientChanges} client change${clientChanges > 1 ? "s" : ""} to do`);
@@ -259,14 +261,25 @@ export const TodayScreen: React.FC = () => {
             {headline}
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          <button type="button" className={planningAction} style={planningLinkStyle}
+            onClick={() => window.dispatchEvent(new Event("sos:palette-open"))} aria-label="Open command palette" aria-keyshortcuts="Meta+K Control+K">
+            <Search size={16} aria-hidden="true" /> Jump to…
+          </button>
           <button
             type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(brief.briefText);
-              pushToast("Morning brief copied", "info");
+            aria-label="Copy morning brief"
+            disabled={initialStudioDataPending}
+            onClick={async () => {
+              try {
+                if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+                await navigator.clipboard.writeText(brief.briefText);
+                pushToast("Morning brief copied", "info");
+              } catch {
+                pushToast("Could not copy the morning brief", "warn");
+              }
             }}
-            className="sos-pill-btn h-10 px-3.5 text-[12px] font-medium border inline-flex items-center gap-1.5"
+            className="sos-pill-btn min-h-11 px-3.5 text-[12px] font-medium border inline-flex items-center gap-1.5"
             style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }}
             title="Copy the 07:30 brief (confidential projects masked)"
           >
@@ -275,7 +288,7 @@ export const TodayScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setEveningShutdownOpen(true)}
-            className="sos-pill-btn inline-flex items-center gap-2 px-4 h-10"
+            className="sos-pill-btn inline-flex items-center gap-2 px-4 min-h-11"
             style={{ background: shutdownWindow ? "var(--sos-primary-fill)" : "var(--sos-ink)", color: shutdownWindow ? "#FFFFFF" : "var(--sos-ink-text)" }}
           >
             <Moon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
@@ -290,11 +303,10 @@ export const TodayScreen: React.FC = () => {
             <strong style={{ color: "var(--sos-text-1)" }}>Billing attention</strong>
             {" · "}{[finance.overdue ? finance.overdue + " overdue " + (finance.overdue === 1 ? "invoice" : "invoices") : "", finance.toConfirm ? finance.toConfirm + " " + (finance.toConfirm === 1 ? "payment" : "payments") + " to confirm" : ""].filter(Boolean).join(" · ")}
           </p>
-          <button type="button" className="min-h-11 px-2 text-sm font-semibold" style={{ color: "var(--sos-primary)" }} onClick={() => setRoute("invoices")}>Review invoices</button>
+          <PlanningLink route="invoices">Review invoices</PlanningLink>
         </div>
       )}
-      <AIBriefCard />
-      <TodayActivity />
+
 
       {/* 1. Client updates — only when something new arrived */}
       <AnimatePresence initial={false}>
@@ -320,10 +332,10 @@ export const TodayScreen: React.FC = () => {
                 <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-[#B42318] text-white sos-pulse-badge">{unreadUpdates.length} new</span>
               </div>
               <div className="flex items-center gap-1">
-                <button type="button" onClick={() => setSoundOn(!soundOn)} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-3)" }} aria-label={soundOn ? "Mute the update chime" : "Turn the update chime on"} title={soundOn ? "Chime on" : "Chime off"}>
+                <button type="button" onClick={() => setSoundOn(!soundOn)} className="size-11 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-3)" }} aria-label={soundOn ? "Mute the update chime" : "Turn the update chime on"} title={soundOn ? "Chime on" : "Chime off"}>
                   {soundOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
                 </button>
-                <button type="button" onClick={markAllRead} className="sos-pill-btn h-9 px-3 text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
+                <button type="button" onClick={markAllRead} className="sos-pill-btn min-h-11 px-3 text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
                   Mark all seen
                 </button>
               </div>
@@ -409,7 +421,12 @@ export const TodayScreen: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <div className="prism-today-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {initialStudioDataPending ? (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-8"><PlanningRowsSkeleton label="today’s priorities" rows={5} /></div>
+          <div className="lg:col-span-4" aria-hidden="true"><PlanningRowsSkeleton label="deadlines" rows={3} /></div>
+        </div>
+      ) : <div className="prism-today-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Main column */}
         <div className="lg:col-span-8 space-y-5">
           {/* 2. Now */}
@@ -420,7 +437,7 @@ export const TodayScreen: React.FC = () => {
                 <span className="px-2.5 py-0.5 rounded-full text-[12px] font-semibold sos-tabular" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
                   {nowTasks.length} / {settings.wip_limit}
                 </span>
-                <button type="button" onClick={() => setQuickAddOpen(true)} className="sos-pill-btn inline-flex items-center gap-1.5 px-3.5 h-9 text-[13px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>
+                <button type="button" onClick={() => setQuickAddOpen(true)} className="sos-pill-btn inline-flex items-center gap-1.5 px-3.5 min-h-11 text-[13px] font-semibold text-[var(--sos-on-primary)]" style={{ background: "var(--sos-primary-fill)" }}>
                   <Plus className="w-4 h-4" /> Add
                 </button>
               </div>
@@ -447,13 +464,13 @@ export const TodayScreen: React.FC = () => {
                     <span className="text-[13px] truncate flex-1 min-w-0" style={{ color: "var(--sos-text-2)" }}>
                       {timerTask ? `${timerTask.key} · ${timerTask.title}` : "Focus"}
                     </span>
-                    <button type="button" onClick={toggleTimer} className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: "var(--sos-green)" }} aria-label={timerRunning ? "Pause" : "Resume"}>
+                    <button type="button" onClick={toggleTimer} className="size-11 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: "var(--sos-green)" }} aria-label={timerRunning ? "Pause" : "Resume"}>
                       {timerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
                     </button>
-                    <button type="button" onClick={resetTimer} className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Reset timer">
+                    <button type="button" onClick={resetTimer} className="size-11 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Reset timer">
                       <RotateCcw className="w-4 h-4" />
                     </button>
-                    <button type="button" onClick={stopTimer} className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Stop and log time">
+                    <button type="button" onClick={stopTimer} className="size-11 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Stop and log time">
                       <Square className="w-4 h-4" />
                     </button>
                   </div>
@@ -462,9 +479,10 @@ export const TodayScreen: React.FC = () => {
             </AnimatePresence>
 
             {nowTasks.length === 0 ? (
-              <div className="sos-tile p-5 text-center text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-                Now is clear. Pull something from <strong>Up next</strong> below.
-              </div>
+              <PlanningEmpty compact title="Nothing in focus yet"
+                hint={queue.length ? "Pick a task from Up next to start your focus list." : "Choose an open task or add one when you’re ready."}
+                action={queue.length ? undefined : <PlanningLink route="table">Browse tasks</PlanningLink>}
+              />
             ) : (
               <div className="space-y-2.5">
                 <AnimatePresence initial={false}>
@@ -526,9 +544,10 @@ export const TodayScreen: React.FC = () => {
           {/* 3. Up next — one ranked queue */}
           <Card title="Up next" right={<Count n={queue.length} tone={clientChanges ? "red" : "plain"} />}>
             {queue.length === 0 ? (
-              <p className="text-[14px]" style={{ color: "var(--sos-text-3)" }}>
-                Nothing urgent, overdue or owed. A good moment for deep work.
-              </p>
+              <PlanningEmpty compact title="No urgent work in the queue"
+                hint="You’re caught up on what needs attention today."
+                action={nowTasks.length ? <PlanningLink route="table">View all tasks</PlanningLink> : undefined}
+              />
             ) : (
               <div className="space-y-1.5">
                 <AnimatePresence initial={false}>
@@ -575,7 +594,7 @@ export const TodayScreen: React.FC = () => {
                   })}
                 </AnimatePresence>
                 {queue.length > 7 && (
-                  <button type="button" onClick={() => setShowAll((v) => !v)} className="text-[13px] font-medium pt-1" style={{ color: "var(--sos-primary)" }}>
+                  <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-11 text-[13px] font-medium" style={{ color: "var(--sos-primary)" }}>
                     {showAll ? "Show less" : `Show all ${queue.length}`}
                   </button>
                 )}
@@ -588,7 +607,7 @@ export const TodayScreen: React.FC = () => {
         <div className="lg:col-span-4 space-y-5">
           <Card title="Deadlines" right={<Count n={deadlines.length} />}>
             <div className="space-y-1.5">
-              {deadlines.length === 0 && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No hard deadlines set.</p>}
+              {deadlines.length === 0 && <PlanningEmpty compact title="No hard deadlines" hint="Add a deadline from a project when a delivery date is confirmed." action={<PlanningLink route="projects">Browse projects</PlanningLink>} />}
               {deadlines.map(({ project, daysLeft }) => {
                 const color = project.health === "late" || daysLeft < 0 ? "#B42318" : project.health === "at_risk" || daysLeft <= 3 ? "#9A4A00" : "#17663F";
                 return (
@@ -656,9 +675,13 @@ export const TodayScreen: React.FC = () => {
             )}
           </Card>
         </div>
-      </div>
+      </div>}
 
-      <TeamLoadCard compact />
+      {!initialStudioDataPending && <>
+        <AIBriefCard />
+        <TodayActivity />
+        <TeamLoadCard compact />
+      </>}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SegToggle } from "../../review/SegToggle";
 import { AnimatePresence, motion } from "motion/react";
 import { SwipeRow } from "../motion";
@@ -34,10 +34,11 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
   if (pGates.some((g) => g.status === "revising")) return { label: "Revising", bg: "var(--sos-primary-fill)", fg: "var(--sos-on-primary)" };
   return { label: "In production", bg: "rgba(15,17,21,0.75)", fg: "#FFFFFF" };
 }
+import { PlanningEmpty, PlanningLink, PlanningRowsSkeleton, planningAction, planningLinkStyle } from "../components/PlanningStates";
 import { ViewSwitcher } from "../components/ViewSwitcher";
 import { fmtMoneyRaw as fmtMoney } from "../components/Money";
 import { format, parseISO } from "date-fns";
-import { Lock, Plus } from "lucide-react";
+import { ChevronDown, Lock, Plus } from "lucide-react";
 import { FeedbackBadge, useClientFeedback } from "../components/ClientFeedbackContext";
 import { useStudioOS } from "../StudioOSContext";
 import { HealthPill } from "../components/StatusChip";
@@ -54,7 +55,7 @@ const fmtProjectDate = (d?: string | null) => {
 };
 
 export const ProjectsScreen: React.FC = () => {
-  const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast, viewer, isOwner, supabaseSyncStatus } = useStudioOS();
+  const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast, viewer, isOwner, supabaseSyncStatus, initialStudioDataPending } = useStudioOS();
   const feedback = useClientFeedback();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const toggleSel = (id: string) =>
@@ -128,6 +129,7 @@ export const ProjectsScreen: React.FC = () => {
   const [projectQuery, setProjectQuery] = useState("");
   const [clientFilter, setClientFilter] = useState<string>("");
   const [focusIdx, setFocusIdx] = useState(-1);
+  const shortcutsRef = useRef<HTMLDivElement>(null);
   const [sheetFor, setSheetFor] = useState<string[] | null>(null);
   type SavedView = { id: string; name: string; filter: string; client: string; mode: "list" | "cards" };
   const [views, setViews] = useState<SavedView[]>(() => {
@@ -169,12 +171,23 @@ export const ProjectsScreen: React.FC = () => {
     });
   }, [projects, filter, clientFilter, gates, projectQuery, clients, feedback.unreadByProject]);
 
-  // Keyboard: J/K or ↓/↑ move · X select · D done · S status · Enter open · Esc clear.
+  const changeScope = (nextFilter: PFilter, nextClient = clientFilter) => {
+    setFilter(nextFilter);
+    setClientFilter(nextClient);
+    setSelected(new Set());
+    setFocusIdx(-1);
+  };
+  const resetFilters = (nextFilter: PFilter = "active") => {
+    setProjectQuery("");
+    changeScope(nextFilter, "");
+  };
+
+  // Scope shortcuts to the list, not to page controls or the command palette.
   useEffect(() => {
     if (mode !== "list") return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return;
+      if (e.defaultPrevented || sheetFor || !shortcutsRef.current?.contains(t) || e.metaKey || e.ctrlKey || e.altKey || t.closest("input,textarea,select,button,a,[contenteditable=true]")) return;
       const k = e.key.toLowerCase();
       const cur = filtered[focusIdx];
       if (k === "j" || e.key === "ArrowDown") {
@@ -201,7 +214,7 @@ export const ProjectsScreen: React.FC = () => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, filtered, focusIdx, selected]);
+  }, [mode, filtered, focusIdx, selected, sheetFor]);
   useEffect(() => {
     if (focusIdx >= 0) document.getElementById(`sos-prow-${filtered[focusIdx]?.id}`)?.scrollIntoView({ block: "nearest" });
   }, [focusIdx, filtered]);
@@ -214,7 +227,7 @@ export const ProjectsScreen: React.FC = () => {
             Projects
           </h1>
           <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-            Every production with live forecast date, health status, and current gate.
+            Track delivery dates, approval stages, and project status.
           </p>
         </div>
 
@@ -224,7 +237,7 @@ export const ProjectsScreen: React.FC = () => {
         <button
           type="button"
           onClick={() => setNewProjectOpen(true)}
-          className="sos-pill-btn inline-flex items-center gap-1.5 px-5 h-11 text-[14px] font-semibold text-white"
+          className="sos-pill-btn inline-flex items-center gap-1.5 px-5 h-11 text-[14px] font-semibold text-[var(--sos-on-primary)]"
           style={{ background: "var(--sos-primary-fill)" }}
         >
           <Plus className="w-4 h-4" /> New Project
@@ -234,16 +247,19 @@ export const ProjectsScreen: React.FC = () => {
 
       {/* Filter Tabs + client filter + view mode */}
       <div data-prism-project-toolbar className="flex flex-wrap items-center gap-2">
-      <div className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
-        <span className="text-[11px] font-bold uppercase tracking-wider shrink-0 mr-1" style={{ color: "var(--sos-text-3)" }}>Views</span>
+      <details className="group w-full order-last">
+        <summary className="flex min-h-11 w-fit list-none cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-semibold" style={{ color: "var(--sos-text-2)" }}>
+          Saved views{views.length ? ` (${views.length})` : ""} <ChevronDown aria-hidden="true" size={16} className="group-open:rotate-180" />
+        </summary>
+        <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
         {views.map((v) => {
           const on = v.filter === filter && v.client === clientFilter && v.mode === mode;
           return (
-            <span key={v.id} className="group shrink-0 inline-flex items-center h-8 rounded-full border text-[12px] font-semibold overflow-hidden" style={on ? { background: "var(--sos-violet-soft)", color: "var(--sos-primary)", borderColor: "transparent" } : { background: "var(--sos-surface)", color: "var(--sos-text-2)", borderColor: "var(--sos-border)" }}>
-              <button type="button" onClick={() => { setFilter(v.filter as PFilter); setClientFilter(v.client); setMode(v.mode); }} className="pl-3 pr-2 h-full">
+            <span key={v.id} className="group shrink-0 inline-flex items-center h-11 rounded-full border text-[12px] font-semibold" style={on ? { background: "var(--sos-violet-soft)", color: "var(--sos-primary)", borderColor: "transparent" } : { background: "var(--sos-surface)", color: "var(--sos-text-2)", borderColor: "var(--sos-border)" }}>
+              <button type="button" aria-pressed={on} onClick={() => { changeScope(v.filter as PFilter, v.client); setMode(v.mode); }} className="pl-3 pr-2 h-full">
                 ★ {v.name}
               </button>
-              <button type="button" onClick={() => persistViews(views.filter((x) => x.id !== v.id))} className="pr-2.5 pl-0.5 h-full opacity-50 hover:opacity-100" aria-label={`Delete view ${v.name}`}>×</button>
+              <button type="button" onClick={() => persistViews(views.filter((x) => x.id !== v.id))} className="min-w-11 h-full rounded-full hover:opacity-80" aria-label={`Delete view ${v.name}`}>×</button>
             </span>
           );
         })}
@@ -254,13 +270,14 @@ export const ProjectsScreen: React.FC = () => {
             const name = await askPrompt("Name this view", [cl, filter !== "all" ? filter.replace("risk", "at risk").replace("waiting", "waiting on client") : ""].filter(Boolean).join(" · ") || "My view");
             if (name?.trim()) persistViews([...views, { id: String(Date.now()), name: name.trim().slice(0, 40), filter, client: clientFilter, mode }]);
           }}
-          className="shrink-0 h-8 px-3 rounded-full border border-dashed text-[12px] font-semibold"
+          className="shrink-0 h-11 px-3 rounded-full border border-dashed text-[12px] font-semibold"
           style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}
         >
           + Save current view
         </button>
-      </div>
-      <div className="w-full flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5">
+        </div>
+      </details>
+      <div role="group" aria-label="Filter projects by status" className="w-full flex gap-1.5 overflow-x-auto -mx-1 p-1">
         {(
           [
             { id: "active", label: "Active", tone: "var(--sos-primary)" },
@@ -281,26 +298,27 @@ export const ProjectsScreen: React.FC = () => {
             <button
               key={t.id}
               type="button"
-              onClick={() => setFilter(t.id)}
-              className="relative shrink-0 h-9 pl-3 pr-2 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border transition-colors"
+              onClick={() => changeScope(t.id)}
+              aria-pressed={on}
+              className="relative shrink-0 h-11 pl-3 pr-2 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border transition-colors"
               style={on ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)", borderColor: "var(--sos-ink)" } : { background: "var(--sos-surface)", color: "var(--sos-text-2)", borderColor: "var(--sos-border)" }}
             >
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.tone }} />
               {t.label}
-              <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center sos-tabular" style={{ background: on ? "rgba(255,255,255,0.18)" : "var(--sos-surface-2)" }}>{count}</span>
+              <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center sos-tabular" style={{ background: on ? "rgba(255,255,255,0.18)" : "var(--sos-surface-2)" }}>{initialStudioDataPending ? "–" : count}</span>
             </button>
           );
         })}
       </div>
         <div className="workspace-filter flex-[1_1_22rem] min-w-0">
           <input className="max-w-full" aria-label="Search projects by title, code or client" placeholder="Title, code, or client" value={projectQuery} onChange={e=>{setProjectQuery(e.target.value);setSelected(new Set());setFocusIdx(-1);}}/>
-          <output aria-live="polite">{filtered.length} projects</output>
-          {(projectQuery || clientFilter || filter !== "active") && <button type="button" onClick={()=>{setProjectQuery("");setClientFilter("");setFilter("active");setSelected(new Set());setFocusIdx(-1);}}>Reset filters</button>}
+          <output aria-live="polite">{initialStudioDataPending ? "Loading projects…" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}</output>
+          {(projectQuery || clientFilter || filter !== "active") && <button type="button" onClick={() => resetFilters()}>Reset filters</button>}
         </div>
         <ThemedSelect
           value={clientFilter}
-          onChange={(e) => setClientFilter(e.target.value)}
-          className="h-10 pl-3.5 pr-8 rounded-full border text-[13px] font-semibold max-w-[220px]"
+          onChange={(e) => changeScope(filter, e.target.value)}
+          className="h-11 pl-3.5 pr-8 rounded-full border text-[13px] font-semibold max-w-[220px]"
           style={{ background: clientFilter ? "var(--sos-violet-soft)" : "var(--sos-surface)", borderColor: "var(--sos-border)", color: clientFilter ? "var(--sos-primary)" : "var(--sos-text-2)" }}
           aria-label="Filter by client"
         >
@@ -319,12 +337,19 @@ export const ProjectsScreen: React.FC = () => {
         </div>
       </div>
 
-      {mode === "list" && (
+      {initialStudioDataPending ? <PlanningRowsSkeleton label="projects" cards={mode === "cards"} /> : filtered.length === 0 && (
+        <PlanningEmpty
+          title={projects.length === 0 ? "No projects yet" : "No projects in this view"}
+          hint={projects.length === 0 ? "Create a project to start tracking production, tasks, and approvals." : "Try all projects, or change the search and filters."}
+          action={projects.length === 0
+            ? <button type="button" className={planningAction} style={planningLinkStyle} onClick={() => setNewProjectOpen(true)}><Plus size={16} /> Create a project</button>
+            : <button type="button" className={planningAction} style={planningLinkStyle} onClick={() => resetFilters("all")}>Show all projects</button>}
+        />
+      )}
+
+      {!initialStudioDataPending && mode === "list" && filtered.length > 0 && (
         <div key={`${filter}-${clientFilter}`} className="sos-card overflow-hidden">
-          {filtered.length === 0 ? (
-            <p className="p-8 text-center text-[13px]" style={{ color: "var(--sos-text-3)" }}>No projects here.</p>
-          ) : (
-            <div className="divide-y sos-rows" style={{ borderColor: "var(--sos-border)" }}>
+            <div ref={shortcutsRef} tabIndex={0} role="region" aria-label="Project list" aria-describedby="project-shortcut-help" className="divide-y sos-rows focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--sos-primary)]" style={{ borderColor: "var(--sos-border)" }}>
               {filtered.map((p, idx) => {
                 const client = clients.find((c) => c.id === p.client_id);
                 const pGates = gates.filter((g) => g.project_id === p.id);
@@ -343,11 +368,9 @@ export const ProjectsScreen: React.FC = () => {
                   >
                     <div
                       id={`sos-prow-${p.id}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openProject(p.id)}
-                      onMouseEnter={() => setFocusIdx(idx)}
-                      onKeyDown={(e) => e.key === "Enter" && openProject(p.id)}
+                      onClick={(e) => {
+                        if (!(e.target as HTMLElement).closest("a,button,input,select,label")) openProject(p.id);
+                      }}
                       style={{
                         ["--i" as any]: Math.min(idx, 14),
                         background: selected.has(p.id) ? "var(--sos-violet-soft)" : undefined,
@@ -368,7 +391,9 @@ export const ProjectsScreen: React.FC = () => {
                         {p.is_confidential && <Lock className="w-3 h-3 shrink-0" style={{ color: "var(--sos-primary)" }} />}
                       </span>
                       <span className="flex-1 min-w-[180px]">
-                        <span className="flex items-center gap-2 min-w-0"><span className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{p.title}</span><FeedbackBadge count={feedback.unreadByProject[p.id]?.total} /></span>
+                        <PlanningLink route="project_detail" projectId={p.id} className="inline-flex max-w-full min-h-11 items-center rounded-sm text-[14px] font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--sos-primary)]">
+                          <span className="truncate">{p.title}</span>
+                        </PlanningLink>
                         <span className="block text-[13px] truncate" style={{ color: "var(--sos-text-3)" }}>
                           {client?.name || "—"} · {current ? current.name : `${approved}/${pGates.length} stages`}
                         </span>
@@ -405,16 +430,15 @@ export const ProjectsScreen: React.FC = () => {
                 );
               })}
             </div>
-          )}
         </div>
       )}
 
-      {mode === "list" && filtered.length > 0 && (
-        <p className="hidden md:block text-[11px] -mt-2" style={{ color: "var(--sos-text-3)" }}>
+      {!initialStudioDataPending && mode === "list" && filtered.length > 0 && (
+        <p id="project-shortcut-help" className="hidden md:block text-[11px] -mt-2" style={{ color: "var(--sos-text-3)" }}>
           <kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>J</kbd>/<kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>K</kbd> move · <kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>X</kbd> select · <kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>D</kbd> done · <kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>S</kbd> status · <kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>⏎</kbd> open · <kbd className="px-1 rounded border" style={{ borderColor: "var(--sos-border)" }}>Esc</kbd> clear
         </p>
       )}
-      <p className="md:hidden text-[11px] -mt-2" style={{ color: "var(--sos-text-3)" }}>Swipe a project right to mark it done, left to change its status.</p>
+      {!initialStudioDataPending && mode === "list" && filtered.length > 0 && <p className="md:hidden text-[11px] -mt-2" style={{ color: "var(--sos-text-3)" }}>Swipe a project right to mark it done, left to change its status.</p>}
 
       <AnimatePresence>
         {sheetFor && (
@@ -485,7 +509,7 @@ export const ProjectsScreen: React.FC = () => {
       </AnimatePresence>
 
       {/* Poster Cards Grid */}
-      {mode === "cards" && <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 sos-stagger">
+      {!initialStudioDataPending && mode === "cards" && filtered.length > 0 && <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 sos-stagger">
         {filtered.map((p) => {
           const client = clients.find((c) => c.id === p.client_id);
           const pGates = gates.filter((g) => g.project_id === p.id);
