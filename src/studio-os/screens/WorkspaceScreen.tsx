@@ -138,6 +138,43 @@ const modelName = (id: string) => {
 };
 const settingsLine = (s: Record<string, any> = {}) =>
   [s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
+// Phone settings fit together; the row can scroll if fitting would make it illegible.
+function PhonePromptSpecs({ segments, tags }: { segments: string[]; tags: string[] }) {
+  const frame = React.useRef<HTMLDivElement>(null);
+  const line = React.useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const listId = React.useId();
+  const signature = JSON.stringify(segments);
+  React.useLayoutEffect(() => {
+    const box = frame.current;
+    const text = line.current;
+    if (!box || !text) return;
+    const fit = () => {
+      if (!box.clientWidth) return;
+      for (const size of [12, 11.5, 11, 10.5, 10]) {
+        text.style.setProperty("--phone-spec-size", size + "px");
+        if (text.getBoundingClientRect().width <= box.clientWidth) break;
+      }
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(box);
+    // Font swaps can affect width even if the viewport stays the same.
+    document.fonts?.addEventListener("loadingdone", fit);
+    fit();
+    return () => { watcher.disconnect(); document.fonts?.removeEventListener("loadingdone", fit); };
+  }, [signature]);
+  return (
+    <div className="sos-ws-phone-spec">
+      <div className="sos-ws-phone-spec-bar">
+        {segments.length > 0 && <div ref={frame} className="sos-ws-phone-spec-scroll" tabIndex={0} role="group" aria-label="Generation settings">
+          <div ref={line} className="sos-ws-phone-spec-line">{segments.map((segment, index) => <span key={index}>{segment}</span>)}</div>
+        </div>}
+        {tags.length > 0 && <button type="button" className="sos-ws-phone-spec-tags" aria-label={`${open ? "Hide" : "Show"} ${tags.length} tags`} aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>+{tags.length}</button>}
+      </div>
+      {tags.length > 0 && <div id={listId} className="sos-ws-phone-spec-tag-list" hidden={!open}>{tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>}
+    </div>
+  );
+}
 const claudeGenerate = (p: PromptRow) => {
   const m = modelById(p.settings?.model);
   const via = p.tool === "pixverse" ? "PixVerse" : "Higgsfield";
@@ -1601,6 +1638,7 @@ const PromptCard: React.FC<{
 
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
+      {(specSegs.length > 0 || tagList.length > 0) && <PhonePromptSpecs key={p.id} segments={specSegs.map((part) => part.replace(/^aspect (?=\d)/, ""))} tags={tagList} />}
       {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
