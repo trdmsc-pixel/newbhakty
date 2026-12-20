@@ -209,6 +209,7 @@ function fromClientRow(row: any, contacts: ClientContact[]): StudioClient {
     currency: row.currency || "INR",
     avg_approval_latency_days: Number(row.avg_approval_latency_days ?? 2),
     is_confidential: Boolean(row.is_confidential),
+    is_demo: Boolean(row.is_demo),
     notes: row.notes || undefined,
     color: row.color || "#5B3FE4",
     contacts,

@@ -556,3 +556,13 @@
     --sos-text-3: color-mix(in srgb, var(--sos-text-1) 78%, var(--sos-surface));
   }
 }
+
+/* ---------- Route skeleton (lazy screens): same rhythm as a page header + cards, so nothing jumps ---------- */
+.sos-route-skel .sos-skel-bar, .sos-route-skel .sos-skel-card {
+  display: block; border-radius: 12px;
+  background: linear-gradient(90deg, var(--sos-surface-2) 0%, color-mix(in srgb, var(--sos-surface-2) 55%, var(--sos-surface)) 50%, var(--sos-surface-2) 100%);
+  background-size: 200% 100%; animation: sos-skel-sweep 1.4s ease-in-out infinite;
+}
+.sos-route-skel .sos-skel-card { border-radius: 22px; border: 1px solid var(--sos-border); }
+@keyframes sos-skel-sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sos-route-skel .sos-skel-bar, .sos-route-skel .sos-skel-card { animation: none; } }

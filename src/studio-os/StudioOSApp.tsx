@@ -34,12 +34,13 @@ import {
   Menu,
   X,
   Palette,
+  Undo2,
 } from "lucide-react";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, TEXT_SIZES, type Contrast, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, TEXT_SIZES, type Contrast, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { AccountMenu } from "./components/AccountMenu";
 import { SignInShowcase } from "./components/SignInShowcase";
 import { TodayScreen } from "./screens/TodayScreen";
@@ -96,6 +97,7 @@ import "./theme-fx.css";
 import "./prism.css";
 import "./signal.css";
 import { AiPresence } from "./components/AiPresence";
+import { CommandPalette } from "./components/CommandPalette";
 
 import { isOwnerEmail } from "./studioAccess";
 
@@ -334,11 +336,7 @@ const StudioOSShell: React.FC<{
           target.tagName === "SELECT" ||
           target.isContentEditable);
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setQuickAddOpen(true);
-        return;
-      }
+      // Cmd/Ctrl+K is the command palette (CommandPalette listens for it); N still opens Quick Add.
       if (inInput) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -633,8 +631,10 @@ const StudioOSShell: React.FC<{
           <main id="sos-main-content" tabIndex={-1} data-prism-view={prism ? route : undefined} className={`sos-shell-main flex-1 min-w-0 w-full pb-24 md:pb-8 ${route === "client_feedback" ? "p-3 md:p-6 xl:px-7" : "p-4 md:p-7 xl:px-10"}`}>
             <Suspense
               fallback={
-                <div className="py-24 flex justify-center" aria-busy="true">
-                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "var(--sos-primary)" }} />
+                <div className="sos-route-skel space-y-5" aria-busy="true" aria-label="Loading">
+                  <div className="space-y-2"><i className="sos-skel-bar" style={{ width: 140, height: 12 }} /><i className="sos-skel-bar" style={{ width: "min(360px,70%)", height: 30 }} /></div>
+                  <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <i key={i} className="sos-skel-card" style={{ height: 120 }} />)}</div>
+                  <i className="sos-skel-card" style={{ height: 260 }} />
                 </div>
               }
             >
@@ -666,6 +666,18 @@ const StudioOSShell: React.FC<{
         </div>
       </div>
 
+      <CommandPalette
+        nav={[...visibleNav.map((n) => ({ id: n.id, label: n.label, icon: n.icon })), { id: "settings" as StudioRoute, label: "Settings", icon: <Settings className="w-[18px] h-[18px]" strokeWidth={1.75} /> }]}
+        actions={[
+          { id: "new-task", label: "New task", hint: "Quick add", keys: "N", icon: <Plus className="w-4 h-4" />, run: () => setQuickAddOpen(true) },
+          ...(isOwner ? [{ id: "new-project", label: "New project", icon: <FolderKanban className="w-4 h-4" />, run: () => setNewProjectOpen(true) }] : []),
+          { id: "search", label: "Search everything", hint: "Projects, tasks, clients", keys: "/", icon: <Search className="w-4 h-4" />, run: () => setTimeout(() => searchRef.current?.focus(), 30) },
+          { id: "copilot", label: "Open Studio Copilot", keys: "⌘J", icon: <SparklesNav className="w-4 h-4" />, run: () => window.dispatchEvent(new Event("sos:copilot-toggle")) },
+          ...(theme !== "signal" ? [{ id: "dark", label: darkMode ? "Switch to light mode" : "Switch to dark mode", icon: <Palette className="w-4 h-4" />, run: () => themeChange(toggleDarkMode, document.querySelector(".studio-os-root")) }] : []),
+          { id: "appearance", label: "Appearance settings", hint: "Theme, density, text size, contrast", icon: <Palette className="w-4 h-4" />, run: () => setRoute("settings") },
+          { id: "undo", label: "Undo last change", keys: "⌘Z", icon: <Undo2 className="w-4 h-4" />, run: () => undoLast() },
+        ]}
+      />
       {isOwner && (
         <Suspense fallback={null}>
           <StudioCopilot />

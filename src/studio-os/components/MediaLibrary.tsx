@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, Bookmark, BookmarkCheck, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Play, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, BookmarkCheck, Check, Columns2, Pause, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Play, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
@@ -94,6 +94,12 @@ export const ReviewVideo: React.FC<{ original: string; label: string; poster?: s
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       if (e.key === ",") { e.preventDefault(); step(-1); }
       if (e.key === ".") { e.preventDefault(); step(1); }
+      const el = v.current; if (!el || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "k") { e.preventDefault(); if (el.paused) void el.play(); else el.pause(); }
+      if (k === "j") { e.preventDefault(); el.currentTime = Math.max(0, el.currentTime - 2); }
+      if (k === "l") { e.preventDefault(); el.currentTime = Math.min(el.duration || 0, el.currentTime + 2); }
+      if (k === "m") { e.preventDefault(); el.muted = !el.muted; }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -110,7 +116,7 @@ export const ReviewVideo: React.FC<{ original: string; label: string; poster?: s
       </video>
       <div className="flex flex-wrap items-center justify-center gap-1 rounded-full px-1.5 py-1" style={{ background: "rgba(255,255,255,.08)" }} role="toolbar" aria-label="Review controls">
         <button type="button" className={btn} onClick={() => step(-1)} aria-label="Back one frame" title="Back one frame ( , )">‹ 1f</button>
-        <button type="button" className={btn} onClick={() => step(1)} aria-label="Forward one frame" title="Forward one frame ( . )">1f ›</button>
+        <button type="button" className={btn} onClick={() => step(1)} aria-label="Forward one frame" title="Forward one frame ( . ) · J/K/L back/play/forward · M mute">1f ›</button>
         <span className="w-px h-4 bg-white/15 mx-0.5" />
         {[0.5, 1, 1.5, 2].map((r) => <button key={r} type="button" className={btn} aria-pressed={rate === r} style={rate === r ? { background: "rgba(255,255,255,.2)", color: "#fff" } : undefined} onClick={() => setRate(r)} aria-label={`Speed ${r}×`}>{r}×</button>)}
         <span className="w-px h-4 bg-white/15 mx-0.5" />
@@ -365,8 +371,103 @@ function useResultMeasurement(it?: LibItem): ResultSpec | undefined {
   return url ? knownMeasurements.get(url) || (sample?.url === url ? sample.spec : undefined) : undefined;
 }
 
+/** A/B compare two results of one prompt. Images: drag the wipe. Videos: side by side, played, scrubbed and
+ *  frame-stepped together. B defaults to the locked reference, else the result before A. */
+const CompareResults: React.FC<{ items: LibItem[]; a: number; onClose: () => void }> = ({ items, a: a0, onClose }) => {
+  const refI = items.findIndex((x) => x.ref);
+  const [a, setA] = useState(a0);
+  const [b, setB] = useState(refI >= 0 && refI !== a0 ? refI : (a0 - 1 + items.length) % items.length);
+  const [wipe, setWipe] = useState(50);
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const va = React.useRef<HTMLVideoElement>(null), vb = React.useRef<HTMLVideoElement>(null);
+  const box = React.useRef<HTMLDivElement>(null);
+  const closeRef = React.useRef<HTMLButtonElement>(null);
+  const A = items[a], B = items[b];
+  const video = isVideoUrl(A.url, A.kind) || isVideoUrl(B.url, B.kind);
+  const src = (u: string) => studioVideoPreview(u)?.url || u;
+  const both = (fn: (v: HTMLVideoElement) => void) => { [va.current, vb.current].forEach((v) => v && fn(v)); };
+  const seek = (x: number) => { both((v) => { v.currentTime = Math.min(x, v.duration || x); }); setT(x); };
+  const toggle = () => { if (playing) { both((v) => v.pause()); setPlaying(false); } else { both((v) => { void v.play(); }); setPlaying(true); } };
+  const step = (d: number) => { both((v) => v.pause()); setPlaying(false); seek(Math.max(0, Math.min(dur, t + d / FPS))); };
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      if (video && (e.key === " " || e.key.toLowerCase() === "k")) { e.preventDefault(); toggle(); }
+      if (video && e.key === ",") { e.preventDefault(); step(-1); }
+      if (video && e.key === ".") { e.preventDefault(); step(1); }
+      if (!video && e.key === "ArrowLeft") setWipe((w) => Math.max(0, w - 5));
+      if (!video && e.key === "ArrowRight") setWipe((w) => Math.min(100, w + 5));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); prev?.focus?.(); };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep B in step with A while playing (drift > 1 frame is corrected).
+  const onTime = () => { const x = va.current?.currentTime || 0; setT(x); const y = vb.current; if (y && Math.abs(y.currentTime - x) > 1 / FPS && x < (y.duration || 0)) y.currentTime = x; };
+  const pick = (label: string, value: number, set: (n: number) => void) => (
+    <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-white/80">{label}
+      <select value={value} onChange={(e) => set(Number(e.target.value))} className="h-8 rounded-full px-2 text-[12px] bg-white/10 text-white border border-white/15">
+        {items.map((x, i) => <option key={i} value={i} style={{ color: "#111" }}>{`Result ${i + 1}${x.ref ? " · reference" : ""}${i === items.length - 1 ? " · latest" : ""}`}</option>)}
+      </select>
+    </label>
+  );
+  const btn = "h-8 px-3 rounded-full text-[12px] font-semibold text-white/85 hover:bg-white/15 inline-flex items-center gap-1.5";
+  return createPortal(
+    <motion.div role="dialog" aria-modal="true" aria-label="Compare results" className="fixed inset-0 z-[95] flex flex-col" style={{ background: "#07070b" }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <span className="text-[14px] font-semibold text-white mr-2">Compare</span>
+        {pick("A", a, setA)}{pick("B", b, setB)}
+        <button type="button" className={btn} onClick={() => { setA(b); setB(a); }}>Swap</button>
+        <span className="flex-1" />
+        <button ref={closeRef} type="button" className={btn} onClick={onClose} aria-label="Close compare"><X className="w-4 h-4" /> Close</button>
+      </div>
+      <div className="flex-1 min-h-0 px-4 pb-3 flex items-center justify-center">
+        {video ? (
+          <div className="w-full h-full grid gap-3 grid-cols-1 md:grid-cols-2 items-center">
+            {[{ it: A, r: va, tag: "A" }, { it: B, r: vb, tag: "B" }].map(({ it, r, tag }) => (
+              <figure key={tag + it.url} className="relative min-h-0 h-full flex items-center justify-center">
+                <video ref={r} src={src(it.url)} muted playsInline preload="metadata" className="max-w-full max-h-full rounded-xl bg-black object-contain"
+                  onLoadedMetadata={(e) => { if (tag === "A") setDur(e.currentTarget.duration || 0); }} onTimeUpdate={tag === "A" ? onTime : undefined}
+                  onEnded={() => { if (tag === "A") setPlaying(false); }} />
+                <figcaption className="absolute top-2 left-2 px-2 h-6 rounded-full inline-flex items-center text-[11.5px] font-bold text-white" style={{ background: "rgba(0,0,0,.6)" }}>{tag} · Result {(tag === "A" ? a : b) + 1}</figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <div ref={box} className="relative max-w-full max-h-full select-none touch-none cursor-ew-resize"
+            onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); const r = e.currentTarget.getBoundingClientRect(); setWipe(Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100))); }}
+            onPointerMove={(e) => { if (!(e.buttons & 1)) return; const r = e.currentTarget.getBoundingClientRect(); setWipe(Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100))); }}>
+            <img src={B.url} alt={`Result ${b + 1}`} draggable={false} className="block max-w-[92vw] max-h-[78vh] object-contain rounded-xl" />
+            <img src={A.url} alt={`Result ${a + 1}`} draggable={false} className="absolute inset-0 w-full h-full object-contain rounded-xl" style={{ clipPath: `inset(0 ${100 - wipe}% 0 0)` }} />
+            <span aria-hidden className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_0_1px_rgba(0,0,0,.4)]" style={{ left: `${wipe}%`, transform: "translateX(-50%)" }} />
+            <span role="slider" tabIndex={0} aria-label="Wipe position" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(wipe)}
+              className="absolute top-1/2 w-9 h-9 rounded-full bg-white text-black flex items-center justify-center shadow-lg" style={{ left: `${wipe}%`, transform: "translate(-50%,-50%)" }}><Columns2 className="w-4 h-4" /></span>
+            <span className="absolute top-2 left-2 px-2 h-6 rounded-full inline-flex items-center text-[11.5px] font-bold text-white" style={{ background: "rgba(0,0,0,.6)" }}>A · Result {a + 1}</span>
+            <span className="absolute top-2 right-2 px-2 h-6 rounded-full inline-flex items-center text-[11.5px] font-bold text-white" style={{ background: "rgba(0,0,0,.6)" }}>B · Result {b + 1}</span>
+          </div>
+        )}
+      </div>
+      {video && (
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-4" role="toolbar" aria-label="Compare controls">
+          <button type="button" className={btn} onClick={toggle} aria-label={playing ? "Pause both" : "Play both"}>{playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}{playing ? "Pause" : "Play"}</button>
+          <button type="button" className={btn} onClick={() => step(-1)} aria-label="Back one frame">‹ 1f</button>
+          <button type="button" className={btn} onClick={() => step(1)} aria-label="Forward one frame">1f ›</button>
+          <input type="range" min={0} max={dur || 0} step={1 / FPS} value={t} onChange={(e) => seek(Number(e.target.value))} aria-label="Scrub both" className="flex-1 min-w-[160px] accent-white" />
+          <span className="text-[12px] text-white/75 sos-tabular">{t.toFixed(2)}s / {dur.toFixed(2)}s</span>
+        </div>
+      )}
+    </motion.div>,
+    document.body,
+  );
+};
+
 export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void; initialIndex?: number | null }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow, initialIndex }) => {
   const [open, setOpen] = useState<number | null>(null);
+  const [compare, setCompare] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   // Real width/height of each result (from its poster or image), so the stage matches the footage, not the prompt setting.
   const [dims, setDims] = useState<Record<string, number>>({});
@@ -416,6 +517,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
               <span className="sos-ws-stage-tools">
                 <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
                 <IconBtn label="Download" onClick={async () => { setBusy(true); await downloadMedia(it.url, fileName(it, `${it.promptCode}-${it.index + 1}`), it.original_drive_url); setBusy(false); }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}</IconBtn>
+                {n > 1 && <IconBtn label="Compare A/B" onClick={() => setCompare(last)}><Columns2 className="w-4 h-4" /></IconBtn>}
                 <IconBtn label="View" onClick={() => setOpen(last)}><Maximize2 className="w-4 h-4" /></IconBtn>
               </span>
             </div>
@@ -438,6 +540,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
         )}
 
         <AnimatePresence>{open != null && <MediaLightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} onUpdate={onUpdate} onRemove={(x) => { onRemove(x); setOpen(null); }} />}</AnimatePresence>
+        <AnimatePresence>{compare != null && <CompareResults items={items} a={compare} onClose={() => setCompare(null)} />}</AnimatePresence>
       </div>
     );
   }
