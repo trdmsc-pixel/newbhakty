@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Check, Search, X } from "lucide-react";
 import type { LibAsset } from "../mediaDuplicate";
 import { groupMedia, matchesMedia, mediaIdentity, type AssetGroup } from "../mediaCatalogue";
@@ -28,11 +27,11 @@ export const LibraryPicker: React.FC<{
     return () => { node.close(); prior?.focus(); };
   }, []);
   const list = useMemo(() => groupMedia(assets.filter((a) => kind === "all" || a.type === kind)).filter((group) => matchesMedia(group, q.trim().toLowerCase())), [assets, kind, q]);
-  const host = typeof document !== "undefined" ? document.querySelector(".tcs-admin") || document.body : null;
-  if (!host) return null;
-  return createPortal(<dialog ref={modal} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}
+  return <dialog ref={modal} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-    className="m-auto p-0 w-[min(calc(100%-2rem),850px)] max-h-[90dvh] overflow-auto rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] text-[var(--a-text)] backdrop:bg-black/55">
+    onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
+    style={{ width: "min(calc(100% - 2rem), 850px)" }}
+    className="m-auto p-0 max-h-[90dvh] overflow-auto rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] text-[var(--a-text)] backdrop:bg-black/55">
     <div className="p-4">
       <div className="flex flex-wrap gap-2 items-center justify-between mb-2">
         <h3 className="text-base font-semibold" id={titleId}>Choose from media library</h3>
@@ -51,5 +50,5 @@ export const LibraryPicker: React.FC<{
         </button>;
       }} />}
     </div>
-  </dialog>, host);
+  </dialog>;
 };
