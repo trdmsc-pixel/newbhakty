@@ -197,7 +197,7 @@ export const CopyTextButton: React.FC<{ text: string; className?: string; label?
  * contains horizontal overscroll (no page shift / browser back), and shows fades plus a "+N" button while items are
  * offscreen. Taps on items still work: browsers don't fire click after a scroll gesture.
  */
-export const HScrollRow: React.FC<{ count: number; children: React.ReactNode }> = ({ count, children }) => {
+export const HScrollRow: React.FC<{ count: number; children: React.ReactNode; compact?: boolean }> = ({ count, children, compact = false }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ l: false, r: false, hidden: 0 });
   const update = useCallback(() => {
@@ -207,7 +207,7 @@ export const HScrollRow: React.FC<{ count: number; children: React.ReactNode }> 
     const box = el.getBoundingClientRect();
     let hidden = 0;
     for (const c of Array.from(el.children) as HTMLElement[]) { const r = c.getBoundingClientRect(); if (r.right > box.right + 2) hidden++; }
-    setEdge({ l: el.scrollLeft > 4, r: right < el.scrollWidth - 4, hidden });
+    setEdge((old) => { const l = el.scrollLeft > 4, r = right < el.scrollWidth - 4; return old.l === l && old.r === r && old.hidden === hidden ? old : { l, r, hidden }; });
   }, []);
   useLayoutEffect(() => { update(); }, [count, update]);
   useEffect(() => {
@@ -218,14 +218,15 @@ export const HScrollRow: React.FC<{ count: number; children: React.ReactNode }> 
   }, [update]);
   const nudge = (d: 1 | -1) => ref.current?.scrollBy({ left: d * Math.max(140, ref.current.clientWidth * 0.8), behavior: "smooth" });
   return (
-    <div className="relative min-w-0 max-w-full">
-      <motion.div ref={ref} layoutScroll data-no-swipe onScroll={update}
+    <div className={compact ? "sos-ws-ref-scroll" : "relative min-w-0 max-w-full"}>
+      <motion.div ref={ref} layoutScroll data-no-swipe tabIndex={compact ? 0 : undefined} role={compact ? "region" : undefined} aria-label={compact ? "Attached references" : undefined} onScroll={update}
         className="flex gap-2 overflow-x-auto pb-1 sos-scroll-thin"
         style={{ overscrollBehaviorX: "contain", touchAction: "pan-x pan-y", scrollSnapType: "x proximity", WebkitOverflowScrolling: "touch" } as React.CSSProperties}>
         {children}
       </motion.div>
-      {edge.l && <span aria-hidden className="pointer-events-none absolute left-0 top-0 bottom-1 w-6" style={{ background: "linear-gradient(90deg, var(--sos-surface), transparent)" }} />}
-      {edge.r && (
+      {!compact && edge.l && <span aria-hidden className="pointer-events-none absolute left-0 top-0 bottom-1 w-6" style={{ background: "linear-gradient(90deg, var(--sos-surface), transparent)" }} />}
+      {compact && (edge.r || edge.l) && <button type="button" onClick={() => nudge(edge.r ? 1 : -1)} className="sos-ws-ref-more" aria-label={edge.r ? `Show next references, ${edge.hidden} more` : "Show previous references"}>{edge.r ? `+${edge.hidden || 1}` : "‹"}</button>}
+      {!compact && edge.r && (
         <>
           <span aria-hidden className="pointer-events-none absolute right-0 top-0 bottom-1 w-12" style={{ background: "linear-gradient(270deg, var(--sos-surface), transparent)" }} />
           <button type="button" onClick={() => nudge(1)} className="absolute right-1 top-1/2 -translate-y-1/2 h-7 min-w-7 px-2 rounded-full text-[11px] font-bold sos-tabular shadow"
@@ -401,22 +402,14 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
-const compactReferenceQuery = "(max-width: 767px)";
-const subscribeCompactReferences = (listener: () => void) => {
-  const query = window.matchMedia(compactReferenceQuery);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-};
-const readCompactReferences = () => typeof window !== "undefined" && window.matchMedia(compactReferenceQuery).matches;
-
 /** Larger preview of a reference while hovered: real shape, full name, kept on screen, never blocks the pointer. */
-const RefPeek: React.FC<{ r: PromptRef; rect: DOMRect }> = ({ r, rect }) => {
+const RefPeek: React.FC<{ r: PromptRef; rect: DOMRect; hold: () => void; dismiss: () => void }> = ({ r, rect, hold, dismiss }) => {
   const W = 220, gap = 10;
   const left = Math.max(8, Math.min(window.innerWidth - W - 8, rect.left + rect.width / 2 - W / 2));
   const above = rect.top > 260;
   const host = (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
   return createPortal(
-    <div className="sos-ref-peek" role="tooltip" style={{ left, width: W, ...(above ? { bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap }) }}>
+    <div className="sos-ref-peek" aria-hidden="true" onMouseEnter={hold} onMouseLeave={dismiss} style={{ left, width: W, ...(above ? { bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap }) }}>
       <div className="sos-ref-peek-media">
         {r.url && r.type === "image" ? <img src={r.url} alt="" /> : r.url && r.type === "video" ? <VideoPoster src={r.url} thumb={studioVideoPreview(r.url)?.poster} fit="contain" /> : <span className="grid place-items-center w-full h-full" style={{ color: TYPE_META[r.type].fg }}>{TYPE_META[r.type].icon}</span>}
       </div>
@@ -425,20 +418,45 @@ const RefPeek: React.FC<{ r: PromptRef; rect: DOMRect }> = ({ r, rect }) => {
 };
 
 const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
-  // Hover a reference card (mouse) for a larger preview with its full name; the strip itself stays compact.
   const [peek, setPeek] = useState<{ r: PromptRef; rect: DOMRect } | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const peekOn = (r: PromptRef, el: HTMLElement) => { if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return; if (peekTimer.current) clearTimeout(peekTimer.current); peekTimer.current = setTimeout(() => setPeek({ r, rect: el.getBoundingClientRect() }), 220); };
-  const peekOff = () => { if (peekTimer.current) clearTimeout(peekTimer.current); setPeek(null); };
-  useEffect(() => () => { if (peekTimer.current) clearTimeout(peekTimer.current); }, []);
+  const refDialog = useRef<HTMLDialogElement>(null);
+  const [detail, setDetail] = useState<{ ref: PromptRef; rolesOnly: boolean } | null>(null);
+  const [chooseType, setChooseType] = useState(false);
+  const addMenuId = React.useId();
+  const holdPeek = () => { if (peekTimer.current) clearTimeout(peekTimer.current); };
+  const peekOff = () => { holdPeek(); setPeek(null); };
+  const leavePeek = () => { holdPeek(); peekTimer.current = setTimeout(() => setPeek(null), 150); };
+  const peekOn = (r: PromptRef, el: HTMLElement, delay = 240) => {
+    holdPeek();
+    setPeek(null);
+    peekTimer.current = setTimeout(() => {
+      if (el.isConnected) setPeek({ r, rect: el.getBoundingClientRect() });
+    }, delay);
+  };
+  useEffect(() => {
+    const clear = () => { if (peekTimer.current) clearTimeout(peekTimer.current); setPeek(null); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") clear(); };
+    if (!compact) return;
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", clear);
+    window.addEventListener("scroll", clear, true);
+    return () => {
+      if (peekTimer.current) clearTimeout(peekTimer.current);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", clear);
+      window.removeEventListener("scroll", clear, true);
+    };
+  }, [compact]);
+  const detailTitle = React.useId();
+  const openDetail = (r: PromptRef, rolesOnly = false) => {
+    peekOff();
+    setDetail({ ref: r, rolesOnly });
+    refDialog.current?.showModal();
+  };
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [adding, setAdding] = useState<RefType | null>(null);
-  const [referencesOpen, setReferencesOpen] = useState(false);
-  const referencesId = React.useId();
-  const phone = React.useSyncExternalStore(subscribeCompactReferences, readCompactReferences, () => false);
-  // The strip is compact enough to sit inline on phones too (one row beside the pills), so it no longer folds away.
-  const collapseOnPhone = false && compact && phone;
 
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -447,6 +465,24 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
   const u = refUsage(refs, model);
   const editable = Boolean(onChange);
   const isUrl = /^https:\/\/\S+$/.test(link.trim());
+  const density = refs.length >= 10 ? "micro" : refs.length >= 7 ? "dense" : "standard";
+  const roles = [["image_references", "R", "Reference image"], ["start_image", "F", "First frame"], ["end_image", "L", "Last frame"]] as const;
+  const setRole = (key: string, role: (typeof roles)[number][0]) => onChange?.(refs.map((x) =>
+    x.key === key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x));
+  const detailRef = detail && refs.find((r) => r.key === detail.ref.key);
+  const frameOptions = (r: PromptRef) => r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false;
+  const roleKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const dir = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
+    if (!dir || !editable) return;
+    const radios = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]"));
+    const index = radios.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = radios[(index + dir + radios.length) % radios.length];
+    next.focus();
+    next.click();
+  };
 
   const add = () => {
     if (!adding || !link.trim()) return;
@@ -454,14 +490,13 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
     if (isUrl) r.url = link.trim(); else r.media_id = link.trim();
     if (adding === "image") r.role = "image_references";
     onChange?.([...refs, r]);
-    if (collapseOnPhone) setReferencesOpen(true);
     setLink(""); setLabel(""); setAdding(null);
   };
 
   return (
-    <div className={compact ? "sos-ws-ref-preview space-y-1.5" : "space-y-2.5"}>
+    <div className={compact ? "sos-ws-ref-preview" : "space-y-2.5"} data-density={compact ? density : undefined}>
       <div className={`flex flex-wrap items-center gap-2 ${compact ? "sos-ws-ref-toolbar" : ""}`}>
-        {(["image", "video", "audio"] as RefType[]).map((t) => {
+        {!compact && (["image", "video", "audio"] as RefType[]).map((t) => {
           const lim = model.limits[t];
           if (lim === 0 && !u.count[t]) return null;
           const over = u.count[t] > lim;
@@ -484,10 +519,22 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
         <span className={`sos-ws-ref-total text-[11.5px] sos-tabular${u.overTotal ? " is-over" : ""}`} style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
           {model.total != null ? `${u.total}/${model.total} total` : ""}{!model.verified ? `${model.total != null ? " · " : ""}check limits` : ""}
         </span>
-        {onFromMedia && <button type="button" onClick={onFromMedia} aria-label="Add references from media" title="Add references from media" className="sos-ws-ref-media sos-pill-btn h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><FolderOpen className="sos-ws-ref-media-icon w-4 h-4" aria-hidden="true" /><Plus className="w-3.5 h-3.5" aria-hidden="true" /><span className="sos-ws-ref-label">From media</span></button>}
+        {!compact && onFromMedia && <button type="button" onClick={onFromMedia} aria-label="Add references from media" title="Add references from media" className="sos-ws-ref-media sos-pill-btn h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><FolderOpen className="sos-ws-ref-media-icon w-4 h-4" aria-hidden="true" /><Plus className="w-3.5 h-3.5" aria-hidden="true" /><span className="sos-ws-ref-label">From media</span></button>}
+        {compact && editable && <div className="sos-ws-ref-add-group" role="group" aria-label={`Add references; ${refs.length} attached`}>
+          {onFromMedia && <button type="button" onClick={onFromMedia} aria-label="Add references from media" title="Add from media"><FolderOpen size={14} /><Plus size={11} /></button>}
+          <button type="button" aria-label="Choose reference type to add" aria-controls={addMenuId} aria-expanded={chooseType} title="Add by link or media ID"
+            onClick={() => setChooseType((open) => !open)}>{!onFromMedia && <Plus size={14} />}<ChevronDown size={13} /></button>
+        </div>}
         {aside && <div className="sos-ws-ref-aside">{aside}</div>}
       </div>
 
+      {compact && chooseType && <div className="sos-ws-ref-add-choices" id={addMenuId} onKeyDown={(event) => { if (event.key === "Escape") { setChooseType(false); (event.currentTarget.parentElement?.querySelector('[aria-controls="' + addMenuId + '"]') as HTMLElement | null)?.focus(); } }}>
+        {(["image", "video", "audio"] as RefType[]).filter((t) => model.limits[t] > 0 || u.count[t] > 0).map((t) =>
+          <button key={t} type="button" disabled={u.count[t] >= model.limits[t]} onClick={() => { setChooseType(false); setAdding(t); }}>
+            {TYPE_META[t].icon} {TYPE_META[t].label} <span>{u.count[t]}{model.limits[t] < 99 ? "/" + model.limits[t] : ""}</span>
+          </button>)}
+        <span>{model.total != null ? `${u.total}/${model.total} total` : ""}{!model.verified ? " · Check limits" : ""}</span>
+      </div>}
       <AnimatePresence initial={false}>
         {adding && editable && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
@@ -507,21 +554,33 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
         )}
       </AnimatePresence>
 
-      {collapseOnPhone && refs.length > 0 && (
-        <button type="button" className="sos-ws-ref-disclosure" onClick={() => setReferencesOpen((open) => !open)}
-          aria-expanded={referencesOpen} aria-controls={referencesId}>
-          <span>Attached references <span className="sos-tabular">({refs.length})</span></span>
-          <ChevronDown className="h-4 w-4" aria-hidden="true" />
-        </button>
-      )}
+      {compact && peek && <RefPeek {...peek} hold={holdPeek} dismiss={leavePeek} />}
+      {compact && <dialog ref={refDialog} className="sos-ref-detail" aria-labelledby={detailTitle}
+        onClose={() => setDetail(null)} onClick={(event) => { if (event.target === event.currentTarget) refDialog.current?.close(); }}>
+        {detail && detailRef && <div className="sos-ref-detail-body">
+          <header><h3 id={detailTitle}>@{detailRef.key} <span>{detailRef.label || "Reference"}</span></h3>
+            <button autoFocus type="button" aria-label="Close reference preview" onClick={() => refDialog.current?.close()}><X size={17} /></button></header>
+          {!detail.rolesOnly && (detailRef.url && detailRef.type === "image" ? <img src={detailRef.url} alt={detailRef.label || "Reference " + detailRef.key} /> :
+            detailRef.url && detailRef.type === "video" ? <div className="sos-ref-detail-video"><VideoPoster src={detailRef.url} thumb={studioVideoPreview(detailRef.url)?.poster} fit="contain" /></div> :
+            <div className="sos-ref-detail-placeholder">{TYPE_META[detailRef.type].icon}{detailRef.media_id && <span>{detailRef.media_id}</span>}</div>)}
+          {frameOptions(detailRef) && <div className="sos-ref-detail-roles" role="radiogroup" aria-label={`Role for @${detailRef.key}`} onKeyDown={roleKeyboard}>
+            {roles.map(([role, , title]) => <button key={role} type="button" role="radio" aria-checked={roleOf(detailRef) === role}
+              tabIndex={roleOf(detailRef) === role ? 0 : -1} disabled={!editable} onClick={() => setRole(detailRef.key, role)}>{title}</button>)}
+          </div>}
+          {!detail.rolesOnly && <footer>
+            {detailRef.url && <StudioPreviewLink original={detailRef.url} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open original</StudioPreviewLink>}
+            {onSwap && <button type="button" onClick={() => { refDialog.current?.close(); onSwap(detailRef.key); }}><RefreshCw size={15} /> Swap</button>}
+            {editable && <button type="button" onClick={() => { refDialog.current?.close(); onChange?.(refs.filter((x) => x.key !== detailRef.key)); }}><X size={15} /> Remove</button>}
+          </footer>}
+        </div>}
+      </dialog>}
       {refs.length > 0 && (
-        <div id={referencesId} className={compact ? "sos-ws-ref-inline-rail" : undefined} hidden={collapseOnPhone && !referencesOpen}>
-        {compact && peek && <RefPeek {...peek} />}
-        {(!collapseOnPhone || referencesOpen) && <HScrollRow count={refs.length}>
+        <div className={compact ? "sos-ws-ref-inline-rail" : undefined}>
+        <HScrollRow count={refs.length} compact={compact}>
           <AnimatePresence initial={false}>
             {refs.map((r, ri) => {
-              const showFrameRoles = r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false;
-              return <motion.div key={(r.url || r.media_id || r.key) + ":" + r.type} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
+              const showFrameRoles = frameOptions(r);
+              return <motion.div key={r.key + ":" + (r.url || r.media_id || "")} layout={!compact} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2, ease: EASE }}
                 className={`group/ref relative shrink-0 w-[132px] rounded-2xl p-1.5 border [scroll-snap-align:start] ${compact ? `sos-ws-ref-card${showFrameRoles ? " sos-ws-ref-card--frames" : ""}` : ""}${onReorder ? " sos-ref-draggable" : ""}${dragFrom === ri ? " is-dragging" : ""}${dragOver === ri && dragFrom != null && dragFrom !== ri ? (dragFrom < ri ? " is-drop-after" : " is-drop-before") : ""}`} style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
                 {...(onReorder ? {
                   draggable: true,
@@ -530,8 +589,23 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                   onDropCapture: (e: React.DragEvent) => { e.preventDefault(); if (dragFrom != null && dragFrom !== ri) { const o = reorderRefs(refs, dragFrom, ri); onReorder(o.refs, o.map); } setDragFrom(null); setDragOver(null); },
                   onDragEndCapture: () => { setDragFrom(null); setDragOver(null); },
                 } as any : {})}
-                onMouseEnter={compact ? (e: React.MouseEvent<HTMLDivElement>) => peekOn(r, e.currentTarget) : undefined} onMouseLeave={compact ? peekOff : undefined}>
-                <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={`${r.label || r.media_id || "Reference"} · @${r.key}${onMention ? " — click to insert" : ""}`} aria-label={`@${r.key}: ${r.label || r.media_id || "reference"}`}>
+                >
+                {compact ? <div className="sos-ws-ref-identify">
+                  <button type="button" className="sos-ws-ref-token" aria-label={`@${r.key}: ${r.label || r.media_id || "reference"}; ${onMention ? "insert mention" : "preview and actions"}`}
+                    aria-haspopup={onMention ? undefined : "dialog"}
+                    onClick={() => onMention ? onMention(r.key) : openDetail(r)}
+                    onMouseEnter={(event) => peekOn(r, event.currentTarget)}
+                    onMouseLeave={(event) => { if (!event.currentTarget.matches(":focus-visible")) leavePeek(); }}
+                    onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) peekOn(r, event.currentTarget, 0); }}
+                    onBlur={peekOff}>
+                    {density === "standard" && <span className="sos-ws-ref-token-icon" aria-hidden="true">
+                      {TYPE_META[r.type].icon}
+                      {r.type === "image" && r.url && <img src={r.url} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+                    </span>}<span className="sos-ws-ref-token-tag">@{r.key}</span>
+                  </button>
+                  {onMention && <button type="button" className="sos-ws-ref-token-detail" aria-label={`Preview and actions for @${r.key}`} aria-haspopup="dialog" onClick={() => openDetail(r)}>···</button>}
+                </div> :
+                <button type="button" onClick={() => onMention?.(r.key)} className="block w-full text-left" title={`${r.label || r.media_id || "Reference"} · @${r.key}`} aria-label={`@${r.key}: ${r.label || r.media_id || "reference"}`}>
                   <div className={`relative w-full h-[76px] rounded-xl overflow-hidden ${compact ? "sos-ws-ref-thumb" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {r.url && r.type === "image" ? <><span className="absolute inset-0 grid place-items-center" style={{ background: TYPE_META.image.bg, color: TYPE_META.image.fg }}>{TYPE_META.image.icon}</span><img src={r.url} alt="" loading="lazy" decoding="async" className="sos-ref-img relative w-full h-full object-contain"
                       onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) (i.closest(".sos-ws-ref-card") as HTMLElement | null)?.style.setProperty("--ref-ar", String(Math.min(2.4, Math.max(0.5, i.naturalWidth / i.naturalHeight)))); }}
@@ -541,25 +615,21 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                     <span className={`absolute h-5 px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center ${compact ? "sos-ws-ref-tag bottom-1 left-1" : "left-1.5 top-1.5"}`} style={{ background: TYPE_META[r.type].fg, color: r.type === "image" ? "var(--sos-on-reference-brand)" : "#fff" }}>@{r.key}</span>
                   </div>
                   <p className={`mt-1 px-0.5 text-[11.5px] font-medium truncate ${compact ? "sos-ws-ref-caption" : ""}`} style={{ color: "var(--sos-text-2)" }} title={r.label || r.media_id || "Reference"}>{r.label || (r.media_id ? `${r.source || "MCP"} · ${r.media_id}` : "Reference")}</p>
-                </button>
-                {r.url && <StudioPreviewLink original={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></StudioPreviewLink>}
-                {showFrameRoles && (
-                  <div role="radiogroup" onKeyDown={(event) => {
-                    const dir = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
-                    if (!dir || !editable) return;
-                    const radios = Array.from(event.currentTarget.querySelectorAll("[role=radio]")) as HTMLButtonElement[];
-                    const index = radios.indexOf(document.activeElement as HTMLButtonElement);
-                    if (index < 0 || !radios.length) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const next = radios[(index + dir + radios.length) % radios.length];
-                    next.focus();
-                    next.click();
-                  }} aria-label={`Role for @${r.key}`} className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
+                </button>}
+                {!compact && r.url && <StudioPreviewLink original={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></StudioPreviewLink>}
+                {showFrameRoles && compact && (
+                  <button type="button" className="sos-ws-ref-role-badge" aria-haspopup="dialog"
+                    aria-label={`@${r.key}: ${roles.find(([role]) => role === roleOf(r))?.[2]}; change role`} onClick={() => openDetail(r, true)}>
+                    <span>{roles.find(([role]) => role === roleOf(r))?.[1]}</span><ChevronDown size={9} />
+                  </button>
+                )}
+                {showFrameRoles && (!compact || density !== "micro") && (
+                  <div role="radiogroup" onKeyDown={roleKeyboard} aria-label={`Role for @${r.key}`}
+                    className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {([["image_references", compact ? "R" : "Ref"], ["start_image", compact ? "F" : "First"], ["end_image", compact ? "L" : "Last"]] as const).map(([role, lbl]) => {
                       const on = roleOf(r) === role;
                       return (
-                        <button key={role} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={!editable} onClick={() => onChange?.(refs.map((x) => (x.key === r.key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x)))}
+                        <button key={role} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={!editable} onClick={() => setRole(r.key, role)}
                           className="sos-ws-ref-role relative flex-1 min-h-11 min-w-11 rounded-xl text-[11px] font-semibold transition-colors" style={on ? { background: "var(--sos-surface)", color: "var(--sos-primary)", boxShadow: "0 1px 4px -1px rgba(16,24,40,.2)" } : { color: "var(--sos-text-3)" }}
                           aria-label={`@${r.key}: ${role === "image_references" ? "reference image" : role === "start_image" ? "first frame" : "last frame"}`}
                           title={role === "image_references" ? "Ref — reference image (@mention)" : role === "start_image" ? "First — first frame of the video" : "Last — last frame of the video"}>{lbl}</button>
@@ -567,12 +637,12 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                     })}
                   </div>
                 )}
-                {onSwap && <button type="button" onClick={() => onSwap(r.key)} className="sos-touch-show sos-ws-ref-swap absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold bg-black/60 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity" aria-label={`Swap ${r.key} for other media`} title="Swap for other media"><RefreshCw className="w-2.5 h-2.5" />Swap</button>}
-                {editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className={`sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity ${compact ? "sos-ws-ref-remove" : ""}`} aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
+                {!compact && onSwap && <button type="button" onClick={() => onSwap(r.key)} className="sos-touch-show sos-ws-ref-swap absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold bg-black/60 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity" aria-label={`Swap ${r.key} for other media`} title="Swap for other media"><RefreshCw className="w-2.5 h-2.5" />Swap</button>}
+                {!compact && editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className={`sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity ${compact ? "sos-ws-ref-remove" : ""}`} aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
               </motion.div>;
             })}
           </AnimatePresence>
-        </HScrollRow>}
+        </HScrollRow>
         </div>
       )}
       {model.note && editable && !onSwap && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{model.note}</p>}

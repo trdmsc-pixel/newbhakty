@@ -125,19 +125,6 @@
 }
 .sos-ws-prompt-actions { grid-area: actions; }
 .sos-ws-prompt-meta { min-width: 0; }
-/* Tight asset rails in both the prompt card and the generation editor. */
-.sos-ws-ref-preview .sos-ws-ref-toolbar { gap: 4px 7px; }
-.sos-ws-ref-preview .sos-ws-ref-toolbar > button { height: 30px; }
-.sos-ws-ref-preview [data-no-swipe] { gap: 5px; }
-.sos-ws-ref-preview .sos-ws-ref-card { width: 80px; padding: 3px; border-radius: 9px; }
-.sos-ws-ref-preview .sos-ws-ref-card--frames { width: 98px; }
-.sos-ws-ref-preview .sos-ws-ref-thumb { height: 45px; border-radius: 6px; }
-.sos-ws-ref-preview .sos-ws-ref-caption { margin-top: 2px; font-size: 10px; line-height: 15px; }
-.sos-ws-ref-preview .sos-ws-ref-tag { height: 15px; font-size: 9px; }
-.sos-ws-ref-preview .sos-ws-ref-open,
-.sos-ws-ref-preview .sos-ws-ref-remove { width: 23px; height: 23px; top: 5px; right: 5px; }
-.sos-ws-ref-preview .sos-ws-ref-open--editable { left: 5px; right: auto; }
-.sos-ws-ref-frame-roles > button { min-width: 0; }
 .sos-ws-gen-shelf { padding: 4px 7px 3px; }
 .sos-ws-gen-head { margin-bottom: 3px; }
 .sos-ws-gen-row {
@@ -169,11 +156,6 @@
 @media (pointer: coarse) {
   .sos-ws-page-chip, .sos-ws-filter-touch, .sos-ws-prompt-actions > button { min-height: 44px; }
   .sos-ws-prompt-actions > button { min-width: 40px; }
-  .sos-ws-ref-preview .sos-ws-ref-toolbar > button { min-height: 44px; }
-  .sos-ws-ref-preview .sos-ws-ref-open,
-  .sos-ws-ref-preview .sos-ws-ref-remove { width: 30px; height: 28px; }
-  .sos-ws-ref-preview .sos-ws-ref-card--frames { width: 114px; }
-  .sos-ws-ref-frame-roles > button { min-height: 32px; }
   .sos-ws-gen-tile { width: 52px; min-height: 44px; }
 }
 
@@ -274,27 +256,7 @@
 }
 [data-ai-text] .sos-ws-revision-sticker:focus-visible{outline:3px solid var(--sos-primary);outline-offset:2px}
 .sos-ws-generated-spec{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere}
-.sos-ws-ref-preview{min-width:0}
-@media(min-width:768px){
-  .sos-ws-ref-preview:has(> .sos-ws-ref-inline-rail){
-    display:grid;grid-template: "tools rail" auto / auto minmax(0,1fr);align-items:center;gap:4px 8px;
-  }
-  .sos-ws-ref-preview > .sos-ws-ref-toolbar{grid-area:tools;max-width:min(36vw,228px);margin:0;flex-wrap:nowrap}
-  .sos-ws-ref-preview > .sos-ws-ref-inline-rail{grid-area:rail;min-width:0;margin:0}
-  .sos-ws-ref-preview > :not(.sos-ws-ref-toolbar,.sos-ws-ref-inline-rail){grid-column:1/-1}
-  .sos-ws-ref-preview .sos-ws-ref-toolbar .sos-ws-ref-label,.sos-ws-ref-preview .sos-ws-ref-toolbar .sos-ws-ref-limit,.sos-ws-ref-preview .sos-ws-ref-total:not(.is-over){display:none}
-  .sos-ws-ref-preview .sos-ws-ref-toolbar .sos-ws-ref-media-icon{display:block}
-  .sos-ws-ref-preview .sos-ws-ref-toolbar > button{flex-shrink:0;min-width:33px;padding-inline:5px;gap:3px}
-  .sos-ws-ref-preview:has(.sos-ws-ref-aside,.sos-ws-ref-total.is-over){display:block}
-}
-.sos-ws-ref-preview [data-no-swipe]{gap:6px!important;padding-block:2px}
-.sos-ws-ref-preview .sos-ws-ref-card{width:72px!important;padding:2px!important;border-radius:12px!important}
-.sos-ws-ref-preview .sos-ws-ref-card--frames{width:96px!important}
-.sos-ws-ref-preview .sos-ws-ref-thumb{height:40px!important;border-radius:9px!important}
-.sos-ws-ref-preview .sos-ws-ref-caption{font-size:10.5px!important;line-height:14px!important}
-.sos-ws-ref-preview .sos-ws-ref-tag{height:18px!important;font-size:10px!important;padding-inline:6px}
-.sos-ws-ref-frame-roles>button{min-height:28px!important;font-size:10.5px!important}
-@media(max-width:767px){.sos-ws-revision-sticker{transform:none}.sos-ws-ref-frame-roles>button{min-height:32px!important}}
+@media(max-width:767px){.sos-ws-revision-sticker{transform:none}}
 @media(prefers-reduced-motion:reduce){.sos-ws-revision-sticker{transform:none;transition:none}}
 
 /* Fade in the first live count only; cached values are painted immediately. */
