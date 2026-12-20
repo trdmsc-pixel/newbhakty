@@ -1,0 +1,25 @@
+.admin-collection{display:grid;gap:14px;min-width:0}
+.admin-collection-grid{display:grid;grid-template-columns:minmax(200px,.85fr) minmax(0,1.3fr);align-items:start;gap:12px}
+.admin-collection-box{min-width:0;background:var(--a-surface-1);border:1px solid var(--a-line);border-radius:12px;padding:12px;color:var(--a-text)}
+.admin-collection-filters,.admin-collection-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.admin-collection-filters{margin-bottom:10px}
+.admin-collection-filters>*{min-width:0}
+.admin-collection-filters select,.admin-collection-select{padding:5px 8px;min-height:38px;border-radius:6px;border:1px solid var(--a-line);background:var(--a-surface-2);color:var(--a-text);font-size:13px;max-width:100%}
+.admin-collection-list{display:grid;max-height:min(58vh,560px);overflow:auto;gap:1px}
+.admin-collection-row{display:flex;align-items:center;gap:8px;min-height:44px;text-align:left;min-width:0;width:100%;border-radius:6px;padding:6px 8px;color:var(--a-text);font-size:13px}
+.admin-collection-row[aria-current=true]{background:var(--a-surface-2);box-shadow:inset 3px 0 var(--a-accent)}
+.admin-collection-row:hover{background:var(--a-surface-2)}
+.admin-collection-title{font-size:15px;font-weight:700}
+.admin-collection-meta{font-size:12px;color:var(--a-text-2);line-height:1.45}
+.admin-collection-status{flex:none;color:var(--a-text-2);font-size:11px}
+.admin-collection-detail{display:grid;gap:12px;min-width:0}
+.admin-collection-empty{text-align:left;padding:14px 8px;color:var(--a-text-2);font-size:13px;line-height:1.5}
+.admin-collection-box :is(button,summary,a,select):focus-visible{outline:2px solid var(--a-accent);outline-offset:-1px}
+.admin-collection-actions{position:relative;margin-left:auto;z-index:4}
+.admin-collection-actions summary{display:grid;place-items:center;width:36px;min-height:36px;cursor:pointer;border-radius:6px;color:var(--a-text-2);list-style:none}
+.admin-collection-actions summary::-webkit-details-marker{display:none}
+.admin-collection-actions[open] summary,.admin-collection-actions summary:hover{background:var(--a-surface-2)}
+.admin-collection-actions>div{position:absolute;right:0;top:100%;z-index:5;min-width:136px;background:var(--a-surface-2);border:1px solid var(--a-line);border-radius:8px;box-shadow:0 8px 20px #0003;padding:3px}
+.admin-collection-actions button{display:block;color:var(--a-danger-text);min-height:36px;border-radius:5px;padding:6px 8px;width:100%;white-space:nowrap;text-align:left;font-size:13px}
+.admin-collection-actions button:hover{background:var(--a-danger-bg)}
+@media(max-width:670px){.admin-collection-grid{grid-template-columns:minmax(0,1fr)}.admin-collection-list{max-height:220px}}

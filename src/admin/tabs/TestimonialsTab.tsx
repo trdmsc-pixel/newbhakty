@@ -1,7 +1,5 @@
 import React, { useState } from "react";
 import { PageHeader } from "../shell/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { Field } from "../ui/Field";
@@ -9,10 +7,12 @@ import { TextInput, TextArea } from "../ui/TextInput";
 import { MediaField } from "../ui/MediaField";
 import { Toggle } from "../ui/Toggle";
 import { Testimonial, MediaAsset } from "../../context/SiteDataContext";
-import { Plus, Trash2, Edit2, Star, User } from "lucide-react";
+import { ChevronRight, Edit2, Ellipsis, Plus, Search, Star, User } from "lucide-react";
+import "./content-collection.css";
 
 export interface TestimonialsTabProps {
   testimonials: Testimonial[];
+  settingsPanel?: React.ReactNode;
   onAddTestimonial: (t: Partial<Testimonial>) => Promise<any>;
   onUpdateTestimonial: (id: string, updates: Partial<Testimonial>) => Promise<any>;
   onDeleteTestimonial: (id: string) => Promise<boolean>;
@@ -21,7 +21,7 @@ export interface TestimonialsTabProps {
 }
 
 export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
-  testimonials,
+  testimonials, settingsPanel,
   onAddTestimonial,
   onUpdateTestimonial,
   onDeleteTestimonial,
@@ -31,6 +31,13 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
   const [editingItem, setEditingItem] = useState<Partial<Testimonial> | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const shown = testimonials.filter((t) => (status === "all" || (t.approved === true) === (status === "approved"))
+    && [t.client_name, t.company, t.role, t.text, (t as any).quote].some((x) => x?.toLowerCase().includes(query.trim().toLowerCase())));
+  const current = shown.find((t) => t.id === selected) || shown[0];
+  const approved = testimonials.filter((t) => t.approved === true).length;
 
   const handleOpenAdd = () => {
     setEditingItem({
@@ -67,101 +74,47 @@ export const TestimonialsTab: React.FC<TestimonialsTabProps> = ({
   };
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow="CLIENT REVIEWS & ENDORSEMENTS"
-        title="Testimonials & Accolades"
-        actions={
-          <Button
-            variant="accent"
-            onClick={handleOpenAdd}
-            icon={<Plus className="w-4 h-4" />}
-          >
-            Add testimonial
-          </Button>
-        }
-      />
-
-      <Panel
-        eyebrow="CURATED PRAISE"
-        title={`Executive Feedback (${testimonials.filter((t) => t.is_active).length} visible)`}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-          {testimonials.map((t) => (
-            <Card
-              key={t.id}
-              className="flex flex-col justify-between gap-6 p-6 sm:p-7 relative group"
-            >
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-1 text-[var(--a-accent)]">
-                    {Array.from({ length: t.rating || 5 }).map((_, idx) => (
-                      <Star key={idx} className="w-4 h-4 fill-current" />
-                    ))}
-                  </div>
-
-                  <Toggle
-                    checked={t.approved === true}
-                    onChange={(checked) =>
-                      onUpdateTestimonial(t.id, { approved: checked })
-                    }
-                    label={t.approved ? "Approved · on homepage" : "Not approved · hidden"}
-                  />
-                </div>
-
-                <blockquote className="text-admin-body-lg text-[var(--a-text)] leading-relaxed italic">
-                  "{(t as any).quote || t.text}"
-                </blockquote>
+    <div className="admin-collection">
+      <PageHeader eyebrow="WEBSITE · SOCIAL PROOF" title="Testimonials"
+        actions={<Button variant="accent" size="sm" onClick={handleOpenAdd} icon={<Plus size={16} />}>Add testimonial</Button>} />
+      {settingsPanel}
+      <div className="admin-collection-grid">
+        <section className="admin-collection-box" aria-label="Find testimonials">
+          <p className="admin-collection-meta pb-2">{approved} approved for the homepage · {testimonials.length} total</p>
+          <div className="admin-collection-filters">
+            <TextInput aria-label="Find testimonials" icon={<Search size={15} />} placeholder="Search names or quotes…" value={query} onChange={(event) => setQuery(event.target.value)} className="!h-9" />
+            <select aria-label="Testimonial approval filter" value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="all">All approvals</option><option value="approved">Approved</option><option value="pending">Not approved</option>
+            </select>
+          </div>
+          <nav className="admin-collection-list" aria-label="Choose testimonial">
+            {shown.map((item) => <button key={item.id} type="button" className="admin-collection-row" aria-current={item.id === current?.id ? "true" : undefined} onClick={() => setSelected(item.id)}>
+              <span className="min-w-0 flex-1 truncate">{item.client_name}</span><span className="admin-collection-status">{item.approved === true ? "Approved" : "Pending"}</span><ChevronRight size={14} aria-hidden />
+            </button>)}
+            {!shown.length && <p className="admin-collection-empty">{testimonials.length ? "No matches. Try clearing the search or filter." : "No testimonials yet. Add a client quote you have permission to publish."}</p>}
+          </nav>
+        </section>
+        <section className="admin-collection-box" aria-label="Testimonial details">
+          {current ? <div className="admin-collection-detail">
+            <div className="admin-collection-toolbar">
+              <span className="w-10 h-10 rounded-lg overflow-hidden bg-[var(--a-surface-2)] grid place-items-center shrink-0">
+                {(current as any).avatar_url ? <img src={(current as any).avatar_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <User size={19} aria-hidden />}
+              </span>
+              <div className="min-w-0">
+                <h2 className="admin-collection-title">{current.client_name}</h2>
+                <p className="admin-collection-meta">{[current.role, current.company].filter(Boolean).join(" · ")}</p>
               </div>
-
-              <div className="flex items-center justify-between gap-4 pt-4 border-t border-[var(--a-line)]">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-12 h-12 rounded-full overflow-hidden bg-[var(--a-surface-3)] border border-[var(--a-line)] shrink-0 flex items-center justify-center">
-                    {t.avatar_url ? (
-                      <img
-                        src={t.avatar_url}
-                        alt={t.client_name}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <User className="w-6 h-6 text-[var(--a-text-3)]" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-admin-label font-semibold text-[var(--a-text)] truncate">
-                      {t.client_name}
-                    </p>
-                    <p className="text-admin-meta text-[var(--a-text-3)] truncate">
-                      {t.company || "Executive Partner"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(t)}
-                    aria-label="Edit testimonial"
-                    className="p-2.5 rounded-full bg-[var(--a-surface-2)] hover:bg-[var(--a-surface-3)] text-[var(--a-text)] transition-colors cursor-pointer"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onDeleteTestimonial(t.id)}
-                    aria-label="Delete testimonial"
-                    className="p-2.5 rounded-full bg-red-500/10 hover:bg-[var(--a-danger-bg)] text-[var(--a-danger-text)] transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </Panel>
+              <details className="admin-collection-actions"><summary aria-label="Testimonial actions"><Ellipsis size={17} aria-hidden /></summary>
+                <div><button type="button" onClick={async (event) => { event.currentTarget.closest("details")?.removeAttribute("open"); if (await onDeleteTestimonial(current.id)) setSelected(null); }}>Delete testimonial…</button></div>
+              </details>
+            </div>
+            <p className="admin-collection-meta flex items-center gap-1.5"><Star size={14} aria-hidden /> {current.rating || 5}/5 · {current.video_url ? "Video + written quote" : "Written quote"}</p>
+            <blockquote className="text-admin-body leading-relaxed text-[var(--a-text)] border-l-2 border-[var(--a-line)] pl-3">“{(current as any).quote || current.text}”</blockquote>
+            <Toggle checked={current.approved === true} onChange={(value) => onUpdateTestimonial(current.id, { approved: value })} label="Approved for the homepage" />
+            <div><Button variant="secondary" size="sm" icon={<Edit2 size={14} />} onClick={() => handleOpenEdit(current)}>Edit testimonial</Button></div>
+          </div> : <p className="admin-collection-empty">Choose a testimonial to see its source, quote, and approval.</p>}
+        </section>
+      </div>
 
       {/* Drawer Editor */}
       <Drawer

@@ -1,221 +1,115 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { PageHeader } from "../shell/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { TextInput } from "../ui/TextInput";
 import { Toggle } from "../ui/Toggle";
-import { Chip } from "../ui/Chip";
-import { Wordmark } from "../../components/brand/Wordmark";
-import { NavigationMenuItem } from "../../context/SiteDataContext";
-import { Plus, Trash2, ArrowUp, ArrowDown, Compass } from "lucide-react";
+import { SiteDraftPreview } from "../ui/SiteDraftPreview";
+import type { NavigationMenuItem } from "../../context/SiteDataContext";
+import "./content-collection.css";
 
 export interface NavigationTabProps {
   navItems: NavigationMenuItem[];
+  settings?: Record<string, string>;
+  settingsPanel?: React.ReactNode;
   onAddItem: (item: Partial<NavigationMenuItem>) => Promise<any>;
   onUpdateItem: (id: string, updates: Partial<NavigationMenuItem>) => Promise<any>;
   onDeleteItem: (id: string) => Promise<boolean>;
   onReorder: (newOrder: NavigationMenuItem[]) => Promise<any>;
 }
 
+const blank = { label: "", target_url: "", is_visible: true };
+const validTarget = (text: string) => /^(?:#\S+|\/(?!\/)[^\s]*|https?:\/\/[^\s]+|mailto:[^\s]+|tel:[+0-9()-]+)$/i.test(text);
+
 export const NavigationTab: React.FC<NavigationTabProps> = ({
-  navItems,
-  onAddItem,
-  onUpdateItem,
-  onDeleteItem,
-  onReorder,
+  navItems, settings = {}, settingsPanel, onAddItem, onUpdateItem, onDeleteItem, onReorder,
 }) => {
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [newLabel, setNewLabel] = useState("");
-  const [newHref, setNewHref] = useState("");
+  const items = useMemo(() => [...navItems].sort((a, b) => a.display_order - b.display_order), [navItems]);
+  const [id, setId] = useState<string | null>(null);
+  const [newItem, setNewItem] = useState(false);
+  const [edit, setEdit] = useState(blank);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const selected = newItem ? null : items.find((item) => item.id === id) || items[0];
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selected || newItem) setEdit(blank);
+    else setEdit({ label: selected.label, target_url: selected.target_url, is_visible: selected.is_visible !== false });
+    setError("");
+  }, [selectedId, selected?.label, selected?.target_url, selected?.is_visible, newItem]);
+  const previewItems = selected
+    ? items.map((record) => record.id === selected.id ? { ...record, ...edit } : record)
+    : newItem ? [...items, { ...edit, id: "draft-preview-only", display_order: items.length + 1 }] : items;
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newLabel.trim() || !newHref.trim()) return;
-
-    await onAddItem({
-      label: newLabel.trim(),
-      target_url: newHref.trim(),
-      is_visible: true,
-      order_index: navItems.length + 1,
-    });
-
-    setNewLabel("");
-    setNewHref("");
-    setAddModalOpen(false);
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const clean = { ...edit, label: edit.label.trim(), target_url: edit.target_url.trim() };
+    if (!clean.label || !validTarget(clean.target_url)) { setError("Enter a label and a valid anchor, page path, or link."); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const result = newItem ? await onAddItem({ ...clean, display_order: items.length + 1 }) : selected ? await onUpdateItem(selected.id, clean) : false;
+      if (result === false || result === null) { setError("Couldn’t save this link. Try again."); return; }
+      if (newItem && result?.id) setId(result.id);
+      setNewItem(false);
+    } catch {
+      setError("Couldn’t save this link. Try again.");
+    } finally { setBusy(false); }
   };
 
-  const handleMove = async (index: number, direction: "up" | "down") => {
-    const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= navItems.length) return;
-
-    const copy = [...navItems];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(targetIndex, 0, moved);
-
-    const reordered = copy.map((item, idx) => ({
-      ...item,
-      order_index: idx + 1,
-    }));
-
-    await onReorder(reordered);
+  const move = async (dir: number) => {
+    const idx = items.findIndex((x) => x.id === selected?.id);
+    const dst = idx + dir;
+    if (idx < 0 || dst < 0 || dst >= items.length) return;
+    const next = [...items];
+    [next[idx], next[dst]] = [next[dst], next[idx]];
+    setBusy(true);
+    try { await onReorder(next.map((x, i) => ({ ...x, display_order: i + 1 }))); }
+    finally { setBusy(false); }
   };
-
+  const idx = items.findIndex((item) => item.id === selected?.id);
+  const visible = items.filter((item) => item.is_visible !== false).length;
+  const changed = newItem || !!selected && (edit.label !== selected.label || edit.target_url !== selected.target_url || edit.is_visible !== (selected.is_visible !== false));
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow="HEADER ARCHITECTURE"
-        title="Navigation Menu"
-        actions={
-          <Button
-            variant="accent"
-            onClick={() => setAddModalOpen(true)}
-            icon={<Plus className="w-4 h-4" />}
-          >
-            Add nav link
-          </Button>
-        }
-      />
-
-      {/* Live Mini-Preview of Navbar at top */}
-      <div className="rounded-[1.75rem] bg-[var(--a-surface-1)] border border-[var(--a-line)] p-6 sm:p-8 space-y-4">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--a-line)] pb-4">
-          <span className="text-admin-eyebrow text-[var(--a-accent)] font-mono">
-            LIVE NAVBAR SIMULATION
-          </span>
-          <Chip status="live" dot label="Realtime" />
-        </div>
-
-        <div className="w-full h-16 rounded-full bg-[#0B0B0D] border border-white/10 px-6 flex items-center justify-between gap-4 shadow-inner overflow-hidden">
-          <Wordmark capHeight={14} ringAnimation="spin-slow" />
-
-          <div className="flex items-center gap-6 overflow-x-auto scrollbar-none py-1">
-            {navItems
-              .filter((n) => n.is_visible !== false)
-              .map((item) => (
-                <span
-                  key={item.id}
-                  className="text-admin-meta font-mono uppercase tracking-wider text-white/75 whitespace-nowrap"
-                >
-                  {item.label}
-                </span>
-              ))}
-          </div>
-
-          <div className="shrink-0 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-admin-meta font-mono text-xs text-white">
-            Inquire
-          </div>
-        </div>
+    <div className="admin-collection">
+      <PageHeader title="Menu & footer" eyebrow="WEBSITE · NAVIGATION" actions={<Button size="sm" variant="accent" icon={<Plus size={16} />} onClick={() => setNewItem(true)}>Add link</Button>} />
+      {settingsPanel}
+      <SiteDraftPreview target="menu" settings={settings} navigation={previewItems} initialOpen title="Website header preview" />
+      <div className="admin-collection-grid">
+        <section className="admin-collection-box" aria-label="Menu links">
+          <p className="admin-collection-meta pb-2">{visible} visible · {items.length} links</p>
+          <nav aria-label="Choose menu link" className="admin-collection-list">
+            {items.map((item, i) => <button type="button" key={item.id} className="admin-collection-row" aria-current={selected?.id === item.id ? "true" : undefined} onClick={() => { setId(item.id); setNewItem(false); }}>
+              <span className="admin-collection-status">{i + 1}</span><span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.is_visible === false && <span className="admin-collection-status">Hidden</span>}<ChevronRight size={14} aria-hidden />
+            </button>)}
+            {!items.length && <p className="admin-collection-empty">No menu links yet. Add a link to an important page or section.</p>}
+          </nav>
+        </section>
+        <section className="admin-collection-box" aria-label="Edit menu link">
+          {!selected && !newItem ? <p className="admin-collection-empty">Add a menu link to start editing.</p> : <form className="admin-collection-detail" onSubmit={save}>
+            <div className="admin-collection-toolbar">
+              <h2 className="admin-collection-title">{newItem ? "New menu link" : "Edit menu link"}</h2>
+              {selected && <>
+                <Button variant="secondary" size="sm" aria-label="Move link up" onClick={() => move(-1)} disabled={busy || idx === 0}><ArrowUp size={15} /></Button>
+                <Button variant="secondary" size="sm" aria-label="Move link down" onClick={() => move(1)} disabled={busy || idx === items.length - 1}><ArrowDown size={15} /></Button>
+                <details className="admin-collection-actions">
+                  <summary aria-label="Link actions"><Ellipsis size={17} aria-hidden /></summary>
+                  <div><button type="button" disabled={busy} onClick={async (event) => { event.currentTarget.closest("details")?.removeAttribute("open"); if (await onDeleteItem(selected.id)) setId(null); }}>Delete link…</button></div>
+                </details>
+              </>}
+            </div>
+            <Field label="Link label" htmlFor="admin-menu-label"><TextInput id="admin-menu-label" required value={edit.label} onChange={(e) => setEdit((v) => ({ ...v, label: e.target.value }))} /></Field>
+            <Field label="Destination" htmlFor="admin-menu-target" help="For example: #work, /about, or https://example.com." error={error}><TextInput id="admin-menu-target" required value={edit.target_url} onChange={(e) => { setError(""); setEdit((v) => ({ ...v, target_url: e.target.value })); }} /></Field>
+            <Toggle checked={edit.is_visible} onChange={(value) => setEdit((v) => ({ ...v, is_visible: value }))} label="Show in website menu" />
+            <div className="admin-collection-toolbar">
+              <Button variant="accent" size="sm" type="submit" disabled={!changed} loading={busy}>{newItem ? "Add link" : "Save link"}</Button>
+              {newItem && <Button variant="secondary" size="sm" onClick={() => setNewItem(false)}>Cancel</Button>}
+            </div>
+          </form>}
+        </section>
       </div>
-
-      {/* Reorderable List of Nav Items */}
-      <Panel
-        eyebrow="LINK HIERARCHY"
-        title={`Menu Links (${navItems.length})`}
-      >
-        <div className="space-y-3 pt-2">
-          {navItems.map((item, idx) => (
-            <Card
-              key={item.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5"
-            >
-              <div className="flex items-center gap-4 min-w-0 flex-1">
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => handleMove(idx, "up")}
-                    aria-label="Move up"
-                    className="p-1 rounded-full text-[var(--a-text-3)] hover:text-[var(--a-text)] disabled:opacity-20 cursor-pointer"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === navItems.length - 1}
-                    onClick={() => handleMove(idx, "down")}
-                    aria-label="Move down"
-                    className="p-1 rounded-full text-[var(--a-text-3)] hover:text-[var(--a-text)] disabled:opacity-20 cursor-pointer"
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-3">
-                    <span className="text-admin-body-lg font-semibold text-[var(--a-text)] truncate">
-                      {item.label}
-                    </span>
-                    <Chip status="draft" label={item.target_url} />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-[var(--a-line)]">
-                <Toggle
-                  checked={item.is_visible !== false}
-                  onChange={(checked) =>
-                    onUpdateItem(item.id, { is_visible: checked })
-                  }
-                  label={item.is_visible !== false ? "Visible" : "Hidden"}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => onDeleteItem(item.id)}
-                  aria-label="Delete link"
-                  className="p-2 rounded-full text-[var(--a-danger-text)] hover:bg-[var(--a-danger-bg)] transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </Panel>
-
-      {/* Add Nav Item Dialog */}
-      <Dialog
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        title="Add Navigation Item"
-        description="Configure menu label and page anchor link (e.g. #work, #capabilities)"
-      >
-        <form onSubmit={handleCreate} className="space-y-6">
-          <Field label="Navigation Label">
-            <TextInput
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="e.g. Selected Work, Capabilities, Studio"
-              required
-            />
-          </Field>
-
-          <Field label="Anchor Link / URL">
-            <TextInput
-              value={newHref}
-              onChange={(e) => setNewHref(e.target.value)}
-              placeholder="e.g. #work, #reel, #capabilities, #contact"
-              required
-            />
-          </Field>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <Button
-              variant="secondary"
-              type="button"
-              onClick={() => setAddModalOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button variant="accent" type="submit">
-              Add Nav Item
-            </Button>
-          </div>
-        </form>
-      </Dialog>
     </div>
   );
 };

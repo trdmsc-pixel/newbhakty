@@ -38,9 +38,11 @@ interface Props {
   lane: string;
   onWatchReel: () => void;
   onSuccess: () => void;
+  /** Exercises the real client validation without writes, outbound actions, or tracking. */
+  preview?: boolean;
 }
 
-export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatchReel, onSuccess }) => {
+export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatchReel, onSuccess, preview = false }) => {
   const types = h.list("hp_form_types");
   const budgets = (h.items("hp_form_budgets") as { inr: string; usd: string }[]);
   const timelines = h.list("hp_form_timelines");
@@ -65,6 +67,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [testError, setTestError] = useState("");
   const [done, setDone] = useState(false);
   const startedRef = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -94,7 +97,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
     }
     setErrors({});
     setStep(2);
-    if (!startedRef.current) {
+    if (!preview && !startedRef.current) {
       startedRef.current = true;
       track("InitiateCheckout", { content_name: "Project brief", content_category: type, hero_variant: heroVariant, lane });
     }
@@ -122,8 +125,33 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
     if (busy || !validate()) return;
     setBusy(true);
     setFailed(false);
-    const eventId = newEventId();
+    setTestError("");
     const phone = f.phone.trim() ? `${f.cc} ${f.phone.trim()}` : "";
+    if (preview) {
+      try {
+        const { adminAuthHeaders } = await import("../../lib/adminAuth");
+        const res = await fetch("/api/admin/lead/test", {
+          method: "POST",
+          headers: { ...await adminAuthHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: f.name.trim(), email: f.email.trim(), company: f.company.trim(), brief: f.brief.trim(), phone,
+            reference_url: f.ref.trim(), heard_from: f.hear, project_type: type, budget: budgetBoth, currency, timeline,
+            page_url: window.location.origin + "/", website: f.website,
+          }),
+        });
+        const check = await res.json().catch(() => null);
+        if (!res.ok || check?.dryRun !== true) {
+          setTestError(res.status === 401 ? "Admin session expired. Sign in again to test the form." : check?.error || "The lead test could not reach the server. No lead was sent.");
+          return;
+        }
+        setDone(true);
+        onSuccess();
+      } catch {
+        setTestError("The lead test could not reach the server. No lead was sent.");
+      } finally { setBusy(false); }
+      return;
+    }
+    const eventId = newEventId();
     const attribution = { ...readAttribution(), hero_variant: heroVariant, lane, consent: getConsent(), fbp: readCookie("_fbp"), fbc: readCookie("_fbc") };
     const payload = {
       name: f.name.trim(),
@@ -192,7 +220,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
     requestAnimationFrame(() => rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
   };
 
-  const wa = whatsappLink(h.site("whatsapp_number"), h.s("hp_whatsapp_text"));
+  const wa = preview ? "" : whatsappLink(h.site("whatsapp_number"), h.s("hp_whatsapp_text"));
   const reply = h.s("hp_reply_promise");
 
   if (done) {
@@ -213,9 +241,9 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 <IconWhatsApp s={16} /> {h.s("hp_success_whatsapp")}
               </a>
             )}
-            <button type="button" className="hp-success__link" onClick={onWatchReel}>
+            {!preview && <button type="button" className="hp-success__link" onClick={onWatchReel}>
               {h.s("hp_success_reel")}
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -237,6 +265,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
         <span data-on={step === 2 ? "true" : "false"}>02 · {h.s("hp_form_step2")}</span>
       </div>}
       <form onSubmit={submit} noValidate>
+        {testError && <p className="hp-err" role="alert">{testError}</p>}
         {(oneStep || step === 1) && (
           <>
             <fieldset className="hp-q" {...aria("type")}>
@@ -384,7 +413,7 @@ export const LeadForm: React.FC<Props> = ({ h, preset, heroVariant, lane, onWatc
                 </button>
               )}
               <button type="submit" className="hp-btn hp-btn--primary" disabled={busy} aria-busy={busy}>
-                {busy ? h.s("hp_form_sending") : h.s("hp_form_submit")} {!busy && <IconArrow />}
+                {busy ? h.s("hp_form_sending") : preview ? "Test submission" : h.s("hp_form_submit")} {!busy && <IconArrow />}
               </button>
             </div>
             {failed && (
