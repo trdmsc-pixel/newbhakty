@@ -218,7 +218,37 @@
   mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
 }
 
+/* Desktop: native wheel/trackpad handoff lets a short or zoomed viewport reach the
+   page controls above the pane. Keep the side rails independent and phone behavior intact. */
+@media (min-width: 768px) {
+  .sos-ws-panes {
+    height: max(240px, calc(100dvh - var(--ws-grid-top, 0px) - var(--ws-grid-pb, 0px)));
+  }
+  .sos-ws-center-pane {
+    overscroll-behavior: contain auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .sos-ws-center-pane:focus-visible {
+    outline: 2px solid var(--sos-primary);
+    outline-offset: -2px;
+  }
+}
+
 /* ---------- Phone: dropdowns instead of rows that scroll sideways ---------- */
+@media (max-width: 767px) {
+  .sos-ws-phone-project-bar { position: sticky; top: var(--sos-ws-sticky-top, 56px); z-index: 29; }
+  .sos-ws-phone-project-bar > .sos-card { width: 100%; min-width: 0; }
+  .sos-ws-panes {
+    height: max(180px, calc(100dvh - var(--ws-grid-top, 0px) - var(--ws-phone-dock, calc(72px + env(safe-area-inset-bottom))) - 4px));
+  }
+  .sos-ws-center-pane {
+    -webkit-mask-image: none;
+    mask-image: none;
+    padding-bottom: 12px;
+  }
+}
+
 .sos-ws-phone-section { background: transparent !important; border: 0 !important; letter-spacing: -0.02em; max-width: 64vw; color: var(--sos-text-1); }
 .sos-ws-phone-section .sos-tselect-chev { width: 18px; height: 18px; color: var(--sos-primary); opacity: 1; }
 .sos-ws-phone-bar { display: grid; gap: 8px; }

@@ -802,6 +802,8 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     const grid = gridRef.current;
     if (!grid || section !== "studio") return;
     const main = grid.closest("main");
+    const chrome = grid.closest(".studio-os-root");
+    const dock = chrome?.querySelector<HTMLElement>(".sos-mobile-dock, .prism-dock-bar");
     let raf = 0;
     const update = () => {
       cancelAnimationFrame(raf);
@@ -810,6 +812,9 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
         const pb = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
         grid.style.setProperty("--ws-grid-top", `${Math.round(top)}px`);
         grid.style.setProperty("--ws-grid-pb", `${Math.round(pb)}px`);
+        const dockRect = dock?.getBoundingClientRect();
+        const bottom = dockRect?.height ? Math.max(0, window.innerHeight - dockRect.top) : Math.min(pb, 12);
+        grid.style.setProperty("--ws-phone-dock", `${Math.ceil(bottom)}px`);
       });
     };
     update();
@@ -818,6 +823,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
     while (el) { ro.observe(el); el = el.previousElementSibling; }
     const topbar = main?.previousElementSibling;
     if (topbar) ro.observe(topbar);
+    if (dock) ro.observe(dock);
     window.addEventListener("resize", update);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("resize", update); };
   }, [section, !!current]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -887,7 +893,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
 
       {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
       {current && (
-        <div className="sos-ws-sticky-tools md:hidden -mx-4 px-4 pt-1 pb-2" style={{ background: "color-mix(in srgb, var(--sos-bg, var(--sos-surface-2)) 86%, transparent)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
+        <div className="sos-ws-phone-project-bar md:hidden">
           {compactBar("phone")}
         </div>
       )}
@@ -998,7 +1004,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
         </div>
 
         {/* Center — the prompts */}
-        <div className="sos-ws-center-pane min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1" data-ws-scroll>
+        <div className="sos-ws-center-pane min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1" data-ws-scroll tabIndex={phone ? undefined : 0} role="region" aria-label="Workspace content">
           {current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
           {!current ? (
             <div className="sos-card p-10 text-center">
