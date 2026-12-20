@@ -1,3 +1,4 @@
+import { measuredResultSpec, resolveResultSpec, type ResultSpec } from "../prompts/resultSpec";
 import { PrepareForPremiere } from "../premiereBridge";
 /**
  * Generated media — the results of prompt generations, shown as a gallery on each prompt card,
@@ -13,7 +14,7 @@ import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
 
-export interface MediaResult { url: string; aspect?: string; duration?: string; resolution?: string; fps?: number; status?: string; prompt_version?: number; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean; hub_asset_id?: string }
+export interface MediaResult { url: string; aspect?: string; duration?: string | number; resolution?: string; fps?: number; status?: string; prompt_version?: number; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean; hub_asset_id?: string }
 export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; promptAspect?: string }
 
 export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
@@ -242,7 +243,50 @@ const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
+export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
+
+// Probe only the displayed original; a compact proxy is not the source spec.
+const knownMeasurements = new Map<string, ResultSpec>();
+function useResultMeasurement(it?: LibItem): ResultSpec | undefined {
+  const url = it?.url;
+  const video = !!it && isVideoUrl(it.url, it.kind);
+  const known = resolveResultSpec(it);
+  const needs = !!it && (!known.aspect || !known.resolution || (video && !known.duration));
+  const [sample, setSample] = useState<{ url: string; spec: ResultSpec } | null>(null);
+  useEffect(() => {
+    if (!url || !needs || knownMeasurements.has(url) || !/^https:\/\//i.test(url)) return;
+    if (video && studioVideoPreview(url)) return;
+    const media = video ? document.createElement("video") : new Image();
+    let finished = false;
+    const stop = () => {
+      finished = true;
+      media.onload = null;
+      media.onerror = null;
+      if (media instanceof HTMLVideoElement) {
+        media.onloadedmetadata = null;
+        media.removeAttribute("src");
+        media.load();
+      } else if (!media.complete) media.removeAttribute("src");
+    };
+    const publish = () => {
+      if (finished) return;
+      const spec = media instanceof HTMLVideoElement
+        ? measuredResultSpec(media.videoWidth, media.videoHeight, media.duration, true)
+        : measuredResultSpec(media.naturalWidth, media.naturalHeight, undefined, false);
+      if (knownMeasurements.size >= 80) knownMeasurements.delete(knownMeasurements.keys().next().value!);
+      knownMeasurements.set(url, spec);
+      setSample({ url, spec });
+      stop();
+    };
+    media.onerror = stop;
+    if (media instanceof HTMLVideoElement) { media.preload = "metadata"; media.onloadedmetadata = publish; }
+    else media.onload = publish;
+    media.src = url;
+    const timer = setTimeout(() => { if (!finished) stop(); }, 3500);
+    return () => { clearTimeout(timer); if (!finished) stop(); };
+  }, [url, video, needs]);
+  return url ? knownMeasurements.get(url) || (sample?.url === url ? sample.spec : undefined) : undefined;
+}
 
 export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow }) => {
   const [open, setOpen] = useState<number | null>(null);
@@ -258,6 +302,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
   useEffect(() => { if (justArrived) { setCur(items.length - 1); setNewest(justArrived); } countRef.current = items.length; }, [items.length, justArrived]);
   const shownIdx = cur == null || cur >= items.length ? defIdx : cur;
   const shownUrl = items[shownIdx]?.url;
+  const measured = useResultMeasurement(stage ? items[shownIdx] : undefined);
   useEffect(() => { if (stage && items[shownIdx]) onShow?.(items[shownIdx], shownIdx === items.length - 1); }, [shownUrl, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!items.length) return null;
   const wide = /^(21:9|16:9|2:1|3:2)$/.test(aspect || "16:9");
@@ -285,7 +330,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
           <div className="sos-ws-stage-foot">
             <StageTitle title={stage.title} />
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
-              {stage.meta && <span className="sos-ws-stage-meta" aria-live="polite">{typeof stage.meta === "function" ? stage.meta(it, last, n) : stage.meta}</span>}
+              {stage.meta && <span className="sos-ws-stage-meta" aria-live="polite">{typeof stage.meta === "function" ? stage.meta(it, last, n, measured) : stage.meta}</span>}
               {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{`${stage.approveLabel || "Approve to Hub"} · result ${last + 1}`}</button>}
               <React.Fragment key={it.url}><PrepareForPremiere url={it.url} name={fileName(it, `${it.promptCode}-${it.index + 1}`)} video={isVideoUrl(it.url,it.kind)} isNew={!initialUrls.current.has(it.url) && (justArrived === it.url || newest === it.url)} /></React.Fragment>
               <span className="sos-ws-stage-tools">

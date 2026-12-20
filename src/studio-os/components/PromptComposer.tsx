@@ -448,7 +448,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
         </button>
       )}
       {refs.length > 0 && (
-        <div id={referencesId} hidden={collapseOnPhone && !referencesOpen}>
+        <div id={referencesId} className={compact ? "sos-ws-ref-inline-rail" : undefined} hidden={collapseOnPhone && !referencesOpen}>
         {(!collapseOnPhone || referencesOpen) && <HScrollRow count={refs.length}>
           <AnimatePresence initial={false}>
             {refs.map((r, ri) => {

@@ -104,7 +104,7 @@ const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
 );
 
 /* ---------- versions on the card ---------- */
-export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow }) => {
+export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
   const [versions, setVersions] = useState<Version[]>([]);
   const [sel, setSel] = useState<number | null>(null); // null = current
   const [compare, setCompare] = useState(false);
@@ -119,10 +119,12 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onUse: (v: Version) => v
     return () => { alive = false; };
   }, [p.id, p.revision, p.revised_at]);
   useEffect(() => { onShow(null); }, [p.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  const latest = versions[versions.length - 1]?.version;
+  useEffect(() => { onCurrentVersion?.(latest); }, [latest, onCurrentVersion]);
   const a = versions[pair], b = versions[pair + 1];
   const parts = useMemo(() => (compare && a && b ? diffWords(a.prompt, b.prompt) : []), [compare, a, b]);
   if (versions.length < 2) return null;
-  const latest = versions[versions.length - 1].version;
+
   const pick = (v: number | null) => {
     setSel(v);
     const ver = versions.find((x) => x.version === v);
