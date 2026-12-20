@@ -474,7 +474,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
   const roleKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const dir = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
     if (!dir || !editable) return;
-    const radios = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]"));
+    const radios = Array.from(event.currentTarget.querySelectorAll("[role=radio]")) as HTMLButtonElement[];
     const index = radios.indexOf(document.activeElement as HTMLButtonElement);
     if (index < 0) return;
     event.preventDefault();

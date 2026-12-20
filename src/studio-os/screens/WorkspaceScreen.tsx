@@ -1507,11 +1507,16 @@ const PromptPager: React.FC<{
         <div ref={strip} className="sos-fade-x flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" style={{ scrollbarWidth: "none" }}>
           {prompts.map((p, i) => {
             const active = view === "pages" && i === page;
+            const status = shownStatus(p as any);
+            const meta = statusView(status);
+            const hasResult = (status === "generated" || status === "approved") && Boolean(p.results?.some((result) => result.url));
             return (
-              <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={p.title}
+              <button key={p.id} data-i={i} type="button" onClick={() => { setView("pages"); go(i); }} title={`${p.title} · ${meta.label}`} aria-label={`${p.code}: ${p.title}, ${meta.label}`}
                 className="sos-ws-page-chip relative shrink-0 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" aria-current={active ? "page" : undefined} style={{ color: active ? "var(--sos-on-primary, #fff)" : "var(--sos-text-2)" }}>
                 {active && <span aria-hidden className="sos-ws-page-highlight pointer-events-none absolute inset-0 rounded-full sos-workspace-chip-reveal" style={{ backgroundColor: "var(--sos-primary-fill)" }} />}
-                <span className="relative z-[1] w-2 h-2 rounded-full" style={{ background: active ? "var(--sos-on-primary, #fff)" : statusView(shownStatus(p as any)).fg }} />
+                <span aria-hidden="true" className="sos-ws-page-state relative z-[1]" style={{ color: active ? "var(--sos-on-primary, #fff)" : hasResult ? "var(--sos-ok-text, var(--sos-text-1))" : meta.fg }}>
+                  {hasResult ? <Check size={12} strokeWidth={2.6} /> : <span className="sos-ws-page-state-dot" />}
+                </span>
                 <span className="relative z-[1] sos-tabular sos-ws-prompt-number">{p.code.split("-").pop()}</span>
                 <span className="relative z-[1] sos-ws-chip-title truncate font-medium hidden md:inline">{p.title}</span>
               </button>

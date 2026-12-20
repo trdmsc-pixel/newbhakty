@@ -908,7 +908,7 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
   box-shadow: 0 0 0 6px rgb(255 255 255 / .08), 0 12px 34px -8px rgb(0 0 0 / .7), 0 0 34px -6px var(--sos-glow, transparent) !important; }
 
 /* References: quiet tokens, no thumbnails until preview; the rail stays one row. */
-.sos-ws-ref-preview { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; min-width: 0; }
+.sos-ws-ref-preview { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; min-width: 0; }
 .sos-ws-ref-preview > :not(.sos-ws-ref-toolbar,.sos-ws-ref-inline-rail,.sos-ref-detail) { grid-column: 1 / -1; }
 .sos-ws-ref-preview > .sos-ws-ref-toolbar { grid-area: 1 / 1; flex-wrap: nowrap; gap: 3px; margin: 0; }
 .sos-ws-ref-preview > .sos-ws-ref-inline-rail { grid-area: 1 / 2; min-width: 0; margin: 0; }
@@ -1009,3 +1009,11 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-side { flex-direction: row; align-items: center; flex-wrap: wrap; }
 /* Switching results: the frame resizes with a transform-free crossfade (no width animation). */
 .sos-ws-stage-frame { will-change: opacity; }
+
+/* Keep actor text clear of its own pill edge, not the preview edge. */
+.sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source {
+  flex: 0 0 auto; padding-inline: 11px !important; line-height: 1.2; align-self: center;
+}
+@media (max-width: 767px) {
+  .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source { padding-inline: 8px !important; }
+}

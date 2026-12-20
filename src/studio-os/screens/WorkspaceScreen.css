@@ -270,3 +270,7 @@
 .sos-ws-count-pending-shimmer { animation: sos-ws-count-budget 270ms step-end both reverse; }
 @keyframes sos-ws-count-budget { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sos-ws-count-pending { animation: none; } }
+
+/* Keep prompt completion inside its existing indicator slot, never as another badge. */
+.sos-ws-page-state { display: inline-grid; place-items: center; width: 12px; height: 14px; flex: 0 0 12px; }
+.sos-ws-page-state-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
