@@ -473,11 +473,21 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                 </button>
                 {r.url && <StudioPreviewLink original={r.url} target="_blank" rel="noreferrer" className={`sos-touch-show absolute ${compact ? `sos-ws-ref-open ${editable ? "sos-ws-ref-open--editable" : ""}` : "right-8 top-2.5"} w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity`} aria-label="Open"><ExternalLink className="w-3 h-3" /></StudioPreviewLink>}
                 {showFrameRoles && (
-                  <div className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
+                  <div role="radiogroup" onKeyDown={(event) => {
+                    const dir = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
+                    if (!dir || !editable) return;
+                    const radios = Array.from(event.currentTarget.querySelectorAll("[role=radio]")) as HTMLButtonElement[];
+                    const index = radios.indexOf(document.activeElement as HTMLButtonElement);
+                    if (index < 0 || !radios.length) return;
+                    event.preventDefault();
+                    const next = radios[(index + dir + radios.length) % radios.length];
+                    next.focus();
+                    next.click();
+                  }} aria-label={`Role for @${r.key}`} className={`mt-1 flex gap-0.5 p-0.5 rounded-full ${compact ? "sos-ws-ref-frame-roles" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                     {([["image_references", "Ref"], ["start_image", "First"], ["end_image", "Last"]] as const).map(([role, lbl]) => {
                       const on = roleOf(r) === role;
                       return (
-                        <button key={role} type="button" disabled={!editable} onClick={() => onChange?.(refs.map((x) => (x.key === r.key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x)))}
+                        <button key={role} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} disabled={!editable} onClick={() => onChange?.(refs.map((x) => (x.key === r.key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x)))}
                           className="flex-1 h-5 rounded-full text-[10px] font-semibold transition-colors" style={on ? { background: "var(--sos-surface)", color: "var(--sos-primary)", boxShadow: "0 1px 4px -1px rgba(16,24,40,.2)" } : { color: "var(--sos-text-3)" }}
                           title={role === "image_references" ? "Reference image (@mention)" : role === "start_image" ? "First frame of the video" : "Last frame of the video"}>{lbl}</button>
                       );

@@ -9,7 +9,7 @@ import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } 
 import { ArrowLeft, ArrowUp, Check, History, Loader2, Maximize2, Mic, MicOff, Minimize2, Plus, Sparkles, SquareTerminal, Undo2, X } from "lucide-react";
 import { adminAuthHeaders } from "../../lib/adminAuth";
 import { prepare, schemaForAI, type AdminAction, type AdminData } from "./adminActions";
-import { runAdminCommand } from "./adminCommands";
+import { HELP, runAdminCommand } from "./adminCommands";
 import { recordContext, prepareRecord, type RecordEdit } from "./adminRecords";
 import { CopilotPicker, useCopilotDictation, type CopilotChoice } from "../../studio-os/components/StudioCopilotControls";
 import { askConfirm } from "../../components/ConfirmDialog";

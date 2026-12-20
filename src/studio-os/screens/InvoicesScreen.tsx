@@ -613,7 +613,7 @@ export const InvoicesScreen: React.FC = () => {
       if (r.status === "draft") drafts++;
       if (r.status === "issued" || r.status === "partly_paid") {
         outstanding += inr(r.amount_payable);
-        if (statusOf(r) === "overdue") overdue++;
+        if (r.due_date && r.due_date < todayStr() && r.amount_payable > 0.5) overdue++;
       }
       if (r.financial_year === fy && r.status !== "cancelled") paidFy += inr(r.amount_paid);
     });
@@ -679,7 +679,7 @@ export const InvoicesScreen: React.FC = () => {
         <div>
           <h1 className="sos-display text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Invoices</h1>
           <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-            GST invoices in the studio's format. Next number: <b>{previewNumber(settings, nextNumber)}</b>
+            GST invoices in the studio's format. Next number: <b>{loading ? "—" : previewNumber(settings, nextNumber)}</b>
           </p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -705,7 +705,7 @@ export const InvoicesScreen: React.FC = () => {
           {tab === "invoices" && viewer.isOwner && (
             <Btn icon={<Upload className="w-4 h-4" />} disabled={loading || !!error} onClick={() => setImportOpen(true)}>Import invoice</Btn>
           )}
-          <Btn tone="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
+          <Btn tone="primary" disabled={loading || !!error} icon={<Plus className="w-4 h-4" />} onClick={() => setEditing({ draft: newDraft(), row: null })}>
             New invoice
           </Btn>
         </div>
@@ -737,7 +737,7 @@ export const InvoicesScreen: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
               { label: "Outstanding", money: true, value: privateMoney(money(stats.outstanding, "INR")), sub: "issued, not yet paid" },
-              { label: "Overdue", value: String(stats.overdue), sub: "past due date" },
+              { label: "Overdue", value: String(stats.overdue), sub: "balance past due, incl. part-paid" },
               { label: `Received FY ${fy}`, money: true, value: privateMoney(money(stats.paidFy, "INR")), sub: "payments recorded" },
               { label: "Drafts", value: String(stats.drafts), sub: "not issued yet" },
             ].map((s) => (
@@ -1277,7 +1277,7 @@ const InvoiceEditor: React.FC<{
     const c = clients.find((x) => x.id === id);
     const remembered = billing[id] ? null : rememberedCustomer(allRows, id);
     if (d.originatingImport) {
-      setD((p) => ({ ...p, clientId: id, customer: { ...(remembered || customerFromClient(c, billing[id])), ...Object.fromEntries(Object.entries(p.customer).filter(([,v])=>v?.trim())) }, projectIds: p.projectIds.filter(pid=>projects.find(x=>x.id===pid)?.client_id===id) }));
+      setD((p) => ({ ...p, clientId: id, customer: { ...(remembered || customerFromClient(c, billing[id])), ...Object.fromEntries(Object.entries(p.customer).filter(([,v])=>typeof v === "string" && v.trim())) }, projectIds: p.projectIds.filter(pid=>projects.find(x=>x.id===pid)?.client_id===id) }));
       setDirty(true);
       return;
     }

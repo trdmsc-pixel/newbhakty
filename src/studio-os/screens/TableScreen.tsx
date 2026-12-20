@@ -48,6 +48,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
       return true;
     });
   }, [tasks, projectFilterId, tab, query]);
+  const sorted = useMemo(() => [...filtered].sort((a,b) => String(a.due_date||"9999").localeCompare(String(b.due_date||"9999"))), [filtered]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -131,7 +132,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
               aria-pressed={tab === t}
             >
               {tab === t && <ActivePill layoutId="sos-table-tab" style={{ background: "var(--sos-surface)", boxShadow: "0 1px 2px rgba(16,24,40,0.08)" }} />}
-              <span className="relative z-[1]">{t==="all"?"Open":t}</span>
+              <span className="relative z-[1]">{t==="all"?"Open":t} · {tasks.filter((x) => (!projectFilterId || x.project_id === projectFilterId) && (t === "all" ? x.status !== "done" : x.status === t)).length}</span>
             </button>
           ))}
         </div>
@@ -152,6 +153,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
         </div>
       </div>
 
+      {sorted.length === 0 && <div role="status" className="sos-card p-8 text-center"><p className="font-semibold">No tasks match</p><p className="text-[13px] mt-1" style={{color:"var(--sos-text-2)"}}>Try a different search or tab.</p>{query && <button type="button" className="mt-3 px-4 h-10 rounded-full font-semibold" style={{background:"var(--sos-surface-2)"}} onClick={()=>setQuery("")}>Clear search</button>}</div>}
       {/* Desktop Table */}
       <div className="hidden md:block sos-card overflow-hidden">
         <div className="overflow-x-auto">
@@ -181,7 +183,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
               </tr>
             </thead>
             <tbody>
-              {filtered.map((task) => {
+              {sorted.map((task) => {
                 const proj = projects.find((p) => p.id === task.project_id);
                 const gate = gates.find((g) => g.id === task.gate_id);
                 const checked = selectedIds.includes(task.id);
@@ -278,7 +280,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
 
       {/* Mobile Card List */}
       <div className="md:hidden space-y-3">
-        {filtered.map((task) => {
+        {sorted.map((task) => {
           const proj = projects.find((p) => p.id === task.project_id);
           return (
             <SwipeRow

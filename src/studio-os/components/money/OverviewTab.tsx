@@ -21,7 +21,7 @@ export const OverviewTab: React.FC<{ data: MoneyData; fyStart: number; version: 
   const clients = useMemo(() => new Map<string, MoneyClient>(data.clients.map((c) => [c.id, c])), [data.clients]);
 
   if (err) return <Empty>{err}</Empty>;
-  if (!s) return <Empty>Loading…</Empty>;
+  if (!s) return <div role="status" aria-label="Loading money" className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[0,1,2,3].map((i) => <div key={i} className="sos-card p-4 animate-pulse"><div className="h-3 w-24 rounded bg-[var(--sos-surface-2)]" /><div className="h-7 w-32 rounded bg-[var(--sos-surface-2)] mt-3" /></div>)}</div>;
 
   const rec = s.received;
   const out = s.outstanding;

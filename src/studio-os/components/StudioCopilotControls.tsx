@@ -19,7 +19,7 @@ export function CopilotPicker({value,open,disabled,onToggle,onSelect}:{value:Cop
   const keys=(event:KeyboardEvent)=>{
    if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();onToggle();trigger.current?.focus();return;}
    if(!["ArrowUp","ArrowDown","Home","End"].includes(event.key))return;
-   const buttons=Array.from(root.current?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]")??[]);
+   const buttons=Array.from(root.current?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]")??[]) as HTMLButtonElement[];
    if(!buttons.length)return;
    event.preventDefault();
    const at=buttons.indexOf(document.activeElement as HTMLButtonElement);

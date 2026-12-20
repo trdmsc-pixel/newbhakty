@@ -262,3 +262,21 @@
 }
 .sos-ws-phone-select:active { transform: scale(.97); }
 .sos-ws-phone-select.is-small { height: 36px; font-size: 12.5px; padding: 0 10px 0 12px; border-radius: 12px; }
+
+/* Audit 2026-12-20: compact filmstrip, revision sticker, generated spec */
+.sos-ws-revision-wrap{display:flex;justify-content:flex-end;margin-block:0 6px}
+.sos-ws-revision-sticker{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;transform:rotate(-2deg);box-shadow:0 10px 24px -12px rgb(0 0 0/.55),inset 0 1px 0 rgb(255 255 255/.35);backdrop-filter:blur(12px)}
+.sos-ws-revision-sticker button:first-child{display:inline-flex;align-items:center;gap:5px}
+.sos-ws-revision-sticker button:focus-visible{outline:3px solid var(--sos-primary);outline-offset:2px}
+.sos-ws-revision-dismiss{display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:rgb(0 0 0/.12)}
+.sos-ws-generated-spec{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere}
+.sos-ws-ref-preview{min-width:0}
+.sos-ws-ref-preview [data-no-swipe]{gap:6px!important;padding-block:2px}
+.sos-ws-ref-preview .sos-ws-ref-card{width:72px!important;padding:2px!important;border-radius:12px!important}
+.sos-ws-ref-preview .sos-ws-ref-card--frames{width:96px!important}
+.sos-ws-ref-preview .sos-ws-ref-thumb{height:40px!important;border-radius:9px!important}
+.sos-ws-ref-preview .sos-ws-ref-caption{font-size:10.5px!important;line-height:14px!important}
+.sos-ws-ref-preview .sos-ws-ref-tag{height:18px!important;font-size:10px!important;padding-inline:6px}
+.sos-ws-ref-frame-roles>button{min-height:28px!important;font-size:10.5px!important}
+@media(max-width:767px){.sos-ws-revision-sticker{transform:none}.sos-ws-ref-frame-roles>button{min-height:32px!important}}
+@media(prefers-reduced-motion:reduce){.sos-ws-revision-sticker{transform:none;transition:none}}

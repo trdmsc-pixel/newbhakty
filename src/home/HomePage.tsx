@@ -109,7 +109,7 @@ const setJsonLd = (id: string, data: unknown | null) => {
   el.textContent = JSON.stringify(data);
 };
 
-export default function HomePage({ navigate }: { navigate: (to: string) => void }) {
+export default function HomePage({ navigate }: { navigate: (to: string) => void; key?: string }) {
   const h = useHome();
   const { portfolioWorks, navigationMenu, testimonials, siteSettings, brandLogos } = useSiteData();
   const service = useMemo(() => services.find(item => item.path === window.location.pathname.replace(/\/+$/, "")), []);

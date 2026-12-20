@@ -35,7 +35,7 @@ test("discovers historical fields, client/project and reconciled tax",()=>{
   assert.equal(x.lines[0].quantity,2);
   assert.equal(x.terms,"14 days");
   assert.equal(x.gstRate,18);
-  assert.equal(computeTotals(x).total,x.printedTotal);
+  assert.equal(computeTotals({ ...x, discountType: x.discountType || undefined }).total,x.printedTotal);
 });
 test("ambiguous dates, ambiguous currency, and issuer-only matches are not guessed",()=>{
   assert.equal(parseInvoiceDate("11/12/2025"),"");

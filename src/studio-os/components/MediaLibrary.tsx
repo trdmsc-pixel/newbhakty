@@ -13,8 +13,8 @@ import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
 
-export interface MediaResult { url: string; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean; hub_asset_id?: string }
-export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; aspect?: string }
+export interface MediaResult { url: string; aspect?: string; duration?: string; resolution?: string; fps?: number; status?: string; prompt_version?: number; original_drive_url?: string; thumb?: string; tool?: string; model?: string; credits?: number; note?: string; at?: string; kind?: string; label?: string; ref?: boolean; hub_asset_id?: string }
+export interface LibItem extends MediaResult { promptId: string; promptCode: string; promptTitle: string; index: number; promptAspect?: string }
 
 export const isVideoUrl = (u: string, kind?: string) => kind === "video" || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
 /** Width ÷ height of an "a:b" aspect (16:9 when unknown). */
@@ -242,7 +242,7 @@ const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode; onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
+export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
 
 export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpdate: (it: LibItem, patch: Partial<MediaResult>) => void; onRemove: (it: LibItem) => void; stage?: ResultStage; reveal?: boolean; onShow?: (it: LibItem, latest: boolean) => void }> = ({ items, aspect, onUpdate, onRemove, stage, reveal, onShow }) => {
   const [open, setOpen] = useState<number | null>(null);
@@ -271,7 +271,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
       <div className={`sos-ws-stage-wrap${reveal ? " is-reveal" : ""}`}>
         <figure className="sos-ws-stage group/tile" onClick={() => setOpen(last)}>
           <div className="sos-ws-stage-top" onClick={(e) => e.stopPropagation()}>{stage.top}</div>
-          <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(aspect || it.aspect), ["--ws-ar-n" as any]: aspectNum(aspect || it.aspect) }}>
+          <div className="sos-ws-stage-media" style={{ aspectRatio: aspectCss(it.aspect || aspect || it.promptAspect), ["--ws-ar-n" as any]: aspectNum(it.aspect || aspect || it.promptAspect) }}>
             <AnimatePresence initial={false} mode="popLayout"><motion.div key={it.url + last} className="sos-ws-stage-frame" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}><Media it={it} reveal /></motion.div></AnimatePresence>
           <span aria-hidden className="sos-ws-stage-scrim" />
           {isVideoUrl(it.url, it.kind) && <button type="button" className="sos-ws-stage-play" onClick={(e) => { e.stopPropagation(); setOpen(last); }} aria-label="Play the video"><Play className="w-5 h-5 fill-current" /></button>}
@@ -285,8 +285,8 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
           <div className="sos-ws-stage-foot">
             <StageTitle title={stage.title} />
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
-              {stage.meta && <span className="sos-ws-stage-meta">{stage.meta}</span>}
-              {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{stage.approveLabel || "Approve to Hub"}</button>}
+              {stage.meta && <span className="sos-ws-stage-meta" aria-live="polite">{typeof stage.meta === "function" ? stage.meta(it, last, n) : stage.meta}</span>}
+              {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{`${stage.approveLabel || "Approve to Hub"} · result ${last + 1}`}</button>}
               <React.Fragment key={it.url}><PrepareForPremiere url={it.url} name={fileName(it, `${it.promptCode}-${it.index + 1}`)} video={isVideoUrl(it.url,it.kind)} isNew={!initialUrls.current.has(it.url) && (justArrived === it.url || newest === it.url)} /></React.Fragment>
               <span className="sos-ws-stage-tools">
                 <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>
@@ -300,7 +300,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
           <div className="sos-ws-stage-bar" data-no-swipe>
             {n > 1 && (
               <span className="sos-ws-stage-dots">
-                <span className="sos-tabular">{last + 1} / {n}</span>
+                <span className="sos-tabular" aria-live="polite">Result {last + 1} of {n}</span>
                 {n <= 12 && items.map((x, i) => <button key={i} type="button" aria-label={`Result ${i + 1}${x.ref ? " (reference)" : ""}`} aria-current={i === last} data-ref={x.ref || undefined} onClick={() => setCur(i)} className="sos-ws-stage-dot" />)}
               </span>
             )}
@@ -358,7 +358,7 @@ export const MediaTab: React.FC<{ items: LibItem[]; onUpdate: (it: LibItem, patc
         <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-2.5">
           {shown.map((it, i) => (
             <div key={it.url + it.promptId} className="space-y-1">
-              <MediaTile it={it} aspect={it.aspect && /^(9:16|3:4|2:3|4:5)$/.test(it.aspect) ? "4:5" : "16:10"} onOpen={() => setOpen(i)} onToggleRef={() => onUpdate(it, { ref: !it.ref })} />
+              <MediaTile it={it} aspect={/^(9:16|3:4|2:3|4:5)$/.test(it.aspect || it.promptAspect || "") ? "4:5" : "16:10"} onOpen={() => setOpen(i)} onToggleRef={() => onUpdate(it, { ref: !it.ref })} />
               <button type="button" onClick={() => onGoToPrompt(it)} className="w-full text-left text-[11px] truncate px-0.5 hover:underline" style={{ color: "var(--sos-text-3)" }} title={it.promptTitle}>{it.promptCode} · {it.promptTitle}</button>
             </div>
           ))}

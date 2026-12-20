@@ -774,3 +774,11 @@
 .studio-os-root .sos-account-item:active { transform: scale(.97); }
 .studio-os-root .sos-account-menu { background: color-mix(in srgb, var(--sos-surface) 74%, var(--sos-canvas, #0b0c10)); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); }
 .studio-os-root:not(.studio-os-dark) .sos-account-menu { background: color-mix(in srgb, var(--sos-surface) 90%, #fff); }
+
+/* Audit quality floor */
+.sos-skip-link{position:fixed;z-index:100;top:10px;left:10px;padding:10px 14px;border-radius:12px;background:var(--sos-surface);color:var(--sos-text-1);transform:translateY(-200%)}
+.sos-skip-link:focus{transform:none}
+.studio-os-root{font-size:14px}
+.studio-os-root :focus-visible{outline:3px solid var(--sos-primary);outline-offset:2px}
+@media(max-width:767px){.studio-os-root :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}}
+@media(prefers-reduced-motion:reduce){.studio-os-root *, .studio-os-root *::before,.studio-os-root *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

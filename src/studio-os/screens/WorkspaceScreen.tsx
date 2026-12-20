@@ -136,10 +136,10 @@ const modelName = (id: string) => {
   const m = modelById(id);
   return m.id === id || (m as any).hf === id ? m.label : id.replace(/[_-]+/g, " ").replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/ (\d)/g, " $1");
 };
-const settingsLine = (s: Record<string, any> = {}) =>
-  [s.aspect && `aspect ${s.aspect}`, s.duration && `${s.duration}`, s.resolution && s.resolution].filter(Boolean).join(" · ");
+const specCaps = (s: Record<string, any> = {}) => [s.aspect, s.duration && String(s.duration).replace(/^(\d+(?:\.\d+)?)\s*(?:s|seconds?)?$/i, "$1 SECONDS"), s.resolution && String(s.resolution).toUpperCase()].filter(Boolean).join(" · ");
+const settingsLine = (s: Record<string, any> = {}) => specCaps(s);
 // Phone settings fit together; the row can scroll if fitting would make it illegible.
-function PhonePromptSpecs({ segments, tags }: { segments: string[]; tags: string[] }) {
+const PhonePromptSpecs: React.FC<{ segments: string[]; tags: string[] }> = ({ segments, tags }) => {
   const frame = React.useRef<HTMLDivElement>(null);
   const line = React.useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -512,7 +512,7 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   }, [allForProject, kind]);
   const allTags = useMemo(() => Array.from(new Set(allForProject.flatMap((p) => p.tags || []))).sort(), [allForProject]);
   const library: LibItem[] = useMemo(() => allForProject.flatMap((p) => (p.results || []).map((r, i) => ({
-    ...r, kind: r.kind || (p.kind === "video" ? "video" : undefined), promptId: p.id, promptCode: p.code, promptTitle: p.title, index: i, aspect: p.settings?.aspect,
+    ...r, kind: r.kind || (p.kind === "video" ? "video" : undefined), promptId: p.id, promptCode: p.code, promptTitle: p.title, index: i, promptAspect: p.settings?.aspect,
   }))).sort((a, b) => (b.at || "").localeCompare(a.at || "")), [allForProject]);
   const updateResult = (it: LibItem, change: Partial<MediaResult>) => {
     const p = prompts.find((x) => x.id === it.promptId); if (!p) return;
@@ -1424,6 +1424,7 @@ const PromptCard: React.FC<{
   const conflict = editing && !!base && base !== savedSnap;
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [revDismissed, setRevDismissed] = useState(false);
   const [addUrl, setAddUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [adding, setAdding] = useState<string | null>(null); // what's happening while a result is added
@@ -1584,7 +1585,7 @@ const PromptCard: React.FC<{
   const heroItem = mine.length ? mine[mine.length - 1] : null;
   // One divided spec pill (engine │ model │ aspect · length · size), then faint tags (extra ones fold into +N).
   // Once something is generated, engine + model live on the Generated chip (per result) — not repeated here.
-  const specSegs = (heroItem ? [settingsLine(p.settings)] : [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)]).filter(Boolean) as string[];
+  const specSegs = (heroItem ? [] : [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)]).filter(Boolean) as string[];
   // What made the result on screen: engine · model · credits (older results fall back to their note / the run).
   const resultDetail = (() => {
     const r = shownRes?.it || heroItem;
@@ -1637,6 +1638,17 @@ const PromptCard: React.FC<{
       className="sos-card sos-ws-seq p-3.5 sm:p-4 md:p-5 group"
       style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
     >
+      {aiOf(p.revised_by) && p.revision_note && !shown && !revDismissed && (
+        <div className="sos-ws-revision-wrap">
+          <div className="sos-ws-revision-sticker" style={{ background: aiOf(p.revised_by)!.bg, color: aiOf(p.revised_by)!.fg }}>
+            <button type="button" title={p.revision_note} aria-label={aiOf(p.revised_by)!.label + " revision " + p.revision + ": " + p.revision_note}
+              onClick={() => { setExpanded(true); document.getElementById("prompt-" + p.id)?.querySelector("[data-ai-text]")?.scrollIntoView({ block: "nearest" }); }}>
+              <Bot className="w-3.5 h-3.5" aria-hidden="true" /> {aiOf(p.revised_by)!.label} · REV {p.revision} · FIX
+            </button>
+            <button type="button" aria-label="Dismiss revision sticker" className="sos-ws-revision-dismiss" onClick={() => setRevDismissed(true)}>×</button>
+          </div>
+        </div>
+      )}
       <div className="sos-ws-prompt-card">
       {(!heroItem || genShow) && heading}
 
@@ -1644,7 +1656,7 @@ const PromptCard: React.FC<{
 
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5">{chips}</div>
-      {(specSegs.length > 0 || tagList.length > 0) && <PhonePromptSpecs key={p.id} segments={specSegs.map((part) => part.replace(/^aspect (?=\d)/, ""))} tags={tagList} />}
+      {(specSegs.length > 0 || tagList.length > 0) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} />}
       {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} onShow={(it, latest) => setShownRes({ it, latest })}
@@ -1653,7 +1665,7 @@ const PromptCard: React.FC<{
             if (!a) return null;
             const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
             return <button type="button" className={`sos-ws-mark ${st.cls}`} onClick={() => onOpenHub?.(a)} title={`${a.name} — open in the Creative Hub`}>{a.portal_visible ? <Send className="w-3 h-3" /> : <Layers className="w-3 h-3" />}{st.label}</button>;
-          }, meta: <>{[p.settings?.aspect, p.settings?.duration, p.settings?.resolution].filter(Boolean).join(" · ")}{mine.length > 1 ? ` · ${mine.length} results` : ""}</> }} />
+          }, meta: (it, idx, total) => <span className="sos-ws-generated-spec">{specCaps(it) || "SPEC UNKNOWN"}{total > 1 ? ` · RESULT ${idx + 1}/${total}` : ""}</span> }} />
       )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={() => { onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={() => copy(p.id + ":u", claudeGenerate(p))} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
@@ -1680,11 +1692,8 @@ const PromptCard: React.FC<{
       )}</AnimatePresence>
       {(
         <>
-        {aiOf(p.revised_by) && p.revision_note && !shown && (
-          <p className="mt-3 text-[12px] rounded-xl px-3 py-2 inline-flex items-start gap-1.5" style={{ background: aiOf(p.revised_by)!.bg, color: aiOf(p.revised_by)!.fg }}><Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span><b>{aiOf(p.revised_by)!.label} revision {p.revision} · fix:</b> {p.revision_note}</span></p>
-        )}
         <div data-ai-text className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
-          <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute top-2.5 right-2.5" />
+          <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute bottom-2.5 right-2.5" />
           <Collapsible open={expanded || !long} collapsedHeight={115}>
             <MentionText text={shown ? shown.text : p.prompt} refs={refs} className="pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }} />
             {(shown ? shown.negative : p.negative) && <p className="text-[12.5px] mt-2" style={{ color: "var(--sos-text-3)" }}><span className="font-semibold">Negative:</span> {shown ? shown.negative : p.negative}</p>}

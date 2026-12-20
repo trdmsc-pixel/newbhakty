@@ -392,6 +392,14 @@ const StudioOSShell: React.FC<{
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
   ];
 
+  const routeTitle = navItems.find((item) => item.id === route)?.label
+    ?? route.replace(/_/g, " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  useEffect(() => {
+    const previous = document.title;
+    document.title = routeTitle + " | Studio OS";
+    return () => { document.title = previous; };
+  }, [routeTitle]);
+
   const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "drive", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
@@ -430,6 +438,10 @@ const StudioOSShell: React.FC<{
     <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
     <div data-sos-theme={theme} data-sos-fx={fxLevel} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+      <a href="#sos-main-content" className="sos-skip-link" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById("sos-main-content")?.focus();
+      }}>Skip to main content</a>
       <AuraBackdrop on={aura && !prism} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
@@ -615,7 +627,7 @@ const StudioOSShell: React.FC<{
           </header>
 
           {/* Active Screen */}
-          <main data-prism-view={prism ? route : undefined} className={`sos-shell-main flex-1 min-w-0 w-full pb-24 md:pb-8 ${route === "client_feedback" ? "p-3 md:p-6 xl:px-7" : "p-4 md:p-7 xl:px-10"}`}>
+          <main id="sos-main-content" tabIndex={-1} data-prism-view={prism ? route : undefined} className={`sos-shell-main flex-1 min-w-0 w-full pb-24 md:pb-8 ${route === "client_feedback" ? "p-3 md:p-6 xl:px-7" : "p-4 md:p-7 xl:px-10"}`}>
             <Suspense
               fallback={
                 <div className="py-24 flex justify-center" aria-busy="true">

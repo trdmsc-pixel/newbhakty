@@ -589,7 +589,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
               <Download className="w-4 h-4" /> Install App
             </button>
           )}
-          {isOwner && (
+          {isOwner && !import.meta.env.PROD && (
           <button
             type="button"
             onClick={async () => {
