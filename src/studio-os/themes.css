@@ -521,3 +521,38 @@
   .sos-gen-indet { animation-duration: 3.2s; }
   .sos-gen-ring-indet { animation: none; }
 }
+
+/* ---------- Light mode: the rail follows the page (no dark rail inside a light app) ----------
+   Liquid Glass keeps its frosted rail; Signal Deck is always a dark console. */
+.studio-os-root[data-sos-theme]:not(.studio-os-dark):not([data-sos-theme="liquid"]):not([data-sos-theme="signal"]) .sos-panel-full > aside {
+  background: var(--sos-surface) !important;
+  --sos-surface: inherit;
+  --sos-surface-2: inherit;
+  --sos-text-1: inherit;
+  --sos-text-2: inherit;
+  --sos-text-3: inherit;
+  --sos-border: inherit;
+  --sos-primary: inherit;
+  --sos-ink: inherit;
+  --sos-ink-text: inherit;
+}
+
+/* ---------- Appearance preferences (Settings → Appearance) ---------- */
+/* Density: Tailwind v4 derives every padding/gap/margin from --spacing, so one token tightens the whole UI. */
+.studio-os-root[data-sos-density="compact"] { --spacing: 0.21rem; }
+/* Text size scales the content pane only (rail, menus and dialogs stay put, so popover maths is unaffected). */
+.studio-os-root[data-sos-text="s"] #sos-main-content { zoom: 0.92; }
+.studio-os-root[data-sos-text="l"] #sos-main-content { zoom: 1.08; }
+.studio-os-root[data-sos-text="xl"] #sos-main-content { zoom: 1.16; }
+/* More contrast: secondary text and hairlines move toward the primary text colour (≥ 7:1 on surfaces). */
+.studio-os-root.studio-os-root[data-sos-contrast="more"][data-sos-theme],
+.studio-os-root.studio-os-root[data-sos-contrast="more"][data-sos-theme] .sos-panel-full > aside {
+  --sos-text-2: color-mix(in srgb, var(--sos-text-1) 88%, var(--sos-surface));
+  --sos-text-3: color-mix(in srgb, var(--sos-text-1) 78%, var(--sos-surface));
+  --sos-border: color-mix(in srgb, var(--sos-text-1) 30%, var(--sos-surface));
+}
+@media (prefers-contrast: more) {
+  .studio-os-root[data-sos-theme] {
+    --sos-text-3: color-mix(in srgb, var(--sos-text-1) 78%, var(--sos-surface));
+  }
+}

@@ -4,6 +4,7 @@ import { studioApi } from "../api";
 import { AnimatePresence, motion } from "motion/react";
 import { AutomationSettings } from "../components/AutomationSettings";
 import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
+import { AppearanceSettings } from "../components/AppearanceSettings";
 import { getMcpConsentId } from "../mcpConsent";
 import { DataExport, MoneySettings, TeamSettings } from "../components/OwnerSettings";
 import {
@@ -283,9 +284,11 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
           Settings
         </h1>
         <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-          Forecast calibration, AI connections, Gmail inputs, regional holidays, Web Push, and PWA installation.
+          Appearance, forecast calibration, AI connections, Gmail inputs, regional holidays, Web Push, and PWA installation.
         </p>
       </div>
+
+      <AppearanceSettings />
 
       {isOwner && (
         <>

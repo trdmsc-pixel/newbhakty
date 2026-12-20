@@ -371,7 +371,7 @@ export const ClientsScreen: React.FC = () => {
   const { clients: sourceClients, projects, gates, pushToast, reloadFromCloud, supabaseSyncStatus, isOwner } = useStudioOS();
   const live = supabaseSyncStatus === "synced";
   const clients = useMemo(() => projectClientDirectory(sourceClients), [sourceClients]);
-  const activeCount = clients.filter((c) => !c.directory_archived_at).length;
+  const activeCount = clients.filter((c) => !c.directory_archived_at && !c.is_demo).length;
   const [view, setView] = useState<View>(() => {
     try {
       return (localStorage.getItem(VIEW_KEY) as View) || "cards";
@@ -497,6 +497,9 @@ export const ClientsScreen: React.FC = () => {
         if (Boolean(c.directory_archived_at) !== (filter === "hidden")) return false;
         const s = stats.get(c.id)!;
         if (filter === "demo" && (!isOwner || !c.is_demo)) return false;
+        // Test/demo clients stay out of the everyday directory (never deleted):
+        // they show under "Demo clients" or when searched for by name.
+        if (c.is_demo && filter !== "demo" && !q) return false;
         if (filter === "active" && !s.active) return false;
         if (filter === "portal" && !s.portal) return false;
         if (filter === "waiting" && !s.waiting) return false;

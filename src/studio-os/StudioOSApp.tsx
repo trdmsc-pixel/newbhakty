@@ -39,7 +39,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { AuraBackdrop, FX_PREFS, LAYOUT_THEME, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, TEXT_SIZES, type Contrast, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { AccountMenu } from "./components/AccountMenu";
 import { SignInShowcase } from "./components/SignInShowcase";
 import { TodayScreen } from "./screens/TodayScreen";
@@ -143,6 +143,9 @@ const StudioOSShell: React.FC<{
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
+  const [density, setDensity] = useStoredString<Density>("tcs_studio_os_density", "comfortable", DENSITIES);
+  const [textSize, setTextSize] = useStoredString<TextSize>("tcs_studio_os_text", "m", TEXT_SIZES);
+  const [contrast, setContrast] = useStoredString<Contrast>("tcs_studio_os_contrast", "standard", CONTRASTS);
   const { level: fxLevel, reason: fxReason } = useFxQuality(fx);
   const me = members.find((m) => m.id === viewer.memberId);
   const meName = me?.name || viewer.name || "Shyam Sharma";
@@ -435,9 +438,9 @@ const StudioOSShell: React.FC<{
   ];
 
   return (
-    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true }}>
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <a href="#sos-main-content" className="sos-skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
@@ -457,7 +460,7 @@ const StudioOSShell: React.FC<{
             <div className="flex items-center justify-between gap-2">
               {railCompact ? null : (
                 <div className="min-w-0 flex-1">
-                  <StudioLogo surface={(theme === "liquid" || prism) && !darkMode ? "light" : "dark"} height={22} />
+                  <StudioLogo surface={!darkMode ? "light" : "dark"} height={22} />
                   <p className="text-[11px] mt-1 truncate" style={{ color: "var(--sos-text-3)" }}>
                     Studio OS
                   </p>

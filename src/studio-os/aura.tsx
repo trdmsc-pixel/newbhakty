@@ -78,6 +78,14 @@ try { if (localStorage.getItem("tcs_studio_os_theme") === "prism") localStorage.
 export const FX_PREFS = ["auto", "full", "lite", "off"] as const;
 export type FxPref = (typeof FX_PREFS)[number];
 export type FxLevel = "full" | "lite" | "off";
+/** Reading comfort. Density tightens Tailwind's spacing scale; text size scales the content pane; contrast
+ *  strengthens secondary text and borders. All three are per-device preferences (localStorage). */
+export const DENSITIES = ["comfortable", "compact"] as const;
+export type Density = (typeof DENSITIES)[number];
+export const TEXT_SIZES = ["s", "m", "l", "xl"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+export const CONTRASTS = ["standard", "more"] as const;
+export type Contrast = (typeof CONTRASTS)[number];
 const FX_PROBE_KEY = "tcs_studio_os_fx_probe";
 
 function guessFx(): { level: FxLevel; reason: string } {
@@ -135,6 +143,14 @@ export interface ThemeState {
   fxLevel?: FxLevel;
   fxReason?: string;
   allowPrism?: boolean;
+  /** Portal: the palette is the studio's brand, not a client choice (light/dark, aura and effects stay). */
+  lockTheme?: boolean;
+  density?: Density;
+  setDensity?: (v: Density) => void;
+  textSize?: TextSize;
+  setTextSize?: (v: TextSize) => void;
+  contrast?: Contrast;
+  setContrast?: (v: Contrast) => void;
 }
 export const ThemeCtx = createContext<ThemeState>({ dark: false, aura: false, toggleDark: () => {}, toggleAura: () => {} });
 
@@ -183,7 +199,7 @@ export const AuraBackdrop: React.FC<{ on: boolean }> = ({ on }) =>
 
 /** Theme menu: palettes + light/dark + aura. Rendered into the theme root so it keeps the tokens. */
 export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; onClose: () => void }> = ({ anchor, open, onClose }) => {
-  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism } = useTheme();
+  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism, lockTheme } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; origin: string }>({ left: 0, bottom: 0, origin: "bottom left" });
   useLayoutEffect(() => {
@@ -223,7 +239,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
             <span className="text-[11.5px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>Theme</span>
             <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{dark ? "Dark" : "Light"}{aura ? " · Aura" : ""}</span>
           </div>
-          {setTheme && (
+          {setTheme && !lockTheme && (
             <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
               {THEMES.filter(t => allowPrism || t.id !== "signal").map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
