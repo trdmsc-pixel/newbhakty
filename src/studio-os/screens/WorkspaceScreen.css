@@ -301,3 +301,10 @@
 .sos-ws-count-in { animation: sos-ws-count-in 45ms ease-out both; }
 @keyframes sos-ws-count-in { from { opacity: .55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sos-ws-count-in { animation: none; } }
+/* CSS failsafe: even under JS delays the shimmer yields to a stable dash before 300 ms. */
+.sos-ws-count-pending { display: inline-grid; place-items: center; }
+.sos-ws-count-pending > span { grid-area: 1 / 1; }
+.sos-ws-count-pending-dash { animation: sos-ws-count-budget 270ms step-end both; }
+.sos-ws-count-pending-shimmer { animation: sos-ws-count-budget 270ms step-end both reverse; }
+@keyframes sos-ws-count-budget { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sos-ws-count-pending { animation: none; } }

@@ -45,7 +45,7 @@ import "./WorkspaceStage.css";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
 import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
-import { readWorkspacePromptCache, writeWorkspacePromptCache, readWorkspaceInParallel, workspaceCountRollups, readWorkspaceCountRollups, writeWorkspaceCountRollups, type WorkspaceCountRollup, type WorkspaceCountSlice } from "../prompts/workspaceCountCache";
+import { peekWorkspacePromptCache, readWorkspacePromptCache, writeWorkspacePromptCache, readWorkspaceInParallel, workspaceCountRollups, readWorkspaceCountRollups, writeWorkspaceCountRollups, type WorkspaceCountRollup, type WorkspaceCountSlice } from "../prompts/workspaceCountCache";
 import { isVideoUrl } from "../components/MediaLibrary";
 
 /* ---------- data ---------- */
@@ -227,12 +227,17 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     const mode = new URLSearchParams(window.location.search).get("countTiming");
     return mode === "cold" || mode === "warm" ? mode : null;
   });
-  const [cached] = useState(() => timingMode === "cold" ? null : readWorkspacePromptCache<PromptRow>(uid));
   const [countCache] = useState<Record<string, WorkspaceCountRollup> | null>(() => timingMode === "cold" ? null : readWorkspaceCountRollups(uid));
+  const [cached] = useState(() => timingMode === "cold" ? null : countCache
+    ? peekWorkspacePromptCache<PromptRow>(uid)
+    : readWorkspacePromptCache<PromptRow>(uid));
+  const [diskRowsReady, setDiskRowsReady] = useState(false);
+  const serverRowsReady = React.useRef(false);
+  const diskRowsHydrated = React.useRef(false);
   const [prompts, setPrompts] = useState<PromptRow[]>(() => cached ?? []);
   const [loading, setLoading] = useState(() => cached == null);
   const [partialProjectId, setPartialProjectId] = useState<string | null>(null);
-  const countBudget = useWorkspaceCountBudget();
+  const countBudget = useWorkspaceCountBudget(countsStartedAt.current);
   const requestEpoch = React.useRef(0);
   const requestsActive = React.useRef(true);
   useEffect(() => {
@@ -294,6 +299,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       selectedId && cached == null ? () => rows(selectedId) : undefined,
       (all) => {
         if (!active()) return;
+        serverRowsReady.current = true;
         setPrompts(all);
         setFresh(true);
         setLoading(false);
@@ -301,6 +307,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       },
       (selected) => {
         if (!active() || !selectedId) return;
+        if (diskRowsHydrated.current) return; // full cached rows are already displayed; don't swap them for a partial response
+        serverRowsReady.current = true;
         setPrompts(selected);
         setPartialProjectId(selectedId);
         setLoading(false);
@@ -310,7 +318,26 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     return ok;
   }, [uid, cached]);
   const firstProject = React.useRef(projectId || projects.find((p) => p.status === "active")?.id);
-  useEffect(() => { void load(cached != null, firstProject.current); }, [load]);
+  useEffect(() => { void load(cached != null || countCache != null, firstProject.current); }, [load, cached, countCache]);
+  useEffect(() => {
+    if (!uid || !countCache || cached != null || timingMode === "cold") return;
+    // Paint the compact summary first, then parse/render the full prompt snapshot off the initial commit.
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        if (serverRowsReady.current) return;
+        const disk = readWorkspacePromptCache<PromptRow>(uid);
+        if (!disk) return;
+        diskRowsHydrated.current = true;
+        startTransition(() => {
+          setPrompts(disk);
+          setDiskRowsReady(true);
+          setLoading(false);
+        });
+      });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [uid, countCache, cached, timingMode]);
   useEffect(() => {
     if (!uid || !fresh) return;
     // Keep disk writes off the first paint; update the cache for optimistic/realtime edits too.
@@ -368,12 +395,12 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   }, [allProjects, tasks]);
   const promptCount = useMemo(() => {
     const m: Record<string, number> = {};
-    if (cached == null && !fresh && countCache) for (const [id, value] of Object.entries<WorkspaceCountRollup>(countCache)) m[id] = value.all.all;
+    if (cached == null && !diskRowsReady && !fresh && countCache) for (const [id, value] of Object.entries<WorkspaceCountRollup>(countCache)) m[id] = value.all.all;
     if (partialProjectId) m[partialProjectId] = 0;
     const rows: Record<string, number> = {};
     prompts.forEach((p) => { rows[p.project_id] = (rows[p.project_id] || 0) + 1; });
     return { ...m, ...rows };
-  }, [prompts, countCache, cached, fresh, partialProjectId]);
+  }, [prompts, countCache, cached, diskRowsReady, fresh, partialProjectId]);
   useEffect(() => {
     if (!uid || !fresh) return;
     const timer = window.setTimeout(() => {
@@ -412,7 +439,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     else if (options?.focus) setTab("tasks");
   };
   const currentId = current?.id;
-  const fullCountsKnown = cached != null || fresh;
+  const fullCountsKnown = cached != null || diskRowsReady || fresh;
   const projectRowsKnown = fullCountsKnown || (currentId != null && currentId === partialProjectId);
   const cachedRollup = currentId ? countCache?.[currentId] : undefined;
   const usingRollup = !projectRowsKnown && cachedRollup != null;
@@ -422,7 +449,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const timingOutput = React.useRef<HTMLOutputElement>(null);
   React.useLayoutEffect(() => {
     if (!currentId || !projectCountsKnown) return;
-    const source = fresh ? "network" : cached != null || usingRollup ? "cache" : "selected";
+    const source = fresh ? "network" : cached != null || diskRowsReady || usingRollup ? "cache" : "selected";
     if (reportedCounts.current.has(source)) return;
     reportedCounts.current.add(source);
     performance.mark(`workspace-counts:${source}-committed`);
@@ -430,7 +457,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     timing.current.first ??= elapsed;
     timing.current.source ??= source;
     if (source === "network") timing.current.network = elapsed;
-  }, [currentId, projectCountsKnown, cached, fresh, usingRollup]);
+  }, [currentId, projectCountsKnown, cached, diskRowsReady, fresh, usingRollup]);
   React.useLayoutEffect(() => {
     if (!timingMode || !timingOutput.current) return;
     const raw = timing.current;
@@ -438,7 +465,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     timingOutput.current.textContent = [
       `Workspace count timing (${timingMode})`,
       `first count: ${raw.first == null ? "waiting" : `${raw.first} ms ${raw.source}`}`,
-      `prompt skeleton ended: ${raw.skeletonEnded == null ? "waiting" : `${raw.skeletonEnded} ms`}`,
+      `prompt skeleton ended: ${raw.source === "cache" ? "not shown" : raw.skeletonEnded == null ? "waiting" : `${raw.skeletonEnded} ms`}`,
       `background refresh: ${raw.network == null ? "waiting" : `${raw.network} ms`}`,
     ].join(" · ");
   });
@@ -949,7 +976,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     <ThemedSelect value={section} onChange={(e) => startTransition(() => setSection(e.target.value as any))} aria-label="Workspace section"
       className="sos-ws-phone-section h-10 pl-1 pr-2 rounded-xl text-[20px] font-semibold">
       <option value="studio">Prompt Studio</option>
-      <option value="files">Files ({library.length})</option>
+      <option value="files">Files{projectCountsKnown ? ` (${mediaCount})` : ""}</option>
       <option value="analytics">Analytics</option>
       <option value="settings">Settings</option>
     </ThemedSelect>

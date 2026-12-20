@@ -5,6 +5,11 @@ const MAX_AGE = 24 * 60 * 60_000;
 const memory = new Map<string, Snapshot<unknown>>();
 type Snapshot<T> = { at: number; rows: T[] };
 
+export function peekWorkspacePromptCache<T>(uid: string | null, now = Date.now()): T[] | null {
+  const value = uid ? memory.get(uid) : undefined;
+  return value && now >= value.at && now - value.at < MAX_AGE ? value.rows as T[] : null;
+}
+
 export function readWorkspacePromptCache<T>(uid: string | null, now = Date.now()): T[] | null {
   if (!uid) return null;
   try {
