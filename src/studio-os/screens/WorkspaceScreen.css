@@ -298,3 +298,110 @@
   .sos-ws-pager-count { min-height: 44px; }
   .sos-ws-claude-issue { min-height: 36px; }
 }
+
+/* Tablet Workspace only. Coarse input includes iPads with a paired trackpad.
+   Narrow desktop windows retain their existing scroll behavior. */
+@media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) {
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-navigation {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+    padding-block: 0 1px;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs {
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs [role="tablist"] {
+    width: max-content;
+    max-width: 100%;
+    padding: 1px 4px 7px;
+    margin: 0;
+    gap: 5px;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs .deck-tab {
+    padding-inline: clamp(8px,1.1vw,13px);
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs .deck-tab .deck-num { display: none; }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-center-pane {
+    width: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scroll-padding-block: 14px;
+  }
+  /* Use subtle overlays, not a mask over the scroller or fixed dialogs. */
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::before,
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::after,
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::before,
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::after {
+    position: absolute;
+    inset-inline: 0;
+    height: 13px;
+    z-index: 20;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 130ms ease-out;
+    background: linear-gradient(to bottom, var(--sos-canvas), transparent);
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::after,
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::after {
+    background: linear-gradient(to top, var(--sos-canvas), transparent);
+  }
+}
+@media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) and (orientation: portrait) {
+  main:has(.sos-workspace-wide[data-ws-tablet]) { padding-block-end: 0 !important; }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes {
+    position: relative;
+    height: max(0px, calc(100dvh - var(--ws-grid-top, 0px)));
+    min-height: 0;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-center-pane {
+    overscroll-behavior-y: contain;
+    padding-block-end: max(24px, calc(12px + env(safe-area-inset-bottom)), calc(var(--ws-tablet-dock, 0px) + 12px));
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::before { content: ""; inset-block-start: 0; }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::after { content: ""; inset-block-end: 0; }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes[data-ws-fade-top]::before,
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes[data-ws-fade-bottom]::after { opacity: 1; }
+}
+@media (min-width: 768px) and (width < 1400px) and (any-pointer: coarse) and (orientation: landscape) {
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet]) {
+    position: relative;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .sos-shell-content > main:has(.sos-workspace-wide[data-ws-tablet]) {
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scroll-padding-block: 15px;
+    padding-block-end: max(22px, calc(12px + env(safe-area-inset-bottom)), calc(var(--ws-tablet-dock, 0px) + 12px));
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes {
+    height: auto;
+    grid-template-rows: auto;
+  }
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-center-pane {
+    height: auto;
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::before {
+    content: "";
+    inset-block-start: var(--ws-tablet-apptop, 56px);
+  }
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::after { content: ""; inset-block-end: 0; }
+  .sos-shell-content:has(> main[data-ws-fade-top] .sos-workspace-wide[data-ws-tablet])::before,
+  .sos-shell-content:has(> main[data-ws-fade-bottom] .sos-workspace-wide[data-ws-tablet])::after { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::before,
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::after,
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::before,
+  .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::after { transition: none; }
+}

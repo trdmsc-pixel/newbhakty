@@ -901,7 +901,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             </span>
           </span>
         </button>
-        <IconAct label="New prompt" tone="primary" onClick={() => { setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
+        <IconAct label="New prompt" tone="primary" onClick={() => { if (where === "tablet") setSection("studio"); setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
         {where === "phone" && <IconAct label="MCP connectors" onClick={() => setMcpSheet(true)}><Plug className="w-[18px] h-[18px]" /></IconAct>}
         <div className="sos-ws-drawer-actions" role="group" aria-label="Workspace assistants">
           {section === "studio" && drawerAct("script")}
@@ -961,6 +961,17 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           </div>
   );
 
+  // Keep narrow mouse/keyboard desktop windows on their existing layout. A trackpad
+  // connected to an iPad still reports a coarse touchscreen via any-pointer.
+  const tabletQuery = "(min-width: 768px) and (width < 1400px) and (any-pointer: coarse)";
+  const [tablet, setTablet] = useState(() => !workspaceOnly && typeof window !== "undefined" && window.matchMedia(tabletQuery).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(tabletQuery);
+    const update = () => setTablet(!workspaceOnly && mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [workspaceOnly]);
   const workspaceRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     const workspace = workspaceRef.current;
@@ -977,7 +988,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const gridRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     const grid = gridRef.current;
-    if (!grid || section !== "studio") return;
+    if (!grid || (section !== "studio" && !tablet)) return;
     const main = grid.closest("main");
     const chrome = grid.closest(".studio-os-root");
     const dock = chrome?.querySelector<HTMLElement>(".sos-mobile-dock, .prism-dock-bar");
@@ -985,7 +996,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const top = grid.getBoundingClientRect().top + window.scrollY;
+        const rect = grid.getBoundingClientRect();
+        const top = tablet ? rect.top : rect.top + window.scrollY;
         const pb = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
         grid.style.setProperty("--ws-grid-top", `${Math.round(top)}px`);
         grid.style.setProperty("--ws-grid-pb", `${Math.round(pb)}px`);
@@ -1003,7 +1015,69 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     if (dock) ro.observe(dock);
     window.addEventListener("resize", update);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("resize", update); };
-  }, [section, !!current]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [section, !!current, tablet]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Edge indicators belong to the active scroller (center in portrait, shell main
+  // in landscape), not to the viewport on every screen. Do not mask clickable UI.
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    const grid = gridRef.current;
+    const pane = grid?.querySelector<HTMLElement>(".sos-ws-center-pane");
+    const main = workspace?.closest("main");
+    const shell = main?.parentElement;
+    if (!tablet || !workspace || !main || !shell || !grid || !pane) return;
+    const orientation = window.matchMedia("(orientation: landscape)");
+    const topbar = main.previousElementSibling;
+    const dock = workspace.closest(".studio-os-root")?.querySelector(".prism-dock-bar");
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const landscape = orientation.matches;
+        const active = landscape ? main : pane;
+        const edge = landscape ? main : grid;
+        const inactive = landscape ? grid : main;
+        inactive.removeAttribute("data-ws-fade-top");
+        inactive.removeAttribute("data-ws-fade-bottom");
+        edge.toggleAttribute("data-ws-fade-top", active.scrollTop > 2);
+        edge.toggleAttribute("data-ws-fade-bottom", active.scrollHeight - active.clientHeight - active.scrollTop > 2);
+        if (topbar) shell.style.setProperty("--ws-tablet-apptop", `${topbar.getBoundingClientRect().height}px`);
+        const dockRect = dock?.getBoundingClientRect();
+        const below = dockRect?.height ? Math.max(0, window.innerHeight - dockRect.top) : 0;
+        shell.style.setProperty("--ws-tablet-dock", `${Math.ceil(below)}px`);
+      });
+    };
+    const ro = new ResizeObserver(update);
+    for (const target of [main, grid, pane, workspace, topbar, dock]) if (target) ro.observe(target);
+    // Expanded details, loaded media, and switching a prompt can change the
+    // content height without a resize of the scrolling container.
+    const content = new ResizeObserver(update);
+    const observeChildren = () => {
+      content.disconnect();
+      for (const child of Array.from(pane.children) as Element[]) content.observe(child);
+      update();
+    };
+    const changes = new MutationObserver(observeChildren);
+    changes.observe(pane, { childList: true });
+    observeChildren();
+    pane.addEventListener("scroll", update, { passive: true });
+    main.addEventListener("scroll", update, { passive: true });
+    orientation.addEventListener("change", update);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      content.disconnect();
+      changes.disconnect();
+      pane.removeEventListener("scroll", update);
+      main.removeEventListener("scroll", update);
+      orientation.removeEventListener("change", update);
+      for (const edge of [main, grid]) {
+        edge.removeAttribute("data-ws-fade-top");
+        edge.removeAttribute("data-ws-fade-bottom");
+      }
+      shell.style.removeProperty("--ws-tablet-apptop");
+      shell.style.removeProperty("--ws-tablet-dock");
+    };
+  }, [tablet, section, Boolean(current), visualTheme]);
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
   useEffect(() => { const m = window.matchMedia("(max-width: 767px)"); const f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const sectionSelect = (
@@ -1018,9 +1092,34 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
   useEffect(() => { const m = window.matchMedia("(min-width: 1280px)"); const f = () => setWideHead(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const tabsEl = <DeckTabs value={section} ready={projectCountsKnown} pending={countBudget} onChange={(v) => startTransition(() => setSection(v))} files={mediaCount} pct={progress} />;
+  const tabletNavigation = tablet ? (
+    <div className="sos-ws-tablet-navigation">
+      {current && compactBar("tablet")}
+      <div className="sos-ws-section-tabs sos-ws-tablet-tabs">{tabsEl}</div>
+    </div>
+  ) : null;
+  const otherSection = section === "studio" ? null : current ? (
+    <DeckPane id={section}>
+      {section === "files" ? (
+        <FilesView items={series && ep !== "all" ? library.filter((it) => { const p = projectAll.find((x) => x.id === it.promptId); return p ? inEp(p) : true; }) : library}
+          prompts={projectAll as unknown as DeckPrompt[]} hub={hub.assets} projectCode={current.code} episodeLabel={series && ep !== "all" ? (ep === 0 ? "Unassigned" : `Ep ${ep} active`) : "All episodes"}
+          activePrompt={(projectAll.find((x) => x.id === focusedId) || null) as unknown as DeckPrompt | null}
+          onSetRefs={(id, refs) => patch(id, { references: refs })} onMarkRef={(it, on) => updateResult(it, { ref: on ?? !it.ref })}
+          onOpen={(it) => { setSection("studio"); goToPrompt(it); }} onApprove={(it) => setApproveFor({ id: it.promptId, index: it.index })}
+          onAddSample={(id, url, label) => { const p = projectAll.find((x) => x.id === id); if (!p) return Promise.resolve(false); return patch(id, { results: [...(p.results || []), { url, at: new Date().toISOString(), label: label || undefined, ref: true, kind: isVideoUrl(url) ? "video" : "image", tool: "library" } as any] }); }}
+          toast={pushToast} />
+      ) : section === "analytics" ? (
+        <AnalyticsView prompts={projectAll as unknown as DeckPrompt[]} epPrompts={projectAll.filter(inEp) as unknown as DeckPrompt[]} ep={series ? (ep as any) : "all"} epCount={epCount} series={!!series} hub={hub.assets} tasks={pTasks.length}
+          project={current as any} onOpenEpisode={(e) => { if (series) setEp(e as EpisodeSel); setSection("studio"); setTab("prompts"); }} onOpenPrompt={(id) => { setSection("studio"); setTab("prompts"); focusPrompt(id); }} />
+      ) : (
+        <SettingsView toast={pushToast} mcpPanel={<StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />} />
+      )}
+    </DeckPane>
+  ) : <div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div>;
+
   return (
     <PremiereProject id={current?.id} code={current?.code}>
-    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section}>
+    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined}>
       {timingMode && <output ref={timingOutput} aria-label="Workspace count timing" className="sr-only" />}
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
       <div className={`flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
@@ -1063,10 +1162,10 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />
             <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
           </div>
-          {wideHead && <div className="sos-ws-section-tabs min-w-0 max-w-full">{tabsEl}</div>}
+          {!tablet && wideHead && <div className="sos-ws-section-tabs min-w-0 max-w-full">{tabsEl}</div>}
         </div>
       </div>
-        {!wideHead && !(phone && !deck) && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
+        {!tablet && !wideHead && !(phone && !deck) && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
       </div>
 
       {/* Phone: one compact, sticky bar — project · MCPs · Claude · Script */}
@@ -1144,25 +1243,14 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                         if (ap.status !== "approved" || results) patch(ap.id, { ...(ap.status !== "approved" ? { status: "approved" } : {}), ...(results ? { results } : {}) }); pushToast?.(msg, "success", a ? { label: "Open in Hub", onClick: () => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` }) } : undefined); }} />
                   ) : null;
                 })()}
-      {section !== "studio" && current && (
-        <DeckPane id={section}>
-          {section === "files" ? (
-            <FilesView items={series && ep !== "all" ? library.filter((it) => { const p = projectAll.find((x) => x.id === it.promptId); return p ? inEp(p) : true; }) : library}
-              prompts={projectAll as unknown as DeckPrompt[]} hub={hub.assets} projectCode={current.code} episodeLabel={series && ep !== "all" ? (ep === 0 ? "Unassigned" : `Ep ${ep} active`) : "All episodes"}
-              activePrompt={(projectAll.find((x) => x.id === focusedId) || null) as unknown as DeckPrompt | null}
-              onSetRefs={(id, refs) => patch(id, { references: refs })} onMarkRef={(it, on) => updateResult(it, { ref: on ?? !it.ref })}
-              onOpen={(it) => { setSection("studio"); goToPrompt(it); }} onApprove={(it) => setApproveFor({ id: it.promptId, index: it.index })}
-              onAddSample={(id, url, label) => { const p = projectAll.find((x) => x.id === id); if (!p) return Promise.resolve(false); return patch(id, { results: [...(p.results || []), { url, at: new Date().toISOString(), label: label || undefined, ref: true, kind: isVideoUrl(url) ? "video" : "image", tool: "library" } as any] }); }}
-              toast={pushToast} />
-          ) : section === "analytics" ? (
-            <AnalyticsView prompts={projectAll as unknown as DeckPrompt[]} epPrompts={projectAll.filter(inEp) as unknown as DeckPrompt[]} ep={series ? (ep as any) : "all"} epCount={epCount} series={!!series} hub={hub.assets} tasks={pTasks.length}
-              project={current as any} onOpenEpisode={(e) => { if (series) setEp(e as EpisodeSel); setSection("studio"); setTab("prompts"); }} onOpenPrompt={(id) => { setSection("studio"); setTab("prompts"); focusPrompt(id); }} />
-          ) : (
-            <SettingsView toast={pushToast} mcpPanel={<StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />} />
-          )}
-        </DeckPane>
-      )}
-      {section !== "studio" && !current && <div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div>}
+      {section !== "studio" && (tablet ? (
+        <div ref={gridRef} className="sos-ws-panes grid grid-cols-1">
+          <div className="sos-ws-center-pane min-w-0 space-y-3" data-ws-scroll tabIndex={0} role="region" aria-label="Workspace content">
+            {tabletNavigation}
+            {otherSection}
+          </div>
+        </div>
+      ) : otherSection)}
 
       {/* Desktop: three columns. Tablet: a collapsible tools rail + the prompts. Phone: the prompts. */}
       {section === "studio" && <div ref={gridRef} className="sos-ws-panes grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
@@ -1183,7 +1271,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
         {/* Center — the prompts */}
         <div className="sos-ws-center-pane min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1" data-ws-scroll tabIndex={phone ? undefined : 0} role="region" aria-label="Workspace content">
-          {current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
+          {tablet ? tabletNavigation : current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
           {!current ? (
             <div className="sos-card p-10 text-center">
               <Sparkles className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--sos-primary)" }} />
