@@ -771,3 +771,96 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
   background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .38) 50%, transparent 70%);
   animation: ws-shine-x 1.6s linear infinite;
 }
+
+/* Phone prompt detail: metadata and action targets sit outside the result. */
+.sos-ws-ref-media-icon { display: none; }
+
+@media (max-width: 767px) {
+  .sos-workspace-wide .sos-ws-prompt-heading,
+  .sos-workspace-wide .sos-ws-prompt-card .sos-ws-prompt-heading {
+    display: grid !important;
+    grid-template: "ids actions" auto "title title" auto / minmax(0, 1fr) auto;
+    gap: 3px 6px;
+    align-items: center;
+  }
+  .sos-ws-stage-top { position: static; padding: 0 0 6px; }
+  .sos-workspace-wide .sos-ws-prompt-heading .sos-ws-prompt-identifiers {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 3px;
+  }
+  .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-code {
+    display: inline-flex; align-items: center; margin-inline-end: auto;
+    font-size: 11px !important; letter-spacing: -.015em;
+  }
+  .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-prompt-source,
+  .sos-workspace-wide .sos-ws-prompt-identifiers > .sos-ws-status {
+    min-width: 0; flex-shrink: 1; gap: 3px; padding-inline: 6px !important; font-size: 10px !important;
+  }
+  .sos-ws-prompt-source > svg, .sos-ws-prompt-identifiers .sos-ws-status-detail { display: none; }
+  .sos-ws-status-label { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+  .sos-ws-status > span:first-child { flex-shrink: 0; }
+  .sos-workspace-wide .sos-ws-prompt-actions { display: flex; flex-wrap: nowrap; align-items: center; padding: 0; margin: 0; gap: 0; }
+  .sos-workspace-wide .sos-ws-prompt-actions > button {
+    width: 44px !important; height: 44px !important; min-height: 44px !important; min-width: 44px !important;
+    padding: 0; border-radius: 12px; background: transparent; border-color: transparent; box-shadow: none;
+  }
+  .sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-actions > button {
+    color: var(--sos-text-2) !important; background: transparent !important; border-color: transparent !important;
+    box-shadow: none !important; backdrop-filter: none;
+  }
+  .sos-workspace-wide .sos-ws-prompt-title {
+    order: unset; margin: 0; padding: 4px 1px 5px; border: 0; border-radius: 0; background: none; box-shadow: none;
+    font-size: 15px; line-height: 1.35; text-align: start; text-wrap: nowrap;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sos-workspace-wide .sos-ws-prompt-title::before,
+  .sos-workspace-wide .sos-ws-prompt-title::after { display: none; }
+  .sos-workspace-wide .sos-ws-prompt-meta {
+    margin-block: 5px 8px !important; padding: 1px 0 3px; mask-image: none; -webkit-mask-image: none;
+  }
+  .sos-workspace-wide .sos-ws-stage-foot {
+    display: grid; grid-template-columns: minmax(0, 1fr); padding: 9px 1px 0 !important; gap: 4px;
+  }
+  .sos-workspace-wide .sos-ws-stage-title[data-size] {
+    font-size: 15px; line-height: 1.35; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap;
+  }
+  .sos-workspace-wide .sos-ws-stage-side {
+    justify-content: flex-start; flex-wrap: wrap; gap: 4px;
+  }
+  .sos-workspace-wide .sos-ws-stage-tools { margin-inline-start: auto; opacity: 1; }
+  .sos-workspace-wide [data-ai-refs] {
+    margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--sos-border);
+  }
+  .sos-ws-ref-preview .sos-ws-ref-toolbar { gap: 3px; min-width: 0; flex-wrap: nowrap; }
+  .sos-ws-ref-preview .sos-ws-ref-toolbar > button {
+    flex: 0 0 auto; min-width: 44px; min-height: 44px; height: 44px; padding-inline: 5px; gap: 3px;
+    font-size: 10.5px; border-radius: 11px;
+  }
+  .sos-ws-ref-preview .sos-ws-ref-toolbar > button > svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .sos-ws-ref-preview .sos-ws-ref-toolbar > .sos-ws-ref-type > span:nth-child(2) { width: 17px; height: 17px; }
+  .sos-ws-ref-preview .sos-ws-ref-media-icon { display: block; }
+  .sos-ws-ref-preview .sos-ws-ref-label, .sos-ws-ref-preview .sos-ws-ref-limit { display: none; }
+  .sos-ws-ref-preview .sos-ws-ref-total:not(.is-over) { display: none; }
+  .sos-ws-ref-preview .sos-ws-ref-toolbar:has(.sos-ws-ref-total.is-over, .sos-ws-ref-aside) { flex-wrap: wrap; }
+  .sos-ws-ref-disclosure {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px;
+    padding: 6px 9px; border-radius: 10px; background: var(--sos-surface-2); color: var(--sos-text-2);
+    font-size: 11.5px; font-weight: 650; text-align: start;
+  }
+  .sos-ws-ref-disclosure[aria-expanded="true"] > svg { transform: rotate(180deg); }
+  .sos-ws-ref-preview .sos-ws-ref-card { width: 74px; }
+  .sos-ws-ref-preview .sos-ws-ref-card--frames { width: 104px; }
+  .sos-ws-ref-preview .sos-ws-ref-thumb { height: 41px; }
+}
+@media (max-width: 359px) {
+  .sos-workspace-wide .sos-ws-prompt-heading,
+  .sos-workspace-wide .sos-ws-prompt-card .sos-ws-prompt-heading {
+    grid-template: "ids ids" auto "title actions" auto / minmax(0, 1fr) auto;
+  }
+  .sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-heading {
+    grid-template-areas: "ids ids" ". actions" !important;
+  }
+}

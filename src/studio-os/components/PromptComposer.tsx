@@ -6,7 +6,7 @@
 import { ThemedSelect } from "./ThemedSelect";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertTriangle, AtSign, Check, Coins, Copy, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
+import { AlertTriangle, AtSign, Check, ChevronDown, Coins, Copy, FolderOpen, Infinity as InfinityIcon, Moon, ExternalLink, Film, Image as ImageIcon, Music2, Plus, RefreshCw, Server, X } from "lucide-react";
 import { ActivePill, EASE } from "../motion";
 import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, mediaName, type LibItem } from "./MediaLibrary";
 import { studioVideoPreview } from "./studioVideoPreview";
@@ -356,10 +356,23 @@ export const RefThumb: React.FC<{ r: PromptRef; size?: number }> = ({ r, size = 
   return <span className="relative rounded-xl grid place-items-center shrink-0" style={{ ...s, background: meta.bg, color: meta.fg }}>{meta.icon}</span>;
 };
 
+const compactReferenceQuery = "(max-width: 767px)";
+const subscribeCompactReferences = (listener: () => void) => {
+  const query = window.matchMedia(compactReferenceQuery);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+};
+const readCompactReferences = () => typeof window !== "undefined" && window.matchMedia(compactReferenceQuery).matches;
+
 const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [adding, setAdding] = useState<RefType | null>(null);
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  const referencesId = React.useId();
+  const phone = React.useSyncExternalStore(subscribeCompactReferences, readCompactReferences, () => false);
+  const collapseOnPhone = compact && phone;
+
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
   const [source, setSource] = useState("higgsfield");
@@ -374,6 +387,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
     if (isUrl) r.url = link.trim(); else r.media_id = link.trim();
     if (adding === "image") r.role = "image_references";
     onChange?.([...refs, r]);
+    if (collapseOnPhone) setReferencesOpen(true);
     setLink(""); setLabel(""); setAdding(null);
   };
 
@@ -387,19 +401,23 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
           const pct = Math.min(100, lim >= 99 ? (u.count[t] ? 20 : 0) : (u.count[t] / Math.max(lim, 1)) * 100);
           return (
             <button key={t} type="button" disabled={!editable || u.count[t] >= lim} onClick={() => setAdding(adding === t ? null : t)}
-              className="sos-pill-btn relative h-9 pl-2.5 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 overflow-hidden disabled:cursor-default"
+              aria-label={`Add ${TYPE_META[t].label.toLowerCase()} reference, ${u.count[t]} attached${lim < 99 ? ` of ${lim}` : ""}`}
+              aria-expanded={adding === t}
+              title={`${TYPE_META[t].label} references: ${u.count[t]}${lim < 99 ? ` / ${lim}` : ""}`}
+              className="sos-ws-ref-type sos-pill-btn relative h-9 pl-2.5 pr-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 overflow-hidden disabled:cursor-default"
               style={{ background: over ? "var(--sos-danger-bg)" : "var(--sos-surface-2)", color: over ? "var(--sos-danger-text)" : "var(--sos-text-1)", boxShadow: adding === t ? `inset 0 0 0 1.5px ${TYPE_META[t].fg}` : undefined }}>
               <span className="absolute left-0 bottom-0 h-[3px] transition-all duration-500" style={{ width: `${pct}%`, background: TYPE_META[t].fg, opacity: 0.6 }} />
               <span className="w-5 h-5 rounded-full grid place-items-center" style={{ background: TYPE_META[t].bg, color: TYPE_META[t].fg }}>{TYPE_META[t].icon}</span>
-              {TYPE_META[t].label}s <span className="sos-tabular" style={{ color: over ? "inherit" : "var(--sos-text-3)" }}>{u.count[t]}{lim < 99 ? `/${lim}` : ""}</span>
+              <span className="sos-ws-ref-label">{TYPE_META[t].label}s</span>
+              <span className="sos-tabular" style={{ color: over ? "inherit" : "var(--sos-text-3)" }}>{u.count[t]}<span className="sos-ws-ref-limit">{lim < 99 ? `/${lim}` : ""}</span></span>
               {editable && u.count[t] < lim && <Plus className="w-3.5 h-3.5 opacity-60" />}
             </button>
           );
         })}
-        <span className="text-[11.5px] sos-tabular" style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
+        <span className={`sos-ws-ref-total text-[11.5px] sos-tabular${u.overTotal ? " is-over" : ""}`} style={{ color: u.overTotal ? "var(--sos-danger-text)" : "var(--sos-text-3)" }}>
           {model.total != null ? `${u.total}/${model.total} total` : ""}{!model.verified ? `${model.total != null ? " · " : ""}check limits` : ""}
         </span>
-        {onFromMedia && <button type="button" onClick={onFromMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> From media</button>}
+        {onFromMedia && <button type="button" onClick={onFromMedia} aria-label="Add references from media" title="Add references from media" className="sos-ws-ref-media sos-pill-btn h-9 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><FolderOpen className="sos-ws-ref-media-icon w-4 h-4" aria-hidden="true" /><Plus className="w-3.5 h-3.5" aria-hidden="true" /><span className="sos-ws-ref-label">From media</span></button>}
         {aside && <div className="sos-ws-ref-aside">{aside}</div>}
       </div>
 
@@ -422,8 +440,16 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
         )}
       </AnimatePresence>
 
+      {collapseOnPhone && refs.length > 0 && (
+        <button type="button" className="sos-ws-ref-disclosure" onClick={() => setReferencesOpen((open) => !open)}
+          aria-expanded={referencesOpen} aria-controls={referencesId}>
+          <span>Attached references <span className="sos-tabular">({refs.length})</span></span>
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
       {refs.length > 0 && (
-        <HScrollRow count={refs.length}>
+        <div id={referencesId} hidden={collapseOnPhone && !referencesOpen}>
+        {(!collapseOnPhone || referencesOpen) && <HScrollRow count={refs.length}>
           <AnimatePresence initial={false}>
             {refs.map((r, ri) => {
               const showFrameRoles = r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false;
@@ -463,7 +489,8 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
               </motion.div>;
             })}
           </AnimatePresence>
-        </HScrollRow>
+        </HScrollRow>}
+        </div>
       )}
       {model.note && editable && !onSwap && <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>{model.note}</p>}
     </div>

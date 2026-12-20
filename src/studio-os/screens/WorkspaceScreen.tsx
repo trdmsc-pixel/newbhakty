@@ -1577,8 +1577,8 @@ const PromptCard: React.FC<{
         </span>
         <h3 className="sos-ws-prompt-title" title={p.title}><PromptTitleText text={p.title} /></h3>
         <div className="sos-ws-prompt-identifiers">
-            <span className="text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
-            {aiOf(p.source) && <span className="inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
+            <span className="sos-ws-prompt-code text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
+            {aiOf(p.source) && <span className="sos-ws-prompt-source inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
           <StatusBadge value={shownStatus(p as any, gen)} detail={shownStatus(p as any, gen) === "generated" || shownStatus(p as any, gen) === "approved" ? resultDetail : undefined} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
@@ -1971,7 +1971,7 @@ const StatusBadge: React.FC<{ value: ShownStatus; detail?: string }> = ({ value,
   return (
     <span className="sos-ws-status inline-flex shrink-0 items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" data-status={value} style={{ background: st.bg, color: st.fg }} title={`Status: ${st.label}${detail ? ` · ${detail}` : ""}`}>
       {value === "generating" || value === "queued" || value === "processing" || value === "finalizing" ? <span className="sos-live-dot !w-1.5 !h-1.5" /> : <span className="w-1.5 h-1.5 rounded-full" style={{ background: "currentColor" }} />}
-      {st.label}
+      <span className="sos-ws-status-label">{st.label}</span>
       {detail && <span className="sos-ws-status-detail">{detail}</span>}
     </span>
   );
