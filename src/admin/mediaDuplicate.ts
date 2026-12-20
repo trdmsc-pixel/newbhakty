@@ -17,7 +17,7 @@ const base = (n: string) => norm(n).replace(/\.[a-z0-9]{2,5}$/, "");
 
 export function findDuplicate(name: string, kind: "image" | "video", assets: LibAsset[]): LibAsset | undefined {
   return (
-    assets.find((a) => norm(a.name) === norm(name)) ||
+    assets.find((a) => a.type === kind && norm(a.name) === norm(name)) ||
     // A video may come back as .mp4 after optimising (e.g. .mov → .mp4): same base name, same kind.
     assets.find((a) => a.type === kind && base(a.name) === base(name))
   );

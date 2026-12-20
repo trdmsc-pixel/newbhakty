@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Film, Image as ImageIcon, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import type { LibAsset } from "../mediaDuplicate";
-import { drivePoster, mediaUrl } from "../../home/useHome";
+import { groupMedia, matchesMedia, mediaIdentity, type AssetGroup } from "../mediaCatalogue";
+import { MediaWindow } from "./MediaWindow";
+import { MediaThumb } from "./MediaTile";
 
 /** Pick a file that's already in the media library (no re-upload). */
 export const LibraryPicker: React.FC<{
@@ -14,69 +16,40 @@ export const LibraryPicker: React.FC<{
 }> = ({ assets, type, current, onPick, onClose }) => {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | "image" | "video">(type === "auto" ? "all" : type);
+  const modal = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const titleId = React.useId();
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-  const list = useMemo(() => {
-    const seen = new Set<string>();
-    return assets
-      .filter((a) => (kind === "all" || a.type === kind) && (!q || a.name.toLowerCase().includes(q.toLowerCase())))
-      .filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true)));
-  }, [assets, kind, q]);
-  const host = (typeof document !== "undefined" && (document.querySelector(".tcs-admin") as HTMLElement)) || document.body;
-  return createPortal(
-    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-[24px] border border-[var(--a-line)] bg-[var(--a-surface-1)] shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-3 p-4 border-b border-[var(--a-line)]">
-          <h3 className="text-[15px] font-semibold text-[var(--a-text-1)] mr-auto">Choose from media library</h3>
-          {type === "auto" && (
-            <div className="inline-flex p-1 rounded-full bg-[var(--a-surface-2)] text-[12px] font-semibold">
-              {(["all", "video", "image"] as const).map((k) => (
-                <button key={k} type="button" onClick={() => setKind(k)} className={`px-3 h-7 rounded-full capitalize ${kind === k ? "bg-[var(--a-surface-1)] text-[var(--a-text-1)] shadow-sm" : "text-[var(--a-text-3)]"}`}>
-                  {k}
-                </button>
-              ))}
-            </div>
-          )}
-          <label className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--a-text-3)]" />
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" className="h-9 pl-8 pr-3 rounded-full bg-[var(--a-surface-2)] border border-[var(--a-line)] text-[13px] text-[var(--a-text-1)] outline-none w-44" />
-          </label>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[var(--a-surface-2)] text-[var(--a-text-2)]">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {list.length === 0 && <p className="col-span-full text-center py-12 text-[13px] text-[var(--a-text-3)]">No {kind === "all" ? "files" : `${kind}s`} in the library{q ? " match" : " yet"}.</p>}
-          {list.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => onPick(a)}
-              className={`group text-left rounded-[16px] border overflow-hidden bg-[var(--a-surface-2)] transition hover:-translate-y-0.5 hover:shadow-lg ${current === a.url ? "border-[var(--a-accent)] ring-2 ring-[var(--a-accent)]" : "border-[var(--a-line)]"}`}
-            >
-              <div className="aspect-video bg-black/80 relative flex items-center justify-center overflow-hidden">
-                {a.type === "video" ? (
-                  /drive\.google/.test(a.url) ? (
-                    <img src={drivePoster(a.url) || ""} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                  ) : (
-                    <video src={`${mediaUrl(a.url)}#t=0.5`} muted preload="metadata" playsInline className="w-full h-full object-cover" />
-                  )
-                ) : (
-                  <img src={mediaUrl(a.url)} alt="" loading="lazy" className="w-full h-full object-cover" />
-                )}
-                <span className="absolute top-2 left-2 w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center">
-                  {a.type === "video" ? <Film className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
-                </span>
-              </div>
-              <p className="px-3 py-2 text-[12px] font-medium truncate text-[var(--a-text-1)]">{a.name}</p>
-            </button>
-          ))}
-        </div>
+    const node = modal.current;
+    const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!node) return;
+    node.showModal();
+    search.current?.focus();
+    return () => { node.close(); prior?.focus(); };
+  }, []);
+  const list = useMemo(() => groupMedia(assets.filter((a) => kind === "all" || a.type === kind)).filter((group) => matchesMedia(group, q.trim().toLowerCase())), [assets, kind, q]);
+  const host = typeof document !== "undefined" ? document.querySelector(".tcs-admin") || document.body : null;
+  if (!host) return null;
+  return createPortal(<dialog ref={modal} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}
+    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    className="m-auto p-0 w-[min(calc(100%-2rem),850px)] max-h-[90dvh] overflow-auto rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] text-[var(--a-text)] backdrop:bg-black/55">
+    <div className="p-4">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-2">
+        <h3 className="text-base font-semibold" id={titleId}>Choose from media library</h3>
+        <button type="button" onClick={onClose} aria-label="Close media picker" className="w-10 h-10 grid place-items-center rounded-lg hover:bg-[var(--a-surface-2)]"><X size={17} /></button>
       </div>
-    </div>,
-    host
-  );
+      <div className="flex flex-wrap gap-2 mb-3">
+        <label className="relative flex-1 min-w-36"><Search size={15} className="absolute left-2.5 top-3" aria-hidden="true" /><input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" aria-label="Search library files" className="h-10 pl-8 pr-2 w-full rounded-lg bg-[var(--a-surface-2)] border border-[var(--a-line)] text-sm" /></label>
+        {type === "auto" && <select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)} aria-label="Media type" className="h-10 px-2 rounded-lg bg-[var(--a-surface-2)] border border-[var(--a-line)] text-sm"><option value="all">All media</option><option value="image">Images</option><option value="video">Videos</option></select>}
+      </div>
+      <p role="status" className="mb-2 text-xs text-[var(--a-text-2)]">{list.length === 0 ? "No matching files. Try another search or media type." : `${list.length} matching ${list.length === 1 ? "file" : "files"}`}</p>
+      {list.length > 0 && <MediaWindow<AssetGroup> items={list} itemKey={(g) => g.identity} resetKey={kind + q} rowHeight={122} minWidth={144} label="Matching files" render={({ asset, identity, aliases }) => {
+        const selected = current ? mediaIdentity(current) === identity : false;
+        return <button type="button" onClick={() => onPick(asset)} className={`w-full h-full text-left grid grid-rows-[1fr_auto] gap-1 p-1 rounded-lg border ${selected ? "border-[var(--a-accent)]" : "border-[var(--a-line)] hover:border-[var(--a-line-strong)]"}`} aria-label={`Use ${asset.name}${selected ? ", selected" : ""}`}>
+          <MediaThumb asset={asset} />
+          <span className="px-1 flex gap-1 items-center text-xs min-w-0"><span className="truncate me-auto">{asset.name}</span>{aliases.length > 0 && <span className="shrink-0" title="Other names for this file">+{aliases.length}</span>}{selected && <Check size={14} aria-hidden="true" />}</span>
+        </button>;
+      }} />}
+    </div>
+  </dialog>, host);
 };

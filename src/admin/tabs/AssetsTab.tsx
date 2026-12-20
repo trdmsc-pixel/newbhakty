@@ -1,25 +1,14 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, ExternalLink, Grid2X2, List, MoreHorizontal, Search, Trash2, Upload } from "lucide-react";
 import { PageHeader } from "../shell/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
-import { IconButton } from "../ui/IconButton";
-import { FilterBar } from "../ui/FilterBar";
-import { SegmentedPills } from "../ui/SegmentedPills";
 import { Drawer } from "../ui/Drawer";
-import { Chip } from "../ui/Chip";
-import { MediaAsset } from "../../context/SiteDataContext";
-import {
-  Upload,
-  Copy,
-  Check,
-  Trash2,
-  Film,
-  Image as ImageIcon,
-  ExternalLink,
-  Plus,
-} from "lucide-react";
-import { askConfirm, askPrompt, askAlert } from "../../components/ConfirmDialog";
+import { MediaWindow } from "../ui/MediaWindow";
+import { MediaThumb } from "../ui/MediaTile";
+import { groupMedia, matchesMedia, mediaUsage, type AssetGroup } from "../mediaCatalogue";
+import { mediaUrl } from "../../home/useHome";
+import { useSiteData, type MediaAsset } from "../../context/SiteDataContext";
+import { askConfirm, askAlert } from "../../components/ConfirmDialog";
 
 export interface AssetsTabProps {
   assets: MediaAsset[];
@@ -27,40 +16,36 @@ export interface AssetsTabProps {
   onTriggerUpload: () => void;
 }
 
-export const AssetsTab: React.FC<AssetsTabProps> = ({
-  assets,
-  onDeleteAsset,
-  onTriggerUpload,
-}) => {
-  const [activeType, setActiveType] = useState("all");
-  const [viewMode, setViewMode] = useState("grid");
+export const AssetsTab: React.FC<AssetsTabProps> = ({ assets, onDeleteAsset, onTriggerUpload }) => {
+  const { siteSettings, portfolioWorks, brandLogos, testimonials, isLoading } = useSiteData();
+  const [kind, setKind] = useState("all");
+  const [view, setView] = useState<"grid" | "list">("grid");
   const [search, setSearch] = useState("");
-  const [selectedAsset, setSelectedAsset] = useState<MediaAsset | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const filteredAssets = useMemo(() => {
-    return assets.filter((item) => {
-      if (activeType === "video" && item.type !== "video") return false;
-      if (activeType === "image" && item.type !== "image" && item.type) return false;
-
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchName = item.name.toLowerCase().includes(q);
-        const matchUrl = item.url.toLowerCase().includes(q);
-        if (!matchName && !matchUrl) return false;
-      }
-      return true;
-    });
-  }, [assets, activeType, search]);
-
-  const handleCopyUrl = (e: React.MouseEvent, url: string, id: string) => {
-    e.stopPropagation();
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const [selectedId, setSelectedId] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [compacting, setCompacting] = useState(false);
+  const prevFocus = useRef<HTMLElement | null>(null);
+  const grouped = useMemo(() => groupMedia(assets), [assets]);
+  const usage = useMemo(() => mediaUsage(siteSettings, portfolioWorks, brandLogos, testimonials), [siteSettings, portfolioWorks, brandLogos, testimonials]);
+  const filtered = useMemo(() => grouped.filter((g) => (kind === "all" || g.asset.type === kind || g.aliases.some((a) => a.type === kind)) && matchesMedia(g, search.trim().toLowerCase())), [grouped, kind, search]);
+  const selected = grouped.find((g) => g.identity === selectedId);
+  const selectedRefs = selected ? [...(usage.get(selected.identity) || [])] : [];
+  const close = React.useCallback(() => {
+    setSelectedId("");
+    prevFocus.current?.focus();
+  }, []);
+  const open = (identity: string, trigger: HTMLElement) => {
+    prevFocus.current = trigger;
+    setSelectedId(identity);
+  };
+  useEffect(() => { if (selectedId && !selected) setSelectedId(""); }, [selectedId, selected]);
+  const handleCopyUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setFeedback("Link copied.");
+    } catch { setFeedback("Could not copy. Select and copy the link below."); }
   };
 
-  const [compacting, setCompacting] = useState(false);
   const compactStorage = async () => {
     if (!await askConfirm("Free up storage?\n\nGitHub keeps deleted files in the media branch history. This rewrites the media branch so only the current files remain, and the deleted ones stop using space. Files in the library are not affected.")) return;
     setCompacting(true);
@@ -68,332 +53,77 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
       const { adminAuthHeaders } = await import("../../lib/adminAuth");
       const res = await fetch("/api/media-storage/compact", { method: "POST", headers: await adminAuthHeaders() });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || `Failed (${res.status}).`);
-      void askAlert("Done. Deleted files no longer count against storage. GitHub reclaims the space on its next clean-up, usually within a day.");
-    } catch (e: any) {
-      void askAlert(e?.message || "Could not free up storage.");
-    } finally {
-      setCompacting(false);
-    }
+      if (!res.ok) throw new Error(body.error || "Could not free up storage.");
+      await askAlert("Done. Deleted files no longer count against storage. GitHub reclaims the space on its next clean-up, usually within a day.");
+    } catch (error) {
+      await askAlert(error instanceof Error ? error.message : "Could not free up storage.");
+    } finally { setCompacting(false); }
   };
-
-  return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow="GLOBAL DIGITAL ASSETS"
-        title="Media Assets Library"
-        actions={
-          <div className="flex items-center gap-3">
-            <SegmentedPills
-              options={[
-                { id: "grid", label: "Grid view" },
-                { id: "list", label: "List view" },
-              ]}
-              activeId={viewMode}
-              onChange={setViewMode}
-            />
-
-            <Button
-              variant="secondary"
-              onClick={compactStorage}
-              disabled={compacting}
-              title="Deleted files stay in GitHub history until storage is compacted. This keeps only the files in the library and frees the rest."
-            >
-              {compacting ? "Freeing space…" : "Free up storage"}
-            </Button>
-
-            <Button
-              variant="accent"
-              onClick={onTriggerUpload}
-              icon={<Upload className="w-4 h-4" />}
-              title="Images up to 50 MB. Videos over 30 s are trimmed to 30 s; over 50 MB they are optimised to fit."
-            >
-              Upload assets
-            </Button>
-          </div>
-        }
-      />
-
-      {/* Large Dashed Drop-Zone Panel at the Top */}
-      <button
-        type="button"
-        onClick={onTriggerUpload}
-        className="w-full rounded-[1.75rem] border-2 border-dashed border-[var(--a-line-strong)] hover:border-[var(--a-accent)] bg-[var(--a-surface-1)]/60 hover:bg-[var(--a-surface-1)] p-8 sm:p-12 flex flex-col items-center justify-center text-center transition-all cursor-pointer group shadow-sm"
-      >
-        <div className="w-16 h-16 rounded-full bg-[var(--a-surface-2)] group-hover:bg-[var(--a-accent-soft)] text-[var(--a-text)] group-hover:text-[var(--a-accent)] flex items-center justify-center mb-4 transition-all group-hover:scale-110">
-          <Upload className="w-8 h-8" />
+  const usageLabel = (identity: string) => {
+    if (isLoading) return "Checking usage";
+    const count = usage.get(identity)?.size || 0;
+    return count ? "Used in " + count : "No known usage";
+  };
+  const controls = "min-h-10 h-10 rounded-lg border border-[var(--a-line)] bg-[var(--a-surface-2)] text-sm focus-visible:outline-2 focus-visible:outline-[var(--a-accent)]";
+  return <div className="space-y-4">
+    <PageHeader eyebrow="CONTENT LIBRARY" title="Media" actions={<div className="flex items-center flex-wrap gap-2">
+      <details className="relative">
+        <summary aria-label="Storage actions" className="list-none min-w-10 h-10 cursor-pointer rounded-lg border border-[var(--a-line)] grid place-items-center"><MoreHorizontal size={17} /></summary>
+        <button type="button" onClick={compactStorage} disabled={compacting} className="absolute z-10 top-full end-0 mt-1 whitespace-nowrap min-h-10 px-3 rounded-lg bg-[var(--a-surface-1)] border border-[var(--a-line)]">{compacting ? "Freeing space…" : "Free up storage"}</button>
+      </details>
+      <Button variant="accent" onClick={onTriggerUpload} icon={<Upload size={16} />} title="Images up to 50 MB. Videos over 30s are trimmed, and video files over 50 MB are optimized.">Upload media</Button>
+    </div>} />
+    <section className="min-w-0 rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] p-3 sm:p-4" aria-label="Media library">
+      <div className="flex gap-2 flex-wrap items-center mb-3">
+        <label className="relative flex-1 min-w-[165px]"><Search size={15} aria-hidden="true" className="absolute left-3 top-3 text-[var(--a-text-2)]" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find by file name or link" aria-label="Search media" className={"w-full pl-9 pr-2 " + controls} /></label>
+        <select aria-label="Media type" value={kind} onChange={(event) => setKind(event.target.value)} className={"px-2 " + controls}><option value="all">All types</option><option value="video">Videos</option><option value="image">Images</option></select>
+        <div role="group" aria-label="Library view" className="flex border border-[var(--a-line)] rounded-lg">
+          <button type="button" aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={"w-10 h-10 grid place-items-center rounded-l-lg " + (view === "grid" ? "bg-[var(--a-accent-soft)]" : "")}><Grid2X2 size={15} /></button>
+          <button type="button" aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")} className={"w-10 h-10 grid place-items-center rounded-r-lg " + (view === "list" ? "bg-[var(--a-accent-soft)]" : "")}><List size={16} /></button>
         </div>
-        <h3 className="text-admin-h2 font-semibold text-[var(--a-text)]">
-          Drop media files here or click to upload
-        </h3>
-        <p className="text-admin-body text-[var(--a-text-3)] max-w-md mt-1.5">
-          Upload 4K Master videos (MP4, WebM) or high-resolution imagery — videos over 30 s are trimmed to 30 s, and anything over 50 MB is optimised to fit while keeping quality
-        </p>
-      </button>
-
-      {/* Filter and Search Bar */}
-      <div className="space-y-4">
-        <FilterBar
-          search={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Filter assets by name or URL..."
-          activeCount={search ? 1 : 0}
-          onClearFilters={() => setSearch("")}
-        >
-          <SegmentedPills
-            options={[
-              { id: "all", label: "All Assets", count: assets.length },
-              {
-                id: "video",
-                label: "Videos",
-                count: assets.filter((a) => a.type === "video").length,
-              },
-              {
-                id: "image",
-                label: "Images",
-                count: assets.filter((a) => a.type === "image" || !a.type).length,
-              },
-            ]}
-            activeId={activeType}
-            onChange={setActiveType}
-          />
-        </FilterBar>
-
-        {/* Assets Grid / List */}
-        <Panel
-          eyebrow="LIBRARY REPOSITORY"
-          title={`All Assets (${filteredAssets.length})`}
-        >
-          {filteredAssets.length === 0 ? (
-            <div className="py-16 text-center text-[var(--a-text-3)]">
-              No assets match your search criteria.
-            </div>
-          ) : viewMode === "grid" ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 pt-2">
-              {filteredAssets.map((asset) => {
-                const isVideo =
-                  asset.type === "video" ||
-                  asset.url.endsWith(".mp4") ||
-                  asset.url.endsWith(".webm");
-
-                return (
-                  <Card
-                    key={asset.id}
-                    hover
-                    onClick={() => setSelectedAsset(asset)}
-                    className="cursor-pointer flex flex-col justify-between overflow-hidden p-4 group"
-                  >
-                    <div>
-                      {/* 16:9 Thumbnail Frame */}
-                      <div className="w-full aspect-video rounded-[1rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] overflow-hidden relative mb-3.5 flex items-center justify-center">
-                        {isVideo ? (
-                          <video
-                            src={asset.url}
-                            muted
-                            loop
-                            playsInline
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.pause();
-                              e.currentTarget.currentTime = 0;
-                            }}
-                          />
-                        ) : (
-                          <img
-                            src={asset.url}
-                            alt={asset.name}
-                            className="w-full h-full object-contain p-1 group-hover:scale-105 transition-transform duration-300"
-                            referrerPolicy="no-referrer"
-                          />
-                        )}
-
-                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[0.75rem] font-mono font-bold bg-black/60 text-white backdrop-blur-sm">
-                          {isVideo ? "VIDEO" : "IMAGE"}
-                        </span>
-                      </div>
-
-                      <p className="text-admin-label font-semibold text-[var(--a-text)] truncate">
-                        {asset.name}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--a-line)] mt-3">
-                      <button
-                        type="button"
-                        onClick={(e) => handleCopyUrl(e, asset.url, asset.id)}
-                        className="inline-flex items-center gap-1.5 text-admin-meta text-[var(--a-text-2)] hover:text-[var(--a-text)] transition-colors cursor-pointer"
-                      >
-                        {copiedId === asset.id ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-[var(--a-ok-text)]" />
-                            <span className="text-[var(--a-ok-text)]">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Copy link</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          await onDeleteAsset(asset.id);
-                        }}
-                        aria-label="Delete asset"
-                        className="p-1.5 rounded-full text-[var(--a-danger-text)] hover:bg-[var(--a-danger-bg)] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="space-y-3 pt-2">
-              {filteredAssets.map((asset) => (
-                <div
-                  key={asset.id}
-                  onClick={() => setSelectedAsset(asset)}
-                  className="rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] hover:border-[var(--a-line-strong)] p-4 flex items-center justify-between gap-4 cursor-pointer transition-all"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div className="w-14 h-10 rounded-lg bg-[var(--a-surface-2)] overflow-hidden shrink-0 flex items-center justify-center border border-[var(--a-line)]">
-                      {asset.type === "video" ? (
-                        <Film className="w-4 h-4 text-[var(--a-accent)]" />
-                      ) : (
-                        <ImageIcon className="w-4 h-4 text-[var(--a-accent)]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-admin-label font-semibold text-[var(--a-text)] truncate">
-                        {asset.name}
-                      </p>
-                      <p className="text-admin-meta font-mono text-xs text-[var(--a-text-3)] truncate mt-0.5">
-                        {asset.url}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => handleCopyUrl(e, asset.url, asset.id)}
-                      className="px-3 py-1.5 rounded-full bg-[var(--a-surface-2)] hover:bg-[var(--a-surface-2)] text-admin-meta text-[var(--a-text)] cursor-pointer"
-                    >
-                      {copiedId === asset.id ? "Copied ✓" : "Copy"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        await onDeleteAsset(asset.id);
-                      }}
-                      className="p-2 rounded-full text-[var(--a-danger-text)] hover:bg-[var(--a-danger-bg)] cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>
       </div>
-
-      {/* Selected Asset Details Drawer */}
-      <Drawer
-        open={Boolean(selectedAsset)}
-        onClose={() => setSelectedAsset(null)}
-        title="Asset Inspection"
-        description="Detailed metadata, format specifications, and direct link"
-      >
-        {selectedAsset && (
-          <div className="space-y-6">
-            <div className="w-full aspect-video rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] overflow-hidden flex items-center justify-center shadow-inner">
-              {selectedAsset.type === "video" ? (
-                <video
-                  src={selectedAsset.url}
-                  controls
-                  playsInline
-                  className="w-full h-full object-contain"
-                />
-              ) : (
-                <img
-                  src={selectedAsset.url}
-                  alt={selectedAsset.name}
-                  className="w-full h-full object-contain p-2"
-                  referrerPolicy="no-referrer"
-                />
-              )}
+      <div role="status" className="mb-2 text-xs text-[var(--a-text-2)]">{filtered.length} {filtered.length === 1 ? "file" : "files"}{assets.length > grouped.length ? " · " + (assets.length - grouped.length) + " duplicate entries grouped" : ""}</div>
+      {filtered.length === 0 ? <p className="p-4 text-sm text-[var(--a-text-2)]">{isLoading ? "Loading media…" : assets.length ? "No files match. Try another name or media type." : "No media yet. Upload a file to reuse it across pages."}</p> :
+        <MediaWindow<AssetGroup<MediaAsset>> items={filtered} itemKey={(g) => g.identity} resetKey={search + kind + view} minWidth={view === "grid" ? 168 : 99999} rowHeight={view === "grid" ? 134 : 56} label="Media results" render={({ asset, identity, aliases }) =>
+          <button type="button" onClick={(event) => { setFeedback(""); open(identity, event.currentTarget); }} aria-label={`Inspect ${asset.name}, ${usageLabel(identity)}`}
+            className={`h-full w-full overflow-hidden rounded-lg border border-[var(--a-line)] hover:border-[var(--a-line-strong)] text-left focus-visible:outline-2 focus-visible:outline-[var(--a-accent)] ${view === "grid" ? "grid grid-rows-[1fr_auto] p-1 gap-1" : "flex items-center p-1 gap-2"}`}>
+            <span className={view === "list" ? "block shrink-0 w-13 h-9" : "block min-h-0"}><MediaThumb asset={asset} /></span>
+            <span className="block min-w-0 px-1 text-xs flex-1">
+              <strong className="block truncate">{asset.name}</strong>
+              <span className="block truncate text-[var(--a-text-2)]">{asset.type === "video" ? "Video" : "Image"} · {usageLabel(identity)}{aliases.length > 0 ? " · +" + aliases.length + " aliases" : ""}</span>
+            </span>
+          </button>
+        } />
+      }
+    </section>
+    <Drawer open={Boolean(selected)} onClose={close} title={selected?.asset.name || "Media details"} description="Preview, usage and file actions">
+      {selected && <div className="space-y-4">
+        <div className="w-full aspect-video max-h-[240px] rounded-xl bg-[var(--a-surface-2)] overflow-hidden">
+          {selected.asset.type === "video" ? <video src={mediaUrl(selected.asset.url)} controls playsInline preload="none" className="w-full h-full object-contain" /> :
+           <img src={mediaUrl(selected.asset.url)} alt={selected.asset.name} className="w-full h-full object-contain" referrerPolicy="no-referrer" />}
+        </div>
+        <div><label htmlFor="admin-media-link" className="text-sm font-medium block mb-1">Direct file link</label>
+          <div className="flex gap-1"><input id="admin-media-link" readOnly value={selected.asset.url} className="min-w-0 flex-1 h-10 px-2 border border-[var(--a-line)] rounded-lg bg-[var(--a-surface-2)] text-xs" />
+          <Button size="sm" variant="secondary" icon={<Copy size={14} />} onClick={() => { void handleCopyUrl(selected.asset.url); }}>Copy</Button></div>
+          <p role="status" className="text-xs mt-1">{feedback}</p>
+        </div>
+        <section aria-label="Known usage"><h4 className="font-semibold text-sm">Known usage</h4>
+          {selectedRefs.length > 0 ? <ul className="list-disc pl-5 text-xs text-[var(--a-text-2)] mt-1 space-y-1">{selectedRefs.map((ref) => <li key={ref}>{ref}</li>)}</ul> :
+            <p className="text-xs text-[var(--a-text-2)] mt-1">No references found in loaded website content. The server rechecks before deleting.</p>}
+          {selected.aliases.length > 0 && <details className="text-xs mt-3"><summary className="cursor-pointer">{selected.aliases.length} duplicate {selected.aliases.length === 1 ? "entry" : "entries"}</summary><ul className="mt-1 list-disc pl-5">{selected.aliases.map((a) => <li key={a.id}>{a.name}</li>)}</ul></details>}
+        </section>
+        <div className="flex items-start justify-between gap-2 flex-wrap pt-2 border-t border-[var(--a-line)]">
+          {/^(https?:\/\/|\/(?!\/))/i.test(selected.asset.url) && <a href={selected.asset.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1 text-sm underline">Open file <ExternalLink size={13} /></a>}
+          <details className="relative ms-auto">
+            <summary aria-label="File actions" className="list-none w-10 h-10 cursor-pointer rounded-lg border border-[var(--a-line)] grid place-items-center"><MoreHorizontal size={17} /></summary>
+            <div className="mt-1">
+              <Button variant="danger" icon={<Trash2 size={14} />} size="sm" onClick={async () => {
+                if (await onDeleteAsset(selected.asset.id)) close();
+              }}>Delete file</Button>
             </div>
-
-            <div className="space-y-4">
-              <div>
-                <p className="text-admin-meta text-[var(--a-text-3)]">File Name</p>
-                <p className="text-admin-h3 text-[var(--a-text)] font-semibold mt-0.5">
-                  {selectedAsset.name}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-admin-meta text-[var(--a-text-3)]">Direct CDN Link</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <input
-                    type="text"
-                    readOnly
-                    value={selectedAsset.url}
-                    className="w-full h-11 rounded-xl bg-[var(--a-surface-2)] border border-[var(--a-line)] px-3 text-admin-meta font-mono text-xs text-[var(--a-text)]"
-                  />
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={(e) => handleCopyUrl(e, selectedAsset.url, selectedAsset.id)}
-                  >
-                    {copiedId === selectedAsset.id ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-admin-meta text-[var(--a-text-3)]">Type</p>
-                <Chip
-                  status={selectedAsset.type === "video" ? "draft" : "new"}
-                  label={(selectedAsset.type || "image").toUpperCase()}
-                />
-              </div>
-
-              <div className="pt-4 border-t border-[var(--a-line)] flex items-center justify-between">
-                <a
-                  href={selectedAsset.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-admin-meta text-[var(--a-accent)] hover:underline"
-                >
-                  <span>Open raw link</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={async () => {
-                    await onDeleteAsset(selectedAsset.id);
-                    setSelectedAsset(null);
-                  }}
-                  icon={<Trash2 className="w-4 h-4" />}
-                >
-                  Delete Asset
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Drawer>
-    </div>
-  );
+          </details>
+        </div>
+      </div>}
+    </Drawer>
+  </div>;
 };
