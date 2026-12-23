@@ -1720,7 +1720,7 @@ const InvoiceEditor: React.FC<{
         </fieldset>
 
 
-        <div className="xl:sticky xl:top-4 space-y-2">
+        <div className="xl:sticky xl:top-[88px] space-y-2">
           <div className="sos-card overflow-hidden" style={{ height: "calc(100vh - 96px)", minHeight: 640, background: "#525659" }}>
             {previewUrl ? (
               <iframe title="Invoice preview" src={`${previewUrl}#toolbar=0&navpanes=0&view=FitH`} className="w-full h-full border-0" />
@@ -2064,7 +2064,7 @@ const SettingsPanel: React.FC<{ settings: Partial<SettingsData>; nextNumber: num
         {f("exportDeclaration", "Export (LUT) declaration", { area: 2, hint: "Printed on export invoices. Put your current LUT ARN here." })}
       </Section>
       <ImportSection />
-      <div className="flex justify-end sticky bottom-4 xl:col-span-2">
+      <div className="flex justify-end sticky bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-4 xl:col-span-2">
         <Btn tone="primary" icon={saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Settings2 className="w-4 h-4" />} disabled={saving} onClick={async () => { setSaving(true); try { await onSaved(s as Partial<SettingsData>, next !== nextNumber ? next : undefined); } finally { setSaving(false); } }}>
           Save settings
         </Btn>

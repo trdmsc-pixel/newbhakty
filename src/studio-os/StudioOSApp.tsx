@@ -95,6 +95,7 @@ import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 import "./themes.css";
+import "./touch-scroll.css";
 import "./liquid-glass.css";
 import "./theme-fx.css";
 import "./prism.css";
@@ -144,6 +145,8 @@ const StudioOSShell: React.FC<{
     supabaseSyncStatus,
     members,
   } = useStudioOS();
+  // Page-level scroll rules (touch-scroll.css) apply only while Studio OS is open.
+  React.useLayoutEffect(() => { document.documentElement.classList.add("sos-app"); return () => document.documentElement.classList.remove("sos-app"); }, []);
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console

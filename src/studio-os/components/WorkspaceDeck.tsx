@@ -216,7 +216,7 @@ export const FilesView: React.FC<{
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_290px] 2xl:grid-cols-[260px_minmax(0,1fr)_320px] gap-4 items-start">
-      <div className="space-y-4 lg:sticky lg:top-4">
+      <div className="space-y-4 lg:sticky lg:top-[88px]">
         <aside className="deck-card p-4">
           <div className="flex items-center justify-between"><p className="deck-cap">Studio vault</p><span className="deck-mono text-[12px] font-bold" style={{ color: "var(--deck-acc-text)" }}>{vaultPct}%</span></div>
           <div className="deck-meter mt-2.5"><i style={{ width: `${vaultPct}%` }} /></div>
@@ -310,7 +310,7 @@ export const FilesView: React.FC<{
         </div>
       </section>
 
-      <div className="space-y-4 lg:col-span-2 xl:col-span-1 xl:sticky xl:top-4">
+      <div className="space-y-4 lg:col-span-2 xl:col-span-1 xl:sticky xl:top-[88px]">
         <aside className="deck-card p-4 space-y-3">
           <div className="flex items-center justify-between"><p className="deck-cap">Asset inspector</p>{cur && <span className="deck-chip g">Active</span>}</div>
           {!cur ? <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Select a file.</p> : (
@@ -581,7 +581,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
   );
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_290px] 2xl:grid-cols-[260px_minmax(0,1fr)_310px] gap-4 items-start">
-      <div className="space-y-4 lg:sticky lg:top-4">
+      <div className="space-y-4 lg:sticky lg:top-[88px]">
         <aside className="deck-card p-3">
           <p className="deck-cap px-2 pb-1.5">Settings sections</p>
           <div className="space-y-1">{nav.map((n) => <button key={n.id} type="button" className="deck-row text-[13px]" aria-current={sec === n.id} onClick={() => go(n.id)}><span className="inline-flex items-center gap-2">{n.icon}{n.label}</span></button>)}</div>
@@ -689,7 +689,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
       </motion.section>
       </AnimatePresence>
 
-      <aside className="deck-card p-4 space-y-3 lg:col-span-2 xl:col-span-1 xl:sticky xl:top-4" style={{ boxShadow: "0 0 0 1px color-mix(in srgb, var(--deck-acc) 40%, var(--deck-ln))" }}>
+      <aside className="deck-card p-4 space-y-3 lg:col-span-2 xl:col-span-1 xl:sticky xl:top-[88px]" style={{ boxShadow: "0 0 0 1px color-mix(in srgb, var(--deck-acc) 40%, var(--deck-ln))" }}>
         <div className="flex items-center justify-between"><p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Active config</p><span className={`deck-chip ${dirty ? "o" : "y"}`}>{dirty ? "Unsaved" : "Saved"}</span></div>
         <div className="rounded-[12px] p-3 deck-mono text-[12px] space-y-1.5" style={{ boxShadow: "0 0 0 1px var(--deck-ln)" }}>
           {curPreset && <p className="font-bold" style={{ color: "var(--deck-acc-text)" }}>{curPreset.name}</p>}

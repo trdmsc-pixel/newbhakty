@@ -1,7 +1,8 @@
 /* Compositor-friendly navigation: leave the sidebar, scroll and measurements alone. */
 .sos-route-reveal {
   min-width: 0;
-  animation: sos-route-reveal-in 210ms cubic-bezier(.22,1,.36,1) both;
+  /* backwards, not both: a kept end state is still a transform, which traps every position:fixed layer inside the page. */
+  animation: sos-route-reveal-in 210ms cubic-bezier(.22,1,.36,1) backwards;
 }
 .sos-workspace-chip-reveal { animation: sos-chip-reveal-in 150ms ease-out both; }
 @keyframes sos-route-reveal-in {

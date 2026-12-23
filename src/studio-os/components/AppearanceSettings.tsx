@@ -124,7 +124,7 @@ export const AppearanceSettings: React.FC = () => {
       <AnimatePresence>
         {dirty && (
           <motion.div role="status" aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-            className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 justify-between rounded-[16px] p-3 pl-4"
+            className="sticky bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-4 z-10 flex flex-wrap items-center gap-2 justify-between rounded-[16px] p-3 pl-4"
             style={{ background: "var(--sos-surface)", border: "1px solid var(--sos-border)", boxShadow: "0 10px 30px rgba(0,0,0,.18)" }}>
             <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Previewing a new look</span>
             <span className="flex gap-2">

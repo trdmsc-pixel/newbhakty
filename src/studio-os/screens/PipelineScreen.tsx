@@ -52,7 +52,7 @@ export const PipelineScreen: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex gap-4 overflow-x-auto pb-4 sos-stagger">
+      <div className="flex gap-4 sos-snap-cols overflow-x-auto pb-4 sos-stagger">
         {columns.map((col) => (
           <div key={col.code} className="min-w-[260px] w-[260px] shrink-0 rounded-[24px] p-3.5 space-y-3" style={{ background: "var(--sos-surface-2)" }}>
             <div className="flex items-center justify-between px-1">

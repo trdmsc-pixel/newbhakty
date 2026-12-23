@@ -1,3 +1,4 @@
+import { restoreScroll, trackScroll } from "./scrollMemory";
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { expectClientNotice } from "./clientNotice";
 import { addDays, format, parseISO } from "date-fns";
@@ -519,15 +520,17 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
       const next = st?.sosRoute || fromUrl.route;
       const pid = st?.pid || fromUrl.pid;
       fromPop.current = true;
+      restoreScroll();
       if (pid) setSelectedProjectId(pid);
       setRoute(next);
     };
     window.addEventListener("popstate", onPop);
+    const untrack = trackScroll();
     if (!window.history.state?.sosRoute) {
       const pid = route === "project_detail" ? selectedProjectId : null;
       window.history.replaceState({ ...(window.history.state || {}), sosRoute: route, pid }, "", pathForRoute(route, pid) + window.location.search);
     }
-    return () => window.removeEventListener("popstate", onPop);
+    return () => { window.removeEventListener("popstate", onPop); untrack(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {

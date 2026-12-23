@@ -9,7 +9,8 @@ import {
   DragEndEvent,
   DragOverlay,
   DragStartEvent,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useDraggable,
   useDroppable,
   useSensor,
@@ -177,7 +178,11 @@ export const BoardScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
   const [waitingPrompt, setWaitingPrompt] = useState<{ taskId: string; defaultName: string } | null>(null);
   const [waitingInput, setWaitingInput] = useState("");
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // Touch: a swipe scrolls the board, press and hold picks a card up. Mouse: drag straight away.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -297,7 +302,7 @@ export const BoardScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
           </div>
 
           <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-            <div className="flex gap-4 overflow-x-auto pb-4">
+            <div className="flex gap-4 sos-snap-cols overflow-x-auto pb-4">
               {BOARD_COLUMNS.map((col) => {
                 const colTasks = filteredTasks.filter((t) =>
                   col.id === "in_review"

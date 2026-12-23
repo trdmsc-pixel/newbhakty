@@ -1,0 +1,37 @@
+/* ==========================================================================
+   Scrolling, tuned for touch. One scroller per screen, layers that own the
+   finger, strips that settle. (html.sos-app is set while Studio OS is open.)
+   ========================================================================== */
+
+/* index.css puts overflow-x:hidden on html AND body, which turns body into a second scroll container and
+   disables every position:sticky (top bar included). The page itself is the only scroller here. */
+html.sos-app { scroll-behavior: auto; overscroll-behavior-y: contain; scroll-padding-block: 84px 24px; }
+html.sos-app body { overflow: visible; scroll-behavior: auto; }
+@media (max-width: 767px) { html.sos-app { scroll-padding-block: 76px 104px; } }
+
+/* While a layer covers the screen, the page behind it stays put. Touch devices only, so desktop never loses
+   its scrollbar (and shifts). Layers hidden at this width don't count. */
+@media (any-pointer: coarse) {
+  html.sos-app:has(.fixed.inset-0:not([hidden], .pointer-events-none, .md\:hidden, .md\:inset-auto)),
+  html.sos-app:has([data-sos-lock]) { overflow: hidden; }
+  html.sos-app:has(.fixed.inset-0:not([hidden], .pointer-events-none, .md\:hidden, .md\:inset-auto)) :is(#sos-main-content, .sos-ws-center-pane) { overflow-y: hidden; }
+
+  /* Lists inside a layer stop at their own ends instead of handing the swipe to the page. */
+  :is(.fixed.inset-0, [role="dialog"], [role="menu"], [role="listbox"]) :is(.overflow-y-auto, .overflow-auto),
+  :is([role="dialog"], [role="menu"], [role="listbox"]):is(.overflow-y-auto, .overflow-auto) { overscroll-behavior: contain; }
+
+  /* Sideways strips and tables: reaching the end never triggers the browser's back-swipe; no visible bar. */
+  .studio-os-root .overflow-x-auto { overscroll-behavior-x: contain; scrollbar-width: none; }
+  .studio-os-root .overflow-x-auto::-webkit-scrollbar { display: none; }
+
+  /* Boards: let go and the nearest column lines up. Proximity, so a slow drag can still rest anywhere. */
+  .sos-snap-cols { scroll-snap-type: x proximity; scroll-padding-inline: 2px; }
+  .sos-snap-cols > * { scroll-snap-align: start; }
+}
+@media (any-pointer: coarse) and (max-width: 767px) {
+  html.sos-app:has(.fixed.inset-0:is(.md\:hidden, .md\:inset-auto):not([hidden], .pointer-events-none)) { overflow: hidden; }
+}
+
+/* A full-screen layer rendered inside a spaced column must not inherit the column's gap. */
+html.sos-app body .studio-os-root main#sos-main-content .fixed.inset-0,
+.studio-os-root .fixed.inset-0 { margin: 0 !important; }
