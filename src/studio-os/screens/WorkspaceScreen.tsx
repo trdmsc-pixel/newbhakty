@@ -1073,7 +1073,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     if (!grid || phonePage || tablet || section !== "studio") return;
     const main = grid.closest("main");
     const chrome = grid.closest(".studio-os-root");
-    const dock = chrome?.querySelector<HTMLElement>(".prism-dock-bar");
+    const dock = chrome?.querySelector<HTMLElement>(".prism-dock");
     let raf = 0;
     const update = () => {
       cancelAnimationFrame(raf);
@@ -1111,7 +1111,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     if (!tablet || !workspace || !main || !shell || !grid || !pane) return;
     const orientation = window.matchMedia("(orientation: landscape)");
     const topbar = main.previousElementSibling;
-    const dock = workspace.closest(".studio-os-root")?.querySelector(".prism-dock-bar");
+    const dock = workspace.closest(".studio-os-root")?.querySelector(".prism-dock");
     let raf = 0;
     const update = () => {
       cancelAnimationFrame(raf);
@@ -1983,7 +1983,6 @@ const PromptCard: React.FC<{
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
           {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-primary)" }} aria-label="Fix with AI" title="Results not right? Fix with AI"><Wand2 className="w-4 h-4" /></button>}
-          <button type="button" data-words-toggle onClick={() => { if (words) finishWords(); else openWords(); }} disabled={!!previewVer || restoringVersion} aria-pressed={!!words} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)] disabled:opacity-40" style={{ color: words ? "var(--sos-primary)" : "var(--sos-text-3)" }} aria-label="Edit" title={previewVer ? "Go back to the current version to edit it" : words ? "Finish editing" : "Edit the prompt"}><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
       </div>
@@ -2074,7 +2073,7 @@ const PromptCard: React.FC<{
         </div>
       ) : (
         <>
-        <div data-ai-text data-has-revision={p.revision || p.revision_note ? "" : undefined} className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
+        <div data-ai-text data-has-revision={p.revision || p.revision_note ? "" : undefined} className="mt-3 rounded-2xl p-3.5 relative min-h-[88px]" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           {(p.revision || p.revision_note || currentVersion) && (
             <button type="button" className="sos-ws-revision-sticker" style={{ ["--ai" as any]: aiOf(previewVer?.source || currentSource || p.revised_by || p.source)?.ring }} aria-label={`${stickerLabel}. Go to prompt version history`} aria-controls={historyId}
               title={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}${p.revision_note ? " — " + p.revision_note : ""}` : p.revision_note || "View prompt history"}
@@ -2082,6 +2081,7 @@ const PromptCard: React.FC<{
               <Bot className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{previewVer ? <>PREVIEW · {revisionLabel(previewVer.source, previewVer.version)}</> : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}</span>
             </button>
           )}
+          <button type="button" data-words-toggle className="sos-words-edit absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-full grid place-items-center border" onClick={() => openWords()} disabled={!!previewVer || restoringVersion} aria-label="Edit" title={previewVer ? "Go back to the current version to edit it" : "Edit the prompt"}><Pencil className="w-3.5 h-3.5" /></button>
           <CopyTextButton text={shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p)} label={shown ? "Copy this version" : "Copy prompt"} className="absolute bottom-2.5 right-2.5" />
           <Collapsible open={expanded || !long} collapsedHeight={115}>
             <MentionText text={shown ? shown.text : p.prompt} refs={refs} className="sos-ws-prompt-text pr-9 text-[13.5px] leading-[1.7] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }} />

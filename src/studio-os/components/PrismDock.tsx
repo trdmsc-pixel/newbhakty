@@ -4,9 +4,11 @@ import { ActivePill } from "../motion";
 
 type Item = { id: string; label: string; icon: React.ReactNode; badge?: number | string; dot?: string; active?: boolean; run: () => void };
 
-export function PrismDock({ open, setOpen, shortcuts, groups, search, dot }: {
+export function PrismDock({ open, setOpen, shortcuts, groups, search, dot, top }: {
   open: boolean; setOpen: (open: boolean) => void; shortcuts: Item[];
   groups: { group: string; items: Item[] }[]; search: () => void; dot?: string;
+  /** Shown on the dock, above its buttons. */
+  top?: React.ReactNode;
 }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -43,6 +45,7 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search, dot }: {
           </div>
         </div>
       </div>
+      {top}
       <div className="prism-dock-bar">
         {shortcuts.map(item => <button key={item.id} type="button" aria-label={item.dot ? `${item.label}, ${item.dot.toLowerCase()}` : item.label} aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>
           {item.active && <ActivePill layoutId="studio-prism-mobile-indicator" className="prism-dock-indicator" />}

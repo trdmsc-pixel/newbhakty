@@ -1,0 +1,71 @@
+/* Renders in progress: rings in the header (desktop) or on top of the dock (phone and tablet). */
+.sos-rd { position: relative; display: flex; align-items: center; min-width: 0; -webkit-user-select: none; user-select: none; color: var(--sos-text-1); }
+.sos-rd[data-place="header"] { flex: 0 1 auto; max-width: 44%; height: 44px; padding: 0 4px; border: 1px solid var(--sos-border); border-radius: 999px; background: var(--sos-surface); }
+.sos-rd-row { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x proximity; }
+.sos-rd-row::-webkit-scrollbar { display: none; }
+.sos-rd button { -webkit-tap-highlight-color: transparent; }
+.studio-os-root .sos-rd button:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: -2px; }
+.sos-rd-chip { display: flex; align-items: center; gap: 7px; flex: none; height: 36px; padding: 0 10px 0 2px; border-radius: 999px; text-align: start; scroll-snap-align: start; }
+.sos-rd:not([data-many]) .sos-rd-chip { flex: 0 1 auto; min-width: 0; }
+.sos-rd-text { display: grid; min-width: 0; }
+.sos-rd-text b { font-size: 12px; font-weight: 650; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sos-rd-text i { margin-inline-start: 6px; font-style: normal; font-weight: 500; color: var(--sos-text-2); }
+.sos-rd-text small { font-size: 11px; line-height: 1.3; color: var(--sos-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sos-rd-ring { position: relative; flex: none; width: 34px; height: 34px; display: grid; place-items: center; --rd: var(--sos-primary-fill); }
+.sos-rd-ring[data-state="done"] { --rd: var(--sos-ok-text); }
+.sos-rd-ring[data-state="failed"] { --rd: var(--sos-danger-text); }
+.sos-rd-ring > * { grid-area: 1 / 1; }
+.sos-rd .sos-rd-ring > svg:first-child { width: 34px; height: 34px; transform: rotate(-90deg); overflow: visible; }
+.sos-rd-ring circle { fill: none; stroke-width: 3; stroke: color-mix(in srgb, var(--rd) 18%, transparent); }
+.sos-rd-ring circle + circle { stroke: var(--rd); stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke .3s; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--rd) 55%, transparent)); }
+.sos-rd-ring > b { font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--sos-text-1); }
+.sos-rd .sos-rd-ring > svg:not(:first-child) { width: 14px; height: 14px; color: var(--rd); }
+.sos-rd-ring > img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+
+.sos-rd-more { flex: none; width: 34px; height: 36px; display: grid; place-items: center; border-radius: 999px; color: var(--sos-text-2); }
+.sos-rd .sos-rd-more svg { width: 16px; height: 16px; transition: transform .2s; }
+.sos-rd-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.sos-rd[data-place="dock"] .sos-rd-more[aria-expanded="false"] svg { transform: rotate(180deg); }
+.sos-rd[data-place="dock"] .sos-rd-more[aria-expanded="true"] svg { transform: none; }
+
+.sos-rd-list { position: absolute; z-index: 5; top: calc(100% + 8px); inset-inline-end: 0; width: 380px; max-width: calc(100vw - 20px); padding: 8px; border: 1px solid var(--sos-border); border-radius: 20px; box-shadow: 0 18px 44px -14px rgb(10 6 24 / .42); background: linear-gradient(var(--sos-surface), var(--sos-surface)), var(--sos-surface-solid, var(--sos-canvas)); }
+.sos-rd-list > header { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 0 8px; font-size: 13px; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sos-rd-list > header b { font-weight: 650; }
+.sos-rd-list > header button { min-height: 34px; font-size: 12px; font-weight: 600; color: var(--sos-primary); }
+.sos-rd-list > div { max-height: min(50dvh, 380px); overflow-y: auto; overscroll-behavior: contain; }
+.sos-rd-list > div > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 6px 8px; border-radius: 14px; text-align: start; }
+.sos-rd-list .sos-rd-text { flex: 1; gap: 1px; }
+.sos-rd-list .sos-rd-text b { font-size: 13px; }
+.sos-rd-left { flex: none; white-space: nowrap; font-size: 12px; font-weight: 600; text-align: end; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--sos-text-2); }
+.sos-rd-left[data-state="done"] { color: var(--sos-ok-text); }
+.sos-rd-left[data-state="failed"] { color: var(--sos-danger-text); }
+.sos-rd-left small { display: block; font-size: 10.5px; font-weight: 500; color: var(--sos-text-3); }
+@media (hover: hover) { .sos-rd-chip:hover, .sos-rd-more:hover, .sos-rd-list > div > button:hover { background: var(--sos-surface-2); } }
+
+/* The last ring fades out when there are more than fit. */
+.sos-rd[data-many] .sos-rd-row { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
+/* While something renders, the header's other buttons fold to icons first, so search keeps a usable width. */
+.sos-topbar:has(> .sos-rd) > .sos-search { min-width: 170px; }
+@container sos-topbar (max-width: 1500px) {
+  .studio-os-root .sos-topbar:has(> .sos-rd) .sos-top-label { display: none; }
+}
+/* A narrow header keeps the rings and drops the words; the list still names them. */
+@container sos-topbar (max-width: 1080px) {
+  .sos-rd[data-place="header"]:not([data-many]) .sos-rd-text i { display: none; }
+}
+@container sos-topbar (max-width: 860px) {
+  .sos-rd[data-place="header"][data-many] .sos-rd-chip .sos-rd-text { display: none; }
+  .sos-rd[data-place="header"] .sos-rd-list { inset-inline-end: -90px; width: 360px; }
+  .sos-rd[data-place="header"][data-many] .sos-rd-chip { padding-inline: 1px; }
+}
+
+/* On the dock: part of the same surface, above the buttons, so it covers nothing new. */
+.sos-rd[data-place="dock"] { height: 46px; margin: 0 8px; padding-top: 4px; border-bottom: 1px solid var(--sos-border); }
+.sos-rd[data-place="dock"]:not([data-many]) .sos-rd-chip { flex: 1 1 auto; }
+.sos-rd[data-place="dock"] .sos-rd-chip { height: 42px; }
+.sos-rd[data-place="dock"] .sos-rd-more { width: 40px; height: 42px; }
+.sos-rd[data-place="dock"] .sos-rd-list { top: auto; bottom: calc(100% + 10px); inset-inline: -9px auto; }
+.prism-dock[data-expanded="true"] .sos-rd { display: none; }
+[data-sos-dock]:has(.prism-dock .sos-rd) { --dock-space: calc(122px + max(10px, env(safe-area-inset-bottom))); }
+@media (prefers-reduced-motion: reduce) { .sos-rd-ring circle + circle, .sos-rd .sos-rd-more svg { transition: none; } }

@@ -1,38 +1,65 @@
-/** Follows every running generation while Studio OS is open, whichever screen or prompt you are on, and says when one is ready. */
+/** Follows every running generation while Studio OS is open, whichever screen or prompt you are on: feeds the rings in the header and dock, and says when one is ready. */
 import { useEffect, useRef } from "react";
 import { supabase } from "../../lib/supabase";
 import { GEN_LIVE, isGenLive, watchGen } from "../prompts/genWatch";
+import { typicalSecs } from "../prompts/genEstimate";
+import { genRuns, runThumb, type GenRun } from "../prompts/genRuns";
 import type { ToastAction } from "../StudioOSContext";
+
+/** Open a prompt in the Workspace from any screen. */
+export function openPrompt(code: string, openWorkspace: () => void) {
+  try { localStorage.setItem("sos-ws-pending-focus", code.toUpperCase()); } catch { /* */ }
+  openWorkspace();
+  setTimeout(() => window.dispatchEvent(new Event("sos:pending-focus")), 60);
+}
+const onScreen = (id: string) => !document.hidden && !!document.getElementById(`prompt-${id}`);
 
 export function GenWatcher({ toast, openWorkspace }: { toast: (m: string, tone?: "success" | "info" | "warn", action?: ToastAction) => void; openWorkspace: () => void }) {
   const props = useRef({ toast, openWorkspace }); props.current = { toast, openWorkspace };
   useEffect(() => {
     if (!supabase) return;
+    const db = supabase;
     let alive = true;
     const following = new Map<string, () => void>();
-    const follow = (id: string, code: string) => {
-      if (following.has(id)) return;
-      const stop = watchGen(id, ({ generation: g }) => {
-        if (isGenLive(g)) return;
-        stop(); following.delete(id);
-        if (!alive || !g || document.getElementById(`prompt-${id}`)) return; // its card is on screen and shows this itself
-        const open = { label: "Open", onClick: () => { try { localStorage.setItem("sos-ws-pending-focus", code.toUpperCase()); } catch { /* */ } props.current.openWorkspace(); setTimeout(() => window.dispatchEvent(new Event("sos:pending-focus")), 60); } };
-        if (g.status === "completed") props.current.toast(`${code} is ready`, "success", open);
-        else if (g.status === "failed") props.current.toast(`${code} could not be generated`, "warn", open);
+    let past: Promise<{ kind: string; generation: any }[]> | null = null;
+    const history = () => (past ??= Promise.resolve(db.from("studio_prompts")
+      .select("kind,status:generation->>status,server:generation->>server,model_id:generation->>model_id,quality:generation->>quality,started_at:generation->>started_at,updated_at:generation->>updated_at")
+      .eq("generation->>status", "completed").order("updated_at", { ascending: false }).limit(80))
+      .then(({ data }) => ((data || []) as any[]).map(({ kind, ...generation }) => ({ kind, generation })), () => []));
+    const follow = async (p: any) => {
+      if (following.has(p.id)) return;
+      following.set(p.id, () => { /* not watching yet */ });
+      const kind: GenRun["kind"] = p.kind === "image" ? "image" : "video";
+      const run: GenRun = { id: p.id, code: String(p.code || "Prompt"), title: p.title || "", projectId: p.project_id, kind, gen: p.generation, typical: typicalSecs(p.generation, kind, await history()) };
+      if (!alive) return;
+      genRuns.put(run);
+      const stop = watchGen(p.id, ({ generation: g, results }) => {
+        if (!alive || !g) return;
+        if (isGenLive(g)) { genRuns.put({ ...run, gen: g }); return; }
+        stop(); following.delete(p.id);
+        if (g.status !== "completed" && g.status !== "failed") { genRuns.drop(p.id); return; }
+        genRuns.put({ ...run, gen: g, thumb: runThumb(results, kind), endedAt: Date.now() });
+        if (onScreen(p.id)) { setTimeout(() => genRuns.get().some((r) => r.id === p.id && r.endedAt) && genRuns.drop(p.id), 5000); return; } // its card shows this itself
+        const open = { label: "Open", onClick: () => { genRuns.drop(p.id); openPrompt(run.code, props.current.openWorkspace); } };
+        props.current.toast(g.status === "completed" ? `${run.code} is ready` : `${run.code} could not be generated`, g.status === "completed" ? "success" : "warn", open);
       });
-      following.set(id, stop);
+      following.set(p.id, stop);
     };
     const find = async () => {
       if (document.hidden) return;
-      const { data } = await supabase.from("studio_prompts").select("id,code,job_ids:generation->job_ids,started_at:generation->>started_at").in("generation->>status", GEN_LIVE).is("archived_at", null).limit(12);
+      const { data } = await db.from("studio_prompts").select("id,code,title,kind,project_id,generation").in("generation->>status", GEN_LIVE).is("archived_at", null).limit(12);
       if (!alive) return;
-      for (const p of (data || []) as any[]) if (p.job_ids?.length && Date.now() - Date.parse(p.started_at || "") < 864e5) follow(p.id, String(p.code || "Prompt"));
+      const mine = ((data || []) as any[]).filter((p) => p.generation?.job_ids?.length && Date.now() - Date.parse(p.generation.started_at || "") < 864e5);
+      mine.sort((a, b) => Date.parse(a.generation.started_at) - Date.parse(b.generation.started_at));
+      for (const p of mine) void follow(p);
+      // An ended run nobody opened stays for half an hour, then goes by itself.
+      for (const r of genRuns.get()) if (r.endedAt && Date.now() - r.endedAt > 18e5) genRuns.drop(r.id);
     };
     void find();
     const iv = setInterval(find, 12_000);
     const seen = () => void find();
     document.addEventListener("visibilitychange", seen); window.addEventListener("sos:gen-started", seen);
-    return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", seen); window.removeEventListener("sos:gen-started", seen); following.forEach((stop) => stop()); };
+    return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", seen); window.removeEventListener("sos:gen-started", seen); following.forEach((stop) => stop()); genRuns.reset(); };
   }, []);
   return null;
 }

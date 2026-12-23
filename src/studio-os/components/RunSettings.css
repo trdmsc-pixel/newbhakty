@@ -160,3 +160,8 @@
 .sos-inline-edit .sos-prompt-editor { border-radius: 16px; }
 .studio-os-root .sos-inline-edit .sos-prompt-editor:focus-within { border-color: var(--sos-primary) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--sos-primary-fill) 16%, transparent); }
 .studio-os-root .sos-inline-edit textarea.sos-prompt-editor-input:is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
+/* Edit sits in the prompt's own corner, above Copy. */
+.sos-words-edit { color: var(--sos-primary); background: var(--sos-surface); border-color: var(--sos-border); transition: background-color .15s; }
+.sos-words-edit:disabled { opacity: .4; }
+@media (hover: hover) { .sos-words-edit:hover:not(:disabled) { background: var(--sos-violet-soft); } }
+@media (pointer: coarse) { .sos-words-edit::after { content: ""; position: absolute; inset: -6px; } }
