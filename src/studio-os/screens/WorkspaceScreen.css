@@ -326,8 +326,8 @@
   [data-ws-tablet] .sos-ws-tablet-actions .sos-ws-drawer-action { white-space: nowrap; }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs { flex: 0 0 auto; min-width: 0; max-width: 72%; }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs [role="tablist"] {
-    padding: 4px 3px 6px;
-    margin: 0;
+    padding: 6px 6px 26px;
+    margin: -4px 0 -24px;
     gap: 4px;
   }
   .sos-workspace-wide[data-ws-tablet] .sos-ws-tablet-tabs .deck-tab {
@@ -343,13 +343,6 @@
     [data-ws-tablet] .sos-ws-head-projects { gap: 2px; }
     [data-ws-tablet] .sos-ws-head-projects button { padding-inline: 6px; }
     [data-ws-tablet] .sos-ws-head-projects > button { min-width: 34px; width: 34px; }
-  }
-  /* One row only when the title, tabs and actions truly fit; a long title gives way before the tabs do. */
-  @container ws-tablet-head (min-width: 1080px) {
-    .sos-workspace-wide[data-ws-tablet] .sos-ws-head-row {
-      grid-template-columns: minmax(0, 1fr) auto auto;
-      grid-template-areas: "title navigation actions";
-    }
   }
   @container ws-tablet-head (min-width: 1050px) {
     [data-ws-tablet] .sos-ws-tablet-tabs .deck-tab .deck-n:not(.deck-num) { display: inline; }
@@ -451,4 +444,26 @@
   .sos-workspace-wide[data-ws-tablet] .sos-ws-panes::after,
   .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::before,
   .sos-shell-content:has(> main .sos-workspace-wide[data-ws-tablet])::after { transition: none; }
+}
+
+/* ---------- Tablet header: one row. Who pushed the prompts reads as a quiet line under the title; refresh joins the actions. ---------- */
+@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
+  .sos-workspace-wide[data-ws-tablet] .sos-ws-head-actions { flex-direction: row; align-items: center; gap: 4px; }
+  [data-ws-tablet] .sos-ws-head-title .sos-ws-pushed-by { height: auto; margin-top: 2px; font-size: 12px; max-width: 100%; }
+  [data-ws-tablet] .sos-ws-head-title .deck-badge { margin-top: 0; }
+  [data-ws-tablet] .sos-ws-head-sync button { min-width: 44px; min-height: 44px; }
+}
+/* Phone: "who pushed" and refresh are one capsule. */
+@media (max-width: 767px) {
+  .sos-ws-head-sync:has(.sos-ws-pushed-by) { gap: 0; padding: 2px 2px 2px 12px; border-radius: 999px; background: var(--sos-surface-2); }
+  .sos-ws-head-sync:has(.sos-ws-pushed-by) .sos-ws-pushed-by { padding-right: 4px; }
+  .sos-ws-head-sync:has(.sos-ws-pushed-by) button { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+}
+/* The selected prompt's glow keeps its full shape inside the scrolling strip. */
+.sos-workspace-wide .sos-ws-pager-strip { padding-block: 10px 20px; margin-block: -8px -18px; }
+@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
+  @container ws-tablet-head (max-width: 900px) {
+    [data-ws-tablet] .sos-ws-head-title .deck-badge { display: none; }
+    [data-ws-tablet] .sos-ws-head-title h1 { font-size: 22px; }
+  }
 }

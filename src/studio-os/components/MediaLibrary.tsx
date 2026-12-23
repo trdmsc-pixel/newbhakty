@@ -512,7 +512,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
             <StageTitle title={stage.title} />
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
               {stage.meta && <span className="sos-ws-stage-meta" aria-live="polite">{typeof stage.meta === "function" ? stage.meta(it, last, n, measured) : stage.meta}</span>}
-              {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{`${stage.approveLabel || "Approve to Hub"} · result ${last + 1}`}</button>}
+              {stage.onApprove && <button type="button" className="sos-ws-stage-approve" onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{`${stage.approveLabel || "Approve to Hub"}${n > 1 ? ` · result ${last + 1}` : ""}`}</button>}
               <React.Fragment key={it.url}><PrepareForPremiere url={it.url} name={fileName(it, `${it.promptCode}-${it.index + 1}`)} video={isVideoUrl(it.url,it.kind)} isNew={!initialUrls.current.has(it.url) && (justArrived === it.url || newest === it.url)} /></React.Fragment>
               <span className="sos-ws-stage-tools">
                 <IconBtn label={it.ref ? "Unmark reference" : "Use as reference"} active={it.ref} onClick={() => onUpdate(it, { ref: !it.ref })}>{it.ref ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}</IconBtn>

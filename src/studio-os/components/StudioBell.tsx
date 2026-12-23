@@ -27,12 +27,12 @@ export const StudioBell: React.FC = () => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -61,7 +61,8 @@ export const StudioBell: React.FC = () => {
             exit={{ opacity: 0, y: -6, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
             style={{ transformOrigin: "top right" }}
-            className="sos-pop-panel absolute right-0 top-11 z-50 w-[min(92vw,400px)] rounded-[22px] overflow-hidden"
+            role="dialog" aria-label="Client updates"
+            className="sos-pop-panel sos-bell-panel absolute right-0 top-11 z-50 w-[min(92vw,400px)] rounded-[22px] overflow-hidden"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
               <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
@@ -78,8 +79,8 @@ export const StudioBell: React.FC = () => {
                 )}
               </div>
             </div>
-            <div className="max-h-[min(70vh,520px)] overflow-y-auto overscroll-contain p-1.5">
-              {!updates.length && <p className="text-[13px] text-center py-10" style={{ color: "var(--sos-text-3)" }}>All calm — nothing from clients in the last 14 days.</p>}
+            <div className="max-h-[min(70dvh,520px)] overflow-y-auto overscroll-contain p-1.5">
+              {!updates.length && <p className="text-[13px] text-center py-10" style={{ color: "var(--sos-text-3)" }}>No client updates in the last 14 days. New messages, approvals and notes show here.</p>}
               {updates.map((u, i) => {
                 const m = META[u.kind] || META.portal_message;
                 return (

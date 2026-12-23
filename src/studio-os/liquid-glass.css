@@ -234,13 +234,14 @@
   background: var(--lg-chip) !important;
   box-shadow: var(--lg-bevel), var(--lg-chip-drop);
 }
-.studio-os-root[data-sos-theme="liquid"] :is(.sos-topbar, .sos-mobile-dock, .sos-ws-sticky-tools) {
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-topbar, .sos-ws-sticky-tools) {
   background: var(--lg-chrome) !important;
   border-color: var(--sos-border) !important;
   box-shadow: var(--lg-bevel), 0 10px 30px -22px rgba(58, 38, 96, 0.45);
 }
-.studio-os-root[data-sos-theme="liquid"] .sos-mobile-dock { border-radius: 22px 22px 0 0; }
-.studio-os-root[data-sos-theme="liquid"] :is(.sos-mobile-drawer, .sos-theme-menu, .sos-pop-panel, .sos-search-pop, [role="dialog"]:not(.sos-mobile-drawer):not(.sos-theme-menu) > div, [role="menu"], [role="listbox"]) {
+/* Sheets and dialogs are solid, so nothing behind them shows through the words. */
+.studio-os-root[data-sos-theme="liquid"] :is(.fixed.inset-0, [role="dialog"]) { --sos-surface: var(--lg-pane-solid); }
+.studio-os-root[data-sos-theme="liquid"] :is(.sos-theme-menu, .sos-pop-panel, .sos-search-pop, [role="menu"], [role="listbox"]) {
   background: var(--lg-pane-solid) !important;
   border-color: var(--sos-border) !important;
 }
@@ -249,19 +250,19 @@
 }
 /* Real blur only where content scrolls underneath, only on capable devices. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(.sos-topbar, .sos-mobile-dock) {
+  .studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] .sos-topbar {
     -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%);
   }
-  .studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(.sos-theme-menu, .sos-pop-panel, .sos-search-pop, .sos-mobile-drawer) {
+  .studio-os-root[data-sos-theme="liquid"][data-sos-fx="full"] :is(.sos-theme-menu, .sos-pop-panel, .sos-search-pop) {
     background: color-mix(in srgb, var(--lg-pane-solid) 82%, transparent) !important;
     -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
   }
-  .studio-os-root[data-sos-theme="liquid"]:not([data-sos-fx="full"]) :is(header, .sos-topbar, [role="dialog"], .sos-pop-panel, .sos-search-pop, .sos-theme-menu, .sos-mobile-drawer, .sos-mobile-dock) {
+  .studio-os-root[data-sos-theme="liquid"]:not([data-sos-fx="full"]) :is(header, .sos-topbar, [role="dialog"], .sos-pop-panel, .sos-search-pop, .sos-theme-menu) {
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   }
 }
 /* Without blur, bars that float over scrolling content must be (nearly) opaque to stay readable. */
-.studio-os-root[data-sos-theme="liquid"]:not([data-sos-fx="full"]) :is(.sos-topbar, .sos-mobile-dock) {
+.studio-os-root[data-sos-theme="liquid"]:not([data-sos-fx="full"]) .sos-topbar {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 60%), var(--lg-pane-solid) !important;
 }
 
@@ -315,7 +316,7 @@
 /* ---------- Accessibility fallbacks ---------- */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .studio-os-root[data-sos-theme="liquid"] { --sos-surface: var(--lg-pane-solid); --sos-surface-2: var(--lg-pane-solid); --sos-border: var(--sos-text-3); }
-  .studio-os-root[data-sos-theme="liquid"] :is(.sos-card, .sos-panel:not(.sos-panel-full), .sos-ws-drawer, .sos-panel-full > aside, .sos-topbar, .sos-mobile-dock) { background: var(--lg-pane-solid) !important; }
+  .studio-os-root[data-sos-theme="liquid"] :is(.sos-card, .sos-panel:not(.sos-panel-full), .sos-ws-drawer, .sos-panel-full > aside, .sos-topbar) { background: var(--lg-pane-solid) !important; }
   .studio-os-root[data-sos-theme="liquid"] .sos-card::before,
   .studio-os-root[data-sos-theme="liquid"] .sos-card::after { display: none; }
   .studio-os-root[data-sos-theme="liquid"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

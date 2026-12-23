@@ -1,28 +1,14 @@
 /* ==========================================================================
    Workspace: one filter row, and the "Solid" look (Settings → Appearance).
-   Solid rules: opaque raised panels, one colour per kind of thing, and glow only on accent buttons.
-   The theme's accent is kept for two jobs only: what is selected, and the main action.
-     filters  blue   ·  prompts (pager)  violet  ·  result  teal
-     references  pink  ·  prompt text  green  ·  history  amber
+   Solid rules: opaque, clean panels with soft depth. No coloured edges or strips on panels, ever.
+   The theme's accent is kept for two jobs only: what is selected, and the main action (which glows).
    ========================================================================== */
 
 /* ---------- the filter row (both looks) ---------- */
-.studio-os-root {
-  --zc-filter: #2563EB; --zc-pager: #7C3AED; --zc-result: #0B6F65; --zc-refs: #BE2672; --zc-text: #19713E; --zc-history: #B4690E;
-}
-.studio-os-root.studio-os-dark {
-  --zc-filter: #6EA8FF; --zc-pager: #B79BFF; --zc-result: #3FD6C4; --zc-refs: #FF8AC2; --zc-text: #6FD98F; --zc-history: #FFB95C;
-}
-/* Each theme swaps out whichever zone colour would blend into its own accent. */
-.studio-os-root:is([data-sos-theme="nebula"], [data-sos-theme="liquid"]) { --zc-pager: #B8430F; --zc-history: #566173; }
-.studio-os-root.studio-os-dark:is([data-sos-theme="nebula"], [data-sos-theme="liquid"]) { --zc-pager: #FF9E7A; --zc-history: #AEB9CA; }
-.studio-os-root[data-sos-theme="volt"] { --zc-text: #B0480C; --zc-history: #5A6152; }
-.studio-os-root.studio-os-dark[data-sos-theme="volt"] { --zc-text: #FFA36B; --zc-history: #B5BDAA; }
-.studio-os-root[data-sos-theme="saffron"] { --zc-refs: #96309F; --zc-history: #655B52; }
-.studio-os-root.studio-os-dark[data-sos-theme="saffron"] { --zc-refs: #E9A0F2; --zc-history: #C2B5A8; }
-.studio-os-root[data-sos-theme="yamuna"] { --zc-filter: #98580A; --zc-result: #B8430F; --zc-history: #53626F; }
-.studio-os-root.studio-os-dark[data-sos-theme="yamuna"] { --zc-filter: #FFC46B; --zc-result: #FF9E7A; --zc-history: #A9BAC9; }
-.studio-os-root.studio-os-dark[data-sos-theme="signal"] { --zc-history: #B9B9BF; }
+.studio-os-root { --zc-filter: #2563EB; }
+.studio-os-root.studio-os-dark { --zc-filter: #6EA8FF; }
+.studio-os-root[data-sos-theme="yamuna"] { --zc-filter: #98580A; }
+.studio-os-root.studio-os-dark[data-sos-theme="yamuna"] { --zc-filter: #FFC46B; }
 .sos-ws-filters-wrap { container: ws-filters / inline-size; }
 .sos-workspace-wide .sos-ws-filters { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; padding: 6px; border-radius: 18px; }
 .sos-ws-filter {
@@ -63,62 +49,53 @@
 [data-sos-surfaces="solid"] .sos-workspace-wide {
   --p: var(--sos-surface-solid, var(--sos-surface));
   --ws-panel: var(--p);
-  --ws-edge: color-mix(in srgb, var(--sos-text-1) 15%, var(--p));
-  --ws-lip: color-mix(in srgb, var(--sos-text-1) 20%, var(--p));
-  --ws-shadow: 0 3px 0 var(--ws-lip);
+  --ws-edge: color-mix(in srgb, var(--sos-text-1) 11%, var(--p));
+  --ws-shadow: 0 1px 2px rgb(16 24 40 / .06), 0 10px 24px -14px rgb(16 24 40 / .28);
+  --ws-key: 0 1px 2px rgb(16 24 40 / .1), 0 4px 10px -6px rgb(16 24 40 / .3);
   --ws-hi: rgb(255 255 255 / .7);
 }
 .studio-os-dark[data-sos-surfaces="solid"] .sos-workspace-wide {
   --ws-hi: rgb(255 255 255 / .1);
-  --ws-edge: color-mix(in srgb, white 13%, var(--p));
-  --ws-lip: color-mix(in srgb, black 55%, var(--p));
-  --ws-shadow: 0 3px 0 var(--ws-lip), 0 4px 0 rgb(0 0 0 / .5);
+  --ws-edge: color-mix(in srgb, white 10%, var(--p));
+  --ws-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 14px 28px -16px rgb(0 0 0 / .85);
+  --ws-key: 0 1px 2px rgb(0 0 0 / .45), 0 5px 12px -6px rgb(0 0 0 / .8);
 }
-/* raised, opaque panels with a coloured spine */
+/* clean, opaque panels: one hairline and a soft shadow */
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-card.sos-card {
   background: var(--p) !important; border: 1px solid var(--ws-edge) !important; -webkit-backdrop-filter: none; backdrop-filter: none;
   box-shadow: inset 0 1px 0 var(--ws-hi), var(--ws-shadow) !important;
 }
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-card::before,
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-card::after { display: none !important; }
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-card.sos-ws-filters { box-shadow: inset 4px 0 0 var(--zc-filter), inset 0 1px 0 var(--ws-hi), var(--ws-shadow) !important; padding-left: 11px; }
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-card.sos-ws-pager { box-shadow: inset 4px 0 0 var(--zc-pager), inset 0 1px 0 var(--ws-hi), var(--ws-shadow) !important; padding-left: 11px; border-radius: 18px; }
+[data-sos-surfaces="solid"] .sos-workspace-wide .sos-card.sos-ws-pager { border-radius: 18px; }
 
 /* neutral keys are raised and pressable; accent buttons keep their gloss and glow, so the main action stands out */
 [data-sos-surfaces="solid"] .sos-workspace-wide :is(.sos-jelly-ghost, .sos-ws-filter, .sos-ws-prompt-actions > button, .deck-tab[aria-selected="false"]) {
-  box-shadow: inset 0 1px 0 var(--ws-hi), 0 2px 0 var(--ws-lip) !important;
+  box-shadow: inset 0 1px 0 var(--ws-hi), var(--ws-key) !important;
 }
 [data-sos-surfaces="solid"] .sos-workspace-wide :is(.sos-jelly-ghost, .sos-ws-filter, .sos-ws-prompt-actions > button, .deck-tab[aria-selected="false"]):active:not(:disabled) {
-  transform: translateY(2px); box-shadow: inset 0 1px 0 var(--ws-hi) !important;
+  transform: translateY(1px); box-shadow: inset 0 1px 0 var(--ws-hi) !important;
 }
 [data-sos-surfaces="solid"] .sos-workspace-wide .deck-tab[aria-selected="false"] { background: var(--sos-surface-2) !important; }
 
-/* inside the prompt card: each block carries its own colour */
+/* inside the prompt card: quiet neutral wells */
 [data-sos-surfaces="solid"] .sos-workspace-wide :is(.sos-ws-spec, .sos-ws-prompt-title, .sos-ws-versions, .sos-ws-ref-preview) { box-shadow: none !important; }
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage-media { box-shadow: 0 0 0 2px var(--zc-result) !important; }
+[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage-media { box-shadow: 0 0 0 1px var(--ws-edge), var(--ws-shadow) !important; }
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage { box-shadow: none !important; }
 /* Below or beside the picture (not over it) the small tools follow the page: solid, readable in light and dark. */
 @container ws-stage (max-width: 760px) {
   [data-sos-surfaces="solid"] .sos-workspace-wide :is(.sos-ws-stage-top .sos-ws-prompt-actions, .sos-ws-stage-tools) button {
-    background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; border: 1px solid var(--ws-edge) !important; box-shadow: inset 0 1px 0 var(--ws-hi), 0 2px 0 var(--ws-lip) !important;
+    background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; border: 1px solid var(--ws-edge) !important; box-shadow: inset 0 1px 0 var(--ws-hi), var(--ws-key) !important;
   }
   [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-source { background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; box-shadow: none !important; }
   [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-title, [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-title * { text-shadow: none !important; }
   [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-identifiers > * { box-shadow: none !important; }
 }
-[data-sos-surfaces="solid"] .sos-workspace-wide [data-ai-text] {
-  background: color-mix(in srgb, var(--zc-text) 6%, var(--p)) !important; border: 1px solid color-mix(in srgb, var(--zc-text) 34%, var(--p)) !important;
-  box-shadow: inset 4px 0 0 var(--zc-text) !important;
+[data-sos-surfaces="solid"] .sos-workspace-wide :is([data-ai-text], .sos-ws-ref-preview, .sos-ws-versions) {
+  background: color-mix(in srgb, var(--sos-surface-2) 55%, var(--p)) !important; border: 1px solid var(--ws-edge) !important; box-shadow: inset 0 1px 2px rgb(0 0 0 / .05) !important;
 }
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-ref-preview {
-  background: color-mix(in srgb, var(--zc-refs) 6%, var(--p)) !important; border: 1px solid color-mix(in srgb, var(--zc-refs) 34%, var(--p)) !important;
-  box-shadow: inset 4px 0 0 var(--zc-refs) !important; border-radius: 16px; padding-inline-start: 11px !important;
-}
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-versions {
-  background: color-mix(in srgb, var(--zc-history) 6%, var(--p)) !important; border: 1px solid color-mix(in srgb, var(--zc-history) 34%, var(--p)) !important;
-  box-shadow: inset 4px 0 0 var(--zc-history) !important;
-}
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-revision-sticker { box-shadow: 0 2px 0 var(--ws-lip) !important; }
+[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-ref-preview { border-radius: 16px; }
+[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-revision-sticker { box-shadow: var(--ws-key) !important; }
 
 /* ---------- Tight: the Workspace has its own fixed sizes, so it needs its own step ---------- */
 [data-sos-density="tight"] .sos-workspace-wide .sos-ws-center-pane :is(.space-y-3, .space-y-4) > :not(:last-child) { margin-block-end: 8px; }
@@ -143,6 +120,6 @@
 .sos-workspace-wide .sos-ws-phone-spec-scroll { flex: 0 1 auto; }
 /* Wide stage: chips and title sit over the picture and the card clips it, so the outline belongs to the card. */
 @container ws-stage (min-width: 760.02px) {
-  [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage:not([data-fit="stacked"]) { box-shadow: 0 0 0 2px var(--zc-result) !important; }
+  [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage:not([data-fit="stacked"]) { box-shadow: 0 0 0 1px var(--ws-edge), var(--ws-shadow) !important; }
   [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-media { box-shadow: none !important; }
 }

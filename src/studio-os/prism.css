@@ -42,46 +42,12 @@
 [data-prism-rail=compact] .sos-shell-rail > div:first-child { padding-inline: 9px; }
 [data-prism-rail=compact] .sos-shell-rail > div:first-child > div:first-child { justify-content: center; }
 [data-prism-rail] .sos-topbar { background: color-mix(in srgb,var(--prism-chrome) 94%,transparent)!important; border-color: var(--sos-border); }
-[data-prism-rail] .sos-shell-mobile-trigger, [data-prism-rail] .prism-header-appearance, [data-prism-rail] .prism-dock-layer { display:none; }
 [data-prism-rail] .sos-theme-menu { max-height: calc(100dvh - 92px); overflow-y: auto; max-width: calc(100vw - 16px); }
 @media(min-width: 900px) {
   [data-prism-rail] .sos-shell-rail { inset: 12px auto 12px 12px; height:auto; width:var(--prism-rail); transition:none; }
   [data-prism-rail] .sos-shell-content { margin-left:calc(var(--prism-rail) + 22px); transition:none; }
   [data-prism-rail] .sos-topbar { margin: 12px 14px 0 0; border:1px solid var(--sos-border); border-radius:18px; }
   [data-prism-rail] .sos-shell-main { padding-bottom: 38px; }
-}
-@media(max-width: 899px) {
-  [data-prism-rail] .sos-shell-rail { display:none; }
-  [data-prism-rail] .sos-shell-content { margin-left:0; }
-  [data-prism-rail] .prism-header-appearance { display:block; flex:none; }
-  [data-prism-rail] .prism-dock-layer { display:flex; gap:8px; position:fixed; z-index:55; left:50%; bottom:max(10px,env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(calc(100% - 20px),490px); align-items:flex-end; }
-  .prism-dock { position:relative; isolation:isolate; min-width:0; flex:1; border:1px solid var(--sos-border); border-radius:26px; background:var(--prism-chrome); box-shadow:0 12px 28px #0a061840,0 1px 0 #fff2 inset; transition:border-radius 230ms var(--prism-curve),border-color 200ms; }
-  .prism-dock[data-expanded=true] { border-radius:22px; border-color:var(--prism-edge); }
-  .prism-dock-reveal {
-    position:absolute; inset:auto -1px 0; z-index:-1;
-    padding-bottom:57px; box-sizing:border-box;
-    background:var(--prism-chrome); border:1px solid var(--prism-edge); border-radius:22px;
-    opacity:0; visibility:hidden; transform:translateY(12px) scaleY(.945); transform-origin:center bottom;
-    transition:opacity 130ms ease, transform 190ms var(--prism-curve), visibility 0s linear 190ms;
-    pointer-events:none;
-  }
-  .prism-dock[data-expanded=true] .prism-dock-reveal { opacity:1; transform:none; visibility:visible; transition-delay:0s; pointer-events:auto; }
-  .prism-dock-clip { overflow:hidden; min-height:0; }
-  .prism-dock-menu { padding:12px 10px 9px; max-height:min(62dvh,460px); overflow-y:auto; overscroll-behavior:contain; }
-  .prism-dock-menu section { padding-top:6px; }
-  .prism-dock-menu h2,.prism-kicker { padding:4px 8px; color:var(--sos-text-3); text-transform:uppercase; font-size:10px; font-weight:700; letter-spacing:.09em; }
-  .prism-dock-menu button { display:flex; gap:9px; align-items:center; width:100%; min-height:44px; padding:7px 9px; text-align:start; font-weight:600; border-radius:12px; color:var(--sos-text-1); }
-  .prism-dock-menu button[aria-current=page] { background:var(--sos-ink); color:var(--sos-ink-text); }
-  .prism-dock-menu button small { margin-inline-start:auto; }
-  .prism-dock-scrim { position:fixed; inset:auto; bottom:calc(-1 * max(10px,env(safe-area-inset-bottom))); left:50%; transform:translateX(-50%); width:100vw; height:100dvh; background:#110c224b; }
-  .prism-dock-bar { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; padding:4px; min-height:57px; position:relative; }
-  .prism-dock-bar button { min-width:0; min-height:45px; position:relative; display:grid; place-items:center; color:var(--sos-text-2); border-radius:18px; -webkit-tap-highlight-color:transparent; }
-  .prism-dock-bar button:active, .prism-dock-search:active { scale:.96; }
-  .prism-dock-bar button[aria-current=page] { color:var(--sos-ink-text); }
-  .prism-dock-bar button > span:not([aria-hidden]) { display:grid; justify-items:center; gap:2px; z-index:1; font-size:9px; font-weight:700; }
-  .prism-dock-bar .prism-dock-indicator { background:var(--sos-ink); border:1px solid var(--prism-edge); }
-  .prism-dock-layer svg { width:20px; height:20px; flex:none; }
-  .prism-dock-search { flex:none; width:49px; height:49px; border:1px solid var(--sos-border); border-radius:50%; background:var(--prism-chrome); display:grid; place-items:center; color:var(--sos-primary); box-shadow:0 8px 22px #0a061837; margin-bottom:4px; }
 }
 [data-prism-rail] .prism-progress { padding:16px 18px; display:grid; gap:10px; }
 .prism-progress-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px; }
@@ -102,7 +68,8 @@
 [data-prism-rail] .sos-ws-sticky-tools { border-bottom:1px solid var(--sos-border); }
 [data-prism-rail] .sos-shell-main :is(.sos-orb,.sos-aurora-glow)::before { animation:none; }
 @media(prefers-reduced-motion:reduce) {
-  [data-prism-rail] :is(.sos-route-reveal,.sos-shell-rail,.sos-shell-content,.sos-shell-link-label,.prism-dock,.prism-dock-reveal,[data-prism-composer]:focus-within::after) { animation:none!important; transition:none!important; }
+  :is(.prism-dock,.prism-dock-reveal) { animation:none!important; transition:none!important; }
+  [data-prism-rail] :is(.sos-route-reveal,.sos-shell-rail,.sos-shell-content,.sos-shell-link-label,[data-prism-composer]:focus-within::after) { animation:none!important; transition:none!important; }
 }
 .prism-progress-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
 .prism-progress-footer button { min-height:36px; padding:0 12px; font-size:12px; }
@@ -144,3 +111,62 @@
 @keyframes prism-rail-open { from { clip-path:inset(0 calc(100% - 68px) 0 0 round 25px); } to { clip-path:inset(0 0 0 0 round 25px); } }
 @keyframes prism-rail-label { from { opacity:0; transform:translateX(-4px); } to { opacity:1; transform:none; } }
 @keyframes prism-rail-close { from { opacity:.74; transform:translateX(3px); } to { opacity:1; transform:none; } }
+
+/* Phone and tablet navigation, shared by every theme (light, dark, glass and solid).
+   The shell sets data-sos-dock; the sidebar is not rendered then. */
+[data-sos-dock] {
+  --prism-chrome: var(--sos-surface-solid, var(--sos-surface));
+  --prism-edge: color-mix(in srgb, var(--sos-primary-fill) 55%, var(--sos-border));
+  --prism-curve: cubic-bezier(.21,.82,.28,1);
+  --dock-space: calc(76px + max(10px, env(safe-area-inset-bottom)));
+}
+[data-sos-theme=signal][data-sos-dock] { --prism-chrome: #121213; --prism-edge: #ffd23f; }
+[data-sos-dock] .sos-shell-content { margin-left: 0 !important; }
+[data-sos-dock] .sos-topbar { margin: 0; border-radius: 0; border-width: 0 0 1px; }
+[data-sos-dock] .sos-shell-main { padding-bottom: calc(var(--dock-space) + 12px); }
+[data-sos-dock] .fixed.bottom-20 { bottom: calc(var(--dock-space) + 4px); }
+[data-sos-dock] .prism-header-appearance { flex: none; }
+.prism-dock-layer { display:flex; gap:8px; position:fixed; z-index:45; left:50%; bottom:max(10px,env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(calc(100% - 20px),490px); align-items:flex-end; }
+.prism-dock { position:relative; isolation:isolate; min-width:0; flex:1; border:1px solid var(--sos-border); border-radius:26px; background:var(--prism-chrome); box-shadow:0 12px 28px #0a061840,0 1px 0 #fff2 inset; transition:border-radius 230ms var(--prism-curve),border-color 200ms; }
+.prism-dock[data-expanded=true] { border-radius:22px; border-color:var(--prism-edge); }
+.prism-dock-reveal {
+  position:absolute; inset:auto -1px -1px; z-index:-1;
+  padding-bottom:57px; box-sizing:border-box;
+  background:var(--prism-chrome); border:1px solid var(--prism-edge); border-radius:22px;
+  opacity:0; visibility:hidden; transform:translateY(12px) scaleY(.945); transform-origin:center bottom;
+  transition:opacity 130ms ease, transform 190ms var(--prism-curve), visibility 0s linear 190ms;
+  pointer-events:none;
+}
+.prism-dock[data-expanded=true] .prism-dock-reveal { opacity:1; transform:none; visibility:visible; transition-delay:0s; pointer-events:auto; }
+.prism-dock-clip { overflow:hidden; min-height:0; }
+.prism-dock-menu { padding:12px 10px 9px; max-height:min(62dvh,460px); overflow-y:auto; overscroll-behavior:contain; }
+.prism-dock-menu section { padding-top:6px; }
+.prism-dock-menu h2 { padding:4px 8px; color:var(--sos-text-3); text-transform:uppercase; font-size:10px; font-weight:700; letter-spacing:.09em; }
+.prism-dock-menu button { display:flex; gap:9px; align-items:center; width:100%; min-height:44px; padding:7px 9px; text-align:start; font-weight:600; border-radius:12px; color:var(--sos-text-1); }
+.prism-dock-menu button[aria-current=page] { background:var(--sos-ink); color:var(--sos-ink-text); }
+.prism-dock-menu button small { margin-inline-start:auto; }
+.prism-dock-scrim { position:fixed; inset:auto; bottom:calc(-1 * max(10px,env(safe-area-inset-bottom))); left:50%; transform:translateX(-50%); width:100vw; height:100dvh; background:#110c224b; }
+.prism-dock-bar { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; padding:4px; min-height:57px; position:relative; }
+.prism-dock-bar button { min-width:0; min-height:45px; position:relative; display:grid; place-items:center; color:var(--sos-text-2); border-radius:18px; -webkit-tap-highlight-color:transparent; }
+.prism-dock-bar button:active, .prism-dock-search:active { scale:.96; }
+.prism-dock-bar button[aria-current=page] { color:var(--sos-ink-text); }
+.prism-dock-bar button > span:not([aria-hidden]) { display:grid; justify-items:center; gap:2px; z-index:1; font-size:9px; font-weight:700; }
+.prism-dock-bar .prism-dock-indicator { background:var(--sos-ink); border:1px solid var(--prism-edge); }
+.prism-dock-layer svg { width:20px; height:20px; flex:none; }
+.prism-dock-search { flex:none; width:49px; height:49px; border:1px solid var(--sos-border); border-radius:50%; background:var(--prism-chrome); display:grid; place-items:center; color:var(--sos-primary); box-shadow:0 8px 22px #0a061837; margin-bottom:4px; }
+/* Under sheets and dialogs (50 and up), above everything on the page; on top only while its own menu is open. */
+.prism-dock-layer[data-sos-lock] { z-index: 65; }
+[data-sos-dock] .sos-topbar input { text-overflow: ellipsis; }
+.prism-dock, .prism-dock-reveal, .prism-dock-search { background: linear-gradient(var(--prism-chrome),var(--prism-chrome)), var(--sos-canvas); }
+.prism-dock-bar .prism-dock-indicator { background: var(--sos-grad); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 6px 16px -8px var(--sos-primary-fill); }
+.prism-dock-bar button[aria-current=page] { color: var(--sos-on-primary, #fff); }
+.prism-dock-menu button[aria-current=page] { background: var(--sos-primary-fill); color: var(--sos-on-primary, #fff); }
+.prism-dock-menu button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prism-dock-menu button > .prism-dock-emoji { flex: none; width: 20px; text-align: center; }
+.prism-dock-menu button > small { flex: none; min-width: 22px; padding: 2px 6px; border-radius: 999px; text-align: center; font-size: 11px; font-weight: 700; background: var(--sos-surface-2); color: var(--sos-text-2); }
+.prism-dock-dot { position: absolute; z-index: 2; top: 5px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: #B42318; box-shadow: 0 0 0 2px var(--prism-chrome); }
+@media (min-width: 640px) {
+  .prism-dock-menu { max-height: min(74dvh, 620px); }
+  .prism-dock-menu section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; }
+  .prism-dock-menu h2 { grid-column: 1 / -1; }
+}

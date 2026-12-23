@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { StudioLogo } from "../brand/StudioLogo";
 import {
@@ -105,18 +105,20 @@ import { CommandPalette } from "./components/CommandPalette";
 
 import { isOwnerEmail } from "./studioAccess";
 
-const MobileThemeRow: React.FC = () => {
-  const ref = React.useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = React.useState(false);
-  return (
-    <>
-      <button ref={ref} type="button" onClick={() => setOpen((v) => !v)} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
-        <Palette className="w-[18px] h-[18px]" strokeWidth={1.75} style={{ color: "var(--sos-primary)" }} /> Theme, dark mode & aura
-      </button>
-      <ThemeMenu anchor={ref.current} open={open} onClose={() => setOpen(false)} />
-    </>
-  );
-};
+/** True on phones and tablets (touch, up to a 13" iPad on its side). Signal Deck also docks in a narrow desktop window. */
+const DOCK_QUERY = "(max-width: 767px), (width < 1400px) and (any-pointer: coarse)";
+function useDockNav(narrow: boolean) {
+  const query = narrow ? DOCK_QUERY + ", (max-width: 899px)" : DOCK_QUERY;
+  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useLayoutEffect(() => {
+    const mq = window.matchMedia(query);
+    const update = () => setOn(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [query]);
+  return on;
+}
 
 const StudioOSShell: React.FC<{
   onNavigateHome: () => void;
@@ -256,18 +258,13 @@ const StudioOSShell: React.FC<{
     railTimer.current = window.setTimeout(() => setRailMotion(undefined), 210);
   };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  useEffect(() => {
-    if (!prism) return;
-    const desktop = window.matchMedia("(min-width: 900px)");
-    const reset = () => { if (desktop.matches) setMobileMenuOpen(false); };
-    desktop.addEventListener("change", reset);
-    return () => desktop.removeEventListener("change", reset);
-  }, [prism]);
+  // Phones and tablets, every theme: the floating dock is the whole navigation. Desktop keeps the sidebar.
+  const dock = useDockNav(prism);
+  useEffect(() => { if (!dock) setMobileMenuOpen(false); }, [dock]);
   // A data refresh can populate a selected project while the user is in a different tab.
-  // That must not close Prism’s dock; only a visible route or project change should.
+  // That must not close the dock; only a visible route or project change should.
   const mobileMenuRoute = route === "project_detail" ? route + ":" + selectedProjectId : route;
-  const mobileMenuProject = prism ? null : selectedProjectId;
-  useEffect(() => setMobileMenuOpen(false), [mobileMenuRoute, mobileMenuProject]);
+  useEffect(() => setMobileMenuOpen(false), [mobileMenuRoute]);
 
   // Sync native Android StatusBar theme with Studio OS darkMode
   useEffect(() => {
@@ -444,16 +441,26 @@ const StudioOSShell: React.FC<{
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const prismGroups = navGroups.map(g => ({ group: g.group, items: g.items.map(item => ({ id: item.id, label: item.label, icon: item.icon, badge: item.badge, active: item.matches ? item.matches.includes(route) : route === item.id, run: () => selectRoute(item.id) })) }));
   const prismShortcuts = [
-    { id: "today", label: "Today", icon: <CalendarCheck2 />, active: route === "today", run: () => selectRoute("today") },
+    { id: "today", label: "Today", icon: <CalendarCheck2 />, active: route === "today", dot: clientUnread > 0 ? "New client updates" : undefined, run: () => selectRoute("today") },
     { id: "workspace", label: "Work", icon: <Kanban />, active: route === "workspace" || route === "board" || route === "table", run: () => selectRoute("workspace") },
     { id: "add", label: "Add", icon: <Plus />, run: () => setQuickAddOpen(true) },
-    { id: "projects", label: "Projects", icon: <FolderKanban />, active: ["projects","project_detail","pipeline","timeline"].includes(route), run: () => selectRoute("projects") },
+    { id: "projects", label: "Projects", icon: <FolderKanban />, active: ["projects","project_detail","pipeline","timeline"].includes(route), dot: projectsUnread > 0 ? "New client feedback" : undefined, run: () => selectRoute("projects") },
+  ];
+  const dockGroups = [
+    ...prismGroups,
+    ...(pinnedProjects.length ? [{ group: "Pinned projects", items: pinnedProjects.map((p) => ({ id: "pin-" + p.id, label: p.title, icon: <span className="prism-dock-emoji" aria-hidden>{p.emoji}</span>, badge: feedback.unreadByProject[p.id]?.total || undefined, active: route === "project_detail" && selectedProjectId === p.id, run: () => openProject(p.id) })) }] : []),
+    { group: "Studio OS", items: [
+      { id: "settings", label: "Settings", icon: <Settings />, active: route === "settings", run: () => selectRoute("settings") },
+      ...(isOwner ? [{ id: "new-project", label: "New project", icon: <Plus />, run: () => setNewProjectOpen(true) }] : []),
+      { id: "website", label: "Open website", icon: <ArrowLeft />, run: onNavigateHome },
+      { id: "signout", label: "Sign out", icon: <LogOut />, run: onLogout },
+    ] },
   ];
 
   return (
     <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast, surfaces, setSurfaces }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-dock={dock ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <a href="#sos-main-content" className="sos-skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
@@ -461,8 +468,8 @@ const StudioOSShell: React.FC<{
       <AuraBackdrop on={aura && !prism} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
-        {/* Desktop / Tablet Left Sidebar */}
-        <aside
+        {/* Desktop sidebar */}
+        {!dock && <aside
           className={`sos-shell-rail hidden md:flex flex-col justify-between border-r transition-all duration-200 shrink-0 md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-[100dvh] ${
             railCompact ? "w-[76px]" : "w-[256px]"
           }`}
@@ -576,32 +583,21 @@ const StudioOSShell: React.FC<{
             </div>
           </div>
 
-        </aside>
+        </aside>}
 
         {/* Main Content Column — offset by the fixed sidebar; only this side scrolls */}
-        <div className={`sos-shell-content flex-1 flex flex-col min-w-0 transition-[margin] duration-200 ${railCompact ? "md:ml-[76px]" : "md:ml-[256px]"}`}>
+        <div className={`sos-shell-content flex-1 flex flex-col min-w-0 transition-[margin] duration-200 ${dock ? "" : railCompact ? "md:ml-[76px]" : "md:ml-[256px]"}`}>
           {/* Top Bar */}
           <header
             className="sos-topbar sticky top-0 z-30 px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
             style={{ borderColor: "var(--sos-border)", paddingTop: "env(safe-area-inset-top)" }}
           >
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="sos-shell-mobile-trigger md:hidden relative w-10 h-10 -ml-1 rounded-full flex items-center justify-center shrink-0"
-              style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}
-              aria-label="Open menu"
-              aria-expanded={mobileMenuOpen}
-            >
-              <Menu className="w-5 h-5" />
-              {(clientUnread > 0 || mailCount > 0) && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B42318]" aria-hidden />}
-            </button>
             {/* Search — grows on focus, live results dropdown */}
             <GlobalSearch inputRef={searchRef} screens={visibleNav.map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))} />
 
             {/* Right controls */}
             <div className="flex items-center gap-2.5">
-              {prism && <div className="prism-header-appearance"><ThemeSwitch compact /></div>}
+              {dock && <div className="prism-header-appearance"><ThemeSwitch compact /></div>}
               {/* Team faces only when there's a team — a lone avatar just repeats the profile chip. */}
               <div className={`${members.filter((m) => m.is_active).length > 1 ? "hidden lg:flex" : "hidden"} items-center gap-2`}>
                 <StackedAvatars
@@ -702,171 +698,9 @@ const StudioOSShell: React.FC<{
         </Suspense>
       )}
 
-      {/* Mobile Frosted Bottom Tab Bar (<768px) */}
-      {prism && <PrismDock open={mobileMenuOpen} setOpen={setMobileMenuOpen} shortcuts={prismShortcuts} groups={[...prismGroups, { group: "Preferences", items: [{ id: "settings", label: "Settings", icon: <Settings />, active: route === "settings", run: () => selectRoute("settings") }, { id: "signout", label: "Sign out", icon: <LogOut />, run: onLogout }] }]} search={() => searchRef.current?.focus()} />}
-      {!prism && <nav
-        className="sos-mobile-dock md:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 border-t flex items-center justify-around backdrop-blur-xl"
-        style={{
-          background: darkMode ? "rgba(21,21,24,0.92)" : "rgba(255,255,255,0.92)",
-          borderColor: "var(--sos-border)",
-          minHeight: "calc(72px + env(safe-area-inset-bottom))",
-          paddingBottom: "calc(8px + env(safe-area-inset-bottom))",
-          transform: "translateZ(0)",
-          willChange: "transform",
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setRoute("today")}
-          className="flex flex-col items-center gap-0.5 text-[11px] font-medium"
-          style={{ color: route === "today" ? "var(--sos-primary)" : "var(--sos-text-3)" }}
-        >
-          <span className="relative">
-            <CalendarCheck2 className="w-5 h-5" />
-            {clientUnread > 0 && <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-[#B42318] ring-2 ring-white sos-pulse-badge" aria-label={`${clientUnread} new client updates`} />}
-          </span>
-          Today
-        </button>
-        <button
-          type="button"
-          onClick={() => setRoute("table")}
-          className="flex flex-col items-center gap-0.5 text-[11px] font-medium"
-          style={{ color: route === "board" || route === "table" ? "var(--sos-primary)" : "var(--sos-text-3)" }}
-        >
-          <Kanban className="w-5 h-5" />
-          Tasks
-        </button>
-
-        {/* Big Violet Quick Add Button */}
-        <button
-          type="button"
-          onClick={() => setQuickAddOpen(true)}
-          className="w-13 h-13 -mt-5 rounded-full flex items-center justify-center text-white shadow-lg"
-          style={{ background: "var(--sos-primary-fill)" }}
-          aria-label="Quick Add Task"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setRoute(isOwner ? "mail" : "table")}
-          className="relative flex flex-col items-center gap-0.5 text-[11px] font-medium"
-          style={{ color: route === "mail" || (!isOwner && route === "table") ? "var(--sos-primary)" : "var(--sos-text-3)" }}
-        >
-          {isOwner ? <Mail className="w-5 h-5" /> : <Table2 className="w-5 h-5" />}
-          {isOwner ? "Mail" : "Table"}
-          {isOwner && mailCount > 0 && (
-            <span
-              className="absolute -top-1 left-1/2 ml-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-semibold flex items-center justify-center sos-tabular"
-              style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-            >
-              {mailCount}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => setRoute("projects")}
-          className="flex flex-col items-center gap-0.5 text-[11px] font-medium"
-          style={{ color: ["projects", "pipeline", "timeline", "project_detail"].includes(route) ? "var(--sos-primary)" : "var(--sos-text-3)" }}
-        >
-          <span className="relative"><FolderKanban className="w-5 h-5" />{projectsUnread > 0 && <span title="New client feedback" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-600" />}</span>
-          Projects
-        </button>
-      </nav>}
-
-      {/* Mobile slide-out menu */}
-      <AnimatePresence>
-        {mobileMenuOpen && !prism && (
-          <motion.div
-            key="mobile-menu"
-            className="md:hidden fixed inset-0 z-[70]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-          >
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => setMobileMenuOpen(false)} />
-            <motion.nav
-              role="dialog"
-              aria-modal="true"
-              aria-label="Menu"
-              className="sos-mobile-drawer absolute left-0 top-0 bottom-0 w-[84vw] max-w-[320px] flex flex-col shadow-2xl"
-              style={{ background: "var(--sos-surface)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", damping: 34, stiffness: 360, mass: 0.9 }}
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={{ left: 0.4, right: 0 }}
-              onDragEnd={(_, info) => {
-                if (info.offset.x < -70) setMobileMenuOpen(false);
-              }}
-            >
-              <div className="flex items-center justify-between px-5 h-16 border-b shrink-0" style={{ borderColor: "var(--sos-border)" }}>
-                <div className="min-w-0">
-                  <StudioLogo surface={darkMode ? "dark" : "light"} height={20} />
-                  <p className="text-[11px] mt-1 truncate" style={{ color: "var(--sos-text-3)" }}>Studio OS · {userEmail || "The Chanting Studio"}</p>
-                </div>
-                <button type="button" onClick={() => setMobileMenuOpen(false)} className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close menu">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-                {navGroups.map(({ group, items }) => (
-                  <div key={group}>
-                    <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>{group}</p>
-                    <div className="space-y-0.5">
-                      {items.map((item, i) => {
-                        const active = item.matches ? item.matches.includes(route) : route === item.id;
-                        return (
-                          <motion.button
-                            key={item.id}
-                            type="button"
-                            onClick={() => setRoute(item.id)}
-                            initial={{ opacity: 0, x: -10 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: 0.03 * i, duration: 0.2, ease: EASE }}
-                            className="w-full flex items-center justify-between gap-2 px-3 h-12 rounded-[14px] text-[15px] font-medium"
-                            style={{ background: active ? "var(--sos-ink)" : "transparent", color: active ? "var(--sos-ink-text)" : "var(--sos-text-1)" }}
-                            aria-current={active ? "page" : undefined}
-                          >
-                            <span className="flex items-center gap-3">{item.icon}{item.label}</span>
-                            {item.badge && (
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${item.urgent ? "sos-pulse-badge" : ""}`}
-                                style={item.urgent ? { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}
-                              >
-                                {item.badge}
-                              </span>
-                            )}
-                          </motion.button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-                <div className="space-y-0.5 pt-1 border-t" style={{ borderColor: "var(--sos-border)" }}>
-                  <button type="button" onClick={() => setRoute("settings")} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium mt-2" style={{ background: route === "settings" ? "var(--sos-ink)" : "transparent", color: route === "settings" ? "var(--sos-ink-text)" : "var(--sos-text-1)" }}>
-                    <Settings className="w-[18px] h-[18px]" strokeWidth={1.75} /> Settings
-                  </button>
-                  <MobileThemeRow />
-                  <button type="button" onClick={onNavigateHome} className="w-full flex items-center gap-3 px-3 h-12 rounded-[14px] text-[15px] font-medium" style={{ color: "var(--sos-text-1)" }}>
-                    <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={1.75} /> Back to website
-                  </button>
-                </div>
-              </div>
-              <div className="p-3 border-t shrink-0" style={{ borderColor: "var(--sos-border)" }}>
-                <button type="button" onClick={onLogout} className="w-full flex items-center justify-center gap-2 h-12 rounded-[14px] text-[15px] font-semibold" style={{ background: "var(--sos-danger-bg)", color: "var(--sos-danger-text)" }}>
-                  <LogOut className="w-4 h-4" /> Sign out
-                </button>
-              </div>
-            </motion.nav>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Phone and tablet navigation */}
+      {dock && <PrismDock open={mobileMenuOpen} setOpen={setMobileMenuOpen} shortcuts={prismShortcuts} groups={dockGroups}
+        dot={mailCount > 0 || newInquiries > 0 || feedback.unreadCount > 0 ? "New items" : undefined} search={() => searchRef.current?.focus()} />}
 
       {/* Modals & Evening Shutdown Ritual */}
       <QuickAddModal />

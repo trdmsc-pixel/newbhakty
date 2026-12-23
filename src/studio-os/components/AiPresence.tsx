@@ -75,10 +75,10 @@ export const AiPresence: React.FC = () => {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 3000); return () => clearInterval(t); }, []);
   useEffect(() => {
     if (!open) return;
-    const off = (e: MouseEvent) => { const n = e.target as Node; if (!box.current?.contains(n) && !panel.current?.contains(n)) setOpen(false); };
+    const off = (e: PointerEvent) => { const n = e.target as Node; if (!box.current?.contains(n) && !panel.current?.contains(n)) setOpen(false); };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+    document.addEventListener("pointerdown", off); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", esc); };
   }, [open]);
 
   // "Working" means a call is running right now. A call that just ended shows as "done" for a few seconds.
@@ -101,7 +101,7 @@ export const AiPresence: React.FC = () => {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   useLayoutEffect(() => {
     if (!open) return;
-    const place = () => { const r = btn.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 10, right: Math.max(12, window.innerWidth - r.right) }); };
+    const place = () => { const r = btn.current?.getBoundingClientRect(); const vw = document.documentElement.clientWidth, w = Math.min(380, vw - 24); if (r) setPos({ top: r.bottom + 10, right: Math.max(12, Math.min(vw - r.right, vw - w - 12)) }); /* never off the left edge */ };
     place();
     window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
@@ -145,21 +145,21 @@ export const AiPresence: React.FC = () => {
       {createPortal(
         <AnimatePresence>
           {open && pos && (
-            <motion.div ref={panel} role="dialog" aria-label="AI activity" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)}
+            <motion.div ref={panel} role="dialog" aria-label="AI activity" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onPointerDown={() => setHover(true)} onFocus={() => setHover(true)}
               initial={{ opacity: 0, y: -8, scale: 0.97, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }} exit={{ opacity: 0, y: -6, scale: 0.98, filter: "blur(3px)" }}
               transition={{ duration: 0.22, ease: EASE }}
               className="sos-ai-panel fixed z-[95] w-[min(380px,calc(100vw-24px))] rounded-2xl border overflow-hidden"
               style={{ top: pos.top, right: pos.right, transformOrigin: "top right" }}>
               <div className="flex items-start justify-between gap-3 px-4 py-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
                 <div className="min-w-0"><p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>AI activity</p>
-                  <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>The last 6 things Nova, Claude and Muse did through the connector, live.</p></div>
+                  <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>The last 6 things your AIs did here, live.</p></div>
                 <button type="button" onClick={() => setOpen(false)} className="p-1.5 -mr-1 rounded-full shrink-0 hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
               </div>
               <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 border-b text-[11.5px]" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-3)" }}>
                 {active.length ? active.map((a) => <span key={a.client} className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full font-semibold" style={{ background: tone(a.client).bg, color: tone(a.client).fg }}><span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: tone(a.client).ring }} />{tone(a.client).label} working now</span>)
                   : <span className="inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--sos-text-3)" }} />Nothing running right now</span>}
               </div>
-              <ul className="max-h-[min(440px,60vh)] overflow-y-auto py-1.5">
+              <ul className="max-h-[min(440px,60dvh)] overflow-y-auto overscroll-contain py-1.5">
               <AnimatePresence initial={false}>
                 {events.slice(0, SHOW).map((e) => {
                   const t = tone(e.client);

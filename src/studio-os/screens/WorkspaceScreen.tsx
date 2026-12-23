@@ -964,9 +964,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1 min-w-0"><span className="text-[13.5px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{current.title}</span><ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--sos-text-3)" }} /></span>
             <span className="flex items-center gap-1.5 text-[11px] min-w-0" style={{ color: "var(--sos-text-3)" }}>
-              <span className="truncate">{current.code}<span className="hidden sm:inline">{clientName(current.client_id) ? ` · ${clientName(current.client_id)}` : ""}</span></span>
-              <span className="shrink-0 sos-tabular font-semibold" style={{ color: "var(--sos-text-2)" }}>· {done}/{allForProject.length}</span>
-              {d && <span className="shrink-0 font-semibold" style={{ color: d.late ? "var(--sos-danger-text)" : d.soon ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>· {d.text}</span>}
+              <span className="hidden sm:block truncate">{current.code}{clientName(current.client_id) ? ` · ${clientName(current.client_id)}` : ""}</span>
+              <span className={`${d ? "hidden sm:inline" : ""} shrink-0 sos-tabular font-semibold`} style={{ color: "var(--sos-text-2)" }}><span className="hidden sm:inline">· </span>{done}/{allForProject.length}</span>
+              {d && <span className="shrink-0 font-semibold" style={{ color: d.late ? "var(--sos-danger-text)" : d.soon ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}><span className="hidden sm:inline">· </span>{d.text}</span>}
             </span>
           </span>
         </button>
@@ -1062,7 +1062,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     const root = workspaceRef.current?.closest(".studio-os-root");
     const main = workspaceRef.current?.closest("main");
     if (!phonePage || !root || !main) return;
-    const docks = [...root.querySelectorAll<HTMLElement>(".sos-mobile-dock, .prism-dock-layer")];
+    const docks = [...root.querySelectorAll<HTMLElement>(".prism-dock-layer")];
     const update = () => {
       const clearance = Math.max(0, ...docks.map((dock) => {
         const h = dock.getBoundingClientRect().height;
@@ -1085,7 +1085,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     if (!grid || phonePage || tablet || section !== "studio") return;
     const main = grid.closest("main");
     const chrome = grid.closest(".studio-os-root");
-    const dock = chrome?.querySelector<HTMLElement>(".sos-mobile-dock, .prism-dock-bar");
+    const dock = chrome?.querySelector<HTMLElement>(".prism-dock-bar");
     let raf = 0;
     const update = () => {
       cancelAnimationFrame(raf);
@@ -1206,6 +1206,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     </DeckPane>
   ) : <>{phonePage && section === "settings" && <PhoneWorkspaceAppearance prefs={phonePrefs} />}<div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div></>;
 
+  const pushedBy = <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />;
+  const refresh = <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />;
+
   return (
     <PremiereProject id={current?.id} code={current?.code}>
     <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined} data-ws-phone-page={phonePage ? "" : undefined} data-ws-phone-density={phonePage ? phonePrefs.density : undefined} data-ws-phone-text={phonePage ? phonePrefs.textSize : undefined}>
@@ -1220,6 +1223,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
               {deck ? <span className="uppercase tracking-[-0.01em]" style={{ color: "var(--sos-text-1)" }}>{current ? `${current.title.split(/[·:—-]/)[0].trim()} console` : "Studio console"}</span> : <span className="sos-gradient-text">Workspace</span>}
             </h1>}
             <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>
+            {tablet && pushedBy}
           </div>
         </div>
         {/* Tablet: one header row for project switching and sections. Desktop keeps its left column. */}
@@ -1255,10 +1259,10 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
               {drawerAct("claude")}
             </div>
           )}
-          <div className="flex items-center gap-2">
+          <div className="sos-ws-head-sync flex items-center gap-2">
             {current && section === "studio" && <div className="hidden min-[1400px]:block">{drawerAct("script")}</div>}
-            <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />
-            <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />
+            {!tablet && pushedBy}
+            {refresh}
           </div>
           {!tablet && wideHead && <div className="sos-ws-section-tabs min-w-0 max-w-full">{tabsEl}</div>}
         </div>
@@ -1641,7 +1645,7 @@ const PromptPager: React.FC<{
       <div className="sos-card sos-ws-pager flex items-center">
         {view === "pages" && <Arrow d={-1} />}
         <span id={statusLegendId} className="sr-only">{statusLegend}</span>
-        <div ref={strip} className="sos-fade-x flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" role="group" aria-label="Prompts" aria-describedby={statusLegendId} style={{ scrollbarWidth: "none" }}>
+        <div ref={strip} className="sos-fade-x sos-ws-pager-strip flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" role="group" aria-label="Prompts" aria-describedby={statusLegendId} style={{ scrollbarWidth: "none" }}>
           {prompts.map((p, i) => {
             const active = view === "pages" && i === page;
             const status = shownStatus(p as any);
@@ -2022,8 +2026,8 @@ const PromptCard: React.FC<{
       </div>
 
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5" data-combined-media={canAddFromMedia ? "" : undefined}>{chips}</div>
-      {(specSegs.length > 0 || tagList.length > 0 || canAddFromMedia) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
+      {!heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5" data-combined-media={canAddFromMedia ? "" : undefined}>{chips}</div>}
+      {!heroItem && (specSegs.length > 0 || tagList.length > 0 || canAddFromMedia) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
       {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
@@ -2038,11 +2042,21 @@ const PromptCard: React.FC<{
             return <span className="sos-ws-generated-spec">{formatResultSpec(spec) || "SPEC UNKNOWN"}{total > 1 ? " · RESULT " + (idx + 1) + "/" + total : ""}</span>;
           } }} />
       )}
+      {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
+      {heroItem && (tagList.length > 0 || canAddFromMedia) && (
+        <div className="sos-ws-hero-meta">
+          {tagList.length > 0 && <span className="sos-ws-hero-tags">
+            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
+          </span>}
+          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
+        </div>
+      )}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 ? (
         <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
-      ) : library.length > 0 && (
+      ) : library.length > 0 && !heroItem && (
         <div className="sos-ws-standalone-add-media mt-3 flex justify-center"><button type="button" onClick={openReferenceMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
       )}
       <AnimatePresence>{picker && (
@@ -2410,7 +2424,8 @@ const PushedBy: React.FC<{ rows: PromptRow[]; scope: string }> = ({ rows, scope 
     <span className="sos-quiet-meta sos-ws-pushed-by inline-flex items-center gap-1.5 h-9 text-[12px] font-semibold whitespace-nowrap max-w-[46vw] sm:max-w-none" style={{ ["--ai" as any]: top.fg }} title={title} aria-label={title}>
       <Bot className="w-3.5 h-3.5 shrink-0" />
       <span className="hidden lg:inline truncate">{scope ? `${scope} · ` : ""}pushed by {names.join(" + ")}</span>
-      <span className="lg:hidden truncate">{names.join(" + ")}</span>
+      <span className="hidden md:inline lg:hidden truncate">{names.join(" + ")}</span>
+      <span className="md:hidden truncate">{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]}</span>
     </span>
   );
 };

@@ -47,7 +47,7 @@ textarea.sos-fix-field { min-height: 92px; line-height: 1.5; resize: vertical; d
 @keyframes sos-fix-pulse { 50% { opacity: .35; } }
 .sos-fix-find h4 { font-size: 12px; font-weight: 700; margin: 0 0 4px; color: var(--sos-text-1); }
 .sos-fix-find ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.sos-fix-find li { font-size: 13px; line-height: 1.5; padding-inline-start: 10px; border-inline-start: 2px solid var(--ai); overflow-wrap: anywhere; }
+.sos-fix-find li { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .sos-fix-find q { display: block; font-size: 12px; font-style: italic; color: var(--sos-text-2); margin-top: 2px; }
 .sos-fix-diff { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; border-radius: 13px; padding: 12px; background: var(--sos-surface-2); }
 .sos-fix-seg { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--sos-surface-2); }

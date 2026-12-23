@@ -2,11 +2,11 @@ import React, { useEffect, useRef } from "react";
 import { Menu, Search, X } from "lucide-react";
 import { ActivePill } from "../motion";
 
-type Item = { id: string; label: string; icon: React.ReactNode; badge?: number | string; active?: boolean; run: () => void };
+type Item = { id: string; label: string; icon: React.ReactNode; badge?: number | string; dot?: string; active?: boolean; run: () => void };
 
-export function PrismDock({ open, setOpen, shortcuts, groups, search }: {
+export function PrismDock({ open, setOpen, shortcuts, groups, search, dot }: {
   open: boolean; setOpen: (open: boolean) => void; shortcuts: Item[];
-  groups: { group: string; items: Item[] }[]; search: () => void;
+  groups: { group: string; items: Item[] }[]; search: () => void; dot?: string;
 }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -30,13 +30,12 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search }: {
     }
   }
   function run(item: Item) { close(true); item.run(); }
-  return <div className="prism-dock-layer">
-    {open && <button className="prism-dock-scrim" type="button" tabIndex={-1} aria-label="Dismiss navigation" onClick={() => close(true)} />}
+  return <div className="prism-dock-layer" data-sos-lock={open ? "" : undefined}>
+    {open && <button className="prism-dock-scrim" type="button" tabIndex={-1} aria-label="Close menu" onClick={() => close(true)} />}
     <nav className="prism-dock" aria-label="Studio navigation" data-expanded={open}>
       <div className="prism-dock-reveal">
         <div className="prism-dock-clip" aria-hidden={!open} inert={!open}>
           <div ref={body} id="prism-navigation" className="prism-dock-menu">
-            <p className="prism-kicker">Navigate Studio OS</p>
             {groups.map(({ group, items }) => <section key={group} aria-label={group}>
               <h2>{group}</h2>
               {items.map(item => <button key={item.id} type="button" aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>{item.icon}<span>{item.label}</span>{!!item.badge && <small>{item.badge}</small>}</button>)}
@@ -45,13 +44,14 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search }: {
         </div>
       </div>
       <div className="prism-dock-bar">
-        {shortcuts.map(item => <button key={item.id} type="button" aria-label={item.label} aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>
+        {shortcuts.map(item => <button key={item.id} type="button" aria-label={item.dot ? `${item.label}, ${item.dot.toLowerCase()}` : item.label} aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>
           {item.active && <ActivePill layoutId="studio-prism-mobile-indicator" className="prism-dock-indicator" />}
           <span>{item.icon}{item.label}</span>
+          {item.dot && <i className="prism-dock-dot" role="img" aria-label={item.dot} />}
         </button>)}
-        <button type="button" ref={toggle} className="prism-dock-menu-toggle" onClick={() => open ? close(true) : setOpen(true)} aria-expanded={open} aria-controls="prism-navigation" aria-label={open ? "Close navigation" : "More navigation"}>{open ? <X /> : <Menu />}</button>
+        <button type="button" ref={toggle} className="prism-dock-menu-toggle" onClick={() => open ? close(true) : setOpen(true)} aria-expanded={open} aria-controls="prism-navigation" aria-label={open ? "Close menu" : dot ? "Menu, new items" : "Menu"}><span>{open ? <X /> : <Menu />}{open ? "Close" : "Menu"}</span>{dot && !open && <i className="prism-dock-dot" aria-hidden />}</button>
       </div>
     </nav>
-    <button className="prism-dock-search" type="button" onClick={() => { close(false); search(); }} aria-label="Search Studio OS"><Search /></button>
+    <button className="prism-dock-search" type="button" onClick={() => { close(false); search(); }} aria-label="Search"><Search /></button>
   </div>;
 }
