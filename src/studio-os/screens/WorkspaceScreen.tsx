@@ -37,7 +37,7 @@ import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, useGenView } from "../components/GenProgress";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
 import { binItems, binResult, undoBinnedResult, restoreBinnedResult, type BinIdentity, type BinChange, type BinPrompt, type Binned } from "../prompts/resultBin";
-import { CLAUDE_REV, FixWithClaude, RevisionBadge, VersionBar, actorName, aiOf, revisionLabel, type RevisionRequest } from "../components/PromptRevisions";
+import { CLAUDE_REV, RevisionBadge, VersionBar, actorName, aiOf, revisionLabel, type RevisionRequest } from "../components/PromptRevisions";
 import type { StudioProject, StudioTask } from "../types";
 import { useWorkspaceDrawer } from "../components/useWorkspaceDrawer";
 import { revealWorkspaceChip } from "../components/workspaceNavigation";
@@ -863,11 +863,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           </div>
         </section>
 
-        {allForProject.length > 0 && (
-          <FixWithClaude sectionId={fixSectionId} projectCode={current.code} prompts={allForProject} focusId={focusedId} setFocusId={focusPrompt}
-            onRequest={async (id, req) => { await patch(id, { revision_request: req }); if (req?.status === "open") pushToast?.(req.approval ? `Fix request saved for ${req.target && req.target !== "any" ? req.target : "any connected AI"} — it will propose first; nothing changes until you approve` : "Saved for Claude — paste the request in a chat with the Studio OS connector on", "success"); }}
-            onApply={async (id, p2) => { await patch(id, p2 as any); pushToast?.("Fix approved and applied as a new revision", "success"); }} />
-        )}
 
       </motion.div>
     </AnimatePresence>
@@ -1276,7 +1271,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         )}
       </AnimatePresence>
 
-      {/* Tablet / phone: project details, Fix with Claude and Ask Claude live in a drawer instead of a column */}
+      {/* Tablet / phone: project details live in a drawer instead of a column */}
       {current && (
           <div className="sos-ws-claude-shell min-[1400px]:hidden fixed inset-0 z-[65]" hidden={!claudeOpen}>
             <div className="sos-ws-drawer-backdrop absolute inset-0" aria-hidden="true" onClick={() => setClaudeOpen(false)} />
@@ -1456,12 +1451,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => startTransition(() => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); })}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => {
-                            focusPrompt(p.id);
-                            const desktop = window.matchMedia("(min-width: 1400px)").matches;
-                            if (!desktop) openClaude();
-                            setTimeout(() => document.getElementById(desktop ? "ws-fix" : "ws-fix-drawer")?.scrollIntoView({ behavior: "auto", block: "nearest" }), 60);
-                          }} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
                           episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={(index?: number) => setApproveFor({ id: p.id, index })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       />
                     )}

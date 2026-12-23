@@ -62,7 +62,7 @@ export function aiPoint(client: string, el: HTMLElement, click = false, label?: 
 const ACT_WORD: Record<string, string> = {
   get_prompt_context: "Reading", list_prompts: "Looking through prompts", get_script: "Reading the script", get_stage_history: "Checking history",
   list_revision_requests: "Checking fix requests", quote_prompt_generation: "Checking the render", generate_prompt: "Pressing Generate",
-  revise_prompt: "Rewriting", propose_prompt_fix: "Proposing a fix", update_prompt: "Editing", patch_file_into_prompt: "Attaching a file", set_file_reference: "Setting a reference",
+  revise_prompt: "Rewriting", update_prompt: "Editing", patch_file_into_prompt: "Attaching a file", set_file_reference: "Setting a reference",
   remove_prompt_reference: "Removing a reference", add_prompts: "Adding prompts", update_workspace_settings: "Changing settings", studio_ui: "Using Studio OS",
 };
 const READ_TOOL = /^(get_prompt_context|list_prompts|get_script|get_stage_history|list_revision_requests|quote_prompt_generation)$/;

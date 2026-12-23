@@ -365,19 +365,6 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
-    name: "propose_prompt_fix",
-    description: "For a fix request in approval mode (list_revision_requests shows approval: true): post your proposed fix WITHOUT changing the prompt. Match the prompt to its script beat first (list_revision_requests gives the linked beat and the best matches; get_script has the rest) and use the studio's notes and extra context. Give a short summary of what you think is wrong, the concrete changes, the full new prompt (not a diff), and the beat you used. The studio reviews it in the Workspace and Studio OS applies it only after they approve; if they ask again, the request reopens with their reason in its feedback.",
-    inputSchema: { type: "object", required: ["prompt_code", "summary", "prompt"], properties: {
-      prompt_code: str("Prompt code, e.g. ABC-P3"),
-      summary: str("What you think is wrong and what you will change, 1–3 sentences"),
-      changes: { type: "array", items: { type: "string" }, maxItems: 12, description: "Each concrete change, one line each" },
-      prompt: str("The full proposed prompt text"),
-      negative: str("Optional proposed negative prompt (omit to keep the current one)"),
-      script_beat: str("The script beat id you matched (e.g. B06), if any"),
-      beat_text: str("A short quote of that beat's direction you based the fix on"),
-    } },
-  },
-  {
     name: "get_prompt_context",
     description: "Everything needed to fix one Workspace prompt: the prompt (text, negative, settings, references), the studio's feedback on what went wrong, its generated results, every earlier version, the project and client, and the project's other prompts (to keep the look consistent). Call before revise_prompt.",
     inputSchema: { type: "object", required: ["prompt_code"], properties: { prompt_code: str("Prompt code, e.g. ABC-P3") } },
@@ -839,43 +826,14 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
     }
 
     case "list_revision_requests": {
-      let q = sb.from("studio_prompts").select("code, title, kind, project_id, revision, revision_request, prompt, episode, script_beat").is("archived_at", null).not("revision_request", "is", null).limit(100);
+      let q = sb.from("studio_prompts").select("code, title, kind, project_id, revision, revision_request").is("archived_at", null).not("revision_request", "is", null).limit(100);
       if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
       const { data, error } = await q;
       if (error) throw new Error(error.message);
-      const mine = (r: any) => { const t = String(r.revision_request?.target || "any").toLowerCase(); return t === "any" || t === reviser || t === aiSource; };
-      const open = (data || []).filter((r: any) => r.revision_request?.status === "open" && mine(r));
-      // The client's script, matched to each prompt: its linked beat plus the closest beats by shared words and @tags.
-      const scripts = new Map<string, any[]>();
-      const beatsFor = async (pid: string, ep: number | null) => {
-        const k = `${pid}:${ep ?? ""}`;
-        if (!scripts.has(k)) {
-          let sq = sb.from("studio_scripts").select("beats").eq("project_id", pid).eq("is_current", true).limit(1);
-          sq = ep ? sq.eq("episode", ep) : sq.is("episode", null);
-          const { data: sd } = await sq;
-          scripts.set(k, ((sd as any)?.[0]?.beats as any[]) || []);
-        }
-        return scripts.get(k)!;
-      };
-      const words = (t: string) => new Set(String(t || "").toLowerCase().match(/@?[a-z0-9_]{4,}/g) || []);
-      const out = [];
-      for (const r of open) {
-        const beats = await beatsFor(r.project_id, r.episode || null);
-        const linked = beats.find((b: any) => b.id === r.script_beat) || null;
-        const want = words(`${r.title} ${r.prompt} ${r.revision_request.feedback || ""} ${r.revision_request.context || ""}`);
-        const scored = beats.filter((b: any) => b !== linked).map((b: any) => { const w = words(JSON.stringify(b)); let n = 0; want.forEach((x) => { if (w.has(x)) n += x.startsWith("@") ? 3 : 1; }); return { b, n }; })
-          .filter((x) => x.n > 1).sort((x, y) => y.n - x.n).slice(0, 3).map((x) => ({ ...x.b, match_score: x.n }));
-        const rq = r.revision_request;
-        out.push({
-          prompt_code: r.code, title: r.title, kind: r.kind, project: ctx.projects.find((x) => x.id === r.project_id)?.code, revision: r.revision,
-          feedback: rq.feedback, issues: rq.issues || [], asked_at: rq.at,
-          approval: !!rq.approval, ...(rq.approval ? { how: "Propose with propose_prompt_fix — do NOT call revise_prompt; the studio approves first." } : {}),
-          target: rq.target || "any", extra_context: rq.context || null,
-          earlier_rejected: (rq.history || []).map((h: any) => ({ by: h.proposal?.by, summary: h.proposal?.summary, reason: h.reason })),
-          current_prompt: r.prompt, script_linked_beat: linked, script_matches: scored, script_found: beats.length > 0,
-        });
-      }
-      return out;
+      return (data || []).filter((r: any) => r.revision_request?.status === "open").map((r: any) => ({
+        prompt_code: r.code, title: r.title, kind: r.kind, project: ctx.projects.find((x) => x.id === r.project_id)?.code, revision: r.revision,
+        feedback: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at,
+      }));
     }
 
     case "get_prompt_context": {
@@ -920,31 +878,6 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       };
     }
 
-    case "propose_prompt_fix": {
-      const code = String(a.prompt_code || "").toUpperCase();
-      const text = typeof a.prompt === "string" ? a.prompt.trim() : "";
-      const summary = typeof a.summary === "string" ? a.summary.trim().slice(0, 800) : "";
-      if (!text || !summary) throw new Error("summary and prompt are required");
-      const { data: cur } = await sb.from("studio_prompts").select("id, project_id, prompt, revision_request").eq("code", code).is("archived_at", null).maybeSingle();
-      if (!cur) throw new Error(`No prompt ${code}`);
-      const rq = (cur as any).revision_request;
-      if (!rq || rq.status !== "open") throw new Error(`${code} has no open fix request (status: ${rq?.status || "none"}).`);
-      const t = String(rq.target || "any").toLowerCase();
-      if (t !== "any" && t !== reviser && t !== aiSource) throw new Error(`This request is for ${t}, not ${reviser}.`);
-      if ((cur as any).prompt === text) throw new Error("The proposed prompt is identical to the current one.");
-      const proposal = {
-        summary, prompt: text.slice(0, 20000),
-        changes: Array.isArray(a.changes) ? a.changes.map((x: any) => String(x).slice(0, 300)).slice(0, 12) : [],
-        ...(typeof a.negative === "string" ? { negative: a.negative.trim() } : {}),
-        beat: a.script_beat || a.beat_text ? { id: a.script_beat ? String(a.script_beat).slice(0, 20) : undefined, text: a.beat_text ? String(a.beat_text).slice(0, 600) : undefined } : null,
-        by: reviser, at: new Date().toISOString(),
-      };
-      const { error } = await sb.from("studio_prompts").update({ revision_request: { ...rq, status: "proposed", proposal } }).eq("id", (cur as any).id);
-      if (error) throw new Error(error.message);
-      await log("project", (cur as any).project_id, `Proposed a fix for ${code} (waiting for approval): ${summary.slice(0, 120)}`);
-      return { proposed: true, prompt_code: code, note: "Saved as a proposal. Nothing changed yet — the studio approves or asks again in the Workspace." };
-    }
-
     case "revise_prompt": {
       const code = String(a.prompt_code || "").toUpperCase();
       const text = typeof a.prompt === "string" ? a.prompt.trim() : "";
@@ -952,7 +885,6 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : `Revised by ${actorName}`;
       const { data: cur } = await sb.from("studio_prompts").select("id, project_id, settings, revision_request, prompt, negative").eq("code", code).is("archived_at", null).maybeSingle();
       if (!cur) throw new Error(`No prompt ${code}`);
-      if ((cur as any).revision_request?.approval && ["open", "proposed"].includes((cur as any).revision_request?.status)) throw new Error(`${code} has a fix request that needs the studio's approval: call propose_prompt_fix instead. Studio OS applies it after they approve.`);
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));
       const patch: Record<string, unknown> = {
         prompt: text, status: "ready", revised_at: new Date().toISOString(), revised_by: reviser, revision_note: note,
@@ -1065,7 +997,6 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   update_prompt: "workspace.write",
   attach_script: "workspace.write",
   revise_prompt: "workspace.write",
-  propose_prompt_fix: "workspace.write",
   save_prompt_result: "workspace.write",
   studio_update_internal_asset_description: "workspace.write",
   get_workspace_settings: "workspace.read",
