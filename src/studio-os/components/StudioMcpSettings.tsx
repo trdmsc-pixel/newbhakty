@@ -4,6 +4,7 @@ import { askConfirm } from "../../components/ConfirmDialog";
 import { studioApi } from "../api";
 import { verifyMcpConsentCallback } from "../mcpConsent";
 import { useStudioOS } from "../StudioOSContext";
+import { CallAiSettings } from "./CallAiSettings";
 import { AI_LABELS } from "../prompts/revisionLabel";
 
 const MANAGEMENT = "/api/studio-os/mcp-access";
@@ -231,6 +232,7 @@ export function StudioMcpSettings() {
           ))}
         </div>
       )}
+      <CallAiSettings key={active.map((c) => c.id).join()} />
     </section>
   );
 }

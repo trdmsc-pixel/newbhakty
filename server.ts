@@ -14,6 +14,7 @@ import { registerAiMediaRoutes } from "./server/phase9/aiMedia.js";
 import { registerMailScanRoutes } from "./server/phase9/mailScan.js";
 import { registerClaudeMcpRoutes } from "./server/phase9/claudeMcp.js";
 import { registerMcpAccessRoutes } from "./server/phase9/mcpAccess.js";
+import { registerAiFixRoutes } from "./server/phase9/aiFix/routes.js";
 import { registerMcpInvoiceApprovalRoutes } from "./server/phase9/mcpInvoices.js";
 import { registerMcpAuthRoutes } from "./server/phase9/mcpAuth.js";
 import { registerPromptGenerateRoutes } from "./server/phase9/promptGenerate.js";
@@ -268,6 +269,7 @@ app.use((req, res, next) => {
   registerAiMediaRoutes(app);
   registerMailScanRoutes(app);
   registerMcpAccessRoutes(app);
+  registerAiFixRoutes(app);
   registerMcpInvoiceApprovalRoutes(app);
   registerClaudeMcpRoutes(app);
   registerMcpAuthRoutes(app);

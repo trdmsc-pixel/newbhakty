@@ -20,6 +20,7 @@ export const AI_AREAS: AiArea[] = [
   // Workspace
   { id: "ws.prompts.read", group: "Workspace", label: "Read prompts & scripts", body: "See every prompt, revision request, episode script and prompt context.", tools: ["list_prompts", "get_prompt_context", "list_revision_requests", "get_script"] },
   { id: "ws.prompts.write", group: "Workspace", label: "Write, edit & revise prompts", body: "Add prompts, edit them, revise them, attach scripts and save results.", tools: ["add_prompts", "update_prompt", "revise_prompt", "attach_script", "save_prompt_result", "studio_update_internal_asset_description"] },
+  { id: "ws.callai", group: "Workspace", label: "Call AI", body: "Be called to check a prompt against the script and suggest a fix. Nothing changes until you accept it.", tools: ["get_fix_request", "propose_prompt_fix", "ask_owner", "wait_for_decision"] },
   { id: "ws.files", group: "Workspace", label: "Files & references", body: "List files and patch, lock or remove @references on prompts.", tools: ["list_workspace_files", "patch_file_into_prompt", "remove_prompt_reference", "set_file_reference", "add_sample_file"] },
   { id: "ws.generate", group: "Workspace", label: "Start renders & generations", body: "Pick the model and settings, then press Generate in Prompt Studio. Credits come from the generation MCP's account.", tools: ["generate_prompt", "quote_prompt_generation"] },
   { id: "ws.settings", group: "Workspace", label: "Workspace settings & presets", body: "Change generation defaults, presets and the workspace toggles (this AI control list is never editable by an AI).", tools: ["get_workspace_settings", "update_workspace_settings", "manage_workspace_presets"] },
@@ -81,4 +82,4 @@ export function aiAllowed(ctrl: AiControl, label: string, tool: string, args?: a
 }
 
 /** Buttons an AI must never press, whatever the switches say. */
-export const UNSAFE_CLICK = /\b(delete|remove|archive|trash|send|issue|pay|refund|sign out|log ?out|disconnect|revoke|reset)\b/i;
+export const UNSAFE_CLICK = /\b(delete|remove|archive|trash|send|issue|pay|refund|sign out|log ?out|disconnect|revoke|reset|accept|refuse|redirect)\b/i;

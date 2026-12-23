@@ -7,7 +7,7 @@ export type AiClient = 'claude' | 'chatgpt' | 'gemini' | 'mcp';
 export const aiClientOf = (label: string): AiClient =>
   (({ claude: 'claude', chatgpt: 'chatgpt', gemini: 'gemini' } as Record<string, AiClient>)[label.toLowerCase().replace(/\s+/g, '')] || 'mcp');
 
-const READ = /(^|_)(get|list|ping|summary|report|suggest|saved_views|view_records|account_balances|run_saved_view|overview|history|context)(_|$)/;
+const READ = /(^|_)(get|list|ping|summary|report|suggest|saved_views|view_records|account_balances|run_saved_view|overview|history|context|wait)(_|$)/;
 
 /** Human wording for the common tools; everything else gets a generic line. */
 const VERBS: Record<string, string> = {
@@ -41,6 +41,10 @@ const VERBS: Record<string, string> = {
   generate_prompt: 'Generating',
   quote_prompt_generation: 'Checking a render',
   studio_ui: 'Using Studio OS',
+  get_fix_request: 'Reading your fix request',
+  propose_prompt_fix: 'Sending a suggested fix',
+  ask_owner: 'Asking you a question',
+  wait_for_decision: 'Waiting for your decision',
 };
 const pretty = (tool: string) => tool.replace(/^studio_/, '').replace(/_/g, ' ');
 

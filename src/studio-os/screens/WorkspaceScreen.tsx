@@ -7,7 +7,7 @@ import { PremiereProject, usePremiereLinkedWorkspace } from "../premiereBridge";
  * or written here) and its pending tasks. Generate sends the prompt straight to its MCP on the
  * account signed in under MCP Connectors; status and previews are read back from the MCP.
  */
-import React, { startTransition, useCallback, useEffect, useMemo, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { confirmStudioDestruction } from "../components/StudioActionOverflow";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
@@ -32,7 +32,9 @@ import { studioVideoPreview } from "../components/studioVideoPreview";
 import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
-import { BeatChip, ScriptPanel, useScript } from "../components/ScriptPanel";
+import { BeatChip, ScriptPanel, ensurePageText, useScript } from "../components/ScriptPanel";
+import { CallAiPanel } from "../components/CallAiPanel";
+import { needsMe, useAiFix } from "../components/useAiFix";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, useGenView } from "../components/GenProgress";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
@@ -534,6 +536,16 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const sc = useScript(current?.id, scriptEp);
   const [scriptOpen, setScriptOpenRaw] = useState<boolean>(() => { try { return localStorage.getItem("sos-ws-script") === "1"; } catch { return false; } });
   const setScriptOpen = (v: boolean) => { setScriptOpenRaw(v); try { localStorage.setItem("sos-ws-script", v ? "1" : "0"); } catch { /* */ } };
+  // Scripts from before page text was kept: read it once, so an AI can check against the original words.
+  const readFor = useRef(new Set<string>());
+  useEffect(() => {
+    const s = sc.script;
+    if (!s?.file_path || s.page_text || readFor.current.has(s.id)) return;
+    readFor.current.add(s.id);
+    ensurePageText(s).then((page_text) => { if (page_text) sc.setScript({ ...s, page_text }); }).catch(() => { /* unreadable PDF: the AI is told, and gets a short-lived link */ });
+  }, [sc.script]); // eslint-disable-line react-hooks/exhaustive-deps
+  const aiFix = useAiFix(current?.id || null, Boolean(isOwner));
+  const [focusPage, setFocusPage] = useState<{ page: number; at: number } | null>(null);
   const [beatFilter, setBeatFilter] = useState<string | null>(null);
   const [focusBeat, setFocusBeat] = useState<string | null>(null);
   useEffect(() => { setBeatFilter(null); setFocusBeat(null); }, [currentId]);
@@ -864,8 +876,17 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             ))}
           </div>
         </section>
-
-
+        {allForProject.length > 0 && (
+          <CallAiPanel fix={aiFix} sectionId={fixSectionId} isOwner={Boolean(isOwner)} prompts={allForProject} focusId={focusedId} setFocusId={focusPrompt}
+            script={sc.script} scriptLoading={sc.loading} episode={scriptEp}
+            onShowBeat={(id) => { setFocusPage(null); setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); setTimeout(() => setFocusBeat(id), 0); }}
+            onShowPage={(page) => { setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); setFocusPage({ page, at: Date.now() }); }}
+            onOpenScript={openScript}
+            onLinkBeat={(id, beat) => { void patch(id, { script_beat: beat, script_version: sc.script?.version || null }); }}
+            onChanged={() => { void load(true); }}
+            onCloseOld={(id) => { const old = projectAll.find((x) => x.id === id)?.revision_request; if (old) void patch(id, { revision_request: { ...old, status: "cancelled" } }); }}
+            toast={(m, k) => pushToast?.(m, k)} />
+        )}
       </motion.div>
     </AnimatePresence>
   );
@@ -890,8 +911,16 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     return () => { document.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", all); window.clearInterval(iv); };
   }, []);
   const claudeDrawer = useWorkspaceDrawer(claudeOpen);
-  const openScript = () => { setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); };
+  const openScript = () => { setFocusPage(null); setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); };
   const openClaude = () => { setScriptOpen(false); setClaudeOpen(true); };
+  /** Straight to "Fix a prompt with AI": in the side column on desktop, in the drawer on tablet and phone. */
+  const openFix = (promptId?: string) => {
+    if (promptId) focusPrompt(promptId);
+    const desktop = window.matchMedia("(min-width: 1400px)").matches;
+    if (!desktop) openClaude();
+    setTimeout(() => document.getElementById(desktop ? "ws-fix" : "ws-fix-drawer")?.scrollIntoView({ behavior: "auto", block: "start" }), 80);
+  };
+  const fixWaiting = aiFix.requests.filter(needsMe).length;
   useEffect(() => {
     if (!claudeOpen) return;
     const closeOnEscape = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) setClaudeOpen(false); };
@@ -918,6 +947,12 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       </button>
     );
   };
+  const fixAct = () => allForProject.length > 0 && (
+    <button type="button" className="sos-ws-drawer-action" onClick={() => openFix()} aria-haspopup="dialog" aria-label={fixWaiting ? `Fix with AI, ${fixWaiting} waiting for you` : "Fix with AI"} title="Fix a prompt with AI">
+      <Wand2 className="w-4 h-4" /><span className="sos-ws-drawer-label">Fix</span>
+      {!!fixWaiting && <span className="sos-ws-drawer-badge" aria-hidden="true">{fixWaiting}</span>}
+    </button>
+  );
   /** Tablet / phone project bar: everything the project column said, in one line. */
   const compactBar = (where: "phone" | "tablet") => {
     if (!current) return null;
@@ -938,6 +973,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         <IconAct label="New prompt" tone="primary" onClick={() => { if (where === "tablet") setSection("studio"); setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
         {where === "phone" && <IconAct label="MCP connectors" onClick={() => setMcpSheet(true)}><Plug className="w-[18px] h-[18px]" /></IconAct>}
         <div className="sos-ws-drawer-actions" role="group" aria-label="Workspace assistants">
+          {section === "studio" && fixAct()}
           {section === "studio" && drawerAct("script")}
           {drawerAct("claude")}
         </div>
@@ -1214,6 +1250,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           {tablet && current && (
             <div className="sos-ws-tablet-actions" role="group" aria-label="Workspace project actions">
               <IconAct label="New prompt" tone="primary" onClick={() => { gridRef.current?.querySelector(".sos-ws-center-pane")?.scrollTo(0, 0); setSection("studio"); setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
+              {section === "studio" && fixAct()}
               {section === "studio" && drawerAct("script")}
               {drawerAct("claude")}
             </div>
@@ -1404,7 +1441,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                       <PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => startTransition(() => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); })}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => openFix(p.id)} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
                           episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={(index?: number) => setApproveFor({ id: p.id, index })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       />
                     )}
@@ -1456,7 +1493,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             onLink={(m) => { for (const [id, b] of Object.entries(m) as [string, string][]) patch(id, { script_beat: b, script_version: sc.script?.version || null }); }}
             beatFilter={beatFilter} onBeatFilter={(id) => { setBeatFilter(id); if (id) setTab("prompts"); }}
             onGoToPrompt={(id) => { setTab("prompts"); focusPrompt(id); setTimeout(() => document.getElementById(`prompt-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}
-            focusBeat={focusBeat} toast={(m, k) => pushToast?.(m, k === "error" ? "warn" : "success")} />
+            focusBeat={focusBeat} focusPage={focusPage} toast={(m, k) => pushToast?.(m, k === "error" ? "warn" : "success")} />
         </>
       )}
     </div>
@@ -1967,7 +2004,7 @@ const PromptCard: React.FC<{
           <StatusBadge value={shownStatus(p as any, gen)} detail={shownStatus(p as any, gen) === "generated" || shownStatus(p as any, gen) === "approved" ? resultDetail : undefined} />
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
-          {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: CLAUDE_REV.fg }} aria-label="Fix with Claude" title="Results not right? Fix with Claude"><Wand2 className="w-4 h-4" /></button>}
+          {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-primary)" }} aria-label="Fix with AI" title="Results not right? Fix with AI"><Wand2 className="w-4 h-4" /></button>}
           <button type="button" onClick={openEditor} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>

@@ -1,0 +1,90 @@
+/** Data behind "Fix a prompt with AI": requests and rounds of the open project (live), and the AIs that can be called. */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "../../lib/supabase";
+import { studioApi } from "../api";
+
+export type FixStatus = "queued" | "called" | "reading" | "question" | "proposed" | "redirected" | "applied" | "refused" | "cancelled" | "failed";
+export interface FixRequest {
+  id: string; project_id: string; prompt_id: string; ai_key: string; provider: string; ai_name: string; status: FixStatus; issues: string[]; base_hash: string; round: number;
+  call_attempts: number; called_at: string | null; arrived_at: string | null; checking_at: string | null; writing_at: string | null; last_seen_at: string | null; closed_at: string | null;
+  applied_revision: number | null; previous_version: number | null; error: string | null; created_at: string; updated_at: string;
+}
+export interface Finding { area: "your_note" | "script" | "continuity" | "quality"; text: string; beat?: string; page?: number; quote?: string }
+export interface Proposal { findings: Finding[]; for_owner: string[]; new_prompt: string; new_negative?: string; base_prompt: string; base_negative: string | null; base_hash: string }
+export interface FixMessage { id: string; request_id: string; round: number; author: "owner" | "ai"; type: "comment" | "proposal" | "question" | "decision" | "system"; body: string; proposal: Proposal | null; created_at: string }
+export interface AiOption {
+  key: string; provider: string; name: string; product: string; state: "ready" | "self" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "bell" | null;
+  has_setup: boolean; last_check_at: string | null; last_success_at: string | null; last_error: string | null; last_error_at: string | null;
+}
+export interface Draft { comment: string; issues: string[] }
+export const OPEN: FixStatus[] = ["queued", "called", "reading", "question", "proposed", "redirected", "failed"];
+export const isOpen = (r?: FixRequest | null) => !!r && OPEN.includes(r.status);
+export const needsMe = (r: FixRequest) => r.status === "proposed" || r.status === "question" || r.status === "failed";
+export const AI_BASE = "/api/studio-os/ai-fix";
+const EMPTY: Draft = { comment: "", issues: [] };
+
+export function useAiFix(projectId: string | null, isOwner: boolean) {
+  const [requests, setRequests] = useState<FixRequest[]>([]);
+  const [messages, setMessages] = useState<FixMessage[]>([]);
+  const [ais, setAis] = useState<AiOption[] | null>(null);
+  const [aisError, setAisError] = useState(false);
+  const [task, setTask] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [aiKey, setAiKeyRaw] = useState<string>(() => { try { return localStorage.getItem("sos-fix-ai") || ""; } catch { return ""; } });
+  const pid = useRef(projectId); pid.current = projectId;
+
+  const reload = useCallback(async () => {
+    if (!projectId || !supabase) return;
+    const { data, error } = await supabase.from("studio_ai_fix_requests").select("*").eq("project_id", projectId).order("created_at", { ascending: false }).limit(60);
+    if (error || pid.current !== projectId) return;
+    const rows = (data || []) as FixRequest[];
+    const ids = rows.slice(0, 30).map((r) => r.id);
+    const m = ids.length ? await supabase.from("studio_ai_fix_messages").select("*").in("request_id", ids).order("created_at") : { data: [], error: null };
+    if (pid.current !== projectId) return;
+    if (!m.error) setMessages((m.data || []) as FixMessage[]);
+    setRequests(rows);
+  }, [projectId]);
+  const reloadAis = useCallback(async () => {
+    if (!isOwner) return;
+    try { const r = await studioApi<{ ais: AiOption[]; task: string }>(AI_BASE + "/ais"); setAis(r.ais); setTask(r.task); setAisError(false); } catch { setAisError(true); }
+  }, [isOwner]);
+
+  useEffect(() => {
+    setRequests([]); setMessages([]);
+    if (!projectId || !supabase) return;
+    void reload();
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { clearTimeout(t); t = setTimeout(() => void reload(), 120); };
+    const ch = supabase.channel(`sos-ai-fix-${projectId}-${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "studio_ai_fix_requests", filter: `project_id=eq.${projectId}` }, soon)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "studio_ai_fix_messages", filter: `project_id=eq.${projectId}` }, soon)
+      .subscribe();
+    return () => { clearTimeout(t); supabase.removeChannel(ch); };
+  }, [projectId, reload]);
+  // A quiet safety net if live updates drop, only while something is open and you are looking.
+  const anyOpen = requests.some(isOpen);
+  useEffect(() => {
+    if (!anyOpen) return;
+    const iv = setInterval(() => { if (document.visibilityState === "visible") void reload(); }, 8000);
+    return () => clearInterval(iv);
+  }, [anyOpen, reload]);
+  useEffect(() => {
+    void reloadAis();
+    const f = () => void reloadAis();
+    window.addEventListener("focus", f); window.addEventListener("sos:ai-wake", f);
+    return () => { window.removeEventListener("focus", f); window.removeEventListener("sos:ai-wake", f); };
+  }, [reloadAis]);
+
+  const merge = (r?: FixRequest | null) => { if (r && r.project_id === pid.current) setRequests((xs) => (xs.some((x) => x.id === r.id) ? xs.map((x) => (x.id === r.id ? r : x)) : [r, ...xs])); };
+  const send = useCallback(async (path: string, body: unknown): Promise<any> => {
+    try { const out = await studioApi<any>(AI_BASE + path, { body }); merge(out.request); return out; }
+    finally { void reload(); }
+  }, [reload]);
+  const setAiKey = (k: string) => { setAiKeyRaw(k); try { localStorage.setItem("sos-fix-ai", k); } catch { /* */ } };
+  return {
+    requests, messages, ais, aisError, task, reload, reloadAis, send, aiKey, setAiKey,
+    draft: (id: string) => drafts[id] || EMPTY,
+    setDraft: (id: string, d: Partial<Draft>) => setDrafts((x) => ({ ...x, [id]: { ...(x[id] || EMPTY), ...d } })),
+  };
+}
+export type AiFix = ReturnType<typeof useAiFix>;

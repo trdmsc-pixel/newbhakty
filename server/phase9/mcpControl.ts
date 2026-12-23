@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { aiAllowed, clientOf, normalizeAiControl, type AiControl } from '../../src/studio-os/aiControl.js';
 import { generatePromptNow } from './promptGenerate.js';
+import { OPEN_FIX } from './aiFix/tools.js';
 
 const tool = <T extends z.ZodType>(name: string, description: string, schema: T, read: boolean) => ({
   name, description, inputSchema: z.toJSONSchema(schema, { io: 'input', target: 'draft-07', unrepresentable: 'any' }),
@@ -81,6 +82,11 @@ async function runUi(sb: SupabaseClient, label: string, a: z.infer<typeof uiIn>)
   if (a.action === 'search' || a.action === 'click' || a.action === 'type') need('text', 'Pass text.');
   if (a.action === 'select') { need('field', 'Pass field.'); need('value', 'Pass value.'); }
   if (a.action === 'type') need('field', 'Pass field.');
+  // Typing into a prompt's text would get around the owner's approval while a fix is open.
+  if ((a.action === 'type' && /prompt|negative/i.test(a.field || '')) || (a.action === 'click' && /use this version/i.test(a.text || ''))) {
+    const { data: open, error: e } = await sb.from('studio_ai_fix_requests').select('id').in('status', OPEN_FIX).limit(1);
+    if (e || open?.length) bad('A prompt fix is waiting for the owner. Prompt text can only change through propose_prompt_fix and their approval.');
+  }
   const client = clientOf(label);
   const { data: row, error } = await sb.from('studio_ai_commands').insert({ client, action: a.action, args: a }).select('id').single();
   if (error || !row) bad('Remote control is not set up yet (migration 20261266_studio_ai_commands.sql).');

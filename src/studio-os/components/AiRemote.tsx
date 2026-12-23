@@ -45,6 +45,11 @@ const flash = (el: HTMLElement, client: string) => {
   el.setAttribute("data-ai-state", "done");
   setTimeout(() => el.getAttribute("data-ai-state") === "done" && el.removeAttribute("data-ai-state"), 1600);
 };
+/** While a fix is waiting for the owner, an AI may not change prompt text through the screen either. */
+async function noOpenFix() {
+  const { data, error } = await supabase.from("studio_ai_fix_requests").select("id").in("status", ["queued", "called", "reading", "question", "proposed", "redirected", "failed"]).limit(1);
+  if (error || data?.length) throw new Error("A prompt fix is waiting for the owner. Prompt text can only change through propose_prompt_fix and their approval.");
+}
 const route = (id: string) => window.dispatchEvent(new CustomEvent("sos:route", { detail: id }));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -108,6 +113,7 @@ async function run(c: Cmd): Promise<string> {
         const el = (exact[0] || loose[0]) as HTMLElement;
         const label = nameOf(el);
         if (UNSAFE_CLICK.test(label) || UNSAFE_CLICK.test(want)) throw new Error(`"${label}" is a button AI can't press. Ask the owner to do it.`);
+        if (/use this version/i.test(label)) await noOpenFix();
         await pointAndPress(c.client, el, `Pressing “${label.slice(0, 40)}”`);
         el.click();
         return `Pressed "${label}".`;
@@ -136,6 +142,7 @@ async function run(c: Cmd): Promise<string> {
       for (const scope of scopes(a.within)) {
         const el = [...scope.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea")].filter(visible).find((e) => fieldName(e).includes(f)) as HTMLInputElement | undefined;
         if (!el) continue;
+        if (el.closest("[data-ai-editor]") && (el.tagName === "TEXTAREA" || /prompt|negative/.test(fieldName(el)))) await noOpenFix();
         await pointAndPress(c.client, el, `Typing in ${String(a.field).slice(0, 30)}`, "type");
         el.focus();
         setNative(el, String(a.text || ""), "input");

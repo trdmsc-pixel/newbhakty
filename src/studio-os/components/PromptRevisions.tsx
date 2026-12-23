@@ -1,14 +1,12 @@
 /**
  * Prompt revisions in the Workspace:
- *  - FixWithClaude (right panel): flag a prompt that gives unwanted results, add your notes, hand it to Claude.
- *    Claude reads it through the Studio OS connector (get_prompt_context) and pushes the fix back (revise_prompt).
  *  - RevisionBadge: "Rev 3 · Claude" on the card, in Claude's colour when Claude made the latest change.
  *  - VersionBar: every version of the prompt in a dropdown, view / use any of them, and compare neighbours word by word.
  */
 import { ThemedSelect } from "./ThemedSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeftRight, Bot, Check, ChevronLeft, ChevronRight, Clock3, Copy, ExternalLink, History, RotateCcw, Wand2, X } from "lucide-react";
+import { ArrowLeftRight, Bot, ChevronLeft, ChevronRight, History, RotateCcw } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 
@@ -100,7 +98,7 @@ function diffSeq(A: string[], B: string[]): Part[] {
   // merge runs
   return out.reduce<Part[]>((acc, p) => { const l = acc[acc.length - 1]; if (l && l.k === p.k) l.t += p.t; else acc.push({ ...p }); return acc; }, []);
 }
-const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
+export const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
   <p className="text-[13px] leading-[1.75] whitespace-pre-wrap break-words" style={{ color: "var(--sos-text-1)" }}>
     {parts.map((p, i) => p.k === "same" ? <span key={i}>{p.t}</span>
       : p.k === "add" ? <ins key={i} className="no-underline rounded px-0.5" style={{ background: "color-mix(in srgb, #22C55E 22%, transparent)", color: "var(--sos-ok-text)" }}>{p.t}</ins>
@@ -197,101 +195,5 @@ export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (vers
         )}
       </AnimatePresence>
     </div>
-  );
-};
-
-/* ---------- right panel: Fix with Claude ---------- */
-const ISSUES = ["Wrong look / colour", "Wrong motion / camera", "Morphing or artifacts", "Faces / hands off"];
-
-export const FixWithClaude: React.FC<{
-  sectionId?: string; projectCode: string; prompts: RevisablePrompt[]; focusId: string | null; setFocusId: (id: string) => void;
-  onRequest: (id: string, req: RevisionRequest | null) => Promise<void>;
-}> = ({ sectionId = "ws-fix", projectCode, prompts, focusId, setFocusId, onRequest }) => {
-  const p = prompts.find((x) => x.id === focusId) || prompts[0];
-  const [notes, setNotes] = useState("");
-  const [issues, setIssues] = useState<string[]>([]);
-  const [sent, setSent] = useState<"copy" | "open" | null>(null);
-  useEffect(() => { setNotes(""); setIssues([]); setSent(null); }, [p?.id]);
-  const waiting = prompts.filter(isWaiting);
-  const fixed = prompts.filter(isFixed);
-  if (!p) return null;
-  const message = (q: RevisablePrompt, fb: string, is: string[]) =>
-    `Fix Studio OS prompt ${q.code} ("${q.title}", project ${projectCode}) — it's giving unwanted results.\n` +
-    (is.length ? `Problems: ${is.join(", ")}.\n` : "") +
-    (fb ? `My notes (polish these into a clear fix): ${fb}\n` : "") +
-    `\nUse the Studio OS connector: call get_prompt_context with prompt_code ${q.code} to see the prompt, its results, earlier versions, the project and its other prompts. Work out why it's going wrong in that context, then push the corrected full prompt back with revise_prompt (prompt_code ${q.code}, with a short change_note). Only change ${q.code}.`;
-  const send = async (mode: "copy" | "open") => {
-    const fb = notes.trim();
-    await onRequest(p.id, { status: "open", feedback: fb || issues.join(", ") || "Results aren't right", issues, at: new Date().toISOString() });
-    const text = message(p, fb, issues);
-    try { await navigator.clipboard.writeText(text); } catch { /* blocked */ }
-    if (mode === "open") window.open(`https://claude.ai/new?q=${encodeURIComponent(text)}`, "_blank", "noopener");
-    setSent(mode);
-  };
-  const field: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
-
-  return (
-    <section id={sectionId} className="sos-card sos-ws-claude-panel">
-      <div className="flex items-center gap-2.5">
-        <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Wand2 className="w-[18px] h-[18px]" /></span>
-        <div className="min-w-0">
-          <p className="text-[14px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>Fix a prompt with Claude</p>
-          <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Results not right? Claude revises it in place.</p>
-        </div>
-      </div>
-      <ThemedSelect value={p.id} onChange={(e) => setFocusId(e.target.value)} className="mt-3 w-full h-9 rounded-xl px-2.5 text-[12.5px] font-semibold outline-none border" style={field} aria-label="Prompt to fix">
-        {prompts.map((x) => <option key={x.id} value={x.id}>{x.code} — {x.title}{x.revision ? ` (rev ${x.revision})` : ""}</option>)}
-      </ThemedSelect>
-      <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="What needs fixing">
-        {ISSUES.map((i) => {
-          const on = issues.includes(i);
-          return (
-            <button key={i} type="button" onClick={() => setIssues((xs) => (on ? xs.filter((x) => x !== i) : [...xs, i]))} className="sos-ws-claude-issue px-2.5 rounded-full text-[11px] font-semibold" aria-pressed={on}
-              style={on ? { background: CLAUDE_REV.ring, color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{i}</button>
-          );
-        })}
-      </div>
-      <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} placeholder="What's wrong, and what you want instead — rough notes are fine, Claude polishes them." className="mt-2.5 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none border resize-y" style={field} />
-      <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-        <button type="button" onClick={() => send("open")} className="h-10 rounded-full text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg, #0B776E, #0E6A85)" }}>
-          {sent === "open" ? <Check className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />} {sent === "open" ? "Sent — opened Claude" : "Send to Claude"}
-        </button>
-        <button type="button" onClick={() => send("copy")} className="h-10 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }} title="Save the request and copy it — paste into any Claude chat with the Studio OS connector on">
-          {sent === "copy" ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {sent === "copy" ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <p className="mt-2 text-[10.5px]" style={{ color: "var(--sos-text-3)" }}>The fix arrives here live as a new version, marked in teal with its revision number. Every version stays in the card's history.</p>
-      {waiting.length > 0 && (
-        <div className="mt-3 pt-3 border-t space-y-1.5" style={{ borderColor: "var(--sos-border)" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Waiting on an AI fix</p>
-          {waiting.map((w) => (
-            <div key={w.id} className="flex items-center gap-2 text-[12px]">
-              <button type="button" onClick={() => setFocusId(w.id)} className="min-w-0 flex-1 text-left truncate" style={{ color: "var(--sos-text-1)" }} title={w.revision_request?.feedback}><b className="sos-tabular">{w.code}</b> · {w.revision_request?.feedback}</button>
-              <span className="shrink-0 text-[11px]" style={{ color: "var(--sos-text-3)" }}>{ago(w.revision_request?.at)}</span>
-              <button type="button" onClick={() => onRequest(w.id, { ...(w.revision_request as RevisionRequest), status: "cancelled" })} className="p-0.5 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label={`Cancel request for ${w.code}`}><X className="w-3.5 h-3.5" /></button>
-            </div>
-          ))}
-        </div>
-      )}
-      <AnimatePresence initial={false}>
-        {fixed.length > 0 && (
-          <motion.div key="fixed" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25, ease: EASE }} className="overflow-hidden">
-            <div className={`${waiting.length ? "mt-2.5" : "mt-3 pt-3 border-t"} space-y-1.5`} style={{ borderColor: "var(--sos-border)" }}>
-              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Fixed</p>
-              <AnimatePresence initial={false}>
-                {fixed.map((w) => (
-                  <motion.div key={w.id} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.2, ease: EASE }} className="flex items-center gap-2 text-[12px]">
-                    <span className="w-4 h-4 rounded-full grid place-items-center shrink-0 text-white" style={{ background: (aiOf(w.revised_by) || AI_SOURCES.claude).ring }}><Check className="w-3 h-3" /></span>
-                    <button type="button" onClick={() => setFocusId(w.id)} className="min-w-0 flex-1 text-left truncate line-through decoration-1" style={{ color: "var(--sos-text-2)", textDecorationColor: "var(--sos-text-3)" }} title={w.revision_note || w.revision_request?.feedback}><b className="sos-tabular no-underline" style={{ color: "var(--sos-text-1)" }}>{w.code}</b> · {w.revision_request?.feedback}</button>
-                    <span className="shrink-0 text-[11px] font-semibold" style={{ color: (aiOf(w.revised_by) || AI_SOURCES.claude).fg }}>{aiOf(w.revised_by) ? `${aiOf(w.revised_by)!.label} rev ${w.revision || ""}`.trim() : w.revision ? `${ordinal(w.revision)} rev` : "Fixed"} · {ago(w.revision_request?.done_at || w.revised_at)}</span>
-                    <button type="button" onClick={() => onRequest(w.id, { ...(w.revision_request as RevisionRequest), status: "seen" })} className="p-0.5 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label={`Dismiss ${w.code}`}><X className="w-3.5 h-3.5" /></button>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
   );
 };

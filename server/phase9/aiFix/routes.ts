@@ -1,0 +1,192 @@
+/** Owner-only routes for "Call an AI": ask, decide, and set up how each AI is woken. Secrets go in, never out. */
+import type { Express, Request, Response } from "express";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { extractBearerToken, getServiceSupabase, logErrorSafe, verifyOwnerJwt } from "./deps.js";
+import { aiAllowed } from "../../../src/studio-os/aiControl.js";
+import { AI_LABELS } from "../../../src/studio-os/prompts/revisionLabel.js";
+import { mcpAccessOrigin } from "../mcpAccess.js";
+import { loadAiControl } from "../mcpControl.js";
+import { CLAUDE_FIRE_TOKEN, CLAUDE_FIRE_URL, wakeClaude, type WakeResult } from "./wakeClaude.js";
+import { liveSubscriptions, wakeByEvent } from "./wakeEvents.js";
+import { newBell, ringBell } from "./wakeBell.js";
+import { TASK_TEXT, aiKeyOf, textHash } from "./tools.js";
+
+const REQ = "studio_ai_fix_requests", WAKE = "studio_ai_wake_targets";
+const now = () => new Date().toISOString();
+const CHECKED_RECENTLY = 12 * 36e5, STILL_HERE = 45_000;
+const GONE = "Studio OS storage is unavailable. Try again.";
+const str = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim().slice(0, n) : "");
+
+export interface AiOption {
+  key: string; provider: string; name: string; product: string; client_id: string | null;
+  state: "ready" | "self" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "bell" | null;
+  has_setup: boolean; last_check_at: string | null; last_success_at: string | null; last_error: string | null; last_error_at: string | null;
+}
+/** The AIs connected TO Studio OS (never the generation servers), each with its real state. */
+export async function listAis(sb: SupabaseClient): Promise<AiOption[]> {
+  const [clients, links, targets, subs, ctrl] = await Promise.all([
+    sb.from("studio_mcp_access_clients").select("id,name,provider,scopes,connected_at").is("revoked_at", null).not("approved_by", "is", null).not("grant_id", "is", null).not("connected_at", "is", null).order("connected_at", { ascending: false }),
+    sb.from("studio_ingest_tokens").select("id").eq("scope", "claude").is("revoked_at", null).limit(1),
+    sb.from(WAKE).select("ai_key,display_name,enabled,fire_url,fire_token,bell_hash,last_check_at,last_success_at,last_error,last_error_at"),
+    liveSubscriptions(sb), loadAiControl(sb),
+  ]);
+  if (clients.error || targets.error) throw new Error(GONE);
+  const found = new Map<string, { provider: string; name: string; client: string | null; write: boolean }>();
+  for (const c of (clients.data || []) as any[]) {
+    const key = aiKeyOf(c.provider, c.id), write = c.scopes.includes("workspace.write") && c.scopes.includes("workspace.read"), had = found.get(key);
+    if (!had) found.set(key, { provider: c.provider, name: c.name, client: c.id, write });
+    else if (write && !had.write) Object.assign(had, { client: c.id, write });
+  }
+  if (links.data?.length) { const c = found.get("claude"); if (!c) found.set("claude", { provider: "claude", name: "Claude", client: null, write: true }); else if (!c.write) Object.assign(c, { client: null, write: true }); }
+  return [...found].map(([key, c]) => {
+    const t: any = (targets.data || []).find((x: any) => x.ai_key === key) || {};
+    const label = AI_LABELS[c.provider] || c.name;
+    const product = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[c.provider] || c.name;
+    const routine = key === "claude" && !!t.fire_url && !!t.fire_token, event = subs.some((x) => x.ai_key === key);
+    const checked = !!t.bell_hash && !!t.last_check_at && Date.now() - new Date(t.last_check_at).getTime() < CHECKED_RECENTLY;
+    const allowed = aiAllowed(ctrl, product, "propose_prompt_fix").ok;
+    const enabled = t.enabled !== false;
+    const reason = !enabled ? "Calling is turned off in Settings." : !allowed ? "Switched off in Settings → AI control → Call AI." : !c.write ? "Needs the Read and Update workspace permissions. Connect it again to allow them." : null;
+    return {
+      key, provider: c.provider, name: t.display_name || label, product, client_id: c.client, enabled,
+      state: reason ? "blocked" as const : routine || event ? "ready" as const : checked ? "self" as const : "setup" as const, reason,
+      method: routine ? "routine" as const : event ? "event" as const : t.bell_hash ? "bell" as const : null, has_setup: routine || event || !!t.bell_hash,
+      last_check_at: t.last_check_at || null, last_success_at: t.last_success_at || null, last_error: t.last_error || null, last_error_at: t.last_error_at || null,
+    };
+  });
+}
+async function wake(sb: SupabaseClient, ai: AiOption, data: { request_id: string | null; prompt_code: string | null; test?: boolean }): Promise<WakeResult> {
+  let out: WakeResult;
+  if (ai.method === "routine") {
+    const { data: t } = await sb.from(WAKE).select("fire_url,fire_token").eq("ai_key", ai.key).maybeSingle();
+    out = await wakeClaude((t as any)?.fire_url || "", (t as any)?.fire_token || "", data.test
+      ? "Test call from Studio OS. Call get_fix_request once. If there is no open request, stop without writing anything."
+      : `Studio OS has called you. Call get_fix_request with request_id ${data.request_id} (prompt ${data.prompt_code}).`);
+  } else out = await wakeByEvent(sb, ai.key, data);
+  await sb.from(WAKE).upsert(out.ok ? { ai_key: ai.key, last_success_at: now(), last_error: null, last_error_at: null, updated_at: now() } : { ai_key: ai.key, last_error: (out as any).error, last_error_at: now(), updated_at: now() }, { onConflict: "ai_key" });
+  return out;
+}
+/** Call (or call again) for one request. Always leaves an honest state behind. */
+async function callFor(sb: SupabaseClient, id: string) {
+  const { data: r } = await sb.from(REQ).select("*,studio_prompts(code)").eq("id", id).maybeSingle();
+  if (!r) return;
+  const row = r as any, ai = (await listAis(sb)).find((x) => x.key === row.ai_key);
+  const { data: claimed } = await sb.from(REQ).update({ status: "called", called_at: now(), arrived_at: null, checking_at: null, writing_at: null, call_attempts: row.call_attempts + 1, error: null, updated_at: now() })
+    .eq("id", id).eq("status", row.status).eq("call_attempts", row.call_attempts).eq("round", row.round).select("id");
+  if (!claimed?.length) return; // someone else just called, or it moved on
+  const fail = (error: string) => sb.from(REQ).update({ status: "failed", error, updated_at: now() }).eq("id", id).eq("status", "called").eq("round", row.round);
+  if (!ai) { await fail(`${row.ai_name} is not connected any more. Choose another AI.`); return; }
+  if (ai.state === "blocked") { await fail(ai.reason || "This AI cannot be called now."); return; }
+  if (ai.method === "bell") return; // it comes by itself
+  if (ai.state !== "ready") { await fail(`${row.ai_name} cannot be woken yet. Finish its set-up in Settings, or copy the request.`); return; }
+  const out = await wake(sb, ai, { request_id: id, prompt_code: row.studio_prompts?.code || null });
+  if (out.ok === false) await fail(out.error);
+}
+
+export function registerAiFixRoutes(app: Express) {
+  const run = (fn: (sb: SupabaseClient, req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    const who = await verifyOwnerJwt(extractBearerToken(req));
+    if (!who.ok) return res.status(401).json({ error: "Only the owner can do this. Sign in again." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: GONE });
+    try { await fn(sb, req, res); } catch (e) { logErrorSafe("ai-fix", e); if (!res.headersSent) res.status(500).json({ error: GONE }); }
+  };
+  const one = async (sb: SupabaseClient, id: string) => (await sb.from(REQ).select("*").eq("id", id).maybeSingle()).data as any;
+  const BASE = "/api/studio-os/ai-fix";
+
+  app.get(BASE + "/ais", run(async (sb, _req, res) => res.json({ ais: await listAis(sb), task: TASK_TEXT })));
+
+  app.post(BASE + "/call", run(async (sb, req, res) => {
+    const issues = (Array.isArray(req.body?.issues) ? req.body.issues : []).map((x: unknown) => str(x, 60)).filter(Boolean).slice(0, 8);
+    const comment = str(req.body?.comment, 6000), copy = req.body?.copy === true;
+    if (!comment && !issues.length) return res.status(400).json({ error: "Write what you want fixed, or pick an issue." });
+    const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
+    if (!ai) return res.status(400).json({ error: "Choose a connected AI." });
+    if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
+    if (ai.state === "setup" && ai.method !== "bell" && !copy) return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
+    const { data: id, error } = await sb.rpc("studio_ai_fix_create", { p_prompt: str(req.body?.prompt_id, 40), p_key: ai.key, p_client: ai.client_id, p_provider: ai.provider, p_name: ai.name, p_issues: issues, p_body: comment });
+    if (error) return res.status(error.code === "23505" ? 409 : 400).json({ error: error.code === "23505" ? "This prompt already has an open request." : "That prompt is not available. Refresh and try again." });
+    if (copy) return res.json({ request: await one(sb, id), text: `${TASK_TEXT}\n\nRequest id: ${id}` });
+    await callFor(sb, id);
+    return res.json({ request: await one(sb, id) });
+  }));
+
+  app.post(BASE + "/:id/:action", run(async (sb, req, res) => {
+    const { id, action } = req.params as Record<string, string>;
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: "Unknown request." });
+    const r = await one(sb, id);
+    if (!r) return res.status(404).json({ error: "Unknown request." });
+    const round = Number(req.body?.round), body = str(req.body?.comment, 6000);
+    if (action === "accept") {
+      const { data, error } = await sb.rpc("studio_ai_fix_accept", { p_request: id, p_round: round, p_hash: str(req.body?.hash, 64) });
+      if (error) { logErrorSafe("ai-fix accept", error); return res.status(500).json({ error: "The fix was not applied. Try again." }); }
+      const out = data as any;
+      if (out.reason === "changed") return res.status(409).json({ error: "This prompt changed since the suggestion.", changed: true, hash: out.hash });
+      if (!out.ok) return res.status(409).json({ error: "This suggestion is not open any more. The panel shows the latest state." });
+      return res.json({ request: await one(sb, id), revision: out.revision });
+    }
+    if (["redirect", "answer", "refuse", "cancel"].includes(action)) {
+      if ((action === "redirect" || action === "answer") && !body) return res.status(400).json({ error: "Write a comment first." });
+      const here = r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < STILL_HERE;
+      const { data: ok, error } = await sb.rpc("studio_ai_fix_decide", { p_request: id, p_action: action, p_round: round || r.round, p_body: body });
+      if (error) { logErrorSafe("ai-fix decide", error); return res.status(500).json({ error: "That was not saved. Try again." }); }
+      if (!ok) return res.status(409).json({ error: "The request moved on meanwhile. The panel shows the latest state." });
+      // Still connected: it gets the comment from wait_for_decision. Otherwise call it again.
+      if ((action === "redirect" || action === "answer") && !here) await callFor(sb, id);
+      return res.json({ request: await one(sb, id) });
+    }
+    if (action === "compare") { // the prompt as it is now, with the fingerprint Accept needs
+      const { data: p } = await sb.from("studio_prompts").select("prompt,negative").eq("id", r.prompt_id).is("archived_at", null).maybeSingle();
+      if (!p) return res.status(404).json({ error: "The prompt is not available any more." });
+      return res.json({ prompt: (p as any).prompt, negative: (p as any).negative, hash: textHash((p as any).prompt, (p as any).negative) });
+    }
+    if (action === "again") {
+      if (!["queued", "called", "failed", "redirected", "reading"].includes(r.status)) return res.status(409).json({ error: "This request does not need another call." });
+      if (r.status === "reading" && r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < 5 * 60_000) return res.status(409).json({ error: `${r.ai_name} already arrived and is working on it.` });
+      await callFor(sb, id);
+      return res.json({ request: await one(sb, id) });
+    }
+    return res.status(404).json({ error: "Unknown action." });
+  }));
+
+  // ---- Settings: how each AI is woken ----
+  app.put(BASE + "/wake", run(async (sb, req, res) => {
+    const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
+    if (!ai) return res.status(404).json({ error: "This AI is not connected." });
+    const patch: Record<string, unknown> = {};
+    let bell: string | undefined;
+    if (typeof req.body?.name === "string") patch.display_name = str(req.body.name, 40) || null;
+    if (typeof req.body?.enabled === "boolean") patch.enabled = req.body.enabled;
+    if (req.body?.fire_url !== undefined || req.body?.fire_token !== undefined) {
+      const url = str(req.body.fire_url, 300), token = str(req.body.fire_token, 500);
+      if (ai.key !== "claude") return res.status(400).json({ error: "Only Claude uses a Fire URL." });
+      if (!CLAUDE_FIRE_URL.test(url)) return res.status(400).json({ error: "That is not Claude's Fire URL. It starts with https://api.anthropic.com/v1/claude_code/routines/trig_ and ends with /fire." });
+      if (!CLAUDE_FIRE_TOKEN.test(token)) return res.status(400).json({ error: "That is not a Claude token. It starts with sk-ant-." });
+      Object.assign(patch, { fire_url: url, fire_token: token, last_error: null, last_error_at: null });
+    }
+    if (req.body?.new_bell === true) { const b = newBell(); patch.bell_hash = b.hash; bell = `${mcpAccessOrigin()}/api/ai-bell/${b.token}`; }
+    if (req.body?.remove === true) Object.assign(patch, { fire_url: null, fire_token: null, bell_hash: null });
+    if (!Object.keys(patch).length) return res.status(400).json({ error: "Nothing to save." });
+    const { error } = await sb.from(WAKE).upsert({ ai_key: ai.key, ...patch, updated_at: now() }, { onConflict: "ai_key" });
+    if (error) return res.status(503).json({ error: GONE });
+    return res.json({ ais: await listAis(sb), ...(bell ? { bell } : {}) }); // the bell address is shown this once
+  }));
+  app.post(BASE + "/wake-test", run(async (sb, req, res) => {
+    const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
+    if (!ai) return res.status(404).json({ error: "This AI is not connected." });
+    if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
+    if (ai.method === "bell") return res.json({ ok: true, woken: false, message: ai.last_check_at ? "This AI comes by itself; see when it last looked." : "This AI has not looked at its address yet." });
+    if (ai.state !== "ready") return res.status(400).json({ error: "Finish the set-up first." });
+    const out = await wake(sb, ai, { request_id: null, prompt_code: null, test: true });
+    return out.ok === false ? res.status(502).json({ error: out.error }) : res.json({ ok: true, woken: true, message: `${ai.product} took the call. Waiting for it to arrive…` });
+  }));
+
+  app.get("/api/ai-bell/:token", async (req, res) => {
+    res.set("Cache-Control", "no-store").type("text/plain");
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).send("");
+    const n = await ringBell(sb, String(req.params.token || "")).catch(() => null);
+    return n === null ? res.status(404).send("") : res.send(String(n));
+  });
+}

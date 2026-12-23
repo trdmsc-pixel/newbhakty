@@ -27,6 +27,7 @@ import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
 import { MCP_CONTROL_TOOLS, assertAiAllowed, callMcpControl } from "./mcpControl.js";
 import { withActivity } from "./aiActivity.js";
+import { MCP_FIX_TOOLS, aiKeyOf, assertNoOpenFix, callFixTool, isFixTool } from "./aiFix/tools.js";
 import { normalizeDeckPrefs } from "../../src/studio-os/workspacePrefs.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
 
@@ -754,6 +755,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
         patch.settings = { ...((cur as any)?.settings || {}), ...set };
       }
       if (!Object.keys(patch).length) throw new Error("Nothing to update");
+      if (patch.prompt || patch.negative) await assertNoOpenFix(sb, String(a.prompt_code || ""));
       // A text change from an AI client is that client's revision (versioned by the database trigger).
       if (patch.prompt || patch.negative) Object.assign(patch, { revised_at: new Date().toISOString(), revised_by: reviser, revision_note: `Updated by ${actorName}` });
       const { data, error } = await sb.from("studio_prompts").update(patch).eq("code", String(a.prompt_code || "").toUpperCase()).is("archived_at", null).select("code, status").maybeSingle();
@@ -832,7 +834,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       if (a.project_code) { const p = byCode(a.project_code); if (!p) throw new Error(`No project ${a.project_code}`); q = q.eq("project_id", p.id); }
       const { data, error } = await q;
       if (error) throw new Error(error.message);
-      return (data || []).filter((r: any) => r.revision_request?.status === "open").map((r: any) => ({
+      return (data || []).filter((r: any) => r.revision_request?.status === "open" && !r.revision_request.fix_request).map((r: any) => ({
         prompt_code: r.code, title: r.title, kind: r.kind, project: ctx.projects.find((x) => x.id === r.project_id)?.code, revision: r.revision,
         feedback: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at,
       }));
@@ -871,7 +873,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       return {
         script,
         prompt: { code: r.code, title: r.title, kind: r.kind, tool: r.tool, status: r.status, text: r.prompt, negative: r.negative, settings: r.settings, references: r.references, attach: (r as any).ref_needs || [], tags: r.tags, revision: r.revision, last_revised_by: r.revised_by },
-        feedback: r.revision_request?.status === "open" ? { what_is_wrong: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at } : null,
+        feedback: r.revision_request?.status === "open" && !r.revision_request.fix_request ? { what_is_wrong: r.revision_request.feedback, issues: r.revision_request.issues || [], asked_at: r.revision_request.at } : null,
         results: (r.results || []).slice(-6).map((x: any) => ({ url: x.url, kind: x.kind, note: x.note, rating: x.rating, rejected: x.rejected })),
         versions: (versions || []).map((v: any) => ({ version: v.version, by: v.source, note: v.note, feedback: v.feedback, text: v.prompt, negative: v.negative, at: v.created_at })),
         project: pr ? { code: pr.code, title: pr.title, type: pr.type, client: client?.name || null, client_notes: (cl as any)?.notes || null } : null,
@@ -884,6 +886,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       const code = String(a.prompt_code || "").toUpperCase();
       const text = typeof a.prompt === "string" ? a.prompt.trim() : "";
       if (!text) throw new Error("prompt is required");
+      await assertNoOpenFix(sb, code);
       const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : `Revised by ${shownName}`;
       const { data: cur } = await sb.from("studio_prompts").select("id, project_id, settings, revision_request, prompt, negative").eq("code", code).is("archived_at", null).maybeSingle();
       if (!cur) throw new Error(`No prompt ${code}`);
@@ -1015,6 +1018,10 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   quote_prompt_generation: "workspace.read",
   generate_prompt: "workspace.write",
   studio_ui: "workspace.write",
+  get_fix_request: "workspace.read",
+  wait_for_decision: "workspace.read",
+  propose_prompt_fix: "workspace.write",
+  ask_owner: "workspace.write",
   money_list_accounts: "finance.read",
   money_list_receipts: "finance.read",
   money_list_open_invoices: "finance.read",
@@ -1051,20 +1058,21 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
 });
 export function scopedMcpTools(scopes: readonly string[]) {
   const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
     const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
       ...t,
-      annotations: { ...t.annotations, readOnlyHint: scope.endsWith(".read"), destructiveHint: !scope.endsWith(".read") },
+      annotations: { ...t.annotations, readOnlyHint: scope.endsWith(".read"), destructiveHint: !scope.endsWith(".read") && !isFixTool(t.name) },
       securitySchemes,
       _meta: { securitySchemes },
     };
   });
 }
+const fixTool = (sb: SupabaseClient, name: string, args: any, aiKey: string) => callFixTool(sb, name, args, { aiKey }, (prompt_code) => callTool(sb, "get_prompt_context", { prompt_code }));
 export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string }) {
   const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
-  return withActivity(sb, label, name, args, async () => { await assertAiAllowed(sb, label, name, args); return runScopedMcpTool(sb, name, args, label, grant); });
+  return withActivity(sb, label, name, args, async () => { await assertAiAllowed(sb, label, name, args); return isFixTool(name) ? fixTool(sb, name, args, aiKeyOf(provider, grant?.clientId)) : runScopedMcpTool(sb, name, args, label, grant); });
 }
 async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, label: string, grant?: { clientId: string; grantId: string }) {
   if (name === "update_project" && (args.stage_status === "waiting_on_client" || args.complete_earlier_stages === true)) {
@@ -1082,7 +1090,7 @@ async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, lab
 }
 
 const INSTRUCTIONS =
-  "Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
+  "When the owner calls you to fix a prompt, call get_fix_request first and follow the task it returns; while such a request is open, prompt text changes only through propose_prompt_fix and the owner's approval. Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
 
 /** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
 async function probeMcp(url: string) {
@@ -1149,12 +1157,12 @@ export function registerClaudeMcpRoutes(app: Express) {
         case "ping":
           return reply({});
         case "tools/list":
-          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS] });
+          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS] });
         case "tools/call": {
           const name = String(msg.params?.name || "");
-          if (![...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS].some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
+          if (![...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS].some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
           try {
-            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => (await assertAiAllowed(sb, "Claude", name, msg.params?.arguments || {}), isMoneyTool(name)) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : MCP_CONTROL_TOOLS.some((t) => t.name === name) ? callMcpControl(sb, name, msg.params?.arguments || {}, "Claude") : callTool(sb, name, msg.params?.arguments || {}));
+            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => (await assertAiAllowed(sb, "Claude", name, msg.params?.arguments || {}), isMoneyTool(name)) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : isFixTool(name) ? fixTool(sb, name, msg.params?.arguments || {}, "claude") : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : MCP_CONTROL_TOOLS.some((t) => t.name === name) ? callMcpControl(sb, name, msg.params?.arguments || {}, "Claude") : callTool(sb, name, msg.params?.arguments || {}));
             if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
             return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
           } catch (err: any) {

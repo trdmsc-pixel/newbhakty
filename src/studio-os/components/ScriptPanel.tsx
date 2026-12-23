@@ -12,10 +12,12 @@ import { autoMatch, coverLabel, isShotPrompt, coverage, linesFromItems, parseScr
 import { EASE } from "../motion";
 import { useWorkspaceDrawer } from "./useWorkspaceDrawer";
 
+export interface PageText { page: number; text: string }
 export interface ScriptRow {
   id: string; project_id: string; episode: number | null; version: number; title: string | null; file_name: string | null; file_path: string | null;
   pages: number | null; profile: string; status: "pending" | "ready"; beats: (ScriptBeat & { changed?: boolean })[];
   cast_list: { name: string; traits: string[]; beats: string[] }[]; notes: { beat: string; text: string }[]; source: string; created_at: string;
+  page_text?: PageText[] | null;
   meta?: { subtitle?: string; revised?: string };
 }
 export interface ScriptPromptLink { id: string; code: string; title: string; script_beat?: string | null; script_version?: number | null; status: string; kind?: string; tags?: string[]; prompt?: string }
@@ -95,7 +97,16 @@ async function readPdf(data: ArrayBuffer) {
     const tc = await (await doc.getPage(i)).getTextContent();
     pages.push({ page: i, lines: linesFromItems(tc.items as any) });
   }
-  return { parsed: parseScript(pages), pages: doc.numPages };
+  return { parsed: parseScript(pages), pages: doc.numPages, pageText: pages.map((p) => ({ page: p.page, text: p.lines.map((l) => l.text).join("\n").slice(0, 20_000) })) };
+}
+/** Scripts uploaded before page text was kept: read it once from the PDF, so an AI can check against the original words. */
+export async function ensurePageText(script: ScriptRow): Promise<PageText[] | null> {
+  if (script.page_text || !script.file_path || !supabase) return script.page_text || null;
+  const { data, error } = await supabase.storage.from(BUCKET).download(script.file_path.slice(PREFIX.length));
+  if (error || !data) return null;
+  const { pageText } = await readPdf(await data.arrayBuffer());
+  await supabase.from("studio_scripts").update({ page_text: pageText }).eq("id", script.id).is("page_text", null);
+  return pageText;
 }
 
 /* ---------- upload ---------- */
@@ -103,7 +114,7 @@ export async function uploadScript(file: File, projectId: string, episode: numbe
   if (!supabase) throw new Error("Not connected");
   if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) throw new Error("Please choose a PDF");
   const buf = await file.arrayBuffer();
-  const { parsed, pages } = await readPdf(buf);
+  const { parsed, pages, pageText } = await readPdf(buf);
   const path = `${projectId}/${episode || 0}/${crypto.randomUUID()}.pdf`;
   const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: "application/pdf", upsert: false });
   if (up.error) throw new Error(up.error.message);
@@ -112,7 +123,7 @@ export async function uploadScript(file: File, projectId: string, episode: numbe
   const { data, error } = await supabase.from("studio_scripts").insert({
     project_id: projectId, episode, version: (prev?.version || 0) + 1,
     title: [parsed.title, parsed.subtitle].filter(Boolean).join(" — ") || file.name, file_name: file.name, file_path: PREFIX + path, pages,
-    profile: parsed.profile, status: "ready", beats, cast_list: parsed.cast, notes: parsed.notes, source: "upload",
+    profile: parsed.profile, status: "ready", page_text: pageText, beats, cast_list: parsed.cast, notes: parsed.notes, source: "upload",
   }).select("*").single();
   if (error) throw new Error(error.message);
   return { ...(data as ScriptRow), meta: { subtitle: parsed.subtitle, revised: parsed.revised } };
@@ -207,8 +218,9 @@ export const ScriptPanel: React.FC<{
   onGoToPrompt: (id: string) => void;
   onLink?: (links: Record<string, string>) => void;
   focusBeat?: string | null;
+  focusPage?: { page: number; at: number } | null;
   toast?: (m: string, kind?: "success" | "error") => void;
-}> = ({ open, onClose, projectId, projectCode, episode, series, script, loading, onChanged, prompts, beatFilter, onBeatFilter, onGoToPrompt, onLink, focusBeat, toast }) => {
+}> = ({ open, onClose, projectId, projectCode, episode, series, script, loading, onChanged, prompts, beatFilter, onBeatFilter, onGoToPrompt, onLink, focusBeat, focusPage, toast }) => {
   const reduce = useReducedMotion();
   const [tab, setTab] = useState<"beats" | "pdf" | "cast">("beats");
   const [jump, setJump] = useState<number | null>(null);
@@ -251,6 +263,9 @@ export const ScriptPanel: React.FC<{
     setTimeout(() => listRef.current?.querySelector(`[data-beat="${focusBeat}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }), 120);
   }, [focusBeat, open, tab, reduce]);
 
+  // Opened from a finding: show the original page, or the beat.
+  useEffect(() => { if (open && focusPage) { setJump(null); setTab("pdf"); const t = setTimeout(() => setJump(focusPage.page), 60); return () => clearTimeout(t); } }, [open, focusPage]);
+  useEffect(() => { if (open && focusBeat) setTab("beats"); }, [open, focusBeat]);
   const upload = async (file?: File | null) => {
     if (!file) return;
     if (script && !(await askConfirm({ title: `Replace with a new version?`, message: `${file.name} becomes v${script.version + 1}. v${script.version} is kept, and prompts on beats that changed get a "Script changed" badge.`, confirmLabel: "Upload new version", icon: "info", tone: "primary" }))) return;
