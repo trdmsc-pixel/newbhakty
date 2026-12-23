@@ -136,7 +136,7 @@ export const AiPresence: React.FC = () => {
                 <span className="relative w-2 h-2 rounded-full" style={{ background: pillTone!.ring }} />
               </span>
             ) : justDone ? (justDone.status === "failed" ? <X className="w-3.5 h-3.5 shrink-0" /> : <Check className="w-3.5 h-3.5 shrink-0" />) : <Activity className="w-4 h-4 shrink-0" />}
-            <span className={`${pillTone ? "hidden md:inline" : "hidden lg:inline"} truncate`}>{label}</span>
+            <span className={`${pillTone ? "sos-top-ai hidden md:inline" : "sos-top-label hidden lg:inline"} truncate`}>{label}</span>
             {pillTone && <span className="md:hidden">{(lead ? tone(lead.client) : pillTone).label}</span>}
           </motion.span>
         </AnimatePresence>

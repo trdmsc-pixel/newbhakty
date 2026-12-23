@@ -14,7 +14,7 @@ import { AnimatePresence, motion, useDragControls, useReducedMotion } from "moti
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
-  ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, Wand2, X,
+  ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, FolderOpen, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
   Infinity as InfinityIcon, Lock as LockIcon, Moon, ScrollText, Plug, Send, Layers, Trash2,
 } from "lucide-react";
@@ -896,7 +896,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [claudeOpen]);
-  const openFixes = allForProject.filter((x) => x.revision_request?.status === "open").length;
   const IconAct: React.FC<{ label: string; onClick: () => void; badge?: number; tone?: "primary"; children: React.ReactNode; className?: string }> = ({ label, onClick, badge, tone, children, className = "" }) => (
     <button type="button" onClick={onClick} aria-label={label} title={label}
       className={`relative w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-[13px] grid place-items-center transition-transform active:scale-90 ${className}`}
@@ -907,11 +906,11 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   );
   const drawerAct = (drawer: "script" | "claude") => {
     const script = drawer === "script";
-    const label = script ? (scriptEp ? `Script · Ep ${scriptEp}` : "Script") : "Claude";
-    const badge = script ? (sc.script ? scriptMissing : 0) : openFixes;
+    const label = script ? (scriptEp ? `Script · Ep ${scriptEp}` : "Script") : "Project";
+    const badge = script && sc.script ? scriptMissing : 0;
     return (
       <button type="button" className="sos-ws-drawer-action" onClick={script ? openScript : openClaude} aria-expanded={script ? scriptOpen : claudeOpen} aria-controls={script ? "sos-ws-script-panel" : "sos-ws-claude-panel"} aria-label={label} title={label}>
-        {script ? <ScrollText className="w-4 h-4" /> : <Wand2 className="w-4 h-4" />}
+        {script ? <ScrollText className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
         <span className="sos-ws-drawer-label">{label}</span>
         {!!badge && <span className="sos-ws-drawer-badge" aria-hidden="true">{badge}</span>}
       </button>
@@ -1277,13 +1276,13 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             <div className="sos-ws-drawer-backdrop absolute inset-0" aria-hidden="true" onClick={() => setClaudeOpen(false)} />
             <motion.aside initial={false} animate={{ x: claudeOpen ? 0 : "100%" }} transition={{ type: "spring", stiffness: 380, damping: 38 }}
               drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 0.5 }} onDragEnd={(_, i) => { if (i.offset.x > 100 || i.velocity.x > 600) setClaudeOpen(false); }}
-              className="sos-ws-drawer absolute top-0 right-0 bottom-0 sos-ws-claude-drawer flex flex-col" id="sos-ws-claude-panel" aria-label="Project and Claude" role="dialog" aria-modal="true" tabIndex={-1} {...claudeDrawer}
+              className="sos-ws-drawer absolute top-0 right-0 bottom-0 sos-ws-claude-drawer flex flex-col" id="sos-ws-claude-panel" aria-label="Project details" role="dialog" aria-modal="true" tabIndex={-1} {...claudeDrawer}
               style={{ background: "var(--sos-canvas, var(--sos-surface))", borderLeft: "1px solid var(--sos-border)", boxShadow: "-24px 0 60px -30px rgba(16,24,40,.45)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
               <div className="sos-ws-claude-edge px-4 py-3 flex items-center gap-2 border-b" style={{ borderColor: "var(--sos-border)" }}>
-                <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }}><Wand2 className="w-[18px] h-[18px]" /></span>
+                <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }}><FolderOpen className="w-[18px] h-[18px]" /></span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--sos-text-3)" }}>{current.code} · Claude</p>
-                  <p className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>Fix or write prompts</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--sos-text-3)" }}>{current.code}</p>
+                  <p className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>Project details</p>
                 </div>
                 <button type="button" onClick={() => setClaudeOpen(false)} data-workspace-drawer-close className="w-8 h-8 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>
               </div>

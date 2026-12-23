@@ -618,18 +618,20 @@ const StudioOSShell: React.FC<{
                   title="Studio Copilot · ⌘/Ctrl+J"
                 >
                   <span aria-hidden>✨</span>
-                  <span className="hidden md:inline">Studio Copilot</span>
-                  <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>⌘J</kbd>
+                  <span className="sos-top-label hidden md:inline">Studio Copilot</span>
+                  <kbd className="sos-top-label hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>⌘J</kbd>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => setQuickAddOpen(true)}
+                aria-label="New task"
+                title="New task · N"
                 className="hidden md:inline-flex sos-pill-btn items-center gap-1.5 px-4 h-9 text-[13px] font-semibold text-white"
                 style={{ background: "var(--sos-primary-fill)" }}
               >
-                <Plus className="w-4 h-4" /> New Task
+                <Plus className="w-4 h-4" /> <span className="sos-top-label-task">New Task</span>
               </button>
 
               <StudioBell />

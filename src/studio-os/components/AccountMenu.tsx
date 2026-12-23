@@ -31,10 +31,10 @@ export const AccountMenu: React.FC<{
   const item = "sos-account-item w-full flex items-center gap-2.5 px-3 h-10 rounded-[12px] text-[13px] font-medium text-left";
   return (
     <div ref={wrap} className="relative hidden sm:block">
-      <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={email || name}
+      <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Account: ${name}`} title={email || name}
         className="sos-account-chip flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-full border" style={{ borderColor: "var(--sos-border)" }}>
         <span className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center" style={{ background: color || "var(--sos-primary-fill)" }}>{initials}</span>
-        <span className="leading-tight text-left">
+        <span className="sos-top-label leading-tight text-left whitespace-nowrap">
           <span className="block text-[12px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{name}</span>
           <span className="block text-[10px]" style={{ color: "var(--sos-text-3)" }}>{role}</span>
         </span>

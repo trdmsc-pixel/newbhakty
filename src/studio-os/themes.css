@@ -635,3 +635,16 @@
 .studio-os-root:not(.studio-os-dark):not([data-sos-theme="signal"]) .sos-workspace-wide [data-ws-count] {
   opacity: 1;
 }
+
+/* ---------- Top bar follows its own width, not the screen's: with the sidebar open on a tablet the bar is
+   narrow even though the screen is not. Labels fold to icons before anything can wrap or clip. ---------- */
+.studio-os-root .sos-topbar { container: sos-topbar / inline-size; }
+.sos-topbar :is(.sos-pill-btn, .sos-account-chip) { white-space: nowrap; flex-shrink: 0; }
+@container sos-topbar (min-width: 640px) and (max-width: 920px) {
+  .studio-os-root .sos-topbar .sos-top-label { display: none; }
+  .studio-os-root .sos-topbar .sos-top-ai { max-width: 120px; }
+}
+@container sos-topbar (max-width: 639.98px) {
+  .studio-os-root .sos-topbar :is(.sos-top-label, .sos-top-label-task) { display: none; }
+  .studio-os-root .sos-topbar .sos-top-ai { max-width: 72px; }
+}
