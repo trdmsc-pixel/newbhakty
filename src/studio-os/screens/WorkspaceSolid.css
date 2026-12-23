@@ -79,7 +79,7 @@
 [data-sos-surfaces="solid"] .sos-workspace-wide .deck-tab[aria-selected="false"] { background: var(--sos-surface-2) !important; }
 
 /* inside the prompt card: quiet neutral wells */
-[data-sos-surfaces="solid"] .sos-workspace-wide :is(.sos-ws-spec, .sos-ws-prompt-title, .sos-ws-versions, .sos-ws-ref-preview) { box-shadow: none !important; }
+[data-sos-surfaces="solid"] .sos-workspace-wide :is(.sos-run-bar, .sos-ws-prompt-title, .sos-ws-versions, .sos-ws-ref-preview) { box-shadow: none !important; }
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage-media { box-shadow: 0 0 0 1px var(--ws-edge), var(--ws-shadow) !important; }
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage { box-shadow: none !important; }
 /* Below or beside the picture (not over it) the small tools follow the page: solid, readable in light and dark. */
@@ -107,7 +107,6 @@
 .sos-workspace-wide .sos-ws-prompt-meta:empty { display: none !important; }
 @media (min-width: 768px) {
   .sos-workspace-wide .sos-ws-prompt-card:has(.sos-ws-stage-wrap) .sos-ws-prompt-meta, .sos-workspace-wide article:has(.sos-ws-stage-wrap) .sos-ws-prompt-meta { justify-content: flex-start !important; margin: 0 0 8px !important; }
-  .sos-workspace-wide article:has(.sos-ws-stage-wrap) .sos-ws-prompt-meta > .sos-ws-spec { flex: 0 1 auto; height: 32px; }
 }
 /* Liquid Glass paints the last drawer button like a main action; in Solid it is a plain key. */
 .studio-os-root[data-sos-theme="liquid"][data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-drawer-action:last-child { background: transparent !important; color: var(--sos-text-1) !important; box-shadow: none !important; border-color: transparent !important; }
@@ -115,8 +114,6 @@
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-top { padding-bottom: 12px; }
 @container ws-stage (max-width: 760px) { [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-top { padding-bottom: 12px; } }
 /* Same for the phone / tablet strip ("+4" tags and add media). */
-.sos-workspace-wide .sos-ws-phone-spec-bar { width: fit-content; max-width: 100%; }
-.sos-workspace-wide .sos-ws-phone-spec-scroll { flex: 0 1 auto; }
 /* Wide stage: chips and title sit over the picture and the card clips it, so the outline belongs to the card. */
 @container ws-stage (min-width: 760.02px) {
   [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage:not([data-fit="stacked"]) { box-shadow: 0 0 0 1px var(--ws-edge), var(--ws-shadow) !important; }

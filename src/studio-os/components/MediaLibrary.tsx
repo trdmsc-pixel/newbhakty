@@ -314,16 +314,27 @@ export const PromptTitleText: React.FC<{ text: string }> = ({ text }) => {
   return <>{eyebrow && <span className="sos-ws-title-eyebrow">{eyebrow}</span>}<span className="sos-ws-title-main">{main.replace(/([_/])/g, "$1\u200b")}</span></>;
 };
 
+/** The title, renamed where it is: press it, type, and it saves when you leave the field. */
+export const EditableTitle: React.FC<{ text: string; onRename?: (t: string) => void }> = ({ text, onRename }) => {
+  const [v, setV] = useState<string | null>(null);
+  const drop = React.useRef(false);
+  if (!onRename) return <PromptTitleText text={text} />;
+  if (v == null) return <button type="button" className="sos-title-edit" title="Rename" aria-label={`${text}. Rename`} onClick={(e) => { e.stopPropagation(); drop.current = false; setV(text); }}><PromptTitleText text={text} /></button>;
+  return <input className="sos-title-input" autoFocus value={v} maxLength={300} aria-label="Title" data-no-swipe onClick={(e) => e.stopPropagation()} onChange={(e) => setV(e.target.value)}
+    onBlur={() => { const t = v.trim(); setV(null); if (!drop.current && t && t !== text) onRename(t); }}
+    onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === "Escape") { drop.current = true; e.currentTarget.blur(); } }} />;
+};
+
 /** A title that fits: smaller as it grows, at most two lines, breaking cleanly at _ and / in long names. */
-const StageTitle: React.FC<{ title: React.ReactNode }> = ({ title }) => {
+const StageTitle: React.FC<{ title: React.ReactNode; onRename?: (t: string) => void }> = ({ title, onRename }) => {
   if (typeof title !== "string") return <h3 className="sos-ws-stage-title">{title}</h3>;
   const n = splitPromptTitle(title).main.length;
   const size = n <= 30 ? "l" : n <= 56 ? "m" : "s";
-  return <h3 className="sos-ws-stage-title" data-size={size} title={title}><PromptTitleText text={title} /></h3>;
+  return <h3 className="sos-ws-stage-title" data-size={size} title={title}><EditableTitle text={title} onRename={onRename} /></h3>;
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
+export interface ResultStage { onRename?: (t: string) => void; top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
 
 // Probe only the displayed original; a compact proxy is not the source spec.
 const knownMeasurements = new Map<string, ResultSpec>();
@@ -509,7 +520,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
           )}
           </div>
           <div className="sos-ws-stage-foot">
-            <StageTitle title={stage.title} />
+            <StageTitle title={stage.title} onRename={stage.onRename} />
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
               {stage.meta && <span className="sos-ws-stage-meta" aria-live="polite">{typeof stage.meta === "function" ? stage.meta(it, last, n, measured) : stage.meta}</span>}
               {stage.onApprove && <button type="button" className="sos-ws-stage-approve" title={n > 1 ? `Result ${last + 1} of ${n}` : undefined} onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{stage.approveLabel || "Approve to Hub"}{n > 1 && <span className="sr-only">, result {last + 1}</span>}</button>}

@@ -14,6 +14,7 @@ import { ActivePill, EASE } from "../motion";
 import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, mediaName, type LibItem } from "./MediaLibrary";
 import { studioVideoPreview } from "./studioVideoPreview";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, reorderRefs, remapMentions, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
+import { fitRun } from "../prompts/runSettings";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
 import { readStoredUidSync, useAuthUid } from "../prompts/workspaceRestore";
@@ -752,12 +753,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
   }, [model.id, v.aspect]); // eslint-disable-line react-hooks/exhaustive-deps
   const per = isImg ? "/image" : "/s";
 
-  const fit = (m: Spec, x: ComposerValue): Partial<ComposerValue> => ({
-    model: m.id,
-    resolution: m.resolutions ? (m.resolutions.includes(x.resolution) ? x.resolution : m.resolutions[Math.min(1, m.resolutions.length - 1)]) : x.kind === "image" ? "" : x.resolution || "720p",
-    aspect: m.aspects && !m.aspects.includes(x.aspect) && !m.aspectsUnverified?.includes(x.aspect) ? (m.aspects.includes("16:9") ? "16:9" : m.aspects[0]) : x.aspect,
-    duration: m.duration ? `${Math.min(m.duration.max, Math.max(m.duration.min, parseInt(x.duration, 10) || 5))}s` : x.duration,
-  });
+  const fit = (m: Spec, x: ComposerValue): Partial<ComposerValue> => fitRun(m, x, x.kind);
   const pickServer = (id: string) => setV((x) => {
     const s = servers.find((y) => y.id === id);
     const list = modelsFor(s, rows, x.kind);

@@ -72,7 +72,7 @@ const btnByText = (root: HTMLElement, re: RegExp) =>
 function pickPart(found: HTMLElement, tool: string): { el: HTMLElement; scan?: boolean } {
   if (/^(generate_prompt|quote_prompt_generation)$/.test(tool)) { const b = btnByText(found, /\b(re)?generate\b/i); if (b) return { el: b }; }
   if (/patch_file_into_prompt|set_file_reference|remove_prompt_reference/.test(tool)) { const r = found.querySelector("[data-ai-refs]") as HTMLElement | null; if (r) return { el: r }; }
-  if (tool === "update_prompt") { const m = found.querySelector(".sos-ws-prompt-meta") as HTMLElement | null; if (m) return { el: m }; }
+  if (tool === "update_prompt") { const m = found.querySelector(".sos-run-bar") as HTMLElement | null; if (m) return { el: m }; }
   if (/^(revise_prompt|update_prompt)$/.test(tool) || READ_TOOL.test(tool)) {
     const t = found.querySelector("[data-ai-text]") as HTMLElement | null;
     if (t) return { el: t, scan: true };

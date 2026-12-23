@@ -13,10 +13,10 @@ html.sos-app body { overflow: visible; scroll-behavior: auto; }
    its scrollbar (and shifts). Layers hidden at this width don't count. */
 @media (any-pointer: coarse) {
   html.sos-app:has(.fixed.inset-0:not([hidden], .pointer-events-none, .md\:hidden, .md\:inset-auto)),
-  html.sos-app:has(:is([data-sos-lock], .sos-ai-panel, .sos-pop-panel, .sos-account-menu, .sos-theme-menu, .sos-select-menu, .sos-tselect-menu)) { overflow: hidden; }
+  html.sos-app:has(:is([data-sos-lock], .sos-ai-panel, .sos-pop-panel, .sos-account-menu, .sos-theme-menu, .sos-select-menu, .sos-tselect-menu, .sos-run-pop)) { overflow: hidden; }
   html.sos-app:has(.fixed.inset-0:not([hidden], .pointer-events-none, .md\:hidden, .md\:inset-auto)) :is(#sos-main-content, .sos-ws-center-pane) { overflow-y: hidden; }
 
-  html.sos-app:has(:is([data-sos-lock], .sos-ai-panel, .sos-pop-panel, .sos-account-menu, .sos-theme-menu, .sos-select-menu, .sos-tselect-menu)) :is(#sos-main-content, .sos-ws-center-pane) { overflow-y: hidden; }
+  html.sos-app:has(:is([data-sos-lock], .sos-ai-panel, .sos-pop-panel, .sos-account-menu, .sos-theme-menu, .sos-select-menu, .sos-tselect-menu, .sos-run-pop)) :is(#sos-main-content, .sos-ws-center-pane) { overflow-y: hidden; }
 
   /* Lists inside a layer stop at their own ends instead of handing the swipe to the page. */
   :is(.fixed.inset-0, .sos-pop-panel, [role="dialog"], [role="menu"], [role="listbox"]) :is(.overflow-y-auto, .overflow-auto),

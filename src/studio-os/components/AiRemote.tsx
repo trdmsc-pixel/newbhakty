@@ -135,7 +135,7 @@ async function run(c: Cmd): Promise<string> {
         setNative(sel, opt.value, "change");
         return `Set ${a.field} to ${opt.text.trim()}.`;
       }
-      throw new Error(`No dropdown called "${a.field}" on screen. Open the prompt editor first (click "Edit" within the prompt).`);
+      throw new Error(`No dropdown called "${a.field}" on screen. Open the prompt first (open_prompt); its engine, model, aspect, duration and resolution are on the card.`);
     }
     case "type": {
       const f = String(a.field || "").trim().toLowerCase();

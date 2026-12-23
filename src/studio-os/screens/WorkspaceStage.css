@@ -569,32 +569,32 @@
 .sos-tselect-native { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; opacity: 0; pointer-events: none; }
 
 /* ---------- the prompt editor, in the same stage look ---------- */
-.sos-workspace-wide [data-ai-editor] { padding: clamp(16px, 2.3vw, 28px) !important; box-shadow: inset 0 1px 0 var(--ws-hi), 0 0 90px -34px var(--ws-glow), var(--ws-shadow); }
-.sos-workspace-wide [data-ai-editor] > div:first-of-type h3 { font-size: 15px !important; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.sos-workspace-wide [data-ai-editor] :is(input:not([type="range"]):not([type="checkbox"]), textarea, .sos-tselect) {
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) { padding: clamp(16px, 2.3vw, 28px) !important; box-shadow: inset 0 1px 0 var(--ws-hi), 0 0 90px -34px var(--ws-glow), var(--ws-shadow); }
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) > div:first-of-type h3 { font-size: 15px !important; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) :is(input:not([type="range"]):not([type="checkbox"]), textarea, .sos-tselect) {
   border-radius: 14px !important;
   background: var(--ws-well) !important;
   border: 1px solid var(--ws-edge) !important;
   box-shadow: inset 0 1px 2px rgb(0 0 0 / .12);
   transition: border-color .18s ease, box-shadow .18s ease;
 }
-.sos-workspace-wide [data-ai-editor] :is(input, textarea, .sos-tselect):focus-visible,
-.sos-workspace-wide [data-ai-editor] .sos-tselect[aria-expanded="true"] {
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) :is(input, textarea, .sos-tselect):focus-visible,
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) .sos-tselect[aria-expanded="true"] {
   outline: none !important;
   border-color: color-mix(in srgb, var(--ws-alt) 60%, var(--sos-border)) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-alt) 20%, transparent), 0 0 18px -6px var(--ws-alt);
 }
-.sos-workspace-wide [data-ai-editor] input:not([type]), .sos-workspace-wide [data-ai-editor] input[type="text"] { font-weight: 600; }
-.sos-workspace-wide [data-ai-editor] textarea { line-height: 1.65; }
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) input:not([type]), .sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) input[type="text"] { font-weight: 600; }
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) textarea { line-height: 1.65; }
 /* primary actions (Save / Add prompt) become the glossy jelly */
-.sos-workspace-wide [data-ai-editor] .sos-glow-primary {
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) .sos-glow-primary {
   color: var(--sos-on-primary, #fff) !important;
   background: var(--ws-gloss), var(--sos-grad) !important;
   box-shadow: inset 0 2px 1px rgb(255 255 255 / .5), inset 0 -2px 5px rgb(0 0 0 / .18), 0 10px 26px -8px var(--ws-glow);
 }
 /* engine / option pills inside the editor share the glossy active pill */
-.sos-workspace-wide [data-ai-editor] button[aria-pressed="true"] > span:first-child:not(.relative) { background-image: var(--ws-gloss) !important; box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .45), 0 6px 18px -6px var(--ws-glow); }
-@media (max-width: 767px) { .sos-workspace-wide [data-ai-editor] { padding: 14px !important; } }
+.sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) button[aria-pressed="true"] > span:first-child:not(.relative) { background-image: var(--ws-gloss) !important; box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .45), 0 6px 18px -6px var(--ws-glow); }
+@media (max-width: 767px) { .sos-workspace-wide [data-ai-editor]:not([data-ai-editor="inline"]) { padding: 14px !important; } }
 
 /* ---------- media picker: add / swap references from your media ---------- */
 .sos-mpick { background: rgb(6 8 14 / .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
@@ -632,24 +632,8 @@
 .sos-mpick-tag { display: block; padding: 0 3px 2px; font-size: 10.5px; font-weight: 600; color: var(--sos-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) { .sos-mpick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-inline: 12px; } .sos-mpick-tools, .sos-mpick-head { padding-inline: 12px; } }
 
-/* ---------- spec pill: engine │ model │ aspect · length · size ---------- */
-.sos-ws-spec {
-  display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; overflow: hidden;
-  height: 30px; border-radius: 999px;
-  background: var(--ws-gloss, none), color-mix(in srgb, var(--sos-surface-2) 85%, transparent);
-  border: 1px solid var(--ws-edge, var(--sos-border));
-  box-shadow: inset 0 1px 0 var(--ws-hi, transparent), 0 6px 16px -10px rgb(0 0 0 / .35);
-}
-.sos-ws-spec-seg {
-  display: inline-flex; align-items: center; padding: 0 12px; min-width: 0;
-  font-size: 12px; font-weight: 650; color: var(--sos-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.sos-ws-spec-seg + .sos-ws-spec-seg { border-left: 1px solid color-mix(in srgb, var(--sos-border) 90%, transparent); }
-.sos-ws-spec-seg:last-child { color: var(--sos-text-2); font-variant-numeric: tabular-nums; }
-.sos-ws-spec-seg.is-engine { color: color-mix(in srgb, var(--ws-alt, var(--sos-primary)) 70%, var(--sos-text-1)); background: color-mix(in srgb, var(--ws-alt, var(--sos-primary)) 12%, transparent); }
 .sos-ws-tag.is-more { cursor: pointer; opacity: 1; color: var(--sos-text-2); }
 .sos-ws-tag.is-more:hover { color: var(--sos-text-1); }
-@media (max-width: 767px) { .sos-ws-spec { height: 28px; } .sos-ws-spec-seg { padding: 0 9px; font-size: 11.5px; } }
 
 /* ---------- drag to reorder references ---------- */
 .sos-ref-draggable { cursor: grab; }
@@ -658,10 +642,6 @@
 .sos-ref-draggable.is-drop-before { box-shadow: -4px 0 0 0 var(--sos-primary), 0 0 18px -4px var(--sos-glow, transparent); }
 .sos-ref-draggable.is-drop-after { box-shadow: 4px 0 0 0 var(--sos-primary), 0 0 18px -4px var(--sos-glow, transparent); }
 
-/* Spec bar spans the card: segments share the width, nothing floats with empty sides. */
-.sos-workspace-wide .sos-ws-prompt-meta > .sos-ws-spec { flex: 1 1 100%; height: 34px; }
-.sos-workspace-wide .sos-ws-prompt-meta > .sos-ws-spec .sos-ws-spec-seg { flex: 1 1 auto; justify-content: center; text-align: center; padding: 0 14px; font-size: 12.5px; }
-@media (max-width: 767px) { .sos-workspace-wide .sos-ws-prompt-meta > .sos-ws-spec { height: 30px; } .sos-workspace-wide .sos-ws-prompt-meta > .sos-ws-spec .sos-ws-spec-seg { padding: 0 8px; font-size: 11.5px; } }
 
 .studio-os-root .sos-refneeds-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sos-primary) 45%, transparent); }
 
@@ -677,11 +657,6 @@
   height: 22px; padding: 0 9px; align-items: center; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
   color: var(--sos-on-primary, #fff); background: var(--ws-gloss, none), var(--sos-grad); box-shadow: 0 6px 16px -6px var(--sos-glow, transparent);
 }
-/* Tags live inside the spec pill as their own section */
-.sos-ws-spec-seg.is-tags { gap: 4px; flex: 0 1 auto !important; overflow: hidden; }
-.sos-ws-spec-seg.is-tags .sos-ws-tag { height: 20px; }
-.sos-ws-spec.is-open { height: auto !important; flex-wrap: wrap; border-radius: 18px; }
-.sos-ws-spec.is-open .sos-ws-spec-seg.is-tags { flex-wrap: wrap; padding-block: 5px; }
 
 /* Generated chip: details shrink with the space (full text on hover / long-press) */
 .sos-ws-status { min-width: 0; max-width: 100%; }
@@ -885,51 +860,7 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
   }
 }
 
-/* Mobile spec pill: fit the whole row; keep the tag disclosure out of the text width. */
-.sos-ws-phone-spec { display: none; }
-@media (max-width: 767px) {
-  .sos-workspace-wide :is(.sos-ws-prompt-meta,.sos-ws-standalone-add-media) { display: none; }
-  .sos-workspace-wide .sos-ws-phone-spec { display: block; min-width: 0; margin-block: 5px 8px; }
-}
-@media (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
-  [data-ws-tablet] :is(.sos-ws-prompt-meta[data-combined-media],.sos-ws-standalone-add-media) { display: none; }
-  [data-ws-tablet] .sos-ws-phone-spec[data-combined-media] { display: block; min-width: 0; margin-block: 6px 9px; }
-}
-@media (max-width: 767px), (min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse) {
-  .sos-ws-phone-spec-bar {
-    display: flex; align-items: center; min-width: 0; gap: 3px; padding-inline: 6px 3px;
-    border: 1px solid var(--ws-edge, var(--sos-border)); border-radius: 999px;
-    background: color-mix(in srgb, var(--sos-surface-2) 85%, transparent);
-  }
-  .sos-ws-phone-spec-scroll { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .sos-ws-phone-spec-line {
-    display: flex; width: max-content; margin-inline: auto; align-items: center; min-height: 32px;
-    font-size: var(--phone-spec-size, 12px); font-weight: 650; font-variant-numeric: tabular-nums;
-    white-space: nowrap; color: var(--sos-text-1);
-  }
-  .sos-ws-phone-spec-line > span { flex: 0 0 auto; }
-  .sos-ws-phone-spec-line > span + span::before { content: "·"; margin-inline: .45em; color: var(--sos-text-3); }
-  .sos-ws-phone-spec-tags {
-    flex: 0 0 auto; display: grid; place-items: center; min-width: 44px; min-height: 44px;
-    border-radius: 999px; color: var(--sos-text-2); font-size: 11px; font-weight: 650;
-  }
-  .sos-ws-spec-add {
-    flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center;
-    color: var(--sos-primary); border-inline-start: 1px solid var(--ws-edge,var(--sos-border));
-    border-radius: 0 999px 999px 0;
-  }
-  .sos-ws-spec-add > span {
-    position: relative; display: grid; place-items: center; width: 28px; height: 28px;
-    border-radius: 50%; background: var(--sos-violet-soft);
-  }
-  .sos-ws-spec-add-plus { position: absolute; inset-inline-end: 0; inset-block-start: 1px; background: var(--sos-surface-2); border-radius: 50%; }
-  .sos-ws-phone-spec-empty { flex: 1; font-size: 12px; padding-inline: 10px; color: var(--sos-text-2); }
-  .sos-ws-phone-spec-tags[aria-expanded="true"] { background: var(--sos-violet-soft); }
-  .sos-ws-phone-spec-tag-list:not([hidden]) {
-    display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 5px 7px 0; font-size: 11px;
-    color: var(--sos-text-3); overflow-wrap: anywhere;
-  }
-}
+@media (max-width: 767px) { .sos-workspace-wide .sos-ws-standalone-add-media { display: none; } }
 
 /* ===== Video previews: posters, true aspect, contain + blurred fill, never black ===== */
 .sos-vposter { background: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--sos-accent-1, #6d5dfc) 26%, #10121a), transparent 70%), radial-gradient(100% 80% at 80% 90%, color-mix(in srgb, var(--sos-accent-3, #00d1b2) 22%, #10121a), transparent 70%), #12141c; }

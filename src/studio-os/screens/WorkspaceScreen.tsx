@@ -20,13 +20,15 @@ import {
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
-import { Btn, CopyTextButton, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
+import { RunSettings } from "../components/RunSettings";
+import { useRunQuote } from "../components/useRunQuote";
+import { Btn, CopyTextButton, MentionEditor, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
 import { creditsFor, higgsfieldPayload, modelById, nextKey, remapMentions, type PromptRef, type RefType } from "../prompts/models";
 import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
 import { ThemedSelect } from "../components/ThemedSelect";
-import { MediaPicker, mediaName, MediaTab, PromptTitleText, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { MediaPicker, mediaName, MediaTab, EditableTitle, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
@@ -138,6 +140,7 @@ const LIVE: StudioProject["status"][] = ["active", "on_hold", "quoted", "lead"];
 const JELLY = { type: "spring" as const, stiffness: 520, damping: 14, mass: 0.6 };
 const toComposer = (p: PromptRow): ComposerValue => ({ title: p.title, kind: p.kind, tool: p.tool, prompt: p.prompt, negative: p.negative || "", model: p.settings?.model || "any", aspect: p.settings?.aspect || "16:9", duration: p.settings?.duration || "5s", resolution: p.settings?.resolution || "720p", references: p.references || [], mcp: p.settings?.mcp || "", free: !!p.settings?.free });
 /** Comparable snapshot of the fields the editor changes (title, text, references, generation settings). */
+type Words = { prompt: string; negative: string };
 const snapOf = (v: ComposerValue) => JSON.stringify([v.title, v.kind, v.tool, v.prompt, v.negative, v.model, v.aspect, v.duration, v.resolution, v.mcp || "", !!v.free, (v.references || []).map((r: any) => [r.key, r.type, r.url, r.media_id, r.label])]);
 const fromComposer = (v: ComposerValue) => ({ title: v.title.trim().slice(0, 300), kind: v.kind, tool: v.tool, prompt: v.prompt.trim(), negative: v.negative.trim() || null, references: v.references, settings: { model: v.model, aspect: v.aspect, resolution: v.resolution, ...(v.mcp ? { mcp: v.mcp } : {}), ...(v.free ? { free: true } : {}), ...(v.kind === "video" ? { duration: v.duration } : {}) } });
 
@@ -150,47 +153,18 @@ const modelName = (id: string) => {
   return m.id === id || (m as any).hf === id ? m.label : id.replace(/[_-]+/g, " ").replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/ (\d)/g, " $1");
 };
 const settingsLine = (settings: Record<string, any> = {}) => formatResultSpec(resolveResultSpec(settings));
-// Phone settings fit together; the row can scroll if fitting would make it illegible.
-const PhonePromptSpecs: React.FC<{ segments: string[]; tags: string[]; onAddFromMedia?: () => void }> = ({ segments, tags, onAddFromMedia }) => {
-  const frame = React.useRef<HTMLDivElement>(null);
-  const line = React.useRef<HTMLDivElement>(null);
+/** Phone: tags and "Add references" sit under the settings bar. */
+const PhoneExtras: React.FC<{ tags: string[]; onAddFromMedia?: () => void }> = ({ tags, onAddFromMedia }) => {
   const [open, setOpen] = useState(false);
   const listId = React.useId();
-  const signature = JSON.stringify(segments);
-  React.useLayoutEffect(() => {
-    const box = frame.current;
-    const text = line.current;
-    if (!box || !text) return;
-    const fit = () => {
-      if (!box.clientWidth) return;
-      for (const size of [12, 11.5, 11, 10.5, 10]) {
-        text.style.setProperty("--phone-spec-size", size + "px");
-        if (text.getBoundingClientRect().width <= box.clientWidth) break;
-      }
-    };
-    const watcher = new ResizeObserver(fit);
-    watcher.observe(box);
-    // Font swaps can affect width even if the viewport stays the same.
-    document.fonts?.addEventListener("loadingdone", fit);
-    fit();
-    return () => { watcher.disconnect(); document.fonts?.removeEventListener("loadingdone", fit); };
-  }, [signature]);
   return (
-    <div className="sos-ws-phone-spec" data-combined-media={onAddFromMedia ? "" : undefined}>
-      <div className="sos-ws-phone-spec-bar">
-        {segments.length > 0 && <div ref={frame} className="sos-ws-phone-spec-scroll" tabIndex={0} role="group" aria-label="Generation settings">
-          <div ref={line} className="sos-ws-phone-spec-line">{segments.map((segment, index) => <span key={index}>{segment}</span>)}</div>
-        </div>}
-        {!segments.length && !tags.length && onAddFromMedia && <span className="sos-ws-phone-spec-empty">References</span>}
-        {tags.length > 0 && <button type="button" className="sos-ws-phone-spec-tags" aria-label={`${open ? "Hide" : "Show"} ${tags.length} tags`} aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>+{tags.length}</button>}
-        {onAddFromMedia && <button type="button" className="sos-ws-spec-add" onClick={onAddFromMedia} aria-label="Add references from media" title="Add references from media">
-          <span aria-hidden="true"><BookImage size={15}/><Plus size={10} className="sos-ws-spec-add-plus"/></span>
-        </button>}
-      </div>
-      {tags.length > 0 && <div id={listId} className="sos-ws-phone-spec-tag-list" hidden={!open}>{tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>}
+    <div className="sos-ws-extras">
+      {tags.length > 0 && <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((v) => !v)}>{tags.length} tag{tags.length === 1 ? "" : "s"}<ChevronDown size={13} style={{ transform: open ? "rotate(180deg)" : undefined }} /></button>}
+      {onAddFromMedia && <button type="button" className="is-add" onClick={onAddFromMedia}><Plus size={14} />Add references</button>}
+      {tags.length > 0 && <div id={listId} hidden={!open}>{tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>}
     </div>
   );
-}
+};
 const claudeGenerate = (p: PromptRow) => {
   const m = modelById(p.settings?.model);
   const via = p.tool === "pixverse" ? "PixVerse" : "Higgsfield";
@@ -1778,38 +1752,59 @@ const PromptCard: React.FC<{
   beats?: import("../scripts/parseScript").ScriptBeat[]; scriptVersion?: number; onShowBeat?: (id: string) => void;
   onLocal?: (c: Partial<PromptRow>) => void;
 }> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat, onLocal }) => {
-  const [editing, setEditing] = useState(false);
-  /* ---- edit draft: kept per account + prompt so a refresh or re-sign-in reopens the editor with unsaved changes ---- */
   const uid = useAuthUid();
-  const savedSnap = snapOf(toComposer(p));
-  const [draftInit, setDraftInit] = useState<{ v: ComposerValue; at: string } | null>(null);
-  const [base, setBase] = useState<string>(""); // saved snapshot the draft started from
-  const [ckey, setCkey] = useState(0);
-  const latest = React.useRef<ComposerValue | null>(null);
-  const first = React.useRef<string | null>(null); // what the editor showed on open (after its own fitting of options)
+  /* ---- the prompt, edited in place. Every keystroke is kept as a draft on this device; finishing (Done, pressing
+     anywhere else, opening another prompt) saves once, and the database records that as the studio's own revision. ---- */
+  const [words, setWords] = useState<Words | null>(null);
+  const [wordsBase, setWordsBase] = useState<Words>({ prompt: "", negative: "" }); // the saved text these edits started from
+  const [wordsAt, setWordsAt] = useState<string | null>(null); // set when a draft was restored
+  const pendingSave = React.useRef<Promise<boolean | void>>(Promise.resolve());
+  const track = (r: void | Promise<boolean>) => { const run = Promise.resolve(r); pendingSave.current = run; return run; };
   const checked = React.useRef(false);
   useEffect(() => {
     if (!uid || checked.current) return;
     checked.current = true;
     const d = readDraft<ComposerValue>(uid, p.project_id, p.id);
-    if (d) { setDraftInit({ v: d.v, at: d.at }); setBase(d.base); latest.current = d.v; setEditing(true); }
+    if (!d) return;
+    let was: any[] = []; try { was = JSON.parse(d.base || "[]"); } catch { /* unreadable base: treat as changed */ }
+    const base = { prompt: String(was[3] ?? p.prompt), negative: String(was[4] ?? "") };
+    if (d.v.prompt === base.prompt && (d.v.negative || "") === base.negative) return;
+    if (d.v.prompt === p.prompt && (d.v.negative || "") === (p.negative || "")) return clearDraft(uid, p.id);
+    setWords({ prompt: d.v.prompt, negative: d.v.negative || "" }); setWordsBase(base); setWordsAt(d.at); setExpanded(true);
   }, [uid, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openEditor = () => {
-    const v0 = toComposer(p);
-    setDraftInit(null); setBase(savedSnap); latest.current = v0; first.current = null;
-    if (uid) writeDraft(uid, p.project_id, p.id, v0, savedSnap);
-    setEditing(true);
+  const wordsDirty = !!words && (words.prompt.trim() !== p.prompt.trim() || words.negative.trim() !== (p.negative || "").trim());
+  const wordsClash = wordsDirty && (wordsBase.prompt !== p.prompt || wordsBase.negative !== (p.negative || ""));
+  const changeWords = (w: Words, from: Words = wordsBase) => {
+    setWords(w);
+    if (uid) writeDraft(uid, p.project_id, p.id, { ...toComposer(p), ...w }, snapOf({ ...toComposer(p), ...from }));
   };
-  const closeEditor = () => { if (uid) clearDraft(uid, p.id); setDraftInit(null); latest.current = null; first.current = null; setEditing(false); };
-  const loadSaved = () => { first.current = null; const v0 = toComposer(p); setDraftInit(null); setBase(savedSnap); latest.current = v0; if (uid) writeDraft(uid, p.project_id, p.id, v0, savedSnap); setCkey((k) => k + 1); };
-  const keepMine = () => { setBase(savedSnap); if (uid && latest.current) writeDraft(uid, p.project_id, p.id, latest.current, savedSnap); };
-  const cancelEdit = async () => {
-    const now = latest.current ? snapOf(latest.current) : null;
-    const dirty = !!now && now !== savedSnap && (!!draftInit || now !== first.current);
-    if (dirty && !await askConfirm({ title: `Discard your changes to ${p.code}?`, confirmLabel: "Discard", tone: "danger", message: "Your unsaved edits will be lost. The saved prompt stays as it is." })) return;
-    closeEditor();
+  const openWords = () => { const w = { prompt: p.prompt, negative: p.negative || "" }; setWords(w); setWordsBase(w); setWordsAt(null); setExpanded(true); };
+  const dropWords = () => { if (uid) clearDraft(uid, p.id); setWords(null); setWordsAt(null); };
+  /** Finish editing. Returns false when it has to stay open (empty, or the prompt changed elsewhere meanwhile). */
+  const finishWords = (force = false) => {
+    if (!words) return true;
+    if (!wordsDirty) { dropWords(); return true; }
+    if (!words.prompt.trim() || (wordsClash && !force)) return false;
+    const kept = words;
+    setWords(null); setWordsAt(null);
+    void track(onPatch({ prompt: kept.prompt.trim(), negative: kept.negative.trim() || null } as Partial<PromptRow>) as any).then((ok) => {
+      if (ok !== false) { if (uid) clearDraft(uid, p.id); pushToast?.(`${p.code} saved as your revision`, "success"); }
+      else { setWords(kept); setExpanded(true); } // couldn't save: the text comes back, and its draft is still there
+    });
+    return true;
   };
-  const conflict = editing && !!base && base !== savedSnap;
+  const finishRef = React.useRef(finishWords);
+  finishRef.current = finishWords;
+  const editingWords = !!words;
+  useEffect(() => {
+    if (!editingWords) return;
+    const own = '[data-ai-editor="inline"], [data-ai-refs], [data-words-toggle], [role="dialog"], [role="alertdialog"], dialog, .sos-mpick';
+    // A click, not a touch: scrolling the page to read something doesn't end the edit.
+    const away = (e: Event) => { const t = e.target as Element | null; if (t?.isConnected && !t.closest?.(own)) finishRef.current(); };
+    document.addEventListener("click", away, true);
+    return () => document.removeEventListener("click", away, true);
+  }, [editingWords]);
+  useEffect(() => () => { finishRef.current(); }, []);
   const [shown, setShown] = useState<{ text: string; negative?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [currentVersion, setCurrentVersion] = useState<number | undefined>(undefined);
@@ -1864,6 +1859,7 @@ const PromptCard: React.FC<{
     prevRun.current = gen || p.generation || null;
     setGenRaw({ server_id: gen?.server_id || "", server: gen?.server || "", params: gen?.params, status: "submitting", started_at: new Date().toISOString(), previews: [], percent: 0, percent_live: false });
     try {
+      if (await pendingSave.current === false) throw new Error("Your last change couldn't be saved, so nothing was started. Try again.");
       if (kiryu) await studioApi("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "run", ...kiryu } });
       else await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
       setGenRaw((g) => (g && g.status === "submitting" ? { ...g, status: "queued" } : g));
@@ -1943,46 +1939,12 @@ const PromptCard: React.FC<{
     return () => { gone = true; timers.forEach(clearTimeout); };
   }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const genShow = genLive || hold || (sawLive.current && gen?.status === "completed");
-  if (editing) {
-    return (
-      <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
-        <PromptComposer key={ckey} heading="Edit prompt" saveLabel="Save" codeLabel={p.code} initial={draftInit?.v || toComposer(p)} onCancel={cancelEdit} library={library.filter((it) => it.promptId !== p.id || it.ref)}
-          onChange={(v) => { if (first.current == null) first.current = snapOf(v); latest.current = v; if (uid) writeDraft(uid, p.project_id, p.id, v, base || savedSnap); }}
-          notice={conflict ? (
-            <div className="mb-3 rounded-xl px-3 py-2.5 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1.5" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }} role="alert">
-              <span className="inline-flex items-center gap-1.5 font-semibold"><AlertTriangle className="w-3.5 h-3.5" />{p.code} was changed elsewhere since this draft started.</span>
-              <span className="opacity-90">Nothing was overwritten. Saving now replaces the newer version with your draft.</span>
-              <span className="inline-flex gap-2 ml-auto">
-                <button type="button" onClick={keepMine} className="font-semibold underline">Keep my draft</button>
-                <button type="button" onClick={loadSaved} className="font-semibold underline">Load saved version</button>
-              </span>
-            </div>
-          ) : draftInit ? (
-            <div className="mb-3 rounded-xl px-3 py-2 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-text-2)" }}>
-              <span>Restored your unsaved draft from {new Date(draftInit.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Nothing is saved until you press Save.</span>
-              <button type="button" onClick={async () => { if (await askConfirm({ title: "Discard this draft?", confirmLabel: "Discard", tone: "danger", message: `Go back to the saved version of ${p.code}.` })) closeEditor(); }} className="ml-auto font-semibold underline" style={{ color: "var(--sos-primary)" }}>Discard draft</button>
-            </div>
-          ) : null}
-          onSave={async (v) => {
-            const fc = fromComposer(v);
-            // keep settings the editor doesn't show (e.g. audio) instead of wiping them
-            const { model: _m, aspect: _a, resolution: _r, mcp: _c, free: _f, duration: _d, ...other } = (p.settings || {}) as Record<string, unknown>;
-            const ok = await onPatch({ ...fc, settings: { ...other, ...fc.settings }, title: v.title.trim() || p.code } as Partial<PromptRow>);
-            if (ok === false) return; // save failed: stay in the editor, draft kept
-            closeEditor();
-          }} />
-      </motion.div>
-    );
-  }
   const model = modelById(p.settings?.model);
   const refs = p.references || [];
   const canAddFromMedia = refs.length === 0 && library.length > 0;
   const openReferenceMedia = () => startTransition(() => setPicker({ mode: "add" }));
 
   const heroItem = mine.length ? mine[mine.length - 1] : null;
-  // One divided spec pill (engine │ model │ aspect · length · size), then faint tags (extra ones fold into +N).
-  // Once something is generated, engine + model live on the Generated chip (per result) — not repeated here.
-  const specSegs = (heroItem ? [] : [tool?.label, p.settings?.model && p.settings.model !== "any" ? modelName(String(p.settings.model)) : null, settingsLine(p.settings)]).filter(Boolean) as string[];
   // What made the result on screen: engine · model · credits (older results fall back to their note / the run).
   const resultDetail = (() => {
     const r = shownRes?.it || heroItem;
@@ -1996,27 +1958,24 @@ const PromptCard: React.FC<{
     return [engine, model, credits != null ? `${credits} cr` : ""].filter(Boolean).join(" · ") || undefined;
   })();
   const tagList = p.tags || [];
-  const chips = (
-    <>
-      {(specSegs.length > 0 || tagList.length > 0) && (
-        <span className={`sos-ws-spec${tagsOpen ? " is-open" : ""}`}>
-          {specSegs.map((x, i) => <span key={i} className={`sos-ws-spec-seg${i === 0 && tool && !heroItem ? " is-engine" : ""}`} title={x}>{x}</span>)}
-          {tagList.length > 0 && (
-            <span className="sos-ws-spec-seg is-tags">
-              {(tagsOpen ? tagList : tagList.slice(0, 2)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
-              {tagList.length > 2 && <button type="button" className="sos-ws-tag is-more" onClick={() => setTagsOpen((o) => !o)} title={tagsOpen ? "Show fewer tags" : tagList.slice(2).map((t) => "#" + t).join("  ")}>{tagsOpen ? "Less" : `+${tagList.length - 2}`}</button>}
-            </span>
-          )}
+  const saveRun = (c: Partial<PromptRow>) => track(onPatch(c) as any);
+  const rename = (title: string) => { void onPatch({ title }); };
+  const runBar = (
+    <RunSettings key={p.id} row={p as any} label={heroItem ? "Next run" : undefined} locked={live || restoringVersion} running={live} modelName={modelName} onSave={saveRun as any}>
+      {!heroItem && tagList.length > 0 && (
+        <span className={`sos-run-tags${tagsOpen ? " is-open" : ""}`}>
+          {(tagsOpen ? tagList : tagList.slice(0, 1)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+          {tagList.length > 1 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)} title={tagsOpen ? "Show fewer tags" : tagList.slice(1).map((t) => "#" + t).join("  ")}>{tagsOpen ? "Less" : `+${tagList.length - 1}`}</button>}
         </span>
       )}
-    </>
+    </RunSettings>
   );
   const heading = (
       <div className="sos-ws-prompt-heading">
         <span className="sos-ws-prompt-icon w-10 h-10 rounded-xl place-items-center shrink-0" style={p.kind === "video" ? { background: "var(--sos-soft-grad)", color: "var(--sos-brand)" } : { background: "linear-gradient(135deg,#FFF2E2,#FFE7EC)", color: "#C2410C" }}>
           {p.kind === "video" ? <Film className="w-[18px] h-[18px]" /> : <ImageIcon className="w-[18px] h-[18px]" />}
         </span>
-        <h3 className="sos-ws-prompt-title" title={p.title}><PromptTitleText text={p.title} /></h3>
+        <h3 className="sos-ws-prompt-title" title={p.title}><EditableTitle text={p.title} onRename={rename} /></h3>
         <div className="sos-ws-prompt-identifiers">
             <span className="sos-ws-prompt-code text-[11.5px] font-semibold sos-tabular" style={{ color: "var(--sos-text-3)" }}>{p.code}</span>
             {aiOf(p.source) && <span className="sos-ws-prompt-source inline-flex shrink-0 items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: aiOf(p.source)!.bg, color: aiOf(p.source)!.fg, ["--ai" as any]: aiOf(p.source)!.fg }} title={`Pushed into Studio OS by ${aiOf(p.source)!.label}`}><Bot className="w-3 h-3" /> {aiOf(p.source)!.label}</span>}
@@ -2024,7 +1983,7 @@ const PromptCard: React.FC<{
         </div>
         <div className="sos-ws-prompt-actions flex items-center gap-0.5">
           {onFix && <button type="button" onClick={onFix} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-primary)" }} aria-label="Fix with AI" title="Results not right? Fix with AI"><Wand2 className="w-4 h-4" /></button>}
-          <button type="button" onClick={openEditor} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Edit"><Pencil className="w-4 h-4" /></button>
+          <button type="button" data-words-toggle onClick={() => { if (words) finishWords(); else openWords(); }} disabled={!!previewVer || restoringVersion} aria-pressed={!!words} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)] disabled:opacity-40" style={{ color: words ? "var(--sos-primary)" : "var(--sos-text-3)" }} aria-label="Edit" title={previewVer ? "Go back to the current version to edit it" : words ? "Finish editing" : "Edit the prompt"}><Pencil className="w-4 h-4" /></button>
           <button type="button" onClick={onArchive} className="p-2 rounded-full hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Archive"><Archive className="w-4 h-4" /></button>
         </div>
       </div>
@@ -2041,12 +2000,12 @@ const PromptCard: React.FC<{
       </div>
 
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {!heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5" data-combined-media={canAddFromMedia ? "" : undefined}>{chips}</div>}
-      {!heroItem && (specSegs.length > 0 || tagList.length > 0 || canAddFromMedia) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
+      {!heroItem && runBar}
+      {!heroItem && (tagList.length > 0 || canAddFromMedia) && <PhoneExtras key={p.id + ":x"} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
       {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
-          stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+          stage={{ top: heading, title: p.title, onRename: rename, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
             const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
             if (!a) return null;
             const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
@@ -2070,7 +2029,11 @@ const PromptCard: React.FC<{
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
       {refs.length > 0 ? (
-        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) })} /></div>
+        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => {
+          const re = (w: Words) => ({ prompt: remapMentions(w.prompt, map), negative: remapMentions(w.negative, map) });
+          if (words) { const b = re(wordsBase); setWordsBase(b); changeWords(re(words), b); }
+          onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) });
+        }} /></div>
       ) : library.length > 0 && !heroItem && (
         <div className="sos-ws-standalone-add-media mt-3 flex justify-center"><button type="button" onClick={openReferenceMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
       )}
@@ -2090,7 +2053,26 @@ const PromptCard: React.FC<{
             if (picker.mode === "swap") setPicker(null);
           }} />
       )}</AnimatePresence>
-      {(
+      {words ? (
+        <div data-ai-editor="inline" className="sos-inline-edit mt-3" onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); finishWords(); }
+        }}>
+          {wordsClash ? (
+            <div className="sos-inline-edit-note is-warn" role="alert"><span>This prompt was changed somewhere else while you were editing. Your text is kept here until you choose.</span>
+              <button type="button" onClick={() => finishWords(true)}>Use mine</button>
+              <button type="button" onClick={() => { if (uid) clearDraft(uid, p.id); openWords(); }}>Use the new text</button></div>
+          ) : wordsAt && (
+            <div className="sos-inline-edit-note"><span>Your unsaved edit from {new Date(wordsAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} is back.</span></div>
+          )}
+          <MentionEditor value={words.prompt} onChange={(v) => changeWords({ ...words, prompt: v })} refs={refs} autoFocus={!wordsAt} onRequestRef={library.length ? openReferenceMedia : undefined} placeholder="Describe the shot. Type @ to mention a reference." />
+          <input value={words.negative} onChange={(e) => changeWords({ ...words, negative: e.target.value })} aria-label="Negative prompt" placeholder="Negative prompt (optional)" className={`sos-prompt-editor-negative ${inputCls}`} style={{ borderColor: "var(--sos-border)" }} />
+          <div className="sos-inline-edit-foot">
+            <p role="status">{!words.prompt.trim() ? "The prompt can't be empty." : wordsDirty ? `Saves by itself as Chanting Studio revision V${(p.revision || 0) + 2}` : "Changes save by themselves"}</p>
+            {wordsDirty && <Btn tone="ghost" size="sm" onClick={dropWords}>Undo changes</Btn>}
+            <Btn tone="primary" size="sm" disabled={!words.prompt.trim() || wordsClash} icon={<Check className="w-3.5 h-3.5" />} onClick={() => finishWords()}>Done</Btn>
+          </div>
+        </div>
+      ) : (
         <>
         <div data-ai-text data-has-revision={p.revision || p.revision_note ? "" : undefined} className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           {(p.revision || p.revision_note || currentVersion) && (
@@ -2156,7 +2138,8 @@ const PromptCard: React.FC<{
         </div>
       )}
 
-      {!editing && (
+      {heroItem && !genShow && runBar}
+      {(
         <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
           <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={() => start()} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} disabled={blocked} aria-describedby={blocked ? previewHintId : undefined} onClick={() => { if (canGenerate()) copy(p.id + ":c", claudeGenerate(p)); }}>
@@ -2211,15 +2194,8 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: 
   const busy = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
   const { pct: busyReal, est: busyEst, label: busyLabel } = useGenView(busy ? gen : null, false);
   const busyPct = busyReal ?? busyEst;
-  // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
-  const [exact, setExact] = useState<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] } | null>(null);
-  useEffect(() => {
-    if (!server || !verified || blocked) return;
-    let stop = false;
-    studioApi<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] }>("/api/studio-os/mcp-quote", { body: { server_id: server.id, kind: p.kind, settings: { model: p.settings?.model, duration: p.settings?.duration, resolution: p.settings?.resolution, aspect: p.settings?.aspect }, references: (p.references || []).map((x: any) => ({ key: x.key, type: x.type, media_id: x.media_id, url: x.url })) } })
-      .then((r) => { if (!stop) setExact(r); }).catch(() => {});
-    return () => { stop = true; };
-  }, [server?.id, verified, blocked, p.kind, p.settings?.model, p.settings?.duration, p.settings?.resolution, p.settings?.aspect, (p.references || []).map((x: any) => x.type).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Exact price from the MCP when it has a quote tool; the same request feeds the cost line in the settings bar.
+  const { quote: exact } = useRunQuote(server?.id, p.kind, p.settings, p.references, verified && !blocked);
   const free = p.settings?.free && m?.freeMode ? m.freeMode : null;
   // A provider estimate (published / verified rates) is never shown as a quote; "Estimate unavailable" beats a local guess.
   const cost = free ? null : exact?.credits != null ? { total: exact.credits, exact: !exact.estimate, basis: exact.basis } : exact?.estimate ? null : table ? { total: table.total, exact: false, basis: undefined as string | undefined } : null;
