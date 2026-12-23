@@ -1,18 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { FX_PREFS, THEMES, themeChange, useTheme, type Contrast, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
+import { FX_PREFS, THEMES, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
 
-type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast };
+type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces };
 
 const same = (a: Look, b: Look) =>
-  a.theme === b.theme && a.dark === b.dark && a.aura === b.aura && a.fx === b.fx && a.density === b.density && a.textSize === b.textSize && a.contrast === b.contrast;
+  a.theme === b.theme && a.dark === b.dark && a.aura === b.aura && a.fx === b.fx && a.density === b.density && a.textSize === b.textSize && a.contrast === b.contrast && a.surfaces === b.surfaces;
 
 /** Settings → Appearance. Every change previews live on the whole app; Apply keeps it, Cancel (or leaving the page)
  *  restores the look you had when you opened Settings. */
 export const AppearanceSettings: React.FC = () => {
   const t = useTheme();
-  const look: Look = { theme: t.theme, dark: t.dark, aura: t.aura, fx: t.fx, density: t.density, textSize: t.textSize, contrast: t.contrast };
+  const look: Look = { theme: t.theme, dark: t.dark, aura: t.aura, fx: t.fx, density: t.density, textSize: t.textSize, contrast: t.contrast, surfaces: t.surfaces };
   const [saved, setSaved] = useState<Look>(look);
   const lookRef = useRef(look);
   lookRef.current = look;
@@ -32,6 +32,7 @@ export const AppearanceSettings: React.FC = () => {
     if (to.density && to.density !== now.density) c.setDensity?.(to.density);
     if (to.textSize && to.textSize !== now.textSize) c.setTextSize?.(to.textSize);
     if (to.contrast && to.contrast !== now.contrast) c.setContrast?.(to.contrast);
+    if (to.surfaces && to.surfaces !== now.surfaces) c.setSurfaces?.(to.surfaces);
   };
   // Leaving Settings without Apply puts the previous look back.
   useEffect(() => () => { if (!same(lookRef.current, savedRef.current)) restore(savedRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,10 +104,12 @@ export const AppearanceSettings: React.FC = () => {
           seg("Aura background", t.aura ? "on" : "off", [{ v: "off", label: "Off" }, { v: "on", label: "On" }] as const, (v) => (v === "on") !== t.aura && themeChange(t.toggleAura, root())))}
         {t.setFx && row("Effects", t.fx === "auto" ? `Auto picks ${t.fxLevel === "full" ? "Full" : "Light"}${t.fxReason ? ` (${t.fxReason})` : ""} for this device.` : "Glass blur, cursor light and glow.",
           seg("Effects", t.fx, FX_PREFS.map((v) => ({ v, label: v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off" })), t.setFx))}
-        {t.setDensity && row("Density", "Compact fits more rows and cards on screen.",
-          seg("Density", t.density, [{ v: "comfortable", label: "Comfortable" }, { v: "compact", label: "Compact" }] as const, t.setDensity))}
+        {t.setDensity && row("Density", "Tight fits the most on a tablet or phone.",
+          seg("Density", t.density, [{ v: "comfortable", label: "Comfortable" }, { v: "compact", label: "Compact" }, { v: "tight", label: "Tight" }] as const, t.setDensity))}
         {t.setTextSize && row("Text size", "Scales the page content; menus keep their size.",
-          seg("Text size", t.textSize, [{ v: "s", label: <span className="text-[12px]">A</span> }, { v: "m", label: <span className="text-[14px]">A</span> }, { v: "l", label: <span className="text-[16px]">A</span> }, { v: "xl", label: <span className="text-[18px]">A</span> }] as const, t.setTextSize))}
+          seg("Text size", t.textSize, [{ v: "xs", label: <span className="text-[10px]" aria-label="Smallest">A</span> }, { v: "s", label: <span className="text-[12px]">A</span> }, { v: "m", label: <span className="text-[14px]">A</span> }, { v: "l", label: <span className="text-[16px]">A</span> }, { v: "xl", label: <span className="text-[18px]">A</span> }] as const, t.setTextSize))}
+        {t.setSurfaces && row("Workspace panels", "Solid colour-codes each area. Glow is the softer, lit look.",
+          seg("Workspace panels", t.surfaces, [{ v: "solid", label: "Solid" }, { v: "glow", label: "Glow" }] as const, t.setSurfaces))}
         {t.setContrast && row("Contrast", "More makes secondary text and borders stronger.",
           seg("Contrast", t.contrast, [{ v: "standard", label: "Standard" }, { v: "more", label: "More" }] as const, t.setContrast))}
       </div>

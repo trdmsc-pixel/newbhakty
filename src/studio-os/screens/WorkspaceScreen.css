@@ -344,9 +344,10 @@
     [data-ws-tablet] .sos-ws-head-projects button { padding-inline: 6px; }
     [data-ws-tablet] .sos-ws-head-projects > button { min-width: 34px; width: 34px; }
   }
-  @container ws-tablet-head (min-width: 850px) {
+  /* One row only when the title, tabs and actions truly fit; a long title gives way before the tabs do. */
+  @container ws-tablet-head (min-width: 1080px) {
     .sos-workspace-wide[data-ws-tablet] .sos-ws-head-row {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
       grid-template-areas: "title navigation actions";
     }
   }

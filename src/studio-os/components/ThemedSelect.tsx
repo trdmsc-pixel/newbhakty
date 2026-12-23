@@ -42,9 +42,11 @@ export interface ThemedSelectProps {
   emptyText?: string;
   /** Changing this clears the search (e.g. the connector or prompt type changed). */
   resetKey?: string;
+  /** Extra class on the open menu (e.g. to match a coloured trigger). */
+  menuClassName?: string;
 }
 
-export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, children, className = "", style, disabled, title, display, bare, searchable, searchPlaceholder = "Search…", emptyText = "No results", resetKey, ...rest }) => {
+export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, children, className = "", style, disabled, title, display, bare, searchable, searchPlaceholder = "Search…", emptyText = "No results", resetKey, menuClassName = "", ...rest }) => {
   const opts = optionsOf(children);
   const [q, setQ] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -129,7 +131,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({ value, onChange, chi
       {host && createPortal(
         <AnimatePresence>
           {open && pos && (
-            <motion.div ref={list} role={searchable ? undefined : "listbox"} aria-label={rest["aria-label"]} className={`sos-tselect-menu${searchable ? " has-search" : ""}`}
+            <motion.div ref={list} role={searchable ? undefined : "listbox"} aria-label={rest["aria-label"]} className={`sos-tselect-menu${searchable ? " has-search" : ""} ${menuClassName}`}
               initial={{ opacity: 0, y: pos.up ? 6 : -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               style={{ position: "fixed", left: pos.left, width: pos.width, maxHeight: pos.maxH, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }), transformOrigin: pos.up ? "bottom" : "top" }}>

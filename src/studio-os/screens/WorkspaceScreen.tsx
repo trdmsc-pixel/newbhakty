@@ -44,6 +44,8 @@ import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
 import { nextGeneratedIndex } from "../prompts/promptMarkers";
 import "./WorkspaceStage.css";
+import "./WorkspaceSolid.css";
+import { WorkspaceFilters } from "../components/WorkspaceFilters";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
 import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
@@ -1339,78 +1341,30 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           ) : (
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-3 xl:space-y-4">
-                {phone && (
-                  <div className="sos-ws-phone-bar" data-no-swipe>
-                    <div className="sos-ws-phone-row">
-                      {series && (
-                        <ThemedSelect value={String(ep)} onChange={(e) => startTransition(() => setEp((e.target.value === "all" ? "all" : Number(e.target.value)) as EpisodeSel))} aria-label="Episode" className="sos-ws-phone-select">
-                          <option value="all">All episodes · {projectAll.length}</option>
-                          {Array.from({ length: epCount }, (_, i) => i + 1).map((n) => <option key={n} value={String(n)}>Episode {n}{projectCountsKnown && epCounts[n] ? ` · ${epCounts[n]}` : ""}</option>)}
-                          {epCounts[0] ? <option value="0">Unassigned · {epCounts[0]}</option> : null}
-                        </ThemedSelect>
-                      )}
-                      <ThemedSelect value={tab} onChange={(e) => startTransition(() => setTab(e.target.value as any))} aria-label="View" className="sos-ws-phone-select">
-                        <option value="prompts">Prompts · {allForProject.length}</option>
-                        <option value="media">Media · {library.length}</option>
-                        <option value="tasks">Tasks · {pTasks.length}</option>
-                        {(archived.length || tab === "archived") ? <option value="archived">Archived · {archived.length}</option> : null}
-                        {(binList.length || tab === "bin") ? <option value="bin">Bin · {binList.length}</option> : null}
-                      </ThemedSelect>
-                    </div>
-                    {tab === "prompts" && allForProject.length > 0 && (
-                      <div className="sos-ws-phone-row is-filters">
-                        <ThemedSelect value={cat} onChange={(e) => startTransition(() => setCat(e.target.value as any))} aria-label="Category" className="sos-ws-phone-select is-small">
-                          <option value="all">All{projectCountsKnown ? ` · ${counts[kind]}` : ""}</option>
-                          {CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0).map((c) => <option key={c.id} value={c.id}>{c.label} · {c.n}</option>)}
-                        </ThemedSelect>
-                        <ThemedSelect value={kind} onChange={(e) => startTransition(() => setKind(e.target.value as any))} aria-label="Video or image" className="sos-ws-phone-select is-small">
-                          <option value="all">All types{projectCountsKnown ? ` · ${counts.all}` : ""}</option>
-                          <option value="video">Videos{projectCountsKnown ? ` · ${counts.video}` : ""}</option>
-                          <option value="image">Images{projectCountsKnown ? ` · ${counts.image}` : ""}</option>
-                        </ThemedSelect>
-                        {allTags.length > 0 && (
-                          <ThemedSelect value={tagF} onChange={(e) => startTransition(() => setTagF(e.target.value))} aria-label="Tag" className="sos-ws-phone-select is-small">
-                            <option value="">All tags</option>
-                            {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
-                          </ThemedSelect>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {!phone && series && <EpisodeBar ready={projectCountsKnown} loading={countBudget} count={epCount} value={ep} onChange={(v) => startTransition(() => setEp(v))} counts={epCounts} total={usingRollup ? cachedRollup.all.all : projectAll.length} hub={hubByEp} />}
-                {/* Group related controls without combining their independent filter state. */}
-                {!phone && <div className="sos-card sos-ws-filter-bar" aria-label="Workspace filters">
-                  <div className="sos-ws-filter-tabs sos-fade-x"><Pills id="ws-tab" loading={countBudget} value={tab} onChange={(v) => startTransition(() => setTab(v))} options={[{ id: "prompts", label: "Prompts", count: projectCountsKnown ? counts.all : null }, { id: "media", label: "Media", count: projectCountsKnown ? mediaCount : null }, { id: "tasks", label: "Tasks", count: taskCount ?? null }, ...(archived.length || tab === "archived" ? [{ id: "archived" as const, label: "Archived", count: archiveKnown ? archived.length : null }] : []), ...(binList.length || tab === "bin" ? [{ id: "bin" as const, label: "Bin", count: projectCountsKnown && archiveKnown ? binList.length : null }] : [])]} /></div>
-                  {tab === "prompts" && allForProject.length > 0 && (
-                    <div className="sos-ws-categories sos-fade-x" role="group" aria-label="Prompt category" data-no-swipe>
-                    {[{ id: "all" as const, label: "All", n: counts[kind] }, ...CATS.map((c) => ({ ...c, n: catCounts[c.id] || 0 })).filter((c) => c.n > 0)].map((c) => (
-                      <button key={c.id} type="button" onClick={() => startTransition(() => setCat(c.id))} aria-pressed={cat === c.id} className="sos-ws-filter-touch shrink-0 h-8 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
-                        style={cat === c.id ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary, #fff)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
-                        {c.label} {countBadge(c.n, projectCountsKnown, "opacity-70")}
-                      </button>
-                    ))}
-                    </div>
-                  )}
-                  {tab === "prompts" && (
-                    <div className="sos-ws-filter-right">
-                    {allTags.length > 0 && (
-                      <ThemedSelect value={tagF} onChange={(e) => startTransition(() => setTagF(e.target.value))} className="sos-ws-tags sos-ws-filter-touch h-8 pl-2.5 pr-2 rounded-full text-[11.5px] font-semibold" style={{ background: tagF ? "var(--sos-violet-soft)" : "var(--sos-surface-2)", color: tagF ? "var(--sos-primary)" : "var(--sos-text-2)" }} aria-label="Filter by tag">
-                        <option value="">Tags</option>
-                        {allTags.map((t) => <option key={t} value={t}>#{t}</option>)}
-                      </ThemedSelect>
-                    )}
-                    <div className="sos-ws-kind inline-flex p-1 rounded-full gap-0.5" style={{ background: "var(--sos-surface-2)" }} role="group" aria-label="Video or image">
-                      {(["all", "video", "image"] as const).map((k) => (
-                        <button key={k} type="button" onClick={() => startTransition(() => setKind(k))} title={`${k === "all" ? "All" : k === "video" ? "Videos" : "Images"}${projectCountsKnown ? ` · ${counts[k]}` : ""}`} aria-label={projectCountsKnown ? `${k} ${counts[k]}` : k} aria-pressed={kind === k} className="sos-ws-filter-touch relative h-8 px-2.5 2xl:px-3 rounded-full text-[12px] font-semibold capitalize" style={{ color: kind === k ? "var(--sos-text-1)" : "var(--sos-text-3)" }}>
-                          {kind === k && <ActivePill layoutId="ws-kind" style={{ background: "var(--sos-surface)", boxShadow: "0 2px 8px -3px rgba(16,24,40,.25)" }} />}
-                          <span className="relative z-[1] inline-flex items-center gap-1">{k === "video" ? <Film className="w-3.5 h-3.5" /> : k === "image" ? <ImageIcon className="w-3.5 h-3.5" /> : null}<span className={k === "all" ? "" : "hidden 2xl:inline"}>{k}</span> {countBadge(counts[k], projectCountsKnown, "opacity-70")}</span>
-                        </button>
-                      ))}
-                    </div>
-                    </div>
-                  )}
-                </div>}
+                <WorkspaceFilters ready={projectCountsKnown}
+                  onClear={tab === "prompts" && (cat !== "all" || kind !== "all" || tagF) ? () => startTransition(() => { setCat("all"); setKind("all"); setTagF(""); }) : undefined}
+                  menus={[
+                    ...(series ? [{ id: "episode" as const, name: "Episode", value: String(ep), rest: "all", searchable: epCount > 12, onChange: (v: string) => startTransition(() => setEp((v === "all" ? "all" : Number(v)) as EpisodeSel)), options: [
+                      { value: "all", label: "All episodes", count: usingRollup ? cachedRollup.all.all : projectAll.length },
+                      ...Array.from({ length: epCount }, (_, i) => i + 1).map((n) => ({ value: String(n), label: `Ep ${n}${hubByEp[n] ? " · in Hub" : ""}`, count: epCounts[n] || 0 })),
+                      ...(epCounts[0] ? [{ value: "0", label: "Unassigned", count: epCounts[0] }] : []),
+                    ] }] : []),
+                    { id: "view" as const, name: "View", value: tab, onChange: (v: string) => startTransition(() => setTab(v as any)), options: [
+                      { value: "prompts", label: "Prompts", count: counts.all }, { value: "media", label: "Media", count: mediaCount }, { value: "tasks", label: "Tasks", count: taskCount ?? null },
+                      ...(archived.length || tab === "archived" ? [{ value: "archived", label: "Archived", count: archiveKnown ? archived.length : null }] : []),
+                      ...(binList.length || tab === "bin" ? [{ value: "bin", label: "Bin", count: archiveKnown ? binList.length : null }] : []),
+                    ] },
+                    ...(tab === "prompts" && allForProject.length > 0 ? [
+                      { id: "category" as const, name: "Category", value: cat, rest: "all", onChange: (v: string) => startTransition(() => setCat(v as any)), options: [
+                        { value: "all", label: "All", count: counts[kind] },
+                        ...CATS.map((c) => ({ value: c.id as string, label: c.label, count: catCounts[c.id] || 0 })).filter((c) => c.count > 0 || c.value === cat),
+                      ] },
+                      { id: "type" as const, name: "Type", value: kind, rest: "all", onChange: (v: string) => startTransition(() => setKind(v as any)), options: [
+                        { value: "all", label: "All types", count: counts.all }, { value: "video", label: "Video", count: counts.video }, { value: "image", label: "Image", count: counts.image },
+                      ] },
+                      ...(allTags.length > 0 ? [{ id: "tag" as const, name: "Tag", value: tagF, rest: "", searchable: allTags.length > 8, onChange: (v: string) => startTransition(() => setTagF(v)), options: [{ value: "", label: "Any tag" }, ...allTags.map((t) => ({ value: t, label: `#${t}` }))] }] : []),
+                    ] : []),
+                  ]} />
 
                 <div key={`tab-${tab}`} className="sos-enter">
                 {tab === "bin" ? (

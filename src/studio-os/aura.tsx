@@ -80,12 +80,15 @@ export type FxPref = (typeof FX_PREFS)[number];
 export type FxLevel = "full" | "lite" | "off";
 /** Reading comfort. Density tightens Tailwind's spacing scale; text size scales the content pane; contrast
  *  strengthens secondary text and borders. All three are per-device preferences (localStorage). */
-export const DENSITIES = ["comfortable", "compact"] as const;
+export const DENSITIES = ["comfortable", "compact", "tight"] as const;
 export type Density = (typeof DENSITIES)[number];
-export const TEXT_SIZES = ["s", "m", "l", "xl"] as const;
+export const TEXT_SIZES = ["xs", "s", "m", "l", "xl"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export const CONTRASTS = ["standard", "more"] as const;
 export type Contrast = (typeof CONTRASTS)[number];
+/** Workspace panels: solid (raised, colour-coded, no glow) or glow (the softer lit look). */
+export const SURFACES = ["solid", "glow"] as const;
+export type Surfaces = (typeof SURFACES)[number];
 const FX_PROBE_KEY = "tcs_studio_os_fx_probe";
 
 function guessFx(): { level: FxLevel; reason: string } {
@@ -151,6 +154,8 @@ export interface ThemeState {
   setTextSize?: (v: TextSize) => void;
   contrast?: Contrast;
   setContrast?: (v: Contrast) => void;
+  surfaces?: Surfaces;
+  setSurfaces?: (v: Surfaces) => void;
 }
 export const ThemeCtx = createContext<ThemeState>({ dark: false, aura: false, toggleDark: () => {}, toggleAura: () => {} });
 
