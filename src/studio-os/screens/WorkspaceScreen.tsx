@@ -865,7 +865,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
         {allForProject.length > 0 && (
           <FixWithClaude sectionId={fixSectionId} projectCode={current.code} prompts={allForProject} focusId={focusedId} setFocusId={focusPrompt}
-            onRequest={async (id, req) => { await patch(id, { revision_request: req }); if (req?.status === "open") pushToast?.("Saved for Claude — paste the request in a chat with the Studio OS connector on", "success"); }} />
+            onRequest={async (id, req) => { await patch(id, { revision_request: req }); if (req?.status === "open") pushToast?.(req.approval ? `Fix request saved for ${req.target && req.target !== "any" ? req.target : "any connected AI"} — it will propose first; nothing changes until you approve` : "Saved for Claude — paste the request in a chat with the Studio OS connector on", "success"); }}
+            onApply={async (id, p2) => { await patch(id, p2 as any); pushToast?.("Fix approved and applied as a new revision", "success"); }} />
         )}
 
       </motion.div>

@@ -12,7 +12,19 @@ import { ArrowLeftRight, Bot, Check, ChevronLeft, ChevronRight, Clock3, Copy, Ex
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 
-export interface RevisionRequest { status: "open" | "done" | "cancelled" | "seen"; feedback: string; issues?: string[]; at: string; done_at?: string; revision?: number }
+/** What a connected AI suggests for a fix request in approval mode — nothing changes until the studio approves. */
+export interface FixProposal { summary: string; changes?: string[]; prompt: string; negative?: string | null; beat?: { id?: string; text?: string } | null; by: string; at: string }
+export interface RevisionRequest {
+  status: "open" | "proposed" | "done" | "cancelled" | "seen"; feedback: string; issues?: string[]; at: string; done_at?: string; revision?: number;
+  /** Approval mode: the AI must propose first (propose_prompt_fix); the studio applies it. */
+  approval?: boolean;
+  /** Which connected AI should take it ("any" = whichever checks first). */
+  target?: string;
+  /** Extra context from the studio (director notes, references, links) for the AI to use. */
+  context?: string;
+  proposal?: FixProposal | null;
+  history?: { proposal: FixProposal; reason: string; at: string }[];
+}
 export interface RevisablePrompt {
   id: string; code: string; title: string; kind: string; prompt: string; negative: string | null; project_id: string;
   revision?: number; revised_at?: string | null; revised_by?: string | null; revision_note?: string | null; revision_request?: RevisionRequest | null;
@@ -45,7 +57,18 @@ const ago = (d?: string | null) => {
 /** Claude already pushed a revision after this request was made (covers fixes made with any connector tool). */
 const answered = (x: RevisablePrompt) =>
   isAI(x.revised_by) && !!x.revised_at && !!x.revision_request?.at && new Date(x.revised_at).getTime() > new Date(x.revision_request.at).getTime();
-export const isWaiting = (x: RevisablePrompt) => x.revision_request?.status === "open" && !answered(x);
+export const isWaiting = (x: RevisablePrompt) => (x.revision_request?.status === "open" && !answered(x)) || x.revision_request?.status === "proposed";
+
+/** AI clients that have used the Studio OS connector in the last 60 days (newest first) — who can be asked for a fix. */
+function useConnectedAIs(): string[] {
+  const [list, setList] = useState<string[]>([]);
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from("studio_ai_activity").select("client, created_at").gte("created_at", new Date(Date.now() - 60 * 86400e3).toISOString()).order("created_at", { ascending: false }).limit(400)
+      .then(({ data }) => { const seen: string[] = []; (data || []).forEach((r: any) => { const c = String(r.client || "").toLowerCase(); if (c && !seen.includes(c)) seen.push(c); }); setList(seen); });
+  }, []);
+  return list;
+}
 const isFixed = (x: RevisablePrompt) => {
   const r = x.revision_request;
   if (!r || !(r.status === "done" || (r.status === "open" && answered(x)))) return false;
@@ -206,12 +229,21 @@ const ISSUES = ["Wrong look / colour", "Wrong motion / camera", "Morphing or art
 export const FixWithClaude: React.FC<{
   sectionId?: string; projectCode: string; prompts: RevisablePrompt[]; focusId: string | null; setFocusId: (id: string) => void;
   onRequest: (id: string, req: RevisionRequest | null) => Promise<void>;
-}> = ({ sectionId = "ws-fix", projectCode, prompts, focusId, setFocusId, onRequest }) => {
+  /** Apply an approved proposal to the prompt (new revision, credited to the AI that proposed it). */
+  onApply?: (id: string, patch: Record<string, unknown>) => Promise<void>;
+}> = ({ sectionId = "ws-fix", projectCode, prompts, focusId, setFocusId, onRequest, onApply }) => {
   const p = prompts.find((x) => x.id === focusId) || prompts[0];
   const [notes, setNotes] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
-  const [sent, setSent] = useState<"copy" | "open" | null>(null);
-  useEffect(() => { setNotes(""); setIssues([]); setSent(null); }, [p?.id]);
+  const [sent, setSent] = useState<"copy" | "open" | "ask" | null>(null);
+  const connected = useConnectedAIs();
+  const choices = useMemo(() => { const base = connected.length ? connected : ["claude", "chatgpt", "gemini"]; return ["any", ...base.filter((c) => c !== "any")]; }, [connected]);
+  const [target, setTarget] = useState<string>(() => { try { return localStorage.getItem("sos-fix-target") || "any"; } catch { return "any"; } });
+  const pickTarget = (t: string) => { setTarget(t); try { localStorage.setItem("sos-fix-target", t); } catch { /* */ } };
+  const [why, setWhy] = useState("");
+  const [extra, setExtra] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setNotes(""); setIssues([]); setSent(null); setWhy(""); setExtra(""); }, [p?.id]);
   const waiting = prompts.filter(isWaiting);
   const fixed = prompts.filter(isFixed);
   if (!p) return null;
@@ -220,6 +252,15 @@ export const FixWithClaude: React.FC<{
     (is.length ? `Problems: ${is.join(", ")}.\n` : "") +
     (fb ? `My notes (polish these into a clear fix): ${fb}\n` : "") +
     `\nUse the Studio OS connector: call get_prompt_context with prompt_code ${q.code} to see the prompt, its results, earlier versions, the project and its other prompts. Work out why it's going wrong in that context, then push the corrected full prompt back with revise_prompt (prompt_code ${q.code}, with a short change_note). Only change ${q.code}.`;
+  const tName = (t: string) => (t === "any" ? "any connected AI" : actorName(t));
+  /** Approval mode: the chosen AI proposes (with the matching script beat), the studio approves, Studio OS applies. */
+  const ask = async () => {
+    const fb = notes.trim();
+    await onRequest(p.id, { status: "open", approval: true, target, feedback: fb || issues.join(", ") || "Results aren't right", issues, at: new Date().toISOString(), proposal: null, ...(extra.trim() ? { context: extra.trim().slice(0, 4000) } : {}) });
+    const text = `Check Studio OS fix requests (list_revision_requests) and propose a fix for ${p.code} with propose_prompt_fix — match it to the script beat first. Don't apply it; I'll approve in Studio OS.`;
+    try { await navigator.clipboard.writeText(text); } catch { /* blocked */ }
+    setSent("ask");
+  };
   const send = async (mode: "copy" | "open") => {
     const fb = notes.trim();
     await onRequest(p.id, { status: "open", feedback: fb || issues.join(", ") || "Results aren't right", issues, at: new Date().toISOString() });
@@ -228,6 +269,25 @@ export const FixWithClaude: React.FC<{
     if (mode === "open") window.open(`https://claude.ai/new?q=${encodeURIComponent(text)}`, "_blank", "noopener");
     setSent(mode);
   };
+  const rr = p.revision_request;
+  const prop = rr?.status === "proposed" ? rr.proposal : null;
+  const approve = async () => {
+    if (!prop || !onApply) return;
+    setBusy(true);
+    try {
+      await onApply(p.id, {
+        prompt: prop.prompt, ...(prop.negative !== undefined ? { negative: prop.negative || null } : {}), status: "ready",
+        revised_at: new Date().toISOString(), revised_by: prop.by, revision_note: prop.summary.slice(0, 600),
+        revision_request: { ...rr, status: "done", done_at: new Date().toISOString() },
+      });
+    } finally { setBusy(false); }
+  };
+  const askAgain = async () => {
+    if (!rr || !prop) return;
+    const reason = why.trim() || "Not quite right — try again";
+    await onRequest(p.id, { ...rr, status: "open", proposal: null, feedback: `${rr.feedback}\nPrevious proposal from ${actorName(prop.by)} not approved: ${reason}`, history: [...(rr.history || []), { proposal: prop, reason, at: new Date().toISOString() }], at: new Date().toISOString() });
+    setWhy("");
+  };
   const field: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
   return (
@@ -235,8 +295,8 @@ export const FixWithClaude: React.FC<{
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: CLAUDE_REV.bg, color: CLAUDE_REV.fg }}><Wand2 className="w-[18px] h-[18px]" /></span>
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>Fix a prompt with Claude</p>
-          <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>Results not right? Claude revises it in place.</p>
+          <p className="text-[14px] font-semibold leading-tight" style={{ color: "var(--sos-text-1)" }}>Fix a prompt with an AI</p>
+          <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>A connected AI reads the prompt and its script beat, proposes a fix, and changes nothing until you approve.</p>
         </div>
       </div>
       <ThemedSelect value={p.id} onChange={(e) => setFocusId(e.target.value)} className="mt-3 w-full h-9 rounded-xl px-2.5 text-[12.5px] font-semibold outline-none border" style={field} aria-label="Prompt to fix">
@@ -251,8 +311,53 @@ export const FixWithClaude: React.FC<{
           );
         })}
       </div>
-      <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} placeholder="What's wrong, and what you want instead — rough notes are fine, Claude polishes them." className="mt-2.5 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none border resize-y" style={field} />
-      <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
+      <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} placeholder="What's wrong, and what you want instead — rough notes are fine, the AI polishes them." className="mt-2.5 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none border resize-y" style={field} />
+      <textarea value={extra} onChange={(e) => setExtra(e.target.value)} rows={3} aria-label="Extra context for the AI"
+        placeholder="Extra context (optional): director notes, a reference to match, the look you want, links — the AI uses this with the script beat."
+        className="mt-2 w-full rounded-xl px-2.5 py-2 text-[12.5px] outline-none border resize-y" style={field} />
+      <div className="mt-2.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "var(--sos-text-3)" }}>Who should fix it?</p>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="AI to fix this prompt">
+          {choices.map((c) => {
+            const on = target === c; const ai = aiOf(c);
+            return (
+              <button key={c} type="button" role="radio" aria-checked={on} onClick={() => pickTarget(c)} className="px-2.5 h-7 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1"
+                style={on ? { background: ai?.ring || "var(--sos-primary-fill)", color: ai ? "#fff" : "var(--sos-on-primary)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                {c !== "any" && <Bot className="w-3 h-3" />}{c === "any" ? "Any connected AI" : actorName(c)}
+              </button>
+            );
+          })}
+        </div>
+        {connected.length === 0 && <p className="mt-1 text-[10.5px]" style={{ color: "var(--sos-text-3)" }}>No AI has used the Studio OS connector lately — these are the usual ones.</p>}
+      </div>
+      <button type="button" onClick={ask} disabled={rr?.status === "proposed"} className="mt-2.5 w-full h-10 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+        style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }}>
+        {sent === "ask" ? <Check className="w-4 h-4" /> : <Wand2 className="w-4 h-4" />}
+        {sent === "ask" ? `Asked ${tName(target)} — waiting for its proposal` : `Ask ${tName(target)} for a fix`}
+      </button>
+      {sent === "ask" && <p className="mt-1.5 text-[10.5px]" style={{ color: "var(--sos-text-3)" }}>A short instruction is on your clipboard — paste it in {tName(target)} (with the Studio OS connector on), or let its scheduled check pick it up.</p>}
+      {prop && (
+        <div className="mt-3 rounded-[14px] p-3 space-y-2 sos-enter" style={{ background: "var(--sos-surface-2)", border: "1px solid var(--sos-border)" }} aria-label="Proposed fix">
+          <p className="text-[12.5px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
+            <span style={{ color: aiOf(prop.by)?.fg || "var(--sos-primary)" }}>{actorName(prop.by)}</span> suggests · <span className="font-normal" style={{ color: "var(--sos-text-3)" }}>{ago(prop.at)}</span>
+          </p>
+          <p className="text-[12.5px]" style={{ color: "var(--sos-text-hc)" }}>{prop.summary}</p>
+          {prop.changes?.length ? <ul className="list-disc pl-4 text-[12px] space-y-0.5" style={{ color: "var(--sos-text-2)" }}>{prop.changes.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
+          {prop.beat?.id || prop.beat?.text ? <p className="text-[11.5px] rounded-lg px-2 py-1.5" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }}><b style={{ color: "var(--sos-text-1)" }}>Script {prop.beat.id ? `beat ${prop.beat.id}` : "match"}:</b> {prop.beat.text}</p> : <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>No matching script beat was used.</p>}
+          <div className="rounded-lg px-2 py-1.5 text-[12px] leading-relaxed max-h-56 overflow-y-auto" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)" }}>
+            <DiffText parts={diffWords(p.prompt || "", prop.prompt)} />
+          </div>
+          <p className="text-[10.5px]" style={{ color: "var(--sos-text-3)" }}><span style={{ color: "var(--sos-ok-text)" }}>Green</span> added · <span style={{ color: "var(--sos-danger-text)" }}>red</span> removed</p>
+          <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Not right? Say why, then Ask again" className="w-full h-9 rounded-xl px-2.5 text-[12.5px] outline-none border" style={field} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={approve} disabled={busy || !onApply} className="h-9 px-4 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }}><Check className="w-4 h-4" />{busy ? "Applying…" : "Approve & apply"}</button>
+            <button type="button" onClick={askAgain} className="h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-surface)", color: "var(--sos-text-1)", border: "1px solid var(--sos-border)" }}><RotateCcw className="w-4 h-4" />Ask again</button>
+            <button type="button" onClick={() => onRequest(p.id, { ...(rr as RevisionRequest), status: "cancelled" })} className="h-9 px-3 rounded-full text-[12.5px] font-semibold" style={{ color: "var(--sos-text-2)" }}>Dismiss</button>
+          </div>
+        </div>
+      )}
+      <p className="mt-3 text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Or hand it straight to Claude</p>
+      <div className="mt-1.5 grid grid-cols-[1fr_auto] gap-2">
         <button type="button" onClick={() => send("open")} className="h-10 rounded-full text-[13px] font-semibold text-white inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg, #0B776E, #0E6A85)" }}>
           {sent === "open" ? <Check className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />} {sent === "open" ? "Sent — opened Claude" : "Send to Claude"}
         </button>
@@ -267,7 +372,7 @@ export const FixWithClaude: React.FC<{
           {waiting.map((w) => (
             <div key={w.id} className="flex items-center gap-2 text-[12px]">
               <button type="button" onClick={() => setFocusId(w.id)} className="min-w-0 flex-1 text-left truncate" style={{ color: "var(--sos-text-1)" }} title={w.revision_request?.feedback}><b className="sos-tabular">{w.code}</b> · {w.revision_request?.feedback}</button>
-              <span className="shrink-0 text-[11px]" style={{ color: "var(--sos-text-3)" }}>{ago(w.revision_request?.at)}</span>
+              <span className="shrink-0 text-[11px] font-semibold" style={{ color: w.revision_request?.status === "proposed" ? "var(--sos-ok-text)" : "var(--sos-text-3)" }}>{w.revision_request?.status === "proposed" ? `${actorName(w.revision_request.proposal?.by || "")} proposed — review` : `${w.revision_request?.approval ? (w.revision_request.target && w.revision_request.target !== "any" ? actorName(w.revision_request.target) + " · " : "Any AI · ") : ""}${ago(w.revision_request?.at)}`}</span>
               <button type="button" onClick={() => onRequest(w.id, { ...(w.revision_request as RevisionRequest), status: "cancelled" })} className="p-0.5 rounded-full shrink-0" style={{ color: "var(--sos-text-3)" }} aria-label={`Cancel request for ${w.code}`}><X className="w-3.5 h-3.5" /></button>
             </div>
           ))}
