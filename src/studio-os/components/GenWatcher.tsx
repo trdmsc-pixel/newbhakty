@@ -58,8 +58,12 @@ export function GenWatcher({ toast, openWorkspace }: { toast: (m: string, tone?:
     void find();
     const iv = setInterval(find, 12_000);
     const seen = () => void find();
+    // Back in the app: the rings show it now, so the phone notification goes. Pressing that notification opens its prompt.
+    const tidy = () => { if (!document.hidden) navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications({ tag: "renders" })).then((l) => l?.forEach((n) => n.close())).catch(() => { /* not supported */ }); };
+    const told = (e: MessageEvent) => { if (e.data?.type === "sos-open-prompt" && e.data.code) openPrompt(String(e.data.code), props.current.openWorkspace); };
+    tidy(); document.addEventListener("visibilitychange", tidy); navigator.serviceWorker?.addEventListener("message", told);
     document.addEventListener("visibilitychange", seen); window.addEventListener("sos:gen-started", seen);
-    return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", seen); window.removeEventListener("sos:gen-started", seen); following.forEach((stop) => stop()); genRuns.reset(); };
+    return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", tidy); navigator.serviceWorker?.removeEventListener("message", told); document.removeEventListener("visibilitychange", seen); window.removeEventListener("sos:gen-started", seen); following.forEach((stop) => stop()); genRuns.reset(); };
   }, []);
   return null;
 }

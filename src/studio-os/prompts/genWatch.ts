@@ -3,12 +3,13 @@
  * answers the moment it ends, so the next question goes out right after each answer. Checking a job is free.
  */
 import { studioApi } from "../api";
+import { GEN_LIVE } from "./genLive";
 
 export interface GenAnswer { generation: any; results?: any[]; waited?: boolean }
 type Sub = (a: GenAnswer) => void;
 interface Watch { subs: Set<Sub>; busy: boolean; timer?: ReturnType<typeof setTimeout> }
 const watches = new Map<string, Watch>();
-export const GEN_LIVE = ["submitting", "queued", "processing", "finalizing"];
+export { GEN_LIVE };
 export const isGenLive = (g: any) => !!g && GEN_LIVE.includes(g.status);
 
 async function ask(id: string, wait: boolean): Promise<GenAnswer> {

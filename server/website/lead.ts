@@ -15,7 +15,8 @@
 import crypto from "crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
-import { getEnv, getServiceSupabase, sendWebPushToAll } from "../studioOsRoutes.js";
+import { getEnv, getServiceSupabase } from "../studioOsRoutes.js";
+import { drainOutbox } from "../pushOutbox.js";
 import { isWebsiteAdmin } from "./adminAccess.js";
 import { handleWebsiteLead, signWebsitePayload } from "../phase3/routes.js";
 
@@ -225,7 +226,11 @@ export function registerLeadRoutes(app: Express) {
         return handleWebsiteLead(payload, ts, `sha256=${signWebsitePayload(payload, ts)}`);
       })(),
       // Push to the studio's devices.
-      sendWebPushToAll(sb, { title: `New lead: ${lead.name}`, body: [lead.project_type, lead.budget].filter(Boolean).join(" · ") || "Website brief", url: "/studio-os", tag: `lead-${lead.event_id || Date.now()}` }, { ignoreQuietHours: false }),
+      (async () => {
+        const { error } = await sb.from("studio_notifications").insert({ kind: "website_lead", title: `New lead: ${lead.name}`, body: [lead.project_type, lead.budget].filter(Boolean).join(" · ") || "Website brief", url: "/studio-os" });
+        if (error) throw new Error(error.message);
+        return drainOutbox(sb);
+      })(),
       // Emails.
       (async () => {
         const s = await settings(["contact_email", "hp_reply_promise", "hp_autoreply_enabled", "hp_autoreply_subject", "hp_autoreply_body"]);

@@ -179,7 +179,7 @@ export function useOpenUpdate() {
   const { markRead } = useClientPulse();
   return useCallback(
     (u: ClientUpdate) => {
-      markRead(u.id);
+      if (u.id) markRead(u.id);
       let q: URLSearchParams | null = null;
       try {
         q = u.url ? new URL(u.url, window.location.origin).searchParams : null;

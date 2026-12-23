@@ -801,7 +801,14 @@ export function registerPromptGenerateRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
-    const { data: p } = await sb.from("studio_prompts").select("id,kind,status,results,generation,project_id").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
+    try { res.json(await pollPrompt(sb, String(req.body?.prompt_id || ""), req.body?.wait === true)); }
+    catch (e: any) { res.status(e.status || 502).json({ error: e.message, generation: e.generation || null }); }
+  });
+}
+
+/** Ask the engine how a prompt's run is going and save the answer. Free: checking never starts or charges anything. */
+export async function pollPrompt(sb: any, promptId: string, wait: boolean): Promise<{ generation: any; results?: any[]; waited?: boolean; superseded?: boolean }> {
+    const { data: p } = await sb.from("studio_prompts").select("id,kind,status,results,generation,project_id").eq("id", promptId).maybeSingle();
     let g = p?.generation;
     // Recover a submit that was marked failed only because the job id came back in prose (Magnific):
     // the ids are in the error text, so pick them up and track the real job — no new generation, no credits.
@@ -812,10 +819,10 @@ export function registerPromptGenerateRoutes(app: Express) {
         await sb.from("studio_prompts").update({ generation: g, status: "generating" }).eq("id", p.id);
       }
     }
-    if (!p || !g?.job_ids?.length) return res.json({ generation: g || null });
-    if (!/^(queued|processing|submitting|finalizing)$/.test(g.status)) return res.json({ generation: g, results: g.status === "completed" ? p.results || [] : undefined });
+    if (!p || !g?.job_ids?.length) return { generation: g || null };
+    if (!/^(queued|processing|submitting|finalizing)$/.test(g.status)) return { generation: g, results: g.status === "completed" ? p.results || [] : undefined };
     // With wait, providers that can hold the line answer the moment the job ends instead of on our next look.
-    const hold = req.body?.wait === true ? 8 : 0;
+    const hold = wait ? 8 : 0;
     let waited = false;
     try {
       if (/descript/i.test(g.server || "")) {
@@ -857,7 +864,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         } else next = { ...next, status: state === "running" ? "processing" : "queued" };
         update.generation = next;
         await sb.from("studio_prompts").update(update).eq("id", p.id);
-        return res.json({ generation: next, results: (update.results as any) || undefined });
+        return { generation: next, results: (update.results as any) || undefined };
       }
       const isHf = /higgsfield/i.test(g.server || "");
       const isPv = /pixverse/i.test(g.server || "");
@@ -910,7 +917,7 @@ export function registerPromptGenerateRoutes(app: Express) {
       const { data: wrote } = await q.select("id");
       if (g.updated_at && !wrote?.length) {
         const { data: cur } = await sb.from("studio_prompts").select("generation,results").eq("id", p.id).maybeSingle();
-        return res.json({ generation: cur?.generation || null, results: cur?.generation?.status === "completed" ? cur?.results : undefined, superseded: true, waited });
+        return { generation: cur?.generation || null, results: cur?.generation?.status === "completed" ? cur?.results : undefined, superseded: true, waited };
       }
       if (status === "completed") {
         try {
@@ -947,9 +954,8 @@ export function registerPromptGenerateRoutes(app: Express) {
           }
         } catch { /* the file is saved; the credit figure is extra */ }
       }
-      res.json({ generation: next, results: (update.results as any) || undefined, waited });
+      return { generation: next, results: (update.results as any) || undefined, waited };
     } catch (e: any) {
-      res.status(e.status || 502).json({ error: e.message || "Couldn't read status.", generation: g });
+      throw Object.assign(new Error(e.message || "Couldn't read status."), { status: e.status || 502, generation: g });
     }
-  });
 }

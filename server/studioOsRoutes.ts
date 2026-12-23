@@ -133,7 +133,7 @@ interface PushNotificationPayload {
   tag?: string;
 }
 
-/** No phone buzzes at night: 10 pm – 8 am India time. Alerts still land in the Studio OS bell. */
+/** No phone buzzes at night: 10 pm – 8 am India time. Alerts wait in studio_notifications and go out at 8 am (pushOutbox). */
 export function inQuietHours(now = new Date()): boolean {
   const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }).format(now));
   return h >= 22 || h < 8;
@@ -145,6 +145,15 @@ export async function sendWebPushToAll(
   opts: { ignoreQuietHours?: boolean } = {}
 ): Promise<{ sent: number; failed: number; skippedReason?: string }> {
   if (!opts.ignoreQuietHours && inQuietHours()) return { sent: 0, failed: 0, skippedReason: "quiet hours (10 pm – 8 am IST)" };
+  // "high" makes iPhones and iPads show it at once; at normal urgency Apple may hold it to save battery.
+  return sendWebPushEach(sb, () => ({ payload, options: { TTL: 86_400, urgency: "high" } }));
+}
+
+/** One push per device, each with its own content; null leaves that device out. */
+export async function sendWebPushEach(
+  sb: SupabaseClient,
+  forDevice: (sub: any) => { payload: object; options?: webpushNamespace.RequestOptions } | null
+): Promise<{ sent: number; failed: number; skippedReason?: string }> {
   const vapid = getVapidConfig();
   if (!vapid.configured) {
     return { sent: 0, failed: 0, skippedReason: "VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not configured" };
@@ -152,7 +161,7 @@ export async function sendWebPushToAll(
 
   const { data: subs, error } = await sb
     .from("studio_push_subscriptions")
-    .select("id, endpoint, keys");
+    .select("*");
 
   if (error || !subs || subs.length === 0) {
     return { sent: 0, failed: 0 };
@@ -165,22 +174,21 @@ export async function sendWebPushToAll(
   await Promise.all(
     subs.map(async (row: any) => {
       if (!row?.endpoint || !row?.keys?.p256dh || !row?.keys?.auth) return;
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: row.endpoint,
-            keys: {
-              p256dh: row.keys.p256dh,
-              auth: row.keys.auth,
-            },
-          },
-          JSON.stringify(payload)
-        );
-        sent += 1;
-      } catch (err: any) {
-        failed += 1;
-        if (err?.statusCode === 404 || err?.statusCode === 410) {
-          expiredIds.push(row.id);
+      const push = forDevice(row);
+      if (!push) return;
+      const target = { endpoint: row.endpoint, keys: { p256dh: row.keys.p256dh, auth: row.keys.auth } };
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await webpush.sendNotification(target, JSON.stringify(push.payload), { timeout: 8000, ...push.options });
+          sent += 1;
+          return;
+        } catch (err: any) {
+          const code = Number(err?.statusCode) || 0;
+          if (code === 404 || code === 410) { expiredIds.push(row.id); failed += 1; return; }
+          if (attempt < 2 && (!code || code === 429 || code >= 500)) { await new Promise((r) => setTimeout(r, 1200)); continue; }
+          console.warn(`[push] ${new URL(row.endpoint).hostname} refused: ${code || "no answer"} ${String(err?.body || "").slice(0, 120)}`);
+          failed += 1;
+          return;
         }
       }
     })
@@ -402,8 +410,8 @@ export function registerStudioOSRoutes(app: Express) {
       }
 
       const result = await sendWebPushToAll(sb, {
-        title: "Studio OS — Quiet Alerts Ready",
-        body: "Push alerts fire only for 3h promises, client approvals, and late forecasts.",
+        title: "Notifications are working",
+        body: "Client updates, promises due soon and finished renders will show here.",
         url: "/studio-os?route=settings",
         tag: "studio-os-test",
       }, { ignoreQuietHours: true });

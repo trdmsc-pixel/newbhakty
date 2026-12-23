@@ -18,6 +18,7 @@ import { registerAiFixRoutes } from "./server/phase9/aiFix/routes.js";
 import { registerMcpInvoiceApprovalRoutes } from "./server/phase9/mcpInvoices.js";
 import { registerMcpAuthRoutes } from "./server/phase9/mcpAuth.js";
 import { registerPromptGenerateRoutes } from "./server/phase9/promptGenerate.js";
+import { registerPushRoutes } from "./server/pushRoutes.js";
 import { registerStudioDriveRoutes } from "./server/phase9/drive.js";
 import { registerMcpModelRoutes } from "./server/phase9/mcpModels.js";
 import { registerPremiereEditCatalog } from "./server/phase9/premiereEditCatalog.js";
@@ -274,6 +275,7 @@ app.use((req, res, next) => {
   registerClaudeMcpRoutes(app);
   registerMcpAuthRoutes(app);
   registerPromptGenerateRoutes(app);
+  registerPushRoutes(app);
   registerStudioDriveRoutes(app);
   registerMcpModelRoutes(app);
   registerPremiereEditCatalog(app);

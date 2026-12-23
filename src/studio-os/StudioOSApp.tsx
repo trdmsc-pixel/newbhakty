@@ -91,6 +91,7 @@ import { GlobalSearch } from "./components/GlobalSearch";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { PrismDock } from "./components/PrismDock";
 import { GenWatcher } from "./components/GenWatcher";
+import { PushKeeper } from "./components/PushKeeper";
 import { RenderDeck } from "./components/RenderDeck";
 import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
@@ -323,7 +324,7 @@ const StudioOSShell: React.FC<{
       document.head.appendChild(link);
     }
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
     }
     const handleInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -704,6 +705,7 @@ const StudioOSShell: React.FC<{
       )}
 
       {/* Phone and tablet navigation */}
+      {isOwner && <PushKeeper />}
       {isOwner && <GenWatcher toast={pushToast} openWorkspace={() => setRoute("workspace")} />}
       {dock && <PrismDock open={mobileMenuOpen} setOpen={setMobileMenuOpen} shortcuts={prismShortcuts} groups={dockGroups}
         dot={mailCount > 0 || newInquiries > 0 || feedback.unreadCount > 0 ? "New items" : undefined} search={() => searchRef.current?.focus()} top={isOwner ? <RenderDeck place="dock" /> : null} />}

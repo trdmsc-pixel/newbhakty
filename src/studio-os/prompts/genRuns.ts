@@ -1,6 +1,6 @@
 /** The runs shown in the header and dock on every screen: the ones going now, and the ones that ended and were not opened yet. */
-import { genView, type GenLike } from "./genProgress";
-import { estimatePct, timeLeft } from "./genEstimate";
+import { genView, type GenLike } from "./genProgress.js";
+import { estimatePct, timeLeft } from "./genEstimate.js";
 
 export interface GenRun {
   id: string; code: string; title: string; projectId: string | null; kind: "image" | "video";

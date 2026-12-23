@@ -1,3 +1,4 @@
+import { drainOutbox } from "../pushOutbox.js";
 import type { Express, Request, Response } from "express";
 import { runScopeCheck } from "../phase9/aiMedia.js";
 import { z } from "zod";
@@ -7,7 +8,6 @@ import {
   extractBearerToken,
   getServiceSupabase,
   loadStudioStateFromService,
-  sendWebPushToAll,
   verifyOwnerJwt,
 } from "../studioOsRoutes.js";
 import { baseUrlFromRequest } from "../phase3/gmail.js";
@@ -168,14 +168,8 @@ export function registerPhase4Routes(app: Express) {
       scope = await runScopeCheck(sb, project.id, gate.id).catch(() => null);
     }
 
-    // Quiet push to the studio (Phase 2 trigger: client approvals / changes).
-    const label = project.is_confidential ? "Confidential project" : `${project.code} ${project.title}`;
-    await sendWebPushToAll(sb, {
-      title: body.data.action === "approved" ? `Approved: ${gate.name}` : `${scope && (scope.verdict !== "in_scope" || scope.over_rounds) ? "⚠️ Scope? " : ""}Changes requested: ${gate.name}`,
-      body: `${label} — via client portal`,
-      url: "/studio-os",
-      tag: `portal-${gate.id}`,
-    }).catch(() => null);
+    // The database already wrote the notification; send it now instead of at the next minute.
+    await drainOutbox(sb).catch(() => null);
 
     return res.json({ ok: true, forecast_date: forecast, ai_tasks: aiTasks });
   });

@@ -25,21 +25,10 @@ import {
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { supabase } from "../../lib/supabase";
-import { syncRemovePushSubscription, syncSavePushSubscription } from "../supabaseSync";
+import { turnOffPush, turnOnPush } from "../push";
 import { ClientContact, HolidayRegion, StudioClient } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
 
 export { ClientsScreen } from "./ClientsScreen";
 
@@ -133,6 +122,17 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
   // Push subscription state
   const [pushEndpoint, setPushEndpoint] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
+  const [renderUpdates, setRenderUpdates] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!pushEndpoint || !supabase) return;
+    void supabase.from("studio_push_subscriptions").select("render_updates").eq("endpoint", pushEndpoint).maybeSingle().then(({ data }) => { if (data) setRenderUpdates(data.render_updates !== false); });
+  }, [pushEndpoint]);
+  const saveRenderUpdates = async (on: boolean) => {
+    if (!supabase || !pushEndpoint) return;
+    setRenderUpdates(on);
+    const { error } = await supabase.from("studio_push_subscriptions").update({ render_updates: on }).eq("endpoint", pushEndpoint);
+    if (error) { setRenderUpdates(!on); pushToast("That didn't save. Try again.", "warn"); }
+  };
 
   useEffect(() => {
     setOverrun(String(settings.overrun_factor));
@@ -170,55 +170,12 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
   };
 
   const handleEnablePush = async () => {
-    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
-      pushToast("Web Push is not supported on this browser.", "warn");
-      return;
-    }
     setPushBusy(true);
     try {
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") {
-        pushToast("Notification permission was not granted.", "warn");
-        return;
-      }
-
-      let publicKey =
-        (typeof import.meta !== "undefined" && import.meta.env
-          ? import.meta.env.VITE_VAPID_PUBLIC_KEY
-          : "") || "";
-
-      if (!publicKey) {
-        const res = await fetch("/api/studio-os/push-public-key").catch(() => null);
-        if (res && res.ok) {
-          const data = await res.json();
-          publicKey = data?.publicKey || "";
-        }
-      }
-
-      if (!publicKey) {
-        pushToast("Set VAPID_PUBLIC_KEY in Vercel env vars to register Web Push.", "warn");
-        return;
-      }
-
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
-      });
-      const json = sub.toJSON();
-      const keys = {
-        p256dh: json.keys?.p256dh || "",
-        auth: json.keys?.auth || "",
-      };
-      const err = await syncSavePushSubscription(sub.endpoint, keys, members[0]?.id);
-      if (err) {
-        pushToast(`Saved locally — cloud warning: ${err}`, "warn");
-      } else {
-        setPushEndpoint(sub.endpoint);
-        pushToast("Web Push enabled & stored in Supabase.", "success");
-      }
+      setPushEndpoint(await turnOnPush(members[0]?.id));
+      pushToast("Notifications are on for this device.", "success");
     } catch (err: any) {
-      pushToast(err?.message || "Failed to enable Web Push.", "warn");
+      pushToast(err?.message || "Notifications could not be turned on.", "warn");
     } finally {
       setPushBusy(false);
     }
@@ -227,16 +184,11 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
   const handleDisablePush = async () => {
     setPushBusy(true);
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        await syncRemovePushSubscription(sub.endpoint);
-        await sub.unsubscribe();
-      }
+      await turnOffPush();
       setPushEndpoint(null);
-      pushToast("Web Push disabled.", "info");
-    } catch {
-      // ignore
+      pushToast("Notifications are off for this device.", "info");
+    } catch (err: any) {
+      pushToast(err?.message || "Notifications could not be turned off.", "warn");
     } finally {
       setPushBusy(false);
     }
@@ -254,7 +206,8 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Test push failed");
-      pushToast(`Sent test push to ${data.sent ?? 1} device(s).`, "success");
+      if (!data.sent) throw new Error("No device could be reached. Turn notifications off and on again here.");
+      pushToast(`Test sent to ${data.sent} ${data.sent === 1 ? "device" : "devices"}.${data.failed ? ` ${data.failed} could not be reached.` : ""}`, "success");
     } catch (err: any) {
       pushToast(err?.message || "Could not send test push.", "warn");
     }
@@ -547,15 +500,21 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
         <div className="space-y-1">
           <h3 className="sos-display text-[18px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
             <Bell className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />
-            Calm Push Notifications (VAPID)
+            Phone notifications
           </h3>
           <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
-            Fires ONLY for promises due in 3h, client portal approvals/change requests, or a project forecast turning late.
+            Client messages, comments, approvals and changes, new leads, promises due soon, late projects, money updates and renders. From 10 pm to 8 am they wait until morning. On iPhone and iPad, add Studio OS to the Home Screen first.
           </p>
           {pushEndpoint && (
             <p className="text-[11px] font-medium" style={{ color: "var(--sos-green)" }}>
-              Subscribed on this device
+              On for this device
             </p>
+          )}
+          {pushEndpoint && renderUpdates !== null && (
+            <label className="mt-2 flex items-center gap-2.5 min-h-[44px] text-[13px] font-medium cursor-pointer" style={{ color: "var(--sos-text-1)" }}>
+              <input type="checkbox" className="w-4 h-4" checked={renderUpdates} onChange={(e) => void saveRenderUpdates(e.target.checked)} />
+              Show running renders when Studio OS is closed here
+            </label>
           )}
         </div>
 
@@ -568,7 +527,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
                 className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold text-white"
                 style={{ background: "var(--sos-primary-fill)" }}
               >
-                <Send className="w-3.5 h-3.5" /> Send Test
+                <Send className="w-3.5 h-3.5" /> Send a test
               </button>
               <button
                 type="button"
@@ -577,7 +536,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
                 className="sos-pill-btn inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-medium border"
                 style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}
               >
-                <BellOff className="w-3.5 h-3.5" /> Disable
+                <BellOff className="w-3.5 h-3.5" /> Turn off
               </button>
             </>
           ) : (
@@ -588,7 +547,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
               className="sos-pill-btn inline-flex items-center gap-1.5 px-5 h-10 text-[13px] font-semibold text-white"
               style={{ background: "var(--sos-primary-fill)" }}
             >
-              <Bell className="w-3.5 h-3.5" /> {pushBusy ? "Subscribing..." : "Enable Push Alerts"}
+              <Bell className="w-3.5 h-3.5" /> {pushBusy ? "Turning on…" : "Turn on"}
             </button>
           )}
         </div>
