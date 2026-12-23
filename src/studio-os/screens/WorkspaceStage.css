@@ -94,7 +94,8 @@
 /* Prompt text: a quiet inset well. */
 .sos-workspace-wide [data-ai-text] {
   margin-top: 16px;
-  padding: clamp(14px, 2vw, 22px) clamp(14px, 2.2vw, 24px);
+  --well-x: clamp(14px, 2.2vw, 24px);
+  padding: clamp(14px, 2vw, 22px) var(--well-x);
   border-radius: 20px;
   background: var(--ws-well) !important;
   border: 1px solid var(--ws-edge);
@@ -229,7 +230,7 @@
 .sos-ws-stage-frame { position: absolute; inset: 0; }
 .sos-ws-stage-frame > * { width: 100%; height: 100%; }
 .sos-ws-stage-media img { width: 100%; height: 100%; object-fit: cover; }
-.sos-ws-stage-scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgb(8 10 18 / .62) 0%, rgb(8 10 18 / .12) 24%, rgb(8 10 18 / 0) 42%, rgb(8 10 18 / .5) 68%, rgb(8 10 18 / .9) 100%); }
+.sos-ws-stage-scrim { position: absolute; inset: 0; pointer-events: none; }
 .sos-ws-stage-top { position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: clamp(10px, 2.2cqi, 20px); cursor: default; }
 .sos-ws-stage-top .sos-ws-prompt-heading { grid-template-areas: "ids actions" !important; grid-template-columns: minmax(0, 1fr) auto !important; }
 .sos-ws-stage-top .sos-ws-prompt-title { display: none !important; }
@@ -274,7 +275,6 @@
   .sos-ws-stage-top { position: static; padding: 0 0 10px; }
   .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { color: var(--sos-text-3) !important; text-shadow: none; }
   .sos-ws-stage-media { border-radius: 18px; background: #0B0D14; }
-  .sos-ws-stage-scrim { background: linear-gradient(180deg, transparent 55%, rgb(8 10 18 / .55)); }
   .sos-ws-stage-foot { position: static; padding: 10px 2px 0 !important; pointer-events: auto; }
   .sos-ws-stage-title { color: var(--sos-text-1); text-shadow: none; font-size: 19px; }
   .sos-ws-stage-meta { color: var(--sos-text-3); text-shadow: none; }
@@ -701,26 +701,38 @@
 .sos-ws-stage-approve:hover { transform: translateY(-1px); }
 
 /* ---- Stage v3: readable on bright frames, marks under the frame ---- */
-.sos-ws-stage-scrim { background:
-  linear-gradient(180deg, rgb(6 8 14 / .72) 0%, rgb(6 8 14 / .3) 18%, rgb(6 8 14 / 0) 34%, rgb(6 8 14 / 0) 56%, rgb(6 8 14 / .55) 76%, rgb(6 8 14 / .92) 100%); }
 /* overlay chips and buttons sit on dark glass so a white frame never swallows them */
-.sos-ws-stage-top { padding: clamp(14px, 2.8cqi, 24px) clamp(14px, 2.8cqi, 24px) 0; }
-.sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { padding: 3px 9px; border-radius: 999px; background: rgb(8 10 18 / .5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-actions > button {
-  color: #fff !important; background: rgb(8 10 18 / .5) !important; border-color: rgb(255 255 255 / .22) !important;
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 6px 16px -8px rgb(0 0 0 / .7) !important;
+@container ws-stage (min-width: 760.02px) {
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { padding: 3px 9px; border-radius: 999px; background: rgb(8 10 18 / .5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .sos-workspace-wide .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-top .sos-ws-prompt-actions > button {
+    color: #fff !important; background: rgb(8 10 18 / .5) !important; border-color: rgb(255 255 255 / .22) !important;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 6px 16px -8px rgb(0 0 0 / .7) !important;
+  }
+  .sos-workspace-wide .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-top .sos-ws-prompt-actions > button:hover { background: rgb(8 10 18 / .68) !important; }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-meta { padding: 3px 10px; border-radius: 999px; background: rgb(8 10 18 / .45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-tools > button { background: rgb(8 10 18 / .5) !important; color: #fff !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-top .sos-ws-prompt-identifiers > *:not(:first-child) { box-shadow: inset 0 0 0 999px rgb(8 10 18 / .42), 0 4px 14px -6px rgb(0 0 0 / .5) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); filter: brightness(1.25) saturate(1.1); }
 }
-.sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-actions > button:hover { background: rgb(8 10 18 / .68) !important; }
-.sos-ws-stage-foot { padding: clamp(14px, 3cqi, 26px) clamp(16px, 3.2cqi, 28px) clamp(16px, 3.2cqi, 28px); }
-.sos-ws-stage:has(.sos-ws-stage-dots) .sos-ws-stage-foot { padding-bottom: clamp(16px, 3.2cqi, 28px); }
-.sos-ws-stage-meta { padding: 3px 10px; border-radius: 999px; background: rgb(8 10 18 / .45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.sos-ws-stage-tools > button { background: rgb(8 10 18 / .5) !important; color: #fff !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 /* a quieter title */
 .sos-ws-stage-title[data-size="l"] { font-size: clamp(17px, 3.1cqi, 28px); }
 .sos-ws-stage-title[data-size="m"] { font-size: clamp(15px, 2.6cqi, 23px); }
 .sos-ws-stage-title[data-size="s"] { font-size: clamp(14px, 2.15cqi, 19px); }
-.sos-ws-stage-title { text-shadow: 0 1px 2px rgb(0 0 0 / .55), 0 2px 18px rgb(0 0 0 / .6); }
+/* Over the picture the title sits on a frosted plate in the theme's own colour: readable on any image without a
+   black fade, and the clamp is on the name itself so nothing (underscores, descenders) is cut off. */
+.sos-ws-stage-title { text-shadow: none; }
+.sos-ws-title-main { line-height: 1.32; }
+@container ws-stage (min-width: 760.02px) {
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-scrim { background: linear-gradient(180deg, rgb(8 10 18 / .3) 0%, rgb(8 10 18 / 0) 22%); }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-title {
+    display: block; overflow: visible; flex: 0 1 auto; max-width: min(68%, 760px); padding: 9px 16px 10px; border-radius: 16px;
+    color: var(--sos-text-1); background: color-mix(in srgb, var(--sos-surface-solid, var(--sos-surface)) 80%, transparent);
+    backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-title .sos-ws-title-eyebrow { margin-bottom: 1px; color: var(--sos-text-2); }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-title .sos-ws-title-main { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-side { margin-inline-start: auto; }
+}
 
 /* counter, dots and marks live in a row under the frame */
 .sos-ws-stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 10px 4px 0; }
@@ -742,7 +754,6 @@
 button.sos-ws-mark { cursor: pointer; transition: filter .15s ease; }
 button.sos-ws-mark:hover { filter: brightness(1.08); }
 @container ws-stage (max-width: 760px) { .sos-ws-stage-bar { padding-top: 8px; } }
-.sos-ws-stage-top .sos-ws-prompt-identifiers > *:not(:first-child) { box-shadow: inset 0 0 0 999px rgb(8 10 18 / .42), 0 4px 14px -6px rgb(0 0 0 / .5) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); filter: brightness(1.25) saturate(1.1); }
 @container ws-stage (max-width: 760px) { .sos-ws-stage-top .sos-ws-prompt-identifiers > *:not(:first-child) { box-shadow: none !important; filter: none; backdrop-filter: none; -webkit-backdrop-filter: none; } .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { background: none; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; } }
 @container ws-stage (max-width: 760px) {
   .sos-ws-stage-foot { flex-wrap: wrap !important; row-gap: 8px; }
@@ -1028,7 +1039,6 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-top { position: static; padding: 0 0 10px; }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child { color: var(--sos-text-3) !important; text-shadow: none; }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-media { border-radius: 18px; box-shadow: 0 22px 52px -26px rgb(0 0 0 / .6); }
-.sos-ws-stage[data-fit="stacked"] .sos-ws-stage-scrim { background: linear-gradient(180deg, transparent 55%, rgb(8 10 18 / .55)); }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-foot { position: static; padding: 10px 2px 0 !important; pointer-events: auto; }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-title { color: var(--sos-text-1); text-shadow: none; font-size: 19px; }
 .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-meta { color: var(--sos-text-3); text-shadow: none; }
@@ -1134,3 +1144,47 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
   .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage-side { width: 100%; flex-wrap: wrap; }
   .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage-approve { margin-inline-start: auto; }
 }
+
+/* ===== One set of edges for the whole page =====
+   Every card in the three columns starts and ends on the same line, cards are the same distance apart, and what
+   sits over or under the picture shares the picture's own inset. */
+.sos-ws-stage { --stage-pad: clamp(14px, 2.6cqi, 24px); }
+.sos-ws-stage-bar { padding-inline: 0; }
+.sos-workspace-wide .sos-ws-side-pane, .sos-workspace-wide .sos-ws-center-pane { --ws-gap: calc(var(--spacing) * 4); }
+@container ws-stage (min-width: 760.02px) {
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-top { padding: var(--stage-pad) var(--stage-pad) 0; }
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-foot,
+  .sos-ws-stage:not([data-fit="stacked"]):has(.sos-ws-stage-dots) .sos-ws-stage-foot { padding: 0 var(--stage-pad) var(--stage-pad); flex-wrap: nowrap; }
+}
+/* room for it: spec and Approve on one line, level with the title */
+@container ws-stage (min-width: 960px) {
+  .sos-ws-stage:not([data-fit="stacked"]) .sos-ws-stage-side { flex-direction: row; align-items: center; }
+}
+/* Under or beside the picture nothing is an overlay: page colours, no dark glass, no shadow or fade, and a long
+   name takes a second line instead of being cut. */
+@container ws-stage (max-width: 760px) {
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-title[data-size] { display: block; white-space: normal; text-wrap: pretty; overflow: visible; text-shadow: none; color: var(--sos-text-1) }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-title-main { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-shadow: none }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-title-eyebrow { color: var(--sos-text-3) }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-scrim { display: none }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-prompt-identifiers > * { box-shadow: none !important; filter: none; text-shadow: none }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage :is(.sos-ws-prompt-actions, .sos-ws-stage-tools) > button { color: var(--sos-text-1) !important; background: var(--sos-surface-2) !important; border: 1px solid var(--ws-edge, var(--sos-border)) !important; box-shadow: inset 0 1px 0 var(--ws-hi, transparent), 0 4px 10px -7px rgb(0 0 0 / .4) !important; backdrop-filter: none; -webkit-backdrop-filter: none }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-prompt-source { background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important }
+  .sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-meta { color: var(--sos-text-3); background: none; padding: 0; text-shadow: none }
+}
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-title[data-size] { display: block; white-space: normal; text-wrap: pretty; overflow: visible; text-shadow: none; color: var(--sos-text-1) }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-title-main { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-shadow: none }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-title-eyebrow { color: var(--sos-text-3) }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-scrim { display: none }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-prompt-identifiers > * { box-shadow: none !important; filter: none; text-shadow: none }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] :is(.sos-ws-prompt-actions, .sos-ws-stage-tools) > button { color: var(--sos-text-1) !important; background: var(--sos-surface-2) !important; border: 1px solid var(--ws-edge, var(--sos-border)) !important; box-shadow: inset 0 1px 0 var(--ws-hi, transparent), 0 4px 10px -7px rgb(0 0 0 / .4) !important; backdrop-filter: none; -webkit-backdrop-filter: none }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-prompt-source { background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important }
+.sos-workspace-wide .sos-ws-stage-wrap .sos-ws-stage[data-fit="stacked"] .sos-ws-stage-meta { color: var(--sos-text-3); background: none; padding: 0; text-shadow: none }
+.sos-ws-head-sync :is(button, a, .sos-ws-pushed-by) { font-size: 12.5px; }
+@media (min-width: 1400px) {
+  .sos-workspace-wide .sos-ws-center-pane { padding-top: 0; }
+  .sos-workspace-wide .sos-ws-side-pane { padding-inline-end: 0; }
+  .sos-workspace-wide .sos-ws-side-pane .sos-fix-in { padding-inline: calc(var(--spacing) * 4); }
+}
+@media (min-width: 768px) { .sos-workspace-wide .sos-ws-section-tabs > div { margin-inline-end: -4px; } }
+@media (any-pointer: coarse) { .sos-ws-keys-hint { display: none; } }

@@ -782,3 +782,14 @@
 .studio-os-root :focus-visible{outline:3px solid var(--sos-primary);outline-offset:2px}
 @media(max-width:767px){.studio-os-root :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}}
 @media(prefers-reduced-motion:reduce){.studio-os-root *, .studio-os-root *::before,.studio-os-root *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* ===== What can be selected =====
+   Controls and the shell never select their text, so a tap or a long press can't leave a blue highlight behind.
+   In the Workspace nothing selects except real content: prompt and script text, AI notes and differences, errors,
+   links and fields. Mark any other text worth copying with data-copy. */
+.studio-os-root :is(.sos-topbar, .sos-shell-rail, [data-prism-rail], .prism-dock-bar, .prism-dock-menu, .sos-workspace-wide, .sos-mpick) { -webkit-user-select: none; user-select: none; }
+.studio-os-root .sos-workspace-wide :is([data-copy], [data-ai-text], .sos-fix-box, .sos-fix-round, .sos-fix-diff, .sos-diff-box, .whitespace-pre-wrap, [role="alert"], code, pre) { -webkit-user-select: text; user-select: text; }
+.studio-os-root :is(button, summary, label, select, [role="button"], [role="tab"], [role="option"], [role="radio"], [role="switch"], [role="checkbox"], [role^="menuitem"], [role="listbox"], [role="menu"], [role="tablist"]):not([contenteditable="true"]) {
+  -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none;
+}
+.studio-os-root :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text !important; user-select: text !important; }

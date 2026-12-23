@@ -346,7 +346,7 @@ export const ScriptPanel: React.FC<{
           </div>
 
           {/* body */}
-          <div className="flex-1 overflow-y-auto sos-scroll-thin overscroll-contain" ref={attachList} onScroll={(e) => readingPositions.current.set(readingKey, e.currentTarget.scrollTop)}>
+          <div data-copy className="flex-1 overflow-y-auto sos-scroll-thin overscroll-contain" ref={attachList} onScroll={(e) => readingPositions.current.set(readingKey, e.currentTarget.scrollTop)}>
             {series && !episode ? (
               <div className="p-8 text-center">
                 <span className="w-14 h-14 rounded-2xl mx-auto grid place-items-center mb-3" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Film className="w-6 h-6" /></span>

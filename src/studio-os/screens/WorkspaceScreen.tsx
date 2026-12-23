@@ -989,7 +989,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     );
   };
   const projectFilters = (
-          <div className="p-2 space-y-2.5">
+          <div className="py-2 space-y-2.5">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--sos-text-3)" }} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a project" className={`${inputCls} pl-9 !py-2 !rounded-full`} style={inputStyle} />
@@ -1012,7 +1012,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     : listAll || q.trim() || list.length <= LIST_SHORT + 1 ? list
     : list.filter((p, i) => i < LIST_SHORT || p.id === current?.id);
   const projectList = (where: "desk" | "sheet") => (
-          <div className={where === "desk" ? "mt-1 max-h-[46vh] xl:max-h-[calc(100vh/var(--sos-zoom,1)-430px)] overflow-y-auto pr-0.5 space-y-0.5" : "space-y-0.5"}>
+          <div className={where === "desk" ? "mt-1 max-h-[46vh] xl:max-h-[calc(100vh/var(--sos-zoom,1)-430px)] overflow-y-auto space-y-0.5" : "space-y-0.5"}>
             {list.length === 0 && (where === "sheet" || listOpen) && <p className="px-3 py-6 text-[13px] text-center" style={{ color: "var(--sos-text-3)" }}>No live projects{clientId !== "all" ? " for this client" : ""}.</p>}
             {(where === "desk" ? deskList : list).map((p, i) => {
               const active = current?.id === p.id;
@@ -1026,7 +1026,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                 >
                   {active && <ActivePill layoutId={`ws-project-pill-${where}`} className="!rounded-[14px]" style={{ background: "var(--sos-violet-soft)", borderRadius: 14 }} />}
                   <span className="relative z-[1] flex items-center gap-3">
-                    <span className="w-9 h-9 rounded-xl grid place-items-center text-[11px] font-bold shrink-0 transition-transform group-hover:scale-105"
+                    <span className="w-[34px] h-[34px] rounded-[11px] grid place-items-center text-[10.5px] font-bold shrink-0 transition-transform group-hover:scale-105"
                       style={active ? { background: "var(--sos-grad)", color: "var(--sos-on-primary, #fff)", boxShadow: "0 6px 16px -8px color-mix(in srgb, var(--sos-primary-fill) 80%, transparent)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
                       {p.code.slice(0, 3)}
                     </span>
@@ -1374,8 +1374,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         {/* Left — connectors + projects (desktop) */}
         <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
           <McpSummary onManage={() => setSection("settings")} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
-          <aside className="sos-card p-3">
-            <button type="button" onClick={toggleList} aria-expanded={listOpen} aria-controls="sos-ws-desk-projects" className="w-full flex items-center gap-2 px-2 py-1 rounded-xl text-left" style={{ color: "var(--sos-text-3)" }}>
+          <aside className="sos-card p-4">
+            <button type="button" onClick={toggleList} aria-expanded={listOpen} aria-controls="sos-ws-desk-projects" className="w-full flex items-center gap-2 py-1 rounded-xl text-left" style={{ color: "var(--sos-text-3)" }}>
               <span className="flex-1 text-[10.5px] font-bold uppercase tracking-[0.12em]">Projects</span>
               <span className="text-[11px] font-semibold sos-tabular">{list.length}</span>
               <ChevronDown className="w-4 h-4 transition-transform duration-300 motion-reduce:transition-none" style={{ transform: listOpen ? "rotate(180deg)" : "none" }} aria-hidden="true" />
@@ -1719,7 +1719,7 @@ const PromptPager: React.FC<{
               onDragEnd={(_, info) => { if (info.offset.x < -90 && page < n - 1) go(page + 1, 1); else if (info.offset.x > 90 && page > 0) go(page - 1, -1); }}>
               {render(cur)}
             </motion.div>
-          {n > 1 && <p className="mt-2 text-center text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>← → keys or swipe to move between prompts</p>}
+          {n > 1 && <p className="sos-ws-keys-hint mt-2 text-center text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>← → keys or swipe to move between prompts</p>}
         </div>
       ) : (
         <div className="sos-card overflow-hidden">
@@ -2054,7 +2054,7 @@ const PromptCard: React.FC<{
           }, meta: (it, idx, total, measured: ResultSpec | undefined) => {
             const matchedRun = gen?.previews?.includes(it.url) ? gen.params : undefined;
             const spec = resolveResultSpec(it, measured, matchedRun, p.settings);
-            return <span className="sos-ws-generated-spec">{formatResultSpec(spec) || "SPEC UNKNOWN"}{total > 1 ? " · RESULT " + (idx + 1) + "/" + total : ""}</span>;
+            return <span className="sos-ws-generated-spec">{formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
           } }} />
       )}
       {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
@@ -2410,7 +2410,7 @@ const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onR
         )}
         {failed && (
           <div className="mt-2 flex items-start gap-2">
-            <p className="text-[12px] flex-1 break-words" style={{ color: "var(--sos-danger-text)" }}>{gen.error || "The MCP didn't finish this job."}</p>
+            <p data-copy className="text-[12px] flex-1 break-words" style={{ color: "var(--sos-danger-text)" }}>{gen.error || "The MCP didn't finish this job."}</p>
             {isRecoverable(gen) && onCheck
               ? <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={onCheck}>Check status</Btn>
               : !/unlimited generations are not available/i.test(gen.error || "") && <Btn size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} disabled={generationBlocked} onClick={onRetry}>Try again</Btn>}

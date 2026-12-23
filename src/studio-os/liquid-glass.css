@@ -279,7 +279,7 @@
   --fx-rest: var(--lg-btn-bevel), var(--lg-btn-drop);
 }
 /* Secondary accent: lagoon teal glass. */
-.studio-os-root[data-sos-theme="liquid"] :is(.sos-jelly-green, .sos-ws-drawer-action:last-child) {
+.studio-os-root[data-sos-theme="liquid"] .sos-jelly-green {
   --jelly-bg: var(--lg-gloss), var(--lg-teal);
   background: var(--lg-gloss), var(--lg-teal);
   color: var(--lg-teal-ink) !important;
