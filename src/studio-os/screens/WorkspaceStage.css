@@ -449,7 +449,8 @@
   overflow: hidden; isolation: isolate; border-radius: 22px; background: #06070D;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), 0 22px 52px -26px rgb(0 0 0 / .6), 0 0 80px -30px var(--g2);
 }
-.sos-ws-genstage-ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .22; filter: saturate(.8); }
+.sos-ws-genstage-ghost { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .34; filter: blur(26px) saturate(1.15); transform: scale(1.12); transition: opacity .7s ease, filter .8s ease, transform .9s cubic-bezier(.22, 1, .36, 1); }
+.sos-ws-genstage-ghost.is-fresh { opacity: .8; filter: blur(6px); transform: scale(1.02); }
 .sos-ws-gen-blob { position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%; filter: blur(48px); opacity: .55; mix-blend-mode: screen; will-change: transform; }
 .sos-ws-gen-blob.b1 { background: radial-gradient(circle, var(--g1), transparent 68%); left: -12%; top: -30%; animation: ws-drift-a 9s ease-in-out infinite; }
 .sos-ws-gen-blob.b2 { background: radial-gradient(circle, var(--g2), transparent 68%); right: -16%; top: 10%; animation: ws-drift-b 11s ease-in-out infinite; }
@@ -464,36 +465,43 @@
 }
 @keyframes ws-sweep { from { transform: translate3d(-35%, 0, 0); } to { transform: translate3d(35%, 0, 0); } }
 .sos-ws-gen-grain { position: absolute; inset: 0; pointer-events: none; opacity: .5; background: radial-gradient(ellipse at center, transparent 40%, rgb(0 0 0 / .55) 100%); }
-.sos-ws-gen-center { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: #fff; padding: 16px; }
-.sos-ws-gen-pct { font-size: clamp(34px, 7vw, 64px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 0 30px color-mix(in srgb, var(--g2) 70%, transparent); }
+.sos-ws-gen-center { position: absolute; inset: 0 0 34px; z-index: 2; display: grid; place-items: center; container: ws-gen / size; }
+.sos-ws-gen-ring { position: relative; width: min(74cqmin, 216px); aspect-ratio: 1; display: grid; place-items: center; container: ws-ring / inline-size; }
+.sos-ws-gen-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+.sos-ws-gen-ring circle { fill: none; stroke-linecap: round; }
+.sos-ws-gen-ring .is-track { stroke: rgb(255 255 255 / .1); stroke-width: 7; }
+.sos-ws-gen-ring .is-fill { stroke-width: 7; }
+.sos-ws-gen-ring .is-glow { stroke-width: 18; opacity: .26; }
+.sos-ws-gen-halo { position: absolute; inset: -26%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--g2) 42%, transparent), transparent 66%); animation: ws-breathe 3.4s ease-in-out infinite; will-change: transform, opacity; }
+@keyframes ws-breathe { 0%, 100% { transform: scale(.94); opacity: .6; } 50% { transform: scale(1.06); opacity: 1; } }
+.sos-ws-gen-comet { position: absolute; inset: 0; }
+.sos-ws-gen-comet > i { position: absolute; left: 50%; top: 6%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 2px #fff, 0 0 26px 7px var(--g2); }
+.sos-ws-gen-num { position: relative; display: grid; justify-items: center; gap: 2cqi; color: #fff; text-align: center; }
+.sos-ws-gen-pct { font-size: clamp(20px, 27cqi, 58px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 0 28px color-mix(in srgb, var(--g2) 75%, transparent); }
 .sos-ws-gen-pct small { font-size: .42em; font-weight: 700; margin-left: 2px; opacity: .75; }
-.sos-ws-gen-label { font-size: 13.5px; font-weight: 700; opacity: .95; }
-.sos-ws-gen-label em { font-style: normal; color: color-mix(in srgb, var(--g2) 70%, white); }
-.sos-ws-gen-sub { font-size: 11.5px; font-weight: 600; opacity: .6; }
-.sos-ws-gen-steps { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 2; display: flex; justify-content: center; align-items: center; gap: 6px 14px; flex-wrap: wrap; padding: 0 14px; }
-.sos-ws-gen-steps > span { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgb(255 255 255 / .35); display: inline-flex; align-items: center; gap: 5px; }
-.sos-ws-gen-steps > span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.sos-ws-gen-steps > span.is-done { color: rgb(255 255 255 / .7); }
-.sos-ws-gen-steps > span.is-on { color: #fff; }
-.sos-ws-gen-steps > span.is-on::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--g2) 35%, transparent), 0 0 12px var(--g2); background: var(--g2); animation: ws-pulse 1.4s ease-in-out infinite; }
-@keyframes ws-pulse { 50% { transform: scale(1.35); } }
-.sos-ws-gen-check { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #fff; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .18); }
-.sos-ws-gen-check:hover { background: rgb(255 255 255 / .18); }
-.sos-ws-gen-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; z-index: 3; background: rgb(255 255 255 / .08); }
-.sos-ws-gen-bar > i { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, var(--g1), var(--g2), var(--g3)); box-shadow: 0 0 14px var(--g2); transition: transform .6s cubic-bezier(.22, 1, .36, 1); }
+.sos-ws-gen-label { font-size: clamp(9.5px, 7cqi, 14px); font-weight: 700; opacity: .92; max-width: 62cqi; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sos-ws-gen-foot { position: absolute; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 16px 12px; color: rgb(255 255 255 / .78); font-size: 11.5px; font-weight: 600; }
+.sos-ws-gen-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sos-ws-gen-left { display: inline-flex; justify-content: flex-end; align-items: center; gap: 8px; text-align: right; }
+.sos-ws-gen-steps { display: inline-flex; align-items: center; gap: 5px; }
+.sos-ws-gen-steps > i { width: 6px; height: 6px; border-radius: 99px; background: rgb(255 255 255 / .24); transition: width .4s cubic-bezier(.22, 1, .36, 1), background .3s ease; }
+.sos-ws-gen-steps > i.is-done { background: rgb(255 255 255 / .75); }
+.sos-ws-gen-steps > i.is-on { width: 22px; background: linear-gradient(90deg, var(--g1), var(--g2)); box-shadow: 0 0 12px var(--g2); }
+.sos-ws-gen-check { height: 26px; padding: 0 11px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: rgb(255 255 255 / .14); }
+.sos-ws-gen-check:hover { background: rgb(255 255 255 / .22); }
 /* Finished: a bright bloom just before the result takes its place. */
 .sos-ws-genstage.is-done .sos-ws-gen-sweep { animation-duration: 1s; }
-.sos-ws-genstage.is-done .sos-ws-gen-pct { animation: ws-pop .5s cubic-bezier(.22, 1, .36, 1) both; }
+.sos-ws-genstage.is-done .sos-ws-gen-ring { animation: ws-pop .55s .4s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes ws-pop { from { transform: scale(.94); } 60% { transform: scale(1.06); } to { transform: none; } }
-@container ws-stage (max-width: 520px) { .sos-ws-gen-steps > span:not(.is-on) { display: none; } .sos-ws-gen-sub { display: none; } }
+@container ws-stage (max-width: 520px) { .sos-ws-gen-foot { grid-template-columns: auto 1fr; padding: 6px 12px 9px; font-size: 11px; } .sos-ws-gen-sub { display: none; } }
 
 /* The result arriving: an iris reveal from the centre. */
 .sos-ws-stage-wrap.is-reveal .sos-ws-stage-media { animation: ws-iris .9s cubic-bezier(.22, 1, .36, 1) both; }
 .sos-ws-stage-wrap.is-reveal .sos-ws-stage-foot, .sos-ws-stage-wrap.is-reveal .sos-ws-stage-top { animation: ws-rise .5s .35s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes ws-iris { from { clip-path: circle(0% at 50% 50%); transform: scale(1.04); } to { clip-path: circle(80% at 50% 50%); transform: none; } }
 
-.studio-os-root[data-sos-fx="off"] :is(.sos-ws-gen-blob, .sos-ws-gen-sweep, .sos-ws-stage-media) { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { :is(.sos-ws-gen-blob, .sos-ws-gen-sweep, .sos-ws-gen-steps > span::before, .sos-ws-stage-media) { animation: none !important; } }
+.studio-os-root[data-sos-fx="off"] :is(.sos-ws-gen-blob, .sos-ws-gen-sweep, .sos-ws-gen-halo, .sos-ws-stage-media) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { :is(.sos-ws-gen-blob, .sos-ws-gen-sweep, .sos-ws-gen-halo, .sos-ws-stage-media) { animation: none !important; } }
 
 /* ---------- section tabs (Prompt Studio · Files · Analytics · Settings): glossy jelly, sliding pill, uncropped glow ---------- */
 .sos-ws-section-tabs [role="tablist"] { padding: 8px 4px 16px; margin: -8px 0 -16px; gap: 6px; }
@@ -742,12 +750,6 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
   .sos-ws-stage-side { width: 100%; justify-content: space-between; }
   .sos-ws-stage-bar { padding-top: 6px; }
 }
-/* Stage without a provider percentage: the stage name takes the number's place, the bar glides. */
-.sos-ws-gen-pct.is-stage { font-size: clamp(24px, 4.6vw, 42px); letter-spacing: -0.02em; }
-.sos-ws-gen-bar.is-indet > i { right: auto; width: 34%; transition: none; animation: ws-indet 1.6s cubic-bezier(.45, 0, .2, 1) infinite; }
-@keyframes ws-indet { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(300%, 0, 0); } }
-.sos-ws-gen-steps > span.is-skip { display: none; }
-@media (prefers-reduced-motion: reduce) { .sos-ws-gen-bar.is-indet > i { animation-duration: 3.2s; } }
 /* Searchable dropdown: the field stays at the top while the list scrolls under it. */
 .sos-tselect-menu.has-search { padding-top: 0; }
 .sos-tselect-search {
@@ -1065,14 +1067,8 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
     max-height: none; overflow: visible; overflow-wrap: anywhere;
   }
   [data-ws-phone-page] .sos-ws-swipe-card { touch-action: pan-y pinch-zoom; }
-  [data-ws-phone-page] [data-ai-text] .sos-ws-revision-sticker {
-    position: relative; inset: auto; z-index: auto; transform: none;
-    min-height: 44px; max-width: 100%; margin-inline-start: auto; margin-block-end: 6px;
-    display: flex; width: fit-content; text-align: start; box-shadow: none;
-  }
-  [data-ws-phone-page] [data-ai-text] .sos-ws-revision-sticker > span {
-    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
+  /* a 44px touch area without a taller bookmark */
+  [data-ws-phone-page] [data-ai-text] .sos-ws-revision-sticker::after { content: ""; position: absolute; inset: 0 -6px -12px; }
   [data-ws-phone-page] [data-ai-text] { scroll-margin-block: 12px 100px; }
   [data-ws-phone-page] .sos-ws-text-reveal {
     height: auto !important; mask-image: none !important; -webkit-mask-image: none !important;

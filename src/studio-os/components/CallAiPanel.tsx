@@ -10,7 +10,6 @@ import { isOpen, needsMe, type AiFix, type AiOption, type FixMessage, type FixRe
 import type { ScriptRow } from "./ScriptPanel";
 import "./CallAi.css";
 
-const ISSUES = ["Doesn't match script", "Continuity", "Wrong look / colour", "Wrong motion / camera", "Morphing or artifacts", "Faces / hands off"];
 const AREAS = [["your_note", "Your notes"], ["script", "Script"], ["continuity", "Continuity"], ["quality", "Prompt quality"]] as const;
 const ringOf = (provider: string) => (AI_SOURCES[provider] || AI_SOURCES.mcp).ring;
 const inkOf = (provider: string) => (AI_SOURCES[provider] || AI_SOURCES.mcp).fg;
@@ -47,7 +46,7 @@ export const CallAiPanel: React.FC<CallAiPanelProps> = (props) => {
   const quiet = !open && last && (last.status === "refused" || last.status === "cancelled") && Date.now() - ms(last.closed_at) < 36e5 ? last : null;
   const others = fix.requests.filter((r) => isOpen(r) && r.prompt_id !== p.id && prompts.some((x) => x.id === r.prompt_id)).sort((a, b) => Number(needsMe(b)) - Number(needsMe(a)));
   const old = prompts.filter((x) => x.revision_request?.status === "open" && !(x.revision_request as any).fix_request);
-  const key = open ? `${open.id}-${open.status === "proposed" ? "p" : open.status === "question" ? "q" : "w"}-${open.round}` : done ? `${done.id}-d` : `${p.id}-ask`;
+  const key = open ? `${open.id}-${open.status === "proposed" ? "p" : open.status === "question" ? "q" : "w"}-${open.round}` : done ? `${done.id}-d` : `${p.id}-${fix.ready ? "ask" : "wait"}`;
   const shown = open || done;
 
   return (
@@ -77,6 +76,7 @@ export const CallAiPanel: React.FC<CallAiPanelProps> = (props) => {
             : open?.status === "question" ? <Question {...props} r={open} />
             : open ? <Working {...props} p={p} r={open} />
             : done ? <Applied {...props} p={p} r={done} onAnother={() => setAgain(done.id)} />
+            : !fix.ready ? <div className="sos-fix-in pt-0!"><p className="sos-fix-sub flex items-center gap-2" role="status"><Loader2 className="animate-spin w-4 h-4" />Checking this prompt's requests…</p></div>
             : <Ask {...props} p={p} />}
         </motion.div>
       </AnimatePresence>
@@ -145,10 +145,10 @@ const Ask: React.FC<CallAiPanelProps & { p: FixPrompt }> = ({ fix, p, toast }) =
   const { busy, error, act } = useAct();
   const ais = fix.ais || [];
   const picked = ais.find((a) => a.key === fix.aiKey && a.state !== "blocked") || ais.find((a) => a.state === "ready") || ais.find((a) => a.state !== "blocked");
-  const has = !!d.comment.trim() || d.issues.length > 0;
+  const has = !!d.comment.trim();
   const callable = picked && (picked.state === "ready" || picked.state === "self" || picked.method === "bell");
   const send = (copy: boolean) => act(copy ? "copy" : "call", async () => {
-    const out = await fix.send("/call", { prompt_id: p.id, ai_key: picked!.key, comment: d.comment, issues: d.issues, copy });
+    const out = await fix.send("/call", { prompt_id: p.id, ai_key: picked!.key, comment: d.comment, copy });
     if (out.text) await copyText(out.text, toast, `Request copied. Paste it in ${picked!.product}.`);
   });
   return (
@@ -164,12 +164,6 @@ const Ask: React.FC<CallAiPanelProps & { p: FixPrompt }> = ({ fix, p, toast }) =
               </button>))}
           </div>}
         {picked && !callable && <div className="sos-fix-line mt-2"><span>{picked.name} can't be called from here yet.</span><button type="button" className="sos-fix-link" onClick={goSettings}>Set it up</button></div>}
-      </div>
-      <div>
-        <span className="sos-fix-label" id={`${id}-is`}>What's wrong</span>
-        <div className="sos-fix-chips" role="group" aria-labelledby={`${id}-is`}>
-          {ISSUES.map((i) => { const on = d.issues.includes(i); return <button key={i} type="button" className="sos-fix-chip" aria-pressed={on} onClick={() => fix.setDraft(p.id, { issues: on ? d.issues.filter((x) => x !== i) : [...d.issues, i] })}>{i}</button>; })}
-        </div>
       </div>
       <div>
         <label className="sos-fix-label" htmlFor={`${id}-c`}>What do you want fixed?</label>
@@ -201,7 +195,7 @@ const Working: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest }> = ({
   const silent = arrived && now - Math.max(ms(r.last_seen_at), ms(r.arrived_at)) > 5 * 60_000;
   const copy = () => copyText(`${fix.task}\n\nRequest id: ${r.id}`, toast, `Request copied. Paste it in ${ai?.product || r.ai_name}.`);
   const comment = [...fix.messages].reverse().find((m) => m.request_id === r.id && m.author === "owner" && m.type === "comment");
-  const other = () => act("other", async () => { await fix.send(`/${r.id}/cancel`, { round: r.round }); fix.setDraft(p.id, { comment: comment?.body || "", issues: r.issues }); });
+  const other = () => act("other", async () => { await fix.send(`/${r.id}/cancel`, { round: r.round }); fix.setDraft(p.id, { comment: [r.issues.join(", "), comment?.body].filter(Boolean).join(". ") }); });
   return (
     <div className="sos-fix-in pt-0!">
       <div className="flex items-center justify-between gap-3">
@@ -373,7 +367,7 @@ const Applied: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest; onAnot
       <Err>{error}</Err>
       <div className="sos-fix-acts is-pair">
         {latest && r.previous_version ? <button type="button" className="sos-fix-btn" disabled={!!busy} onClick={undo}>{busy === "undo" ? <Spin /> : <Undo2 />}Undo</button> : null}
-        <button type="button" className="sos-fix-btn is-main" onClick={() => { fix.setDraft(p.id, { comment: "", issues: [] }); onAnother(); }}>Fix another</button>
+        <button type="button" className="sos-fix-btn is-main" onClick={() => { fix.setDraft(p.id, { comment: "" }); onAnother(); }}>Fix another</button>
       </div>
     </div>
   );

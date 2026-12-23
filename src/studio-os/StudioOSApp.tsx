@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { clearSnapshots } from "./prompts/tabSnapshot";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { StudioLogo } from "../brand/StudioLogo";
 import {
@@ -89,6 +90,7 @@ import { StudioRoute } from "./types";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { PrismDock } from "./components/PrismDock";
+import { GenWatcher } from "./components/GenWatcher";
 import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
 import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
@@ -699,6 +701,7 @@ const StudioOSShell: React.FC<{
       )}
 
       {/* Phone and tablet navigation */}
+      {isOwner && <GenWatcher toast={pushToast} openWorkspace={() => setRoute("workspace")} />}
       {dock && <PrismDock open={mobileMenuOpen} setOpen={setMobileMenuOpen} shortcuts={prismShortcuts} groups={dockGroups}
         dot={mailCount > 0 || newInquiries > 0 || feedback.unreadCount > 0 ? "New items" : undefined} search={() => searchRef.current?.focus()} />}
 
@@ -850,6 +853,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
   };
 
   const handleLogout = async () => {
+    clearSnapshots();
     try {
       localStorage.removeItem("tcs_studio_os_phase2_v1");
     } catch {

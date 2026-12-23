@@ -4,7 +4,7 @@
  *   POST /api/studio-os/prompts/generate  { prompt_id }  → imports link references into the MCP
  *        (media_import_url), saves their media ids back, submits generate_video / generate_image,
  *        stores job ids in studio_prompts.generation and sets status "generating".
- *   POST /api/studio-os/prompts/poll      { prompt_id }  → asks the MCP for the jobs' status
+ *   POST /api/studio-os/prompts/poll      { prompt_id, wait? }  → asks the MCP for the jobs' status
  *        (jobs_wait, timeout 0), keeps previews, and on completion appends results + "generated".
  *
  * Responses from MCP tools are parsed defensively (structuredContent first, then JSON in text).
@@ -813,7 +813,10 @@ export function registerPromptGenerateRoutes(app: Express) {
       }
     }
     if (!p || !g?.job_ids?.length) return res.json({ generation: g || null });
-    if (!/^(queued|processing|submitting|finalizing)$/.test(g.status)) return res.json({ generation: g });
+    if (!/^(queued|processing|submitting|finalizing)$/.test(g.status)) return res.json({ generation: g, results: g.status === "completed" ? p.results || [] : undefined });
+    // With wait, providers that can hold the line answer the moment the job ends instead of on our next look.
+    const hold = req.body?.wait === true ? 8 : 0;
+    let waited = false;
     try {
       if (/descript/i.test(g.server || "")) {
         const out = await mcpCall(g.server_id, "wait_for_job", { job_id: g.job_ids[0], wait_seconds: 0 });
@@ -864,19 +867,21 @@ export function registerPromptGenerateRoutes(app: Express) {
         jobs = await Promise.all(g.job_ids.map(async (id: string) => runwayTask(await mcpCall(g.server_id, "get_task", { id }), id, payloads, textOf, MEDIA_URL) as Job));
       } else if (isPv) {
         const type = g.tool === "create_image" ? "image" : "video";
+        waited = hold > 0;
         jobs = await Promise.all(g.job_ids.map(async (id: string) => {
-          const out = await mcpCall(g.server_id, "generation_status", { type, id, wait_seconds: 0 });
+          const out = await mcpCall(g.server_id, "generation_status", { type, id, wait_seconds: hold });
           const raw = String(findKey(out, /^(status|state|task_status)$/) || "").toLowerCase();
           const status = /complet|success|succeed|done|finish/.test(raw) ? "completed" : /fail|error|reject|moderat|nsfw|cancel/.test(raw) ? "failed" : /queue|pending|wait/.test(raw) ? "queued" : "processing";
           return { job_id: id, status, urls: [...new Set([...JSON.stringify(payloads(out)).matchAll(MEDIA_URL)].map((m) => m[0]))], error: status === "failed" ? (findKey(out, /^(error|message|reason|fail_reason)$/) || raw) : undefined, pct: toPct(findKey(out, PCT_KEY)) ?? (status === "processing" ? pctInText(textOf(out)) : undefined) };
         }));
       } else {
         let out: any;
-        if (isHf) out = await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: 0 });
+        if (isHf) { waited = hold > 0; out = await mcpCall(g.server_id, "jobs_wait", { jobs: g.job_ids.map((job_id: string, index: number) => ({ index, job_id })), timeout_seconds: hold }); }
         else {
           const names: string[] = ((await mcpCall(g.server_id, "tools/list", {}))?.tools || []).map((t: any) => t.name);
+          waited = hold > 0 && names.includes("creations_wait");
           out = names.includes("creations_wait") // Magnific
-            ? await mcpCall(g.server_id, "creations_wait", { creationIdentifiers: g.job_ids.slice(0, 8), timeoutSeconds: 0 })
+            ? await mcpCall(g.server_id, "creations_wait", { creationIdentifiers: g.job_ids.slice(0, 8), timeoutSeconds: hold })
             : await mcpCall(g.server_id, names.find((n) => /^(task_status|generation_status|get_?task|get_?job|get_?generation)/.test(n)) || "get_status", { job_id: g.job_ids[0], task_id: g.job_ids[0], id: g.job_ids[0] });
         }
         jobs = parseJobs(out, g.job_ids);
@@ -893,41 +898,56 @@ export function registerPromptGenerateRoutes(app: Express) {
       }
       if (status === "completed") {
         update.status = "generated";
-        // Measure what it actually cost (balance before − after) and remember the per-second rate for estimates.
-        if (g.balance_before != null) {
-          const after = creditTotal(await mcpCall(g.server_id, g.balance_tool || "account", {}).catch(() => null));
-          const used = after != null ? Math.round((g.balance_before - after) * 100) / 100 : null;
-          if (used != null && used > 0) {
-            (next as any).credits_used = used;
-            const prm = g.params?.params || g.params || {};
-            const secs = parseInt(String(prm.duration ?? ""), 10) || 0;
-            const model = g.model_id || prm.model;
-            if (model && !g.free) { // Unlimited/Relax runs don't teach the credit rate
-              const { data: row } = await sb.from("studio_mcp_models").select("credits_per_second,notes").eq("server_id", g.server_id).eq("model_id", model).maybeSingle();
-              if (row) {
-                const image = p.kind === "image";
-                const key = String(g.quality || prm.quality || prm.resolution || "default");
-                const n = Math.max(1, Number(prm.count || prm.batch_size || prm.num_images) || 1);
-                const rate = image ? Math.round((used / n) * 100) / 100 : secs ? Math.round((used / secs) * 100) / 100 : null;
-                if (rate) await sb.from("studio_mcp_models").update({ credits_per_second: { ...(row.credits_per_second || {}), [key]: rate }, notes: `${image ? "Credits per image" : "Credits/s"} measured from a real generation.` }).eq("server_id", g.server_id).eq("model_id", model);
-              }
-            }
-          }
-        }
-        // Each result carries what made it: engine, model and the run's measured credits.
+        // Each result carries what made it: engine and model now, the measured credits a moment later.
         const have = new Set((p.results || []).map((r: any) => r.url));
         const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
-        const meta = { tool: g.server || undefined, model: g.model_id || g.params?.model || undefined, ...((next as any).credits_used != null ? { credits: (next as any).credits_used } : {}) };
+        const meta = { tool: g.server || undefined, model: g.model_id || g.params?.model || undefined };
         update.results = [...(p.results || []), ...add.map((r: any) => ({ ...r, ...meta }))].slice(-24);
       } else if (status === "failed") update.status = "ready";
+      // Save the finished file first: every open screen gets it at once, and the credit check can't hold it back.
       let q = sb.from("studio_prompts").update(update).eq("id", p.id);
       if (g.updated_at) q = q.eq("generation->>updated_at", g.updated_at);
       const { data: wrote } = await q.select("id");
       if (g.updated_at && !wrote?.length) {
         const { data: cur } = await sb.from("studio_prompts").select("generation,results").eq("id", p.id).maybeSingle();
-        return res.json({ generation: cur?.generation || null, results: cur?.generation?.status === "completed" ? cur?.results : undefined, superseded: true });
+        return res.json({ generation: cur?.generation || null, results: cur?.generation?.status === "completed" ? cur?.results : undefined, superseded: true, waited });
       }
-      res.json({ generation: next, results: (update.results as any) || undefined });
+      if (status === "completed") {
+        try {
+          // Measure what it actually cost (balance before − after) and remember the per-second rate for estimates.
+          if (g.balance_before != null) {
+            const after = creditTotal(await mcpCall(g.server_id, g.balance_tool || "account", {}).catch(() => null));
+            const used = after != null ? Math.round((g.balance_before - after) * 100) / 100 : null;
+            if (used != null && used > 0) {
+              (next as any).credits_used = used;
+              const prm = g.params?.params || g.params || {};
+              const secs = parseInt(String(prm.duration ?? ""), 10) || 0;
+              const model = g.model_id || prm.model;
+              if (model && !g.free) { // Unlimited/Relax runs don't teach the credit rate
+                const { data: row } = await sb.from("studio_mcp_models").select("credits_per_second,notes").eq("server_id", g.server_id).eq("model_id", model).maybeSingle();
+                if (row) {
+                  const image = p.kind === "image";
+                  const key = String(g.quality || prm.quality || prm.resolution || "default");
+                  const n = Math.max(1, Number(prm.count || prm.batch_size || prm.num_images) || 1);
+                  const rate = image ? Math.round((used / n) * 100) / 100 : secs ? Math.round((used / secs) * 100) / 100 : null;
+                  if (rate) await sb.from("studio_mcp_models").update({ credits_per_second: { ...(row.credits_per_second || {}), [key]: rate }, notes: `${image ? "Credits per image" : "Credits/s"} measured from a real generation.` }).eq("server_id", g.server_id).eq("model_id", model);
+                }
+              }
+            }
+          }
+          if ((next as any).credits_used != null) {
+            const { data: cur } = await sb.from("studio_prompts").select("updated_at,generation,results").eq("id", p.id).maybeSingle();
+            // Only if nothing else touched the prompt in between.
+            if (cur?.generation?.updated_at === next.updated_at) {
+              const mine = new Set(previews);
+              const withCredits = (cur.results || []).map((r: any) => (mine.has(r.url) ? { ...r, credits: (next as any).credits_used } : r));
+              const { data: done } = await sb.from("studio_prompts").update({ generation: next, results: withCredits }).eq("id", p.id).eq("updated_at", cur.updated_at).select("id");
+              if (done?.length) update.results = withCredits;
+            }
+          }
+        } catch { /* the file is saved; the credit figure is extra */ }
+      }
+      res.json({ generation: next, results: (update.results as any) || undefined, waited });
     } catch (e: any) {
       res.status(e.status || 502).json({ error: e.message || "Couldn't read status.", generation: g });
     }

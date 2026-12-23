@@ -95,7 +95,6 @@
   background: color-mix(in srgb, var(--sos-surface-2) 55%, var(--p)) !important; border: 1px solid var(--ws-edge) !important; box-shadow: inset 0 1px 2px rgb(0 0 0 / .05) !important;
 }
 [data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-ref-preview { border-radius: 16px; }
-[data-sos-surfaces="solid"] .sos-workspace-wide .sos-ws-revision-sticker { box-shadow: var(--ws-key) !important; }
 
 /* ---------- Tight: the Workspace has its own fixed sizes, so it needs its own step ---------- */
 [data-sos-density="tight"] .sos-workspace-wide .sos-ws-center-pane :is(.space-y-3, .space-y-4) > :not(:last-child) { margin-block-end: 8px; }

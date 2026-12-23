@@ -3,6 +3,7 @@
  *  - RevisionBadge: "Rev 3 · Claude" on the card, in Claude's colour when Claude made the latest change.
  *  - VersionBar: every version of the prompt in a dropdown, view / use any of them, and compare neighbours word by word.
  */
+import { readSnapshot, writeSnapshot } from "../prompts/tabSnapshot";
 import { ThemedSelect } from "./ThemedSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -109,15 +110,16 @@ export const DiffText: React.FC<{ parts: Part[] }> = ({ parts }) => (
 /* ---------- versions on the card ---------- */
 export const VersionBar: React.FC<{ p: RevisablePrompt; onCurrentVersion?: (version: number | undefined, source?: string | null, preview?: { version: number; source: string | null } | null) => void; onUse: (v: Version) => void; onShow: (text: string | null, negative?: string | null, preview?: { version: number; source: string | null }) => void }> = ({ p, onUse, onShow, onCurrentVersion }) => {
   const compareId = React.useId();
-  const [versions, setVersions] = useState<Version[]>([]);
+  const [versions, setVersions] = useState<Version[]>(() => readSnapshot<Version[]>("versions", p.id) || []);
   const [sel, setSel] = useState<number | null>(null); // null = current
   const [compare, setCompare] = useState(false);
   const [pair, setPair] = useState<number>(0); // compare versions[pair] → versions[pair+1]
   useEffect(() => {
     let alive = true;
-    supabase.from("studio_prompt_versions").select("id,version,title,prompt,negative,source,note,feedback,created_at").eq("prompt_id", p.id).order("version").then(({ data }) => {
-      if (!alive) return;
+    supabase.from("studio_prompt_versions").select("id,version,title,prompt,negative,source,note,feedback,created_at").eq("prompt_id", p.id).order("version").then(({ data, error }) => {
+      if (!alive || error) return;
       const vs = (data as Version[]) || [];
+      writeSnapshot("versions", p.id, vs);
       setVersions(vs); setSel(null); onShow(null); setPair(Math.max(0, vs.length - 2));
     });
     return () => { alive = false; };

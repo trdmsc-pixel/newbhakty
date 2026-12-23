@@ -1,22 +1,27 @@
 /**
  * Live generation progress — a glowing, theme-coloured percentage with a liquid bar and ring.
  * Uses the MCP's real percentage when it reports one (Higgsfield, PixVerse, Magnific, Descript…);
- * otherwise eases an estimate from elapsed time so the bar never sits still or runs backwards.
+ * otherwise shows an estimate learned from past runs of the same model, always marked as an estimate.
  * Everything animates with transform/opacity only (GPU-light, 60/120 fps).
  */
-import React, { useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, animate, type MotionValue } from "motion/react";
 import { Check } from "lucide-react";
 
 import { genView, type GenLike, type GenView } from "../prompts/genProgress";
+import { estimatePct, timeLeft } from "../prompts/genEstimate";
 export type { GenLike } from "../prompts/genProgress";
+
+/** Typical seconds for a run, from this workspace's own history. */
+export const GenTypical = createContext<((gen: GenLike) => number) | null>(null);
 
 /**
  * What the preview shows: the stage the provider reported, its real percentage if it sent one (else null →
  * indeterminate bar), and elapsed time. `resultReady` = the new file is saved and in the preview.
  * The clock ticks once a second while a run is active and the tab is visible.
  */
-export function useGenView(gen: (GenLike & { started_at?: string | null }) | null, resultReady = false): GenView & { secs: number; real: boolean } {
+export function useGenView(gen: (GenLike & { started_at?: string | null }) | null, resultReady = false): GenView & { secs: number; real: boolean; est: number | null; left: string } {
+  const typicalOf = useContext(GenTypical);
   const view = genView(gen, resultReady);
   const active = !!view?.active;
   const [now, setNow] = useState(() => Date.now());
@@ -26,11 +31,13 @@ export function useGenView(gen: (GenLike & { started_at?: string | null }) | nul
     const t = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     return () => clearInterval(t);
   }, [active]);
-  if (!gen || !view) return { stage: "queued", pct: null, label: "", active: false, secs: 0, real: false };
+  if (!gen || !view) return { stage: "queued", pct: null, label: "", active: false, secs: 0, real: false, est: null, left: "" };
   const started = gen.started_at ? Date.parse(gen.started_at) : NaN;
   const end = active ? now : gen.updated_at ? Date.parse(gen.updated_at) : now;
   const secs = Number.isFinite(started) ? Math.max(0, (end - started) / 1000) : 0;
-  return { ...view, secs, real: view.pct != null && view.stage !== "complete" };
+  const typical = typicalOf && view.active ? typicalOf(gen) : null;
+  const est = view.pct == null && typical != null ? (view.stage === "finalizing" ? 97 : Math.round(estimatePct(secs, typical))) : null;
+  return { ...view, secs, real: view.pct != null && view.stage !== "complete", est, left: typical == null ? "" : view.stage === "finalizing" ? "Saving the file" : timeLeft(secs, typical) };
 }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;

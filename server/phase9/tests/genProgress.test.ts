@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { parseJobs } from "../promptGenerate.ts";
 import { summarizeJobs, jobStage, FINALIZE_LIMIT_MS } from "../genStatus.ts";
 import { genView, acceptGen, sameRun } from "../../../src/studio-os/prompts/genProgress.ts";
+import { estimatePct, timeLeft, typicalSecs } from "../../../src/studio-os/prompts/genEstimate.ts";
 
 const ID = "5799d7a0-5419-40dd-963f-80841bd6d9b7";
 const ID2 = "b567db8f-1a78-4b3f-b448-5ebf04cd895d";
@@ -150,4 +151,22 @@ test("reload restores the stage from the stored run", () => {
   const stored = { status: "processing", job_ids: [ID], started_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:01:00Z" };
   assert.equal(acceptGen(null, stored), true);
   assert.equal(genView(stored, false)!.stage, "processing");
+});
+
+// ---- the estimate, for providers that send no percentage ----
+const past = (model_id: string, secs: number[], kind = "image") => secs.map((s) => ({ kind, generation: { status: "completed", server: "Higgsfield", model_id, quality: "2k", started_at: "2026-12-20T10:00:00Z", updated_at: new Date(Date.parse("2026-12-20T10:00:00Z") + s * 1000).toISOString() } }));
+
+test("estimate: learned from the same model, and not stretched by runs noticed late", () => {
+  const rows = [...past("nano_banana_pro", [42, 58, 90, 97, 540, 2309]), ...past("other", [500, 500, 500])];
+  const t = typicalSecs({ server: "Higgsfield", model_id: "nano_banana_pro", quality: "2k" }, "image", rows);
+  assert.ok(t >= 42 && t <= 97, String(t));
+  assert.equal(typicalSecs({ server: "PixVerse", model_id: "new" }, "video", rows), 240);
+});
+
+test("estimate: always moves forward and never reaches 100 by itself", () => {
+  let last = -1;
+  for (let s = 0; s <= 4000; s += 5) { const v = estimatePct(s, 60); assert.ok(v >= last && v < 98.01, `${s}s ${v}`); last = v; }
+  assert.ok(Math.abs(estimatePct(60, 60) - 90) < 0.01);
+  assert.equal(timeLeft(10, 60), "About 50 s left");
+  assert.equal(timeLeft(200, 60), "Taking longer than usual");
 });

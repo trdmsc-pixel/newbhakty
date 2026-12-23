@@ -173,7 +173,7 @@
    (stage, prompt, editor) scrolls by wheel or touch with no visible bar, never sideways, and never drags the
    page or the side panels along. Side panels keep their own scrolling. */
 .sos-ws-panes {
-  height: max(420px, calc(100dvh - var(--ws-grid-top, 0px) - var(--ws-grid-pb, 0px)));
+  height: max(420px, calc(100dvh / var(--sos-zoom, 1) - var(--ws-grid-top, 0px) - var(--ws-grid-pb, 0px)));
   grid-template-rows: minmax(0, 1fr);
   align-items: stretch !important;
 }
@@ -204,7 +204,7 @@
    page controls above the pane. Keep the side rails independent and phone behavior intact. */
 @media (min-width: 768px) {
   .sos-ws-panes {
-    height: max(240px, calc(100dvh - var(--ws-grid-top, 0px) - var(--ws-grid-pb, 0px)));
+    height: max(240px, calc(100dvh / var(--sos-zoom, 1) - var(--ws-grid-top, 0px) - var(--ws-grid-pb, 0px)));
   }
   .sos-ws-center-pane {
     overscroll-behavior: contain auto;
@@ -222,7 +222,7 @@
   .sos-ws-phone-project-bar { position: sticky; top: var(--sos-ws-sticky-top, 56px); z-index: 29; }
   .sos-ws-phone-project-bar > .sos-card { width: 100%; min-width: 0; }
   .sos-ws-panes {
-    height: max(180px, calc(100dvh - var(--ws-grid-top, 0px) - var(--ws-phone-dock, calc(72px + env(safe-area-inset-bottom))) - 4px));
+    height: max(180px, calc(100dvh / var(--sos-zoom, 1) - var(--ws-grid-top, 0px) - var(--ws-phone-dock, calc(72px + env(safe-area-inset-bottom))) - 4px));
   }
   .sos-ws-center-pane {
     -webkit-mask-image: none;
@@ -246,18 +246,22 @@
 .sos-ws-phone-select.is-small { height: 36px; font-size: 12.5px; padding: 0 10px 0 12px; border-radius: 12px; }
 
 /* Audit 2026-12-20: compact filmstrip, revision sticker, generated spec */
-[data-ai-text][data-has-revision]{margin-top:22px;padding-top:29px}
+/* A bookmark that hangs from the prompt's own top edge, in the AI's colour. It stays inside the box, so it never
+   touches the tags or "Add references" above. */
+.studio-os-root .sos-workspace-wide [data-ai-text]:has(> .sos-ws-revision-sticker){padding-top:46px !important}
 [data-ai-text] .sos-ws-revision-sticker{
-  position:absolute; right:16px; top:-14px; z-index:2; display:inline-flex; align-items:center; gap:5px;
-  min-height:30px; padding:4px 11px; border-radius:999px; transform:rotate(-2deg);
-  font-size:10.5px; letter-spacing:.06em; font-weight:800; color:var(--sos-text-1);
-  background:linear-gradient(110deg,var(--sos-surface),var(--sos-violet-soft));
-  border:1px solid var(--sos-border); box-shadow:0 6px 12px -7px var(--sos-primary);
+  position:absolute; left:18px; top:0; z-index:2; display:inline-flex; align-items:center; gap:6px;
+  min-height:32px; max-width:calc(100% - 36px); padding:3px 13px 4px 11px; border-radius:0 0 13px 13px !important; transform-origin:50% 0;
+  font-size:10.5px; letter-spacing:.07em; font-weight:800; text-transform:uppercase; color:var(--sos-text-1);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ai,var(--sos-primary)) 34%,var(--sos-surface-solid,var(--sos-surface))),color-mix(in srgb,var(--ai,var(--sos-primary)) 13%,var(--sos-surface-solid,var(--sos-surface))));
+  box-shadow:0 10px 22px -12px color-mix(in srgb,var(--ai,var(--sos-primary)) 60%,transparent);
+  transition:transform .45s cubic-bezier(.3,1.7,.5,1),box-shadow .25s ease;
 }
+[data-ai-text] .sos-ws-revision-sticker > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(hover:hover){[data-ai-text] .sos-ws-revision-sticker:hover{transform:rotate(-2.5deg) scaleY(1.12)}}
 [data-ai-text] .sos-ws-revision-sticker:focus-visible{outline:3px solid var(--sos-primary);outline-offset:2px}
 .sos-ws-generated-spec{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere}
-@media(max-width:767px){.sos-ws-revision-sticker{transform:none}}
-@media(prefers-reduced-motion:reduce){.sos-ws-revision-sticker{transform:none;transition:none}}
+@media(prefers-reduced-motion:reduce){[data-ai-text] .sos-ws-revision-sticker{transform:none!important;transition:none}}
 
 /* Fade in the first live count only; cached values are painted immediately. */
 .sos-ws-count-in { animation: sos-ws-count-in 45ms ease-out both; }

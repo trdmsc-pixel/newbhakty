@@ -100,7 +100,7 @@ export function registerAiFixRoutes(app: Express) {
   app.post(BASE + "/call", run(async (sb, req, res) => {
     const issues = (Array.isArray(req.body?.issues) ? req.body.issues : []).map((x: unknown) => str(x, 60)).filter(Boolean).slice(0, 8);
     const comment = str(req.body?.comment, 6000), copy = req.body?.copy === true;
-    if (!comment && !issues.length) return res.status(400).json({ error: "Write what you want fixed, or pick an issue." });
+    if (!comment && !issues.length) return res.status(400).json({ error: "Write what you want fixed." });
     const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
     if (!ai) return res.status(400).json({ error: "Choose a connected AI." });
     if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });

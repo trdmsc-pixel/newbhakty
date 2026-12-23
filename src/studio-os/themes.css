@@ -541,11 +541,12 @@
 /* Density: Tailwind v4 derives every padding/gap/margin from --spacing, so one token tightens the whole UI. */
 .studio-os-root[data-sos-density="compact"] { --spacing: 0.21rem; }
 .studio-os-root[data-sos-density="tight"] { --spacing: 0.17rem; }
-/* Text size scales the content pane only (rail, menus and dialogs stay put, so popover maths is unaffected). */
-.studio-os-root[data-sos-text="xs"] #sos-main-content { zoom: 0.84; }
-.studio-os-root[data-sos-text="s"] #sos-main-content { zoom: 0.92; }
-.studio-os-root[data-sos-text="l"] #sos-main-content { zoom: 1.08; }
-.studio-os-root[data-sos-text="xl"] #sos-main-content { zoom: 1.16; }
+/* Text size scales the content pane only (rail, menus and dialogs stay put, so popover maths is unaffected).
+   zoom also scales dvh lengths, so anything inside that should fill the window divides 100dvh by --sos-zoom. */
+.studio-os-root[data-sos-text="xs"] #sos-main-content { zoom: 0.84; --sos-zoom: 0.84; }
+.studio-os-root[data-sos-text="s"] #sos-main-content { zoom: 0.92; --sos-zoom: 0.92; }
+.studio-os-root[data-sos-text="l"] #sos-main-content { zoom: 1.08; --sos-zoom: 1.08; }
+.studio-os-root[data-sos-text="xl"] #sos-main-content { zoom: 1.16; --sos-zoom: 1.16; }
 /* More contrast: secondary text and hairlines move toward the primary text colour (≥ 7:1 on surfaces). */
 .studio-os-root.studio-os-root[data-sos-contrast="more"][data-sos-theme],
 .studio-os-root.studio-os-root[data-sos-contrast="more"][data-sos-theme] .sos-panel-full > aside {

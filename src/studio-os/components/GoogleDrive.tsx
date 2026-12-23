@@ -164,7 +164,7 @@ export const DriveScreenView: React.FC = () => {
               <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Add account</span>
             </button>
           </div>
-          <section className="sos-card p-3 md:p-4 h-[calc(100dvh-230px)] min-h-[520px] flex flex-col">
+          <section className="sos-card p-3 md:p-4 h-[calc(100dvh/var(--sos-zoom,1)-230px)] min-h-[520px] flex flex-col">
             {d.current?.needs_reconnect ? <Reconnect d={d} a={d.current} />
               : d.current && <div className="flex-1 min-h-0"><DriveBrowser key={d.current.id} account={d.current} onAuthLost={d.load} /></div>}
           </section>

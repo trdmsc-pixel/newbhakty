@@ -10,7 +10,7 @@ import { PremiereProject, usePremiereLinkedWorkspace } from "../premiereBridge";
 import React, { startTransition, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { confirmStudioDestruction } from "../components/StudioActionOverflow";
 import { askConfirm } from "../../components/ConfirmDialog";
-import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useReducedMotion, animate, useMotionValue, useTransform } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
@@ -36,7 +36,9 @@ import { BeatChip, ScriptPanel, ensurePageText, useScript } from "../components/
 import { CallAiPanel } from "../components/CallAiPanel";
 import { needsMe, useAiFix } from "../components/useAiFix";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
-import { GenMeter, useGenView } from "../components/GenProgress";
+import { GenMeter, GenTypical, useGenView } from "../components/GenProgress";
+import { typicalSecs } from "../prompts/genEstimate";
+import { checkGen, isGenLive, watchGen, type GenAnswer } from "../prompts/genWatch";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
 import { binItems, binResult, undoBinnedResult, restoreBinnedResult, type BinIdentity, type BinChange, type BinPrompt, type Binned } from "../prompts/resultBin";
 import { CLAUDE_REV, RevisionBadge, VersionBar, actorName, aiOf, revisionLabel, type RevisionRequest } from "../components/PromptRevisions";
@@ -427,6 +429,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
   }, [load, deckPrefs.autoSync, uid]);
 
+  const typicalOf = useCallback((g: any) => typicalSecs(g, /image/i.test(g.tool || "") || (!g.tool && prompts.find((x) => x.generation?.started_at === g.started_at)?.kind === "image") ? "image" : "video", prompts), [prompts]);
   const allProjects: StudioProject[] = projects || [];
   const clientName = useCallback((id?: string) => (clients || []).find((c: any) => c.id === id)?.name || "", [clients]);
   const openTasks = useCallback((pid: string) => (tasks || []).filter((t: StudioTask) => t.project_id === pid && t.status !== "done"), [tasks]);
@@ -576,6 +579,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const pTasks = current ? openTasks(current.id).sort((a: StudioTask, b: StudioTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999")) : [];
   // The prompt the right panel works on: the open page in page view, else the last one picked.
   const focusedId = (view === "pages" ? pPrompts[page]?.id : null) || (focusId && allForProject.some((x) => x.id === focusId) ? focusId : null) || pPrompts[0]?.id || allForProject[0]?.id || null;
+  // After a refresh the last prompt is reopened in a moment; the fix panel goes straight to it, not to the first prompt.
+  const reopening = restoreRef.current && restoreRef.current.pid === currentId ? restoreRef.current.promptId : null;
+  const fixFocusId = (reopening && projectAll.find((x) => (x.id === reopening || x.code === reopening) && inEp(x))?.id) || focusedId;
   const focusPrompt = (id: string) => {
     setFocusId(id);
     const i = pPrompts.findIndex((x) => x.id === id);
@@ -877,7 +883,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           </div>
         </section>
         {allForProject.length > 0 && (
-          <CallAiPanel fix={aiFix} sectionId={fixSectionId} isOwner={Boolean(isOwner)} prompts={allForProject} focusId={focusedId} setFocusId={focusPrompt}
+          <CallAiPanel fix={aiFix} sectionId={fixSectionId} isOwner={Boolean(isOwner)} prompts={allForProject} focusId={fixFocusId} setFocusId={focusPrompt}
             script={sc.script} scriptLoading={sc.loading} episode={scriptEp}
             onShowBeat={(id) => { setFocusPage(null); setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); setTimeout(() => setFocusBeat(id), 0); }}
             onShowPage={(page) => { setFocusBeat(null); setClaudeOpen(false); setScriptOpen(true); setFocusPage({ page, at: Date.now() }); }}
@@ -997,10 +1003,18 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
             </div>
           </div>
   );
+  // Desktop: a long list shows its first few (and the open one); the header folds it down to just the open project.
+  const LIST_SHORT = 6;
+  const [listOpen, setListOpen] = useState(() => { try { return localStorage.getItem("sos-ws-projects-open") !== "0"; } catch { return true; } });
+  const [listAll, setListAll] = useState(false);
+  const toggleList = () => setListOpen((v) => { try { localStorage.setItem("sos-ws-projects-open", v ? "0" : "1"); } catch { /* */ } return !v; });
+  const deskList = !listOpen ? list.filter((p) => p.id === current?.id)
+    : listAll || q.trim() || list.length <= LIST_SHORT + 1 ? list
+    : list.filter((p, i) => i < LIST_SHORT || p.id === current?.id);
   const projectList = (where: "desk" | "sheet") => (
-          <div className={where === "desk" ? "mt-1 max-h-[46vh] xl:max-h-[calc(100vh-430px)] min-h-[160px] overflow-y-auto pr-0.5 space-y-0.5" : "space-y-0.5"}>
-            {list.length === 0 && <p className="px-3 py-6 text-[13px] text-center" style={{ color: "var(--sos-text-3)" }}>No live projects{clientId !== "all" ? " for this client" : ""}.</p>}
-            {list.map((p, i) => {
+          <div className={where === "desk" ? "mt-1 max-h-[46vh] xl:max-h-[calc(100vh/var(--sos-zoom,1)-430px)] overflow-y-auto pr-0.5 space-y-0.5" : "space-y-0.5"}>
+            {list.length === 0 && (where === "sheet" || listOpen) && <p className="px-3 py-6 text-[13px] text-center" style={{ color: "var(--sos-text-3)" }}>No live projects{clientId !== "all" ? " for this client" : ""}.</p>}
+            {(where === "desk" ? deskList : list).map((p, i) => {
               const active = current?.id === p.id;
               const open = initialStudioDataPending ? countCache?.[p.id]?.tasks ?? 0 : taskCounts[p.id] || 0;
               const pc = promptCount[p.id] || 0;
@@ -1091,12 +1105,14 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const rect = grid.getBoundingClientRect();
-        const top = rect.top + window.scrollY;
+        // The text-size setting zooms this area: rects are in screen pixels, lengths set here are in zoomed ones.
+        const scale = grid.offsetWidth ? rect.width / grid.offsetWidth || 1 : 1;
+        const top = (rect.top + window.scrollY) / scale;
         const pb = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
         grid.style.setProperty("--ws-grid-top", `${Math.round(top)}px`);
         grid.style.setProperty("--ws-grid-pb", `${Math.round(pb)}px`);
         const dockRect = dock?.getBoundingClientRect();
-        const bottom = dockRect?.height ? Math.max(0, window.innerHeight - dockRect.top) : Math.min(pb, 12);
+        const bottom = dockRect?.height ? Math.max(0, window.innerHeight - dockRect.top) / scale : Math.min(pb, 12);
         grid.style.setProperty("--ws-phone-dock", `${Math.ceil(bottom)}px`);
       });
     };
@@ -1359,9 +1375,20 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
           <McpSummary onManage={() => setSection("settings")} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
           <aside className="sos-card p-3">
-            <p className="px-2 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em]" style={{ color: "var(--sos-text-3)" }}>Projects</p>
-            {projectFilters}
-            {projectList("desk")}
+            <button type="button" onClick={toggleList} aria-expanded={listOpen} aria-controls="sos-ws-desk-projects" className="w-full flex items-center gap-2 px-2 py-1 rounded-xl text-left" style={{ color: "var(--sos-text-3)" }}>
+              <span className="flex-1 text-[10.5px] font-bold uppercase tracking-[0.12em]">Projects</span>
+              <span className="text-[11px] font-semibold sos-tabular">{list.length}</span>
+              <ChevronDown className="w-4 h-4 transition-transform duration-300 motion-reduce:transition-none" style={{ transform: listOpen ? "rotate(180deg)" : "none" }} aria-hidden="true" />
+            </button>
+            <div id="sos-ws-desk-projects">
+              {listOpen && projectFilters}
+              {projectList("desk")}
+              {listOpen && !q.trim() && list.length > LIST_SHORT + 1 && (
+                <button type="button" onClick={() => setListAll((v) => !v)} aria-expanded={listAll} className="mt-1 w-full h-9 rounded-xl text-[12.5px] font-semibold" style={{ color: "var(--sos-primary)" }}>
+                  {listAll ? "Show fewer" : `Show all ${list.length} projects`}
+                </button>
+              )}
+            </div>
           </aside>
         </div>
 
@@ -1442,12 +1469,12 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                     ) : restoreRef.current && restoreRef.current.pid === current.id ? (
                       <PromptSkeleton />
                     ) : (
-                      <PromptPager
+                      <GenTypical.Provider value={typicalOf}><PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
                         go={(n, d) => startTransition(() => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); })}
                         render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => openFix(p.id)} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
                           episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={(index?: number) => setApproveFor({ id: p.id, index })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
-                      />
+                      /></GenTypical.Provider>
                     )}
                   </div>
                 ) : (
@@ -1819,33 +1846,19 @@ const PromptCard: React.FC<{
   }, []);
   useEffect(() => { take(p.generation); }, [p.generation?.updated_at, p.generation?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
-  const poll = useCallback(async () => {
-    const r = await studioApi<{ generation: Generation | null; results?: MediaResult[] }>("/api/studio-os/prompts/poll", { body: { prompt_id: p.id } });
+  const onAnswer = React.useRef<(r: GenAnswer) => void>(() => {});
+  onAnswer.current = (r) => {
+    // An answer about the run before this one says nothing about the new run or its files.
+    if (r.generation && acceptGen(gen, r.generation, prevRun.current) && r.generation.status === "completed" && r.results?.length)
+      onLocal?.({ results: r.results as any, generation: r.generation, status: p.status === "approved" ? "approved" : "generated" }); // show finished files at once, not on the next list sync
     take(r.generation);
-    // Show finished files at once instead of waiting for the list to re-sync.
-    if (r.results?.length && r.generation?.status === "completed") onLocal?.({ results: r.results as any, status: p.status === "approved" ? "approved" : "generated" });
-    return r.generation;
-  }, [p.id, p.status, take, onLocal]);
-  const checkStatus = async () => { try { await poll(); } catch { /* leave as is */ } };
+  };
+  const checkStatus = async () => { try { const r = await checkGen(p.id); if (!live) onAnswer.current(r); } catch { /* leave as is */ } };
   // A submit marked failed only because the job id came back in prose: fetch its real status (free) instead of re-generating.
   useEffect(() => { if (gen && isRecoverable(gen)) checkStatus(); }, [gen?.status, gen?.error]); // eslint-disable-line react-hooks/exhaustive-deps
   // Credits move when a job finishes — re-read that MCP's balance so every chip is current.
   useEffect(() => { if (gen?.server_id && (gen.status === "completed" || gen.status === "failed")) refreshBalance(gen.server_id); }, [gen?.status, gen?.server_id]);
-  useEffect(() => {
-    if (!live) return;
-    let stop = false;
-    let t: ReturnType<typeof setTimeout>;
-    const tick = async () => {
-      if (stop) return;
-      if (!document.hidden) { try { await poll(); } catch { /* keep polling */ } }
-      if (!stop) t = setTimeout(tick, 2500);
-    };
-    // Back on the tab: fetch the latest status at once instead of waiting for the next tick.
-    const onVis = () => { if (!document.hidden && !stop) { clearTimeout(t); tick(); } };
-    document.addEventListener("visibilitychange", onVis);
-    tick();
-    return () => { stop = true; clearTimeout(t); document.removeEventListener("visibilitychange", onVis); };
-  }, [live, poll]);
+  useEffect(() => (live ? watchGen(p.id, (r) => onAnswer.current(r)) : undefined), [live, p.id]);
   const start = async (kiryu?: { conversation_id: string; max_credits: number }) => {
     if (!canGenerate()) return;
     prevRun.current = gen || p.generation || null;
@@ -1854,6 +1867,7 @@ const PromptCard: React.FC<{
       if (kiryu) await studioApi("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "run", ...kiryu } });
       else await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
       setGenRaw((g) => (g && g.status === "submitting" ? { ...g, status: "queued" } : g));
+      window.dispatchEvent(new Event("sos:gen-started"));
     } catch (e: any) {
       setGenRaw((g) => ({ ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
     }
@@ -1903,31 +1917,32 @@ const PromptCard: React.FC<{
   const [shownRes, setShownRes] = useState<{ it: LibItem; latest: boolean } | null>(null);
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "swap"; key: string } | null>(null);
   const mine = useMemo(() => library.filter((it) => it.promptId === p.id).sort((a, b) => a.index - b.index), [library, p.id]);
-  // A live run plays inside the stage; it stays until the new result has actually landed (or 20s after "completed").
-  const genLive = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
-  const startCount = React.useRef<number | null>(null);
-  const [waitDone, setWaitDone] = useState(false);
+  // A live run plays inside the stage. When it ends, the new file is loaded behind the full ring, then revealed.
+  // It follows the run itself, never a count of results, so a missed update can't leave it hanging.
+  const genLive = isGenLive(gen);
+  const sawLive = React.useRef(false);
+  if (genLive) sawLive.current = true;
+  const [hold, setHold] = useState(false);
   const [reveal, setReveal] = useState(false);
   useEffect(() => {
-    if (genLive) { if (startCount.current == null) startCount.current = mine.length; setWaitDone(false); return; }
-    if (startCount.current == null) return;
-    if (gen?.status !== "completed") { startCount.current = null; return; }
-    // The poll that reports "completed" also saves the file, so it lands within moments; give up after a minute.
-    const t = setTimeout(() => { startCount.current = null; setWaitDone(true); }, 60000);
-    return () => clearTimeout(t);
-  }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const landed = startCount.current != null && gen?.status === "completed" && mine.length > startCount.current;
-  // The file is saved and in the preview: show Complete · 100% for a beat, then reveal the result.
-  const [hold, setHold] = useState(false);
-  const holdTimers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => holdTimers.current.forEach(clearTimeout), []);
-  useEffect(() => {
-    if (!landed) return;
-    startCount.current = null;
+    if (genLive) { setHold(false); setReveal(false); return; }
+    if (!sawLive.current) return;
+    sawLive.current = false;
+    if (gen?.status !== "completed") return;
     setHold(true);
-    holdTimers.current.push(setTimeout(() => { setHold(false); setReveal(true); }, 900), setTimeout(() => setReveal(false), 2500));
-  }, [landed]);
-  const genShow = genLive || hold || (gen?.status === "completed" && startCount.current != null && !landed && !waitDone);
+    let gone = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const wait = (ms: number) => new Promise<void>((ok) => { timers.push(setTimeout(ok, ms)); });
+    const file = gen.previews?.[gen.previews.length - 1];
+    const loaded = new Promise<void>((ok) => { if (!file || isVideoUrl(file)) return ok(); const i = new Image(); i.onload = i.onerror = () => ok(); i.src = file; });
+    void Promise.all([wait(950), Promise.race([loaded, wait(3000)])]).then(() => {
+      if (gone) return;
+      setHold(false); setReveal(true);
+      timers.push(setTimeout(() => setReveal(false), 1600));
+    });
+    return () => { gone = true; timers.forEach(clearTimeout); };
+  }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const genShow = genLive || hold || (sawLive.current && gen?.status === "completed");
   if (editing) {
     return (
       <motion.div layout initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease: EASE }}>
@@ -2028,7 +2043,7 @@ const PromptCard: React.FC<{
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       {!heroItem && <div className="sos-ws-prompt-meta flex flex-wrap items-center justify-center gap-1.5" data-combined-media={canAddFromMedia ? "" : undefined}>{chips}</div>}
       {!heroItem && (specSegs.length > 0 || tagList.length > 0 || canAddFromMedia) && <PhonePromptSpecs key={p.id} segments={specSegs} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
-      {genShow && gen && <GenStage gen={gen} ready={hold} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
           stage={{ top: heading, title: p.title, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
@@ -2079,7 +2094,7 @@ const PromptCard: React.FC<{
         <>
         <div data-ai-text data-has-revision={p.revision || p.revision_note ? "" : undefined} className="mt-3 rounded-2xl p-3.5 relative" style={{ background: "var(--sos-surface-2)", ...(shown ? { boxShadow: "inset 0 0 0 1.5px var(--sos-warn-text)" } : {}) }}>
           {(p.revision || p.revision_note || currentVersion) && (
-            <button type="button" className="sos-ws-revision-sticker" aria-label={`${stickerLabel}. Go to prompt version history`} aria-controls={historyId}
+            <button type="button" className="sos-ws-revision-sticker" style={{ ["--ai" as any]: aiOf(previewVer?.source || currentSource || p.revised_by || p.source)?.ring }} aria-label={`${stickerLabel}. Go to prompt version history`} aria-controls={historyId}
               title={currentVersion ? `${revisionLabel(currentSource ?? p.revised_by, currentVersion)}${p.revision_note ? " — " + p.revision_note : ""}` : p.revision_note || "View prompt history"}
               onClick={() => { const history = revisionHistory.current; if (history) { history.scrollIntoView({ block: "nearest" }); history.focus({ preventScroll: true }); } else setExpanded(true); }}>
               <Bot className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{previewVer ? <>PREVIEW · {revisionLabel(previewVer.source, previewVer.version)}</> : currentVersion ? revisionLabel(currentSource ?? p.revised_by, currentVersion) : `${actorName(p.revised_by || p.source).toUpperCase()} REVISION`}</span>
@@ -2194,7 +2209,8 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: 
   const secs = parseInt(String(p.settings?.duration || ""), 10) || 5;
   const table = m ? creditsFor(m.cps, p.settings?.resolution, p.kind === "image" ? 1 : secs) : null;
   const busy = !!gen && ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
-  const { pct: busyPct, label: busyLabel } = useGenView(busy ? gen : null, false);
+  const { pct: busyReal, est: busyEst, label: busyLabel } = useGenView(busy ? gen : null, false);
+  const busyPct = busyReal ?? busyEst;
   // Exact price from the MCP when it has a quote tool (Higgsfield); the server caches quotes for 10 minutes.
   const [exact, setExact] = useState<{ credits: number | null; estimate?: boolean; basis?: string; note?: string; warnings?: string[] } | null>(null);
   useEffect(() => {
@@ -2274,61 +2290,77 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: 
   );
 };
 
-/** The live run, playing inside the stage where the result will appear: fluid glow, light sweep, live progress. */
+/** The live run, playing inside the stage where the result will appear: a glowing ring that fills, then the picture. */
+const RING = 2 * Math.PI * 88;
 const GenStage: React.FC<{ gen: Generation; ready: boolean; aspect?: string; poster?: LibItem | null; onCheck?: () => void }> = ({ gen, ready, aspect, poster, onCheck }) => {
-  const { stage, pct, label, real, secs } = useGenView(gen, ready);
+  const { stage, pct, est, left, label, real, secs } = useGenView(gen, ready);
+  const reduce = useReducedMotion();
   const done = stage === "complete";
   const at = STAGES.indexOf(stage === "sending" ? "queued" : stage);
-  const preview = (gen.previews || []).find((u) => !isVideoUrl(u)) || (poster && !isVideoUrl(poster.url, poster.kind) ? poster.thumb || poster.url : undefined);
+  const fresh = (gen.previews || []).find((u) => !isVideoUrl(u));
+  const preview = fresh || (poster && !isVideoUrl(poster.url, poster.kind) ? poster.thumb || poster.url : undefined);
   const m = Math.floor(secs / 60), sec = String(Math.floor(secs % 60)).padStart(2, "0");
-  // A finished job whose file is already here never passes through Finalizing; only show that step when it happens.
-  const sawFinal = React.useRef(false);
-  if (stage === "finalizing") sawFinal.current = true;
+  // Never backwards within a run. The number glides between updates, so it always looks alive.
+  const top = React.useRef(0);
+  if (stage === "sending") top.current = 0;
+  top.current = done ? 100 : Math.max(top.current, pct ?? est ?? 0);
+  const value = top.current;
+  const v = useMotionValue(value);
+  useEffect(() => {
+    if (reduce) { v.set(value); return; }
+    const c = animate(v, value, done ? { duration: 0.65, ease: [0.22, 1, 0.36, 1] } : { duration: 1.15, ease: "linear" });
+    return () => c.stop();
+  }, [value, done, reduce, v]);
+  const text = useTransform(v, (x) => String(Math.round(x)));
+  const dash = useTransform(v, (x) => RING * (1 - x / 100));
+  const turn = useTransform(v, (x) => x * 3.6);
+  const gid = React.useId().replace(/:/g, "");
+  const word = done ? "Ready" : real ? label : stage === "finalizing" ? "Saving" : stage === "processing" ? "Creating" : label;
+  const slow = left === "Taking longer than usual" || secs > 600;
   return (
     <div className="sos-ws-stage-wrap">
-      <div className={`sos-ws-genstage${done ? " is-done" : ""}`} style={{ aspectRatio: aspectCss(aspect), ["--ws-ar-n" as any]: aspectNum(aspect) }} role="status" aria-live="polite" aria-label={pct != null ? `${label} ${Math.round(pct)}%` : label}>
-        {preview && <img src={preview} alt="" aria-hidden className="sos-ws-genstage-ghost" />}
+      <div className={`sos-ws-genstage${done ? " is-done" : ""}`} style={{ aspectRatio: aspectCss(aspect), ["--ws-ar-n" as any]: aspectNum(aspect) }}>
+        <span className="sr-only" role="status">{word}</span>
+        {preview && <img src={preview} alt="" aria-hidden className={`sos-ws-genstage-ghost${done && fresh ? " is-fresh" : ""}`} />}
         <span aria-hidden className="sos-ws-gen-blob b1" />
         <span aria-hidden className="sos-ws-gen-blob b2" />
         <span aria-hidden className="sos-ws-gen-blob b3" />
         <span aria-hidden className="sos-ws-gen-sweep" />
         <span aria-hidden className="sos-ws-gen-grain" />
         <div className="sos-ws-gen-center">
-          {pct != null
-            ? <><StagePct value={pct} /><span className="sos-ws-gen-label">{label}{real ? <em> · live</em> : null}</span></>
-            : <span className="sos-ws-gen-pct is-stage">{label}</span>}
-          <span className="sos-ws-gen-sub sos-tabular">{gen.server}{gen.params?.model ? ` · ${gen.params.model}` : ""} · {m}:{sec}</span>
+          <div className="sos-ws-gen-ring" role="progressbar" aria-label={real || done ? word : `${word}, estimated`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
+            <span aria-hidden className="sos-ws-gen-halo" />
+            <svg viewBox="0 0 200 200" aria-hidden>
+              <defs><linearGradient id={gid} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--g1)" /><stop offset=".55" stopColor="var(--g2)" /><stop offset="1" stopColor="var(--g3)" /></linearGradient></defs>
+              <circle cx="100" cy="100" r="88" className="is-track" />
+              <motion.circle cx="100" cy="100" r="88" className="is-glow" stroke={`url(#${gid})`} strokeDasharray={RING} style={{ strokeDashoffset: dash }} />
+              <motion.circle cx="100" cy="100" r="88" className="is-fill" stroke={`url(#${gid})`} strokeDasharray={RING} style={{ strokeDashoffset: dash }} />
+            </svg>
+            {!done && <motion.span aria-hidden className="sos-ws-gen-comet" style={{ rotate: turn }}><i /></motion.span>}
+            <div className="sos-ws-gen-num">
+              <span className="sos-ws-gen-pct sos-tabular"><motion.span>{text}</motion.span><small>%</small></span>
+              <span className="sos-ws-gen-label">{word}</span>
+            </div>
+          </div>
         </div>
-        <div className="sos-ws-gen-steps">
-          {STAGES.map((x: GenStageId, i) => <span key={x} className={x === "finalizing" && !sawFinal.current ? "is-skip" : i < at || done ? "is-done" : i === at ? "is-on" : ""}>{STAGE_LABEL[x]}</span>)}
-          {onCheck && !done && <button type="button" onClick={onCheck} className="sos-ws-gen-check">Check now</button>}
+        <div className="sos-ws-gen-foot">
+          <span className="sos-ws-gen-sub sos-tabular">{gen.server}{gen.params?.model ? ` · ${modelName(String(gen.params.model))}` : ""} · {m}:{sec}</span>
+          <span className="sos-ws-gen-steps" aria-hidden>{STAGES.map((x: GenStageId, i) => <i key={x} className={i < at || done ? "is-done" : i === at ? "is-on" : ""} title={STAGE_LABEL[x]} />)}</span>
+          <span className="sos-ws-gen-left">
+            {!done && <span title={real ? "Reported live by the provider" : "Estimated from your past runs. This provider does not report a percentage."}>{real ? "Live progress" : `${left}${/left$/.test(left) ? " · estimate" : ""}`}</span>}
+            {onCheck && !done && slow && <button type="button" onClick={onCheck} className="sos-ws-gen-check">Check now</button>}
+          </span>
         </div>
-        <span aria-hidden className={`sos-ws-gen-bar${pct == null ? " is-indet" : ""}`}><i style={pct == null ? undefined : { transform: `scaleX(${Math.max(0.02, Math.min(1, pct / 100))})` }} /></span>
       </div>
     </div>
   );
-};
-/** A real percentage that glides between the values the provider sends instead of jumping. */
-const StagePct: React.FC<{ value: number }> = ({ value }) => {
-  const reduce = useReducedMotion();
-  const [shown, setShown] = useState(value);
-  const from = React.useRef(value);
-  useEffect(() => {
-    if (reduce) { setShown(value); from.current = value; return; }
-    const a = from.current, b = value, t0 = performance.now(), dur = 700;
-    let raf = 0;
-    const step = (t: number) => { const k = Math.min(1, (t - t0) / dur); const v = a + (b - a) * (1 - Math.pow(1 - k, 3)); from.current = v; setShown(v); if (k < 1) raf = requestAnimationFrame(step); };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value, reduce]);
-  return <span className="sos-ws-gen-pct sos-tabular">{Math.round(shown)}<small>%</small></span>;
 };
 
 /** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
 const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:|"job_?id"\s*:/i.test(g.error || "");
 const GenerationPanel: React.FC<{ gen: Generation; kind?: "video" | "image"; onRetry: () => void; generationBlocked?: boolean; onCheck?: () => void; onDismiss: () => void; onUseCredits?: () => void; onCopyClaude?: () => void; claudeCopied?: boolean }> = ({ gen, kind = "video", onRetry, generationBlocked, onCheck, onDismiss, onUseCredits, onCopyClaude, claudeCopied }) => {
   const live = ["submitting", "queued", "processing", "finalizing"].includes(gen.status);
-  const { stage, pct, label: stageLabel, real, secs } = useGenView(gen, false);
+  const { stage, pct, label: stageLabel, real, secs } = useGenView(gen, gen.status === "completed");
   const at = STAGES.indexOf(stage === "sending" ? "queued" : stage);
   const failed = gen.status === "failed";
   const previews = gen.previews || [];
