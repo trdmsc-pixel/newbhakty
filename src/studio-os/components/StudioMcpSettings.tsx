@@ -4,6 +4,7 @@ import { askConfirm } from "../../components/ConfirmDialog";
 import { studioApi } from "../api";
 import { verifyMcpConsentCallback } from "../mcpConsent";
 import { useStudioOS } from "../StudioOSContext";
+import { AI_LABELS } from "../prompts/revisionLabel";
 
 const MANAGEMENT = "/api/studio-os/mcp-access";
 const BUTTON = "sos-pill-btn inline-flex items-center justify-center gap-1.5 px-3 min-h-10 text-[12px] font-semibold border disabled:opacity-50";
@@ -31,6 +32,8 @@ const SCOPE_DETAILS: Readonly<Record<string, { label: string; detail: string }>>
   "invoices.config.read": { label: "Read invoice settings and services", detail: "Read billing defaults, templates, and service catalog entries. Private credentials stay hidden." },
   "invoices.config.write": { label: "Manage invoice settings and services", detail: "Edit invoice defaults and templates, and create, edit, or archive services. Sensitive billing changes require an owner review." },
 };
+/** What the studio calls this AI (Nova, Muse). The product name stays beside it, because setup happens in that product. */
+const studioName = (client: { name: string; provider: string }) => (["chatgpt", "gemini"].includes(client.provider) && AI_LABELS[client.provider]) || client.name;
 const providerName = (id: string) => PROVIDERS.find((item) => item.id === id)?.name || "Other MCP client";
 const scopeDetail = (id: string) => SCOPE_DETAILS[id] ?? { label: id, detail: "Review this client permission before granting it." };
 
@@ -145,7 +148,7 @@ export function StudioMcpSettings() {
   };
 
   const revoke = async (client: AccessClient) => {
-    if (!await askConfirm(`Disconnect ${client.name}? This stops future access to Studio OS but cannot remove data the client already received.`)) return;
+    if (!await askConfirm(`Disconnect ${studioName(client)}? This stops future access to Studio OS but cannot remove data the client already received.`)) return;
     setBusy(client.id);
     try {
       await studioApi(`${MANAGEMENT}/${encodeURIComponent(client.id)}`, { method: "DELETE" });
@@ -209,7 +212,7 @@ export function StudioMcpSettings() {
             <div key={client.id} className="rounded-[14px] p-3 space-y-2" style={panel}>
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[13px] font-semibold break-words">{client.name} <span className="text-[11px] font-normal" style={quiet}>· {providerName(client.provider)} · {client.connected_at ? "Connected" : "Awaiting client sign-in"}</span></p>
+                  <p className="text-[13px] font-semibold break-words">{studioName(client)} <span className="text-[11px] font-normal" style={quiet}>· {providerName(client.provider)} · {client.connected_at ? "Connected" : "Awaiting client sign-in"}</span></p>
                   <p className="text-[11px] mt-0.5" style={quiet}>{client.scopes.map((scope) => scopeDetail(scope).label).join(" · ") || "No permissions"}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">

@@ -1,5 +1,6 @@
-/** One label for every revision surface (sticker, history, dropdown, tooltip): "CHATGPT REVISION V9". */
-const AI_LABELS: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse" };
+/** One label for every revision surface (sticker, history, dropdown, tooltip): "NOVA REVISION V9". */
+/** The studio's own names for its AIs. Display only: ids, connections and stored history keep the real product ids. */
+export const AI_LABELS: Record<string, string> = { claude: "Claude", chatgpt: "Nova", gemini: "Muse", muse: "Muse" };
 const HUMAN = /^(studio|manual|original|edited|web|owner|user|mcp|)$/i;
 
 /** Who made a revision, from the version's stored source: a known AI, any other MCP client by its own name, else the studio. */

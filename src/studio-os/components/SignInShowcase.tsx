@@ -28,7 +28,7 @@ const GenArt: React.FC = () => (
 );
 const AiArt: React.FC = () => (
   <div className="sos-si-art sos-si-ai">
-    {["Claude", "ChatGPT", "Gemini"].map((n, i) => (
+    {["Claude", "Nova", "Muse"].map((n, i) => (
       <span key={n} className="sos-si-ai-pill" style={{ animationDelay: `${i * 0.35}s` }}><Bot className="w-3 h-3" />{n}</span>
     ))}
     <span className="sos-si-ai-line">writes prompts · fixes shots · runs the studio</span>
@@ -66,7 +66,7 @@ const TrackArt: React.FC = () => (
 const FEATURES: Record<ShowcaseVariant, Feature[]> = {
   studio: [
     { icon: <Wand2 />, title: "Prompt Studio", text: "Write, version and generate image and video prompts on Higgsfield, PixVerse, KreatorFlow and Runway, with live progress.", art: <GenArt />, wide: true },
-    { icon: <Bot />, title: "AI that works the studio", text: "Claude, ChatGPT and Gemini connect to Studio OS: they write prompts, fix shots and act in the app while you watch.", art: <AiArt /> },
+    { icon: <Bot />, title: "AI that works the studio", text: "Claude, Nova and Muse connect to Studio OS: they write prompts, fix shots and act in the app while you watch.", art: <AiArt /> },
     { icon: <Layers />, title: "Creative Hub & approvals", text: "Approve results into the Hub, send versions to clients and see who approved what.", art: <ReviewArt /> },
     { icon: <ScrollText />, title: "Scripts to shots", text: "Episode scripts split into beats, each beat linked to the prompts that cover it.", art: <ScriptArt /> },
     { icon: <IndianRupee />, title: "Invoices & money", text: "Branded invoices, payments and the money view, synced in one place.", art: <MoneyArt /> },

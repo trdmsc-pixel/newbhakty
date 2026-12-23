@@ -465,7 +465,9 @@ async function overview(sb: SupabaseClient, ctx: StudioCtx) {
 async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "Claude"): Promise<unknown> {
   const ctx = await loadStudioCtx(sb);
   const byCode = (code: string) => ctx.projects.find((p) => p.code.toUpperCase() === String(code || "").toUpperCase());
-  const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName, entityType, entityId, action });
+  // What people read in the activity log and notes: the studio's own name for the AI (ChatGPT is "Nova", Gemini is "Muse").
+  const shownName = ({ ChatGPT: "Nova", Gemini: "Muse" } as Record<string, string>)[actorName] || actorName;
+  const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName: shownName, entityType, entityId, action });
   // Which AI client is acting: stored on prompts and revisions so the panel can say "ChatGPT revision 2".
   const aiSource = ({ claude: "claude", chatgpt: "chatgpt", gemini: "gemini" } as Record<string, string>)[actorName.toLowerCase().replace(/\s+/g, "")] || "mcp";
   // Revisions keep the client's own name (e.g. "muse") so the sticker can say "MUSE REVISION V3"; prompt.source stays in its fixed set.
@@ -882,7 +884,7 @@ async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "C
       const code = String(a.prompt_code || "").toUpperCase();
       const text = typeof a.prompt === "string" ? a.prompt.trim() : "";
       if (!text) throw new Error("prompt is required");
-      const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : `Revised by ${actorName}`;
+      const note = typeof a.change_note === "string" && a.change_note.trim() ? a.change_note.trim().slice(0, 600) : `Revised by ${shownName}`;
       const { data: cur } = await sb.from("studio_prompts").select("id, project_id, settings, revision_request, prompt, negative").eq("code", code).is("archived_at", null).maybeSingle();
       if (!cur) throw new Error(`No prompt ${code}`);
       const set = Object.fromEntries(["model", "aspect", "duration", "resolution"].filter((k) => typeof a[k] === "string" && a[k].trim()).map((k) => [k, String(a[k]).trim().slice(0, 60)]));

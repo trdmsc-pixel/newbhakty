@@ -152,7 +152,7 @@ export const AiPresence: React.FC = () => {
               style={{ top: pos.top, right: pos.right, transformOrigin: "top right" }}>
               <div className="flex items-start justify-between gap-3 px-4 py-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
                 <div className="min-w-0"><p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>AI activity</p>
-                  <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>The last 6 things ChatGPT, Claude and Gemini did through the connector, live.</p></div>
+                  <p className="text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>The last 6 things Nova, Claude and Muse did through the connector, live.</p></div>
                 <button type="button" onClick={() => setOpen(false)} className="p-1.5 -mr-1 rounded-full shrink-0 hover:bg-[var(--sos-surface-2)]" style={{ color: "var(--sos-text-3)" }} aria-label="Close"><X className="w-4 h-4" /></button>
               </div>
               <div className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 border-b text-[11.5px]" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-3)" }}>

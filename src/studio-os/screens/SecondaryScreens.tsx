@@ -51,7 +51,7 @@ const AiControlCard: React.FC = () => {
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between gap-3 text-left">
         <span className="min-w-0">
           <span className="block text-[17px] font-semibold" style={{ color: "var(--sos-text-1)" }}>AI control</span>
-          <span className="block text-[13px] mt-0.5" style={{ color: "var(--sos-text-2)" }}>Choose what ChatGPT, Claude and Gemini can do in every part of Studio OS through the connector: workspace, renders, money, invoices, tasks, projects, mail, Drive, search, Copilot, notifications and pressing buttons.</span>
+          <span className="block text-[13px] mt-0.5" style={{ color: "var(--sos-text-2)" }}>Choose what Nova, Claude and Muse can do in every part of Studio OS through the connector: workspace, renders, money, invoices, tasks, projects, mail, Drive, search, Copilot, notifications and pressing buttons.</span>
         </span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.22 }} style={{ color: "var(--sos-text-3)" }}><ChevronDown className="w-5 h-5" /></motion.span>
       </button>

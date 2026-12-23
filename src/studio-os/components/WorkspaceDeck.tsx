@@ -616,11 +616,11 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
             <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Workflow automation</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Switches apply across the whole workspace</p></div>
             <span className="deck-chip g">{saved.autoSync ? "Live" : "Manual"}</span>
           </div>
-          <Toggle k="autoSync" title="Live sync (real time)" body="Prompts, revisions and settings that ChatGPT, Claude or Gemini write through the Studio OS connector appear instantly, checked every second. Off: updates arrive when you press Refresh." />
+          <Toggle k="autoSync" title="Live sync (real time)" body="Prompts, revisions and settings that Nova, Claude or Muse write through the Studio OS connector appear instantly, checked every second. Off: updates arrive when you press Refresh." />
           <Toggle k="autoLock" title="Auto-lock composition references" body="Files you patch into a prompt from Files are also locked as references, so @image slots stay pickable across revision rounds." />
           <div className="pt-3">
             <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>What AI can control</p>
-            <p className="text-[12.5px] mt-0.5 mb-2.5" style={{ color: "var(--sos-text-2)" }}>Choose, per AI, what ChatGPT, Claude and Gemini may do through the Studio OS connector: revise prompts, start renders, change settings, move around the app, press buttons and every Studio OS section. Open a group to see each switch.</p>
+            <p className="text-[12.5px] mt-0.5 mb-2.5" style={{ color: "var(--sos-text-2)" }}>Choose, per AI, what Nova, Claude and Muse may do through the Studio OS connector: revise prompts, start renders, change settings, move around the app, press buttons and every Studio OS section. Open a group to see each switch.</p>
             <AiControlPanel compact />
           </div>
         </div>
@@ -681,7 +681,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
 
         <div id="deck-set-ai" hidden={sec !== "ai"} data-ai-target="settings" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
           <p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>AI presence</p>
-          <p className="text-[12.5px] -mt-1" style={{ color: "var(--sos-text-2)" }}>See ChatGPT, Claude and Gemini work in Studio OS as it happens. Follows your Glow and Motion settings, and your device's reduce-motion setting.</p>
+          <p className="text-[12.5px] -mt-1" style={{ color: "var(--sos-text-2)" }}>See Nova, Claude and Muse work in Studio OS as it happens. Follows your Glow and Motion settings, and your device's reduce-motion setting.</p>
           <Toggle k="aiCursor" title="AI cursors" body="A labelled cursor in each AI's colour glides to the prompt, project or setting it is touching. An edge arrow points to work happening off screen." />
           <Toggle k="aiGlow" title="Working glow" body="The item an AI is changing shimmers while it works, flashes with a check when done and shakes red if it failed." />
           <Toggle k="aiFollow" title="Follow mode" body="Scroll to whatever an AI is working on. Off: only the edge arrow shows it." />
@@ -709,7 +709,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           <input type="file" accept="application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const j = JSON.parse(await f.text()); setD(normalizeDeckPrefs(j)); toast?.("Loaded — press Apply to keep it", "info"); } catch { toast?.("That file isn't a settings export", "warn"); } e.target.value = ""; }} />
         </label>
         <button type="button" className="deck-btn w-full" onClick={() => setD({ ...DECK_DEFAULTS, presets: d.presets })}>Reset to defaults</button>
-        <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Saved for the whole studio and used in every theme. ChatGPT and Claude can change these through the Studio OS connector.</p>
+        <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Saved for the whole studio and used in every theme. Nova and Claude can change these through the Studio OS connector.</p>
       </aside>
     </div>
   );
