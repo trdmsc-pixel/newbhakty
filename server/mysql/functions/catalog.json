@@ -1,0 +1,1738 @@
+{
+    "portal_me": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "is_bhakty_admin": {
+        "args": [
+        ],
+        "open": "anyone",
+        "returns": "boolean",
+        "asCaller": true
+    },
+    "studio_fy_label": {
+        "args": [
+            {
+                "name": "d",
+                "type": "date"
+            }
+        ],
+        "open": "anyone",
+        "returns": "text",
+        "asCaller": true
+    },
+    "studio_money_can": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "boolean"
+    },
+    "studio_money_fmt": {
+        "args": [
+            {
+                "name": "n",
+                "type": "numeric"
+            }
+        ],
+        "open": "anyone",
+        "returns": "text",
+        "asCaller": true
+    },
+    "studio_money_log": {
+        "args": [
+            {
+                "name": "p_actor",
+                "type": "text"
+            },
+            {
+                "name": "p_entity",
+                "type": "text"
+            },
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_action",
+                "type": "text"
+            },
+            {
+                "name": "p_diff",
+                "type": "jsonb"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_os_whoami": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "portal_add_upload": {
+        "args": [
+            {
+                "name": "p_project",
+                "type": "uuid"
+            },
+            {
+                "name": "p_name",
+                "type": "text"
+            },
+            {
+                "name": "p_path",
+                "type": "text"
+            },
+            {
+                "name": "p_size",
+                "type": "bigint"
+            },
+            {
+                "name": "p_mime",
+                "type": "text"
+            },
+            {
+                "name": "p_note",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_category",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "portal_client_ids": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "SETOF uuid"
+    },
+    "portal_contact_id": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "portal_owned_gate": {
+        "args": [
+            {
+                "name": "p_gate_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "studio_gates"
+    },
+    "studio_money_norm": {
+        "args": [
+            {
+                "name": "t",
+                "type": "text"
+            }
+        ],
+        "open": "anyone",
+        "returns": "text",
+        "asCaller": true
+    },
+    "portal_chat_typing": {
+        "args": [
+            {
+                "name": "p_client",
+                "type": "uuid"
+            },
+            {
+                "name": "p_thread",
+                "type": "uuid"
+            },
+            {
+                "name": "p_active",
+                "type": "boolean"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_project_ids": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "SETOF uuid"
+    },
+    "portal_review_shot": {
+        "args": [
+            {
+                "name": "p_shot",
+                "type": "uuid"
+            },
+            {
+                "name": "p_approve",
+                "type": "boolean"
+            },
+            {
+                "name": "p_comment",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_studio_info": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "studio_invoice_due": {
+        "args": [
+            {
+                "name": "i",
+                "type": "studio_invoices"
+            }
+        ],
+        "open": "anyone",
+        "returns": "numeric",
+        "asCaller": true
+    },
+    "studio_os_is_owner": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "boolean"
+    },
+    "portal_approve_gate": {
+        "args": [
+            {
+                "name": "p_gate_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_comment",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "portal_chat_context": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "portal_contact_role": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "text"
+    },
+    "portal_link_contact": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "portal_require_role": {
+        "args": [
+            {
+                "name": "p_roles",
+                "type": "text[]"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "portal_review_asset": {
+        "args": [
+            {
+                "name": "p_asset",
+                "type": "uuid"
+            },
+            {
+                "name": "p_version",
+                "type": "uuid"
+            },
+            {
+                "name": "p_approve",
+                "type": "boolean"
+            },
+            {
+                "name": "p_comment",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_send_message": {
+        "args": [
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_project_id",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "studio_ai_fix_reply": {
+        "args": [
+            {
+                "name": "p_request",
+                "type": "uuid"
+            },
+            {
+                "name": "p_round",
+                "type": "integer"
+            },
+            {
+                "name": "p_type",
+                "type": "text"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_proposal",
+                "type": "jsonb"
+            }
+        ],
+        "open": "server",
+        "returns": "boolean",
+        "asCaller": true
+    },
+    "studio_money_notify": {
+        "args": [
+            {
+                "name": "p_kind",
+                "type": "text"
+            },
+            {
+                "name": "p_title",
+                "type": "text"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_url",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_os_call_cron": {
+        "args": [
+            {
+                "name": "p_path",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "bigint"
+    },
+    "studio_os_member_id": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "studio_os_old_files": {
+        "args": [
+        ],
+        "open": "server",
+        "returns": "jsonb"
+    },
+    "studio_owner_member": {
+        "args": [
+        ],
+        "open": "server",
+        "returns": "uuid"
+    },
+    "studio_project_fees": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "TABLE(project_id uuid, fee_amount numeric)"
+    },
+    "portal_comment_asset": {
+        "args": [
+            {
+                "name": "p_asset",
+                "type": "uuid"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_version",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "portal_complete_task": {
+        "args": [
+            {
+                "name": "p_task",
+                "type": "uuid"
+            },
+            {
+                "name": "p_done",
+                "type": "boolean",
+                "default": "true"
+            },
+            {
+                "name": "p_note",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_next_task_key": {
+        "args": [
+            {
+                "name": "p_project_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "text"
+    },
+    "studio_ai_fix_accept": {
+        "args": [
+            {
+                "name": "p_request",
+                "type": "uuid"
+            },
+            {
+                "name": "p_round",
+                "type": "integer"
+            },
+            {
+                "name": "p_hash",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "jsonb",
+        "asCaller": true
+    },
+    "studio_ai_fix_create": {
+        "args": [
+            {
+                "name": "p_prompt",
+                "type": "uuid"
+            },
+            {
+                "name": "p_key",
+                "type": "text"
+            },
+            {
+                "name": "p_client",
+                "type": "text"
+            },
+            {
+                "name": "p_provider",
+                "type": "text"
+            },
+            {
+                "name": "p_name",
+                "type": "text"
+            },
+            {
+                "name": "p_issues",
+                "type": "text[]"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "uuid",
+        "asCaller": true
+    },
+    "studio_ai_fix_decide": {
+        "args": [
+            {
+                "name": "p_request",
+                "type": "uuid"
+            },
+            {
+                "name": "p_action",
+                "type": "text"
+            },
+            {
+                "name": "p_round",
+                "type": "integer"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "boolean",
+        "asCaller": true
+    },
+    "studio_chat_receipts": {
+        "args": [
+            {
+                "name": "p_ids",
+                "type": "uuid[]"
+            },
+            {
+                "name": "p_client",
+                "type": "uuid"
+            },
+            {
+                "name": "p_read",
+                "type": "boolean"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_detect_client": {
+        "args": [
+            {
+                "name": "p_text",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "TABLE(client_id uuid, is_ambiguous boolean, pattern text)"
+    },
+    "studio_feedback_feed": {
+        "args": [
+            {
+                "name": "p_limit",
+                "type": "integer",
+                "default": "80"
+            },
+            {
+                "name": "p_before_at",
+                "type": "timestamp with time zone",
+                "default": "NULL::timestamp with time zone"
+            },
+            {
+                "name": "p_before_id",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_project",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            },
+            {
+                "name": "p_kind",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_status",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_unread",
+                "type": "boolean",
+                "default": "false"
+            },
+            {
+                "name": "p_search",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_no_project",
+                "type": "boolean",
+                "default": "false"
+            },
+            {
+                "name": "p_client",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            },
+            {
+                "name": "p_exclude_resolved",
+                "type": "boolean",
+                "default": "false"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_issue_invoice": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "studio_invoices"
+    },
+    "studio_money_set_tds": {
+        "args": [
+            {
+                "name": "p_invoice",
+                "type": "uuid"
+            },
+            {
+                "name": "p_tds",
+                "type": "numeric"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_money_summary": {
+        "args": [
+            {
+                "name": "p_fy_start",
+                "type": "date",
+                "default": "NULL::date"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_notify_client": {
+        "args": [
+            {
+                "name": "p_project",
+                "type": "uuid"
+            },
+            {
+                "name": "p_kind",
+                "type": "text"
+            },
+            {
+                "name": "p_title",
+                "type": "text"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_major",
+                "type": "boolean"
+            },
+            {
+                "name": "p_gate",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            },
+            {
+                "name": "p_ref",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_share_handoff": {
+        "args": [
+            {
+                "name": "p_project",
+                "type": "uuid"
+            },
+            {
+                "name": "p_kind",
+                "type": "text"
+            },
+            {
+                "name": "p_title",
+                "type": "text"
+            },
+            {
+                "name": "p_approver",
+                "type": "uuid"
+            },
+            {
+                "name": "p_items",
+                "type": "jsonb"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_answer_handoff": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_response",
+                "type": "text"
+            },
+            {
+                "name": "p_note",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_get_email_pref": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "text"
+    },
+    "portal_set_email_pref": {
+        "args": [
+            {
+                "name": "p_pref",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "text"
+    },
+    "studio_client_is_demo": {
+        "args": [
+            {
+                "name": "p_client",
+                "type": "uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "boolean"
+    },
+    "studio_invoice_public": {
+        "args": [
+            {
+                "name": "p_token",
+                "type": "text"
+            }
+        ],
+        "open": "anyone",
+        "returns": "json"
+    },
+    "studio_money_allocate": {
+        "args": [
+            {
+                "name": "p_receipt",
+                "type": "uuid"
+            },
+            {
+                "name": "p_invoice",
+                "type": "uuid"
+            },
+            {
+                "name": "p_amount_invoice_ccy",
+                "type": "numeric",
+                "default": "NULL::numeric"
+            },
+            {
+                "name": "p_amount_inr",
+                "type": "numeric",
+                "default": "NULL::numeric"
+            },
+            {
+                "name": "p_method",
+                "type": "text",
+                "default": "'manual'::text"
+            },
+            {
+                "name": "p_confidence",
+                "type": "numeric",
+                "default": "NULL::numeric"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            },
+            {
+                "name": "p_tds_invoice_ccy",
+                "type": "numeric",
+                "default": "NULL::numeric"
+            },
+            {
+                "name": "p_allow_over",
+                "type": "boolean",
+                "default": "false"
+            },
+            {
+                "name": "p_note",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_sync_paid_gate": {
+        "args": [
+            {
+                "name": "p_project",
+                "type": "uuid"
+            }
+        ],
+        "open": "anyone",
+        "returns": "void"
+    },
+    "portal_report_transfer": {
+        "args": [
+            {
+                "name": "p_invoice",
+                "type": "uuid"
+            },
+            {
+                "name": "p_amount",
+                "type": "numeric"
+            },
+            {
+                "name": "p_date",
+                "type": "date"
+            },
+            {
+                "name": "p_reference",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_request_changes": {
+        "args": [
+            {
+                "name": "p_gate_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_comment",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "portal_set_email_kinds": {
+        "args": [
+            {
+                "name": "p_kinds",
+                "type": "text[]"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_drive_get_token": {
+        "args": [
+            {
+                "name": "p_account_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "text"
+    },
+    "studio_gmail_get_token": {
+        "args": [
+            {
+                "name": "p_account_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "text"
+    },
+    "studio_money_add_alias": {
+        "args": [
+            {
+                "name": "p_client",
+                "type": "uuid"
+            },
+            {
+                "name": "p_client_name",
+                "type": "text"
+            },
+            {
+                "name": "p_pattern",
+                "type": "text"
+            },
+            {
+                "name": "p_ambiguous",
+                "type": "boolean",
+                "default": "false"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_money_days_text": {
+        "args": [
+            {
+                "name": "p_days",
+                "type": "integer"
+            }
+        ],
+        "open": "anyone",
+        "returns": "text",
+        "asCaller": true
+    },
+    "studio_suggest_matches": {
+        "args": [
+            {
+                "name": "p_receipt",
+                "type": "uuid"
+            },
+            {
+                "name": "p_limit",
+                "type": "integer",
+                "default": "8"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "portal_password_was_set": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_confirm_transfer": {
+        "args": [
+            {
+                "name": "p_report",
+                "type": "uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_drive_save_token": {
+        "args": [
+            {
+                "name": "p_email",
+                "type": "text"
+            },
+            {
+                "name": "p_token",
+                "type": "text"
+            },
+            {
+                "name": "p_name",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_photo",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_scopes",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "server",
+        "returns": "uuid"
+    },
+    "studio_gmail_save_token": {
+        "args": [
+            {
+                "name": "p_email",
+                "type": "text"
+            },
+            {
+                "name": "p_token",
+                "type": "text"
+            },
+            {
+                "name": "p_label",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_is_personal",
+                "type": "boolean",
+                "default": "false"
+            }
+        ],
+        "open": "server",
+        "returns": "uuid"
+    },
+    "studio_money_date_score": {
+        "args": [
+            {
+                "name": "p_days",
+                "type": "integer"
+            }
+        ],
+        "open": "anyone",
+        "returns": "numeric",
+        "asCaller": true
+    },
+    "studio_money_unallocate": {
+        "args": [
+            {
+                "name": "p_allocation",
+                "type": "uuid"
+            },
+            {
+                "name": "p_reason",
+                "type": "text"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_os_storage_usage": {
+        "args": [
+        ],
+        "open": "server",
+        "returns": "jsonb"
+    },
+    "studio_prompt_text_hash": {
+        "args": [
+            {
+                "name": "p_prompt",
+                "type": "text"
+            },
+            {
+                "name": "p_negative",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "text",
+        "asCaller": true
+    },
+    "studio_suggest_receipts": {
+        "args": [
+            {
+                "name": "p_invoice",
+                "type": "uuid"
+            },
+            {
+                "name": "p_limit",
+                "type": "integer",
+                "default": "8"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_feedback_set_read": {
+        "args": [
+            {
+                "name": "p_feedback",
+                "type": "text"
+            },
+            {
+                "name": "p_read",
+                "type": "boolean"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_issue_mcp_invoice": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_revision",
+                "type": "timestamp with time zone"
+            }
+        ],
+        "open": "signed in",
+        "returns": "studio_invoices",
+        "asCaller": true
+    },
+    "studio_mcp_access_decide": {
+        "args": [
+            {
+                "name": "p_request",
+                "type": "text"
+            },
+            {
+                "name": "p_code",
+                "type": "text"
+            },
+            {
+                "name": "p_scopes",
+                "type": "text[]"
+            },
+            {
+                "name": "p_owner",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "boolean",
+        "asCaller": true
+    },
+    "studio_money__upsert_one": {
+        "args": [
+            {
+                "name": "p",
+                "type": "jsonb"
+            },
+            {
+                "name": "p_actor",
+                "type": "text"
+            },
+            {
+                "name": "p_batch",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "jsonb"
+    },
+    "studio_money_find_client": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_name",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "uuid"
+    },
+    "portal_add_review_comment": {
+        "args": [
+            {
+                "name": "p_deliverable",
+                "type": "uuid"
+            },
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_timecode",
+                "type": "numeric",
+                "default": "NULL::numeric"
+            },
+            {
+                "name": "p_parent",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            },
+            {
+                "name": "p_frame_path",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "portal_mark_messages_read": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_drive_forget_token": {
+        "args": [
+            {
+                "name": "p_account_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_gmail_forget_token": {
+        "args": [
+            {
+                "name": "p_account_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_mcp_record_payment": {
+        "args": [
+            {
+                "name": "p_client",
+                "type": "text"
+            },
+            {
+                "name": "p_grant",
+                "type": "uuid"
+            },
+            {
+                "name": "p_request",
+                "type": "uuid"
+            },
+            {
+                "name": "p_invoice",
+                "type": "uuid"
+            },
+            {
+                "name": "p_expected",
+                "type": "timestamp with time zone"
+            },
+            {
+                "name": "p_currency",
+                "type": "text"
+            },
+            {
+                "name": "p_amount",
+                "type": "numeric"
+            },
+            {
+                "name": "p_date",
+                "type": "date"
+            },
+            {
+                "name": "p_receipt",
+                "type": "uuid"
+            },
+            {
+                "name": "p_reference",
+                "type": "text"
+            },
+            {
+                "name": "p_preview",
+                "type": "boolean"
+            }
+        ],
+        "open": "server",
+        "returns": "jsonb"
+    },
+    "studio_money_flag_overdue": {
+        "args": [
+        ],
+        "open": "server",
+        "returns": "integer"
+    },
+    "portal_send_thread_message": {
+        "args": [
+            {
+                "name": "p_body",
+                "type": "text"
+            },
+            {
+                "name": "p_project_id",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            },
+            {
+                "name": "p_subject",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_parent",
+                "type": "uuid",
+                "default": "NULL::uuid"
+            },
+            {
+                "name": "p_attachments",
+                "type": "jsonb",
+                "default": "'[]'::jsonb"
+            }
+        ],
+        "open": "signed in",
+        "returns": "json"
+    },
+    "studio_feedback_set_status": {
+        "args": [
+            {
+                "name": "p_feedback",
+                "type": "text"
+            },
+            {
+                "name": "p_status",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_mcp_access_exchange": {
+        "args": [
+            {
+                "name": "p_client",
+                "type": "text"
+            },
+            {
+                "name": "p_resource",
+                "type": "text"
+            },
+            {
+                "name": "p_code",
+                "type": "text"
+            },
+            {
+                "name": "p_challenge",
+                "type": "text"
+            },
+            {
+                "name": "p_refresh",
+                "type": "text"
+            },
+            {
+                "name": "p_access_next",
+                "type": "text"
+            },
+            {
+                "name": "p_refresh_next",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "text[]",
+        "asCaller": true
+    },
+    "studio_money_apply_aliases": {
+        "args": [
+        ],
+        "open": "server",
+        "returns": "integer"
+    },
+    "studio_money_auto_allocate": {
+        "args": [
+            {
+                "name": "p_receipt",
+                "type": "uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "website_apply_setting_diff": {
+        "args": [
+            {
+                "name": "p_changes",
+                "type": "jsonb"
+            }
+        ],
+        "open": "server",
+        "returns": "jsonb",
+        "asCaller": true
+    },
+    "studio_mcp_set_invoice_memo": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_revision",
+                "type": "timestamp with time zone"
+            },
+            {
+                "name": "p_notes",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "studio_mcp_invoice_memos",
+        "asCaller": true
+    },
+    "studio_money_set_checkpoint": {
+        "args": [
+            {
+                "name": "p_last4",
+                "type": "text"
+            },
+            {
+                "name": "p_as_of",
+                "type": "date"
+            },
+            {
+                "name": "p_balance",
+                "type": "numeric"
+            },
+            {
+                "name": "p_last_txn",
+                "type": "date",
+                "default": "NULL::date"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_money_update_receipt": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p",
+                "type": "jsonb"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_os_can_access_client": {
+        "args": [
+            {
+                "name": "p_client_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "boolean"
+    },
+    "portal_decide_change_request": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_accept",
+                "type": "boolean"
+            },
+            {
+                "name": "p_comment",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_read_visible_messages": {
+        "args": [
+            {
+                "name": "p_ids",
+                "type": "uuid[]"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_submit_change_request": {
+        "args": [
+            {
+                "name": "p_project",
+                "type": "uuid"
+            },
+            {
+                "name": "p_title",
+                "type": "text"
+            },
+            {
+                "name": "p_description",
+                "type": "text",
+                "default": "NULL::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "uuid"
+    },
+    "studio_auth_user_id_by_email": {
+        "args": [
+            {
+                "name": "p_email",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "uuid"
+    },
+    "studio_feedback_set_statuses": {
+        "args": [
+            {
+                "name": "p_feedback_ids",
+                "type": "text[]"
+            },
+            {
+                "name": "p_status",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "integer"
+    },
+    "studio_money_invoice_amounts": {
+        "args": [
+            {
+                "name": "p_invoice",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "TABLE(due numeric, bank_paid numeric, legacy_paid numeric)"
+    },
+    "studio_money_upsert_receipts": {
+        "args": [
+            {
+                "name": "p_rows",
+                "type": "jsonb"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            },
+            {
+                "name": "p_dry_run",
+                "type": "boolean",
+                "default": "false"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_move_portal_directory": {
+        "args": [
+            {
+                "name": "p_contact_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_expected_directory_client_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_destination_client_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_actor",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "jsonb",
+        "asCaller": true
+    },
+    "studio_os_can_access_project": {
+        "args": [
+            {
+                "name": "p_project_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "signed in",
+        "returns": "boolean"
+    },
+    "studio_publish_asset_version": {
+        "args": [
+            {
+                "name": "p_asset",
+                "type": "uuid"
+            },
+            {
+                "name": "p_url",
+                "type": "text"
+            },
+            {
+                "name": "p_label",
+                "type": "text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "integer",
+        "asCaller": true
+    },
+    "portal_resolve_review_comment": {
+        "args": [
+            {
+                "name": "p_comment",
+                "type": "uuid"
+            },
+            {
+                "name": "p_resolved",
+                "type": "boolean"
+            }
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_os_cron_secret_matches": {
+        "args": [
+            {
+                "name": "p_token",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "boolean"
+    },
+    "studio_restore_prompt_version": {
+        "args": [
+            {
+                "name": "p_prompt",
+                "type": "uuid"
+            },
+            {
+                "name": "p_version",
+                "type": "integer"
+            }
+        ],
+        "open": "anyone",
+        "returns": "jsonb"
+    },
+    "portal_mark_messages_delivered": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "portal_mark_notifications_read": {
+        "args": [
+        ],
+        "open": "signed in",
+        "returns": "void"
+    },
+    "studio_import_invoice_document": {
+        "args": [
+            {
+                "name": "p",
+                "type": "jsonb"
+            },
+            {
+                "name": "p_projects",
+                "type": "uuid[]"
+            }
+        ],
+        "open": "signed in",
+        "returns": "studio_invoices",
+        "asCaller": true
+    },
+    "studio_money_client_from_payer": {
+        "args": [
+            {
+                "name": "p_receipt",
+                "type": "uuid"
+            },
+            {
+                "name": "p_name",
+                "type": "text"
+            },
+            {
+                "name": "p_pattern",
+                "type": "text",
+                "default": "NULL::text"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    },
+    "studio_money_recompute_receipt": {
+        "args": [
+            {
+                "name": "p_id",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_portal_chat_emit_refresh": {
+        "args": [
+            {
+                "name": "p_client",
+                "type": "uuid"
+            }
+        ],
+        "open": "server",
+        "returns": "void"
+    },
+    "studio_set_client_directory_archive": {
+        "args": [
+            {
+                "name": "p_client_id",
+                "type": "uuid"
+            },
+            {
+                "name": "p_hidden",
+                "type": "boolean"
+            },
+            {
+                "name": "p_actor",
+                "type": "text"
+            }
+        ],
+        "open": "server",
+        "returns": "jsonb",
+        "asCaller": true
+    },
+    "studio_money_register_external_invoice": {
+        "args": [
+            {
+                "name": "p",
+                "type": "jsonb"
+            },
+            {
+                "name": "p_actor",
+                "type": "text",
+                "default": "'manual'::text"
+            }
+        ],
+        "open": "signed in",
+        "returns": "jsonb"
+    }
+}

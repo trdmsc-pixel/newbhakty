@@ -3,22 +3,15 @@
  * The app's own code does not change: it sends the same request and gets the same answer.
  */
 import type { Pool, PoolConnection } from "mysql2/promise";
+import { Refused, tidy, transact, type Row, type Shop, type Tx } from "./store.js";
 import { isArray, isJson, q, type Column, type Schema } from "./ddl.js";
 import { fromMysql, toMysql } from "./values.js";
 import { and, granted, or, readable, rowRule, type Action, type Sql, type Who } from "./rules.js";
 import { viewSql } from "./views.js";
 
-export type Row = Record<string, any>;
 export type RestRequest = { method: string; table: string; query: [string, string][]; headers: Record<string, string | undefined>; body?: any };
 export type RestAnswer = { status: number; headers: Record<string, string>; body: any };
-/** What Postgres triggers do today: `before` may change the new row, `after` does follow-up work, both in the same transaction. */
-export type Hooks = {
-  before?(ctx: WriteContext, table: string, action: Action, next: Row | null, prev: Row | null): Promise<Row | null | void>;
-  after?(ctx: WriteContext, table: string, action: Action, next: Row | null, prev: Row | null): Promise<void>;
-};
-export type WriteContext = { db: PoolConnection; who: Who; now: string };
-export type Changed = { table: string; action: Action; next: Row | null; prev: Row | null };
-export type Engine = { pool: Pool; schema: Schema; views: Record<string, Column[]>; hooks?: Hooks; onChange?(c: Changed[]): void; /** Local checks only: `Prefer: tx=rollback` answers without keeping anything. */ tryOnly?: boolean };
+export type Engine = Shop & { views: Record<string, Column[]>; /** Local checks only: `Prefer: tx=rollback` answers without keeping anything. */ tryOnly?: boolean };
 
 export class RestError extends Error {
   constructor(public status: number, public code: string, message: string, public details: string | null = null, public hint: string | null = null) { super(message); }
@@ -323,17 +316,14 @@ export class Rest {
         return r.method === "HEAD" ? { status, headers: { "content-type": "application/json; charset=utf-8", "content-range": span }, body: null } : finish(status, out, span);
       }
       if (s.view) throw denied(w, s.name, true);
-      for (let again = 0; ; again++) {
-        try { return await this.write(w, r, s, prefer, fields, finish); }
-        catch (e: any) { if (![1213, 1020].includes(e?.errno) || again === 4) throw e; await new Promise((ok) => setTimeout(ok, 15 * 2 ** again * (1 + Math.random()))); } // two writes met: nothing was kept, so try again
-      }
+      return await transact(this.e, w, (tx) => this.write(tx, w, r, s, prefer, fields, finish), () => !(this.e.tryOnly && prefer.includes("tx=rollback")));
     } catch (e: any) {
       const x = e instanceof RestError ? e : translate(e);
       return { status: x.status, headers: { "content-type": "application/json; charset=utf-8" }, body: { code: x.code, details: x.details, hint: x.hint, message: x.message } };
     }
   }
 
-  private async write(w: Who, r: RestRequest, s: Shape, prefer: string[], fields: Field[], finish: (status: number, rows: Row[], range: string) => RestAnswer): Promise<RestAnswer> {
+  private async write(tx: Tx, w: Who, r: RestRequest, s: Shape, prefer: string[], fields: Field[], finish: (status: number, rows: Row[], range: string) => RestAnswer): Promise<RestAnswer> {
     const back = prefer.includes("return=representation"), t = this.e.schema[s.name], pk = t.constraints.find((k) => k.kind === "p")!.columns;
     const action: Action = r.method === "POST" ? "insert" : r.method === "PATCH" ? "update" : "delete";
     if (!["POST", "PATCH", "DELETE"].includes(r.method)) throw new RestError(405, "PGRST117", `Unsupported HTTP method: ${r.method}`);
@@ -348,121 +338,60 @@ export class Rest {
     if (reads && !granted(w, s.name, "select", false)) throw denied(w, s.name);
     if (prefer.includes("resolution=merge-duplicates") && [r.body ?? {}].flat().some((o: Row) => Object.keys(o).some((n) => !readable(w, s.name, this.column(s, n))))) throw denied(w, s.name);
     if (back) this.columnsFor(w, s, fields);
-    const rls = () => new RestError(w.role === "anon" ? 401 : 403, "42501", `new row violates row-level security policy for table "${s.name}"`);
-    const changes: Changed[] = [];
-    const db = await this.e.pool.getConnection();
-    const now = stamp(), ctx: WriteContext = { db, who: w, now };
-    try {
-      await db.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
-      await db.beginTransaction();
-      const cols = t.columns.filter((c) => !c.generated), all = t.columns.map((c) => `t.${q(c.name)}`).join(", ");
-      const byKey = (row: Row): Sql => ({ sql: pk.map((k) => `t.${q(k)}=?`).join(" AND "), params: pk.map((k) => toMysql(this.column(s, k), row[k])) });
-      const read = async (row: Row) => { const k = byKey(row); return (await this.rows(db, s, `SELECT ${all} FROM ${q(s.name)} t WHERE ${k.sql}`, k.params))[0] ?? null; };
-      const passes = async (row: Row, rule: Sql) => {
-        if (rule.sql === "1") return true; if (rule.sql === "0") return false;
-        const k = byKey(row); const [x] = await db.query<any[]>(`SELECT 1 FROM ${q(s.name)} t WHERE ${k.sql} AND ${rule.sql}`, [...k.params, ...rule.params]); return x.length > 0;
-      };
-      const rule = (a: Action) => rowRule(w, s.name, a, "t");
-      /** May this row exist? Asked before it is written, so a forbidden row says nothing about what is already there. */
-      const mayWrite = async (row: Row, ...actions: Action[]) => {
-        const r = and(...actions.map(rule));
-        if (r.sql === "1") return; if (r.sql === "0") throw rls();
-        const used = cols.filter((c) => r.sql.includes(`t.${c.name}`));
-        const [x] = await db.query<any[]>(`SELECT 1 FROM (SELECT ${used.map((c) => `? AS ${q(c.name)}`).join(", ") || "1 AS one"}) t WHERE ${r.sql}`, [...used.map((c) => toMysql(c, row[c.name])), ...r.params]);
-        if (!x.length) throw rls();
-      };
-      const insert = async (row: Row) => {
-        const next = ((await this.e.hooks?.before?.(ctx, s.name, "insert", row, null)) || row) as Row;
-        await mayWrite(next, "insert");
-        await db.query(`INSERT INTO ${q(s.name)} (${cols.map((c) => q(c.name)).join(",")}) VALUES (${cols.map(() => "?").join(",")})`, cols.map((c) => toMysql(c, next[c.name])));
-        const saved = await read(next);
-        await this.e.hooks?.after?.(ctx, s.name, "insert", saved, null);
-        changes.push({ table: s.name, action: "insert", next: saved, prev: null });
-        return saved!;
-      };
-      const update = async (prev: Row, patch: Row) => {
-        const asked = { ...prev, ...patch }, next = ((await this.e.hooks?.before?.(ctx, s.name, "update", asked, prev)) || asked) as Row;
-        const set = cols.filter((c) => JSON.stringify(next[c.name] ?? null) !== JSON.stringify(prev[c.name] ?? null));
-        await mayWrite(next, "update", "select");
-        if (set.length) { const k = byKey(prev); await db.query(`UPDATE ${q(s.name)} t SET ${set.map((c) => `t.${q(c.name)}=?`).join(",")} WHERE ${k.sql}`, [...set.map((c) => toMysql(c, next[c.name])), ...k.params]); }
-        const saved = await read(next);
-        await this.e.hooks?.after?.(ctx, s.name, "update", saved, prev);
-        changes.push({ table: s.name, action: "update", next: saved, prev });
-        return saved!;
-      };
-      const clean = (o: Row): Row => Object.fromEntries(Object.entries(o).map(([n, v]) => [n, check(this.column(s, n), v)]));
-      let rows: Row[] = [], inserted = 0;
 
+    const cols = t.columns.filter((c) => !c.generated), direct = w.role !== "service_role";
+    const rls = () => new RestError(w.role === "anon" ? 401 : 403, "42501", `new row violates row-level security policy for table "${s.name}"`);
+    const rule = (a: Action) => rowRule(w, s.name, a, "t");
+    /** May this row exist? Asked before it is written, so a forbidden row says nothing about what is already there. */
+    const mayWrite = (...actions: Action[]) => async (row: Row) => {
+      const x = and(...actions.map(rule));
+      if (x.sql === "1") return; if (x.sql === "0") throw rls();
+      const used = cols.filter((c) => x.sql.includes(`t.${c.name}`));
+      if (!(await tx.ask(`SELECT 1 FROM (SELECT ${used.map((c) => `? AS ${q(c.name)}`).join(", ") || "1 AS one"}) t WHERE ${x.sql}`, ...used.map((c) => toMysql(c, row[c.name])), ...x.params)).length) throw rls();
+    };
+    const passes = async (row: Row, x: Sql) => { if (x.sql === "1") return true; if (x.sql === "0") return false; const k = tx.byKey(s.name, row); return tx.has(`SELECT 1 FROM ${q(s.name)} t WHERE ${k.sql} AND ${x.sql}`, ...k.params, ...x.params); };
+    const clean = (o: Row): Row => Object.fromEntries(Object.entries(o).map(([n, v]) => { const c = this.column(s, n); return [n, tidy(c, check(c, v))]; }));
+    const rows: Row[] = []; let inserted = 0;
+
+    await tx.statement(async () => {
       if (action === "insert") {
         const list: Row[] = Array.isArray(r.body) ? r.body : [r.body ?? {}];
-        const named = r.query.find(([n]) => n === "columns")?.[1];
-        const only = named ? split(named).map(unquote) : null;
+        const named = r.query.find(([n]) => n === "columns")?.[1], only = named ? split(named).map(unquote) : null;
         if (!only && list.some((o) => Object.keys(o).sort().join() !== Object.keys(list[0]).sort().join())) throw new RestError(400, "PGRST102", "All object keys must match");
         const merge = prefer.includes("resolution=merge-duplicates"), ignore = prefer.includes("resolution=ignore-duplicates"), useDefault = prefer.includes("missing=default");
         const target = r.query.find(([n]) => n === "on_conflict")?.[1]?.split(",").map((x) => unquote(x.trim())) ?? pk;
         for (const o of list) {
           if (only) known(Object.fromEntries(only.map((n) => [n, null])));
           const given = clean(only && !useDefault ? Object.fromEntries(only.map((n) => [n, o[n] ?? null])) : o);
-          const full: Row = Object.fromEntries(cols.map((c) => [c.name, c.name in given ? given[c.name] : defaultValue(c, w, now)]));
-          for (const c of cols) if (c.notNull && full[c.name] === null) throw new RestError(400, "23502", `null value in column "${c.name}" of relation "${s.name}" violates not-null constraint`);
           if (merge || ignore) {
-            await mayWrite(full, "insert", "select");
-            const at = target.map((n) => this.column(s, n));
-            const [old] = at.some((c) => full[c.name] === null) ? [] : await this.rows(db, s, `SELECT ${all} FROM ${q(s.name)} t WHERE ${at.map((c) => `t.${q(c.name)}=?`).join(" AND ")} FOR UPDATE`, at.map((c) => toMysql(c, full[c.name])));
+            const full = await tx.proposed(s.name, given, { direct, allow: mayWrite("insert", "select") }), at = target.map((n) => this.column(s, n));
+            const old = at.some((c) => full[c.name] === null) ? null : await tx.row(s.name, `WHERE ${at.map((c) => `t.${q(c.name)}=?`).join(" AND ")} FOR UPDATE`, ...at.map((c) => toMysql(c, full[c.name])));
             if (old) {
               if (ignore) continue;
-              if (rule("insert").sql === "0" || !(await passes(old, rule("update"))) || !(await passes(old, rule("select")))) throw rls();
-              rows.push(await update(old, given)); continue;
+              if (!(await passes(old, rule("update"))) || !(await passes(old, rule("select")))) throw rls();
+              rows.push(await tx.change(s.name, old, Object.fromEntries(Object.keys(given).map((n) => [n, full[n]])), { direct, allow: mayWrite("update", "select") })); continue;
             }
           }
-          rows.push(await insert(full)); inserted++;
+          rows.push(await tx.insert(s.name, given, { direct, allow: mayWrite("insert") })); inserted++;
         }
       } else {
         const cond = and(rule(action), rule("select"), this.where(w, s, "t", r.query, back ? fields : []));
-        const found = await this.rows(db, s, `SELECT ${all} FROM ${q(s.name)} t WHERE ${cond.sql} FOR UPDATE`, cond.params);
-        if (action === "update") { const patch = clean(r.body || {}); for (const c of cols) if (c.notNull && c.name in patch && patch[c.name] === null && found.length) throw new RestError(400, "23502", `null value in column "${c.name}" of relation "${s.name}" violates not-null constraint`); for (const f of found) rows.push(await update(f, patch)); }
-        else for (const f of found) {
-          await this.e.hooks?.before?.(ctx, s.name, "delete", null, f);
-          const key = byKey(f); await db.query(`DELETE t FROM ${q(s.name)} t WHERE ${key.sql}`, key.params);
-          await this.e.hooks?.after?.(ctx, s.name, "delete", null, f);
-          changes.push({ table: s.name, action: "delete", next: null, prev: f }); rows.push(f);
-        }
+        const found = await tx.rows(s.name, `WHERE ${cond.sql} FOR UPDATE`, ...cond.params);
+        if (action === "delete") { await tx.remove(s.name, found, { direct }); rows.push(...found); }
+        else { const patch = clean(r.body || {}); for (const f of found) rows.push(await tx.change(s.name, f, patch, { direct, allow: mayWrite("update", "select") })); }
       }
-      if (back && action === "insert") for (const row of rows) if (!(await passes(row, rule("select")))) throw rls();
-      const shown = back ? await this.project(db, w, s, fields, rows, r.query) : [];
-      const range = action !== "update" ? "*/*" : rows.length ? `0-${rows.length - 1}/*` : "*/*";
-      const ok = action === "insert" ? (inserted || !prefer.includes("resolution=merge-duplicates") ? 201 : 200) : back ? 200 : 204;
-      const answer: RestAnswer = back ? finish(ok, shown, range) : { status: ok, headers: { "content-range": range }, body: null };
-      if (this.e.tryOnly && prefer.includes("tx=rollback")) { await db.rollback(); return answer; }
-      await db.commit();
-      this.e.onChange?.(changes);
-      return answer;
-    } catch (e) { await db.rollback().catch(() => {}); throw e; } finally { db.release(); }
+    });
+    if (back && action === "insert") for (const row of rows) if (!(await passes(row, rule("select")))) throw rls();
+    const shown = back ? await this.project(tx.db, w, s, fields, rows, r.query) : [];
+    const range = action !== "update" ? "*/*" : rows.length ? `0-${rows.length - 1}/*` : "*/*";
+    const ok = action === "insert" ? (inserted || !prefer.includes("resolution=merge-duplicates") ? 201 : 200) : back ? 200 : 204;
+    return back ? finish(ok, shown, range) : { status: ok, headers: { "content-range": range }, body: null };
   }
 }
 
 /* ---------- small helpers ---------- */
-let last = 0;
-/** Now, always a little later than the previous answer, so "newest first" stays right. */
-export function stamp(): string {
-  last = Math.max(last + 1, Date.now() * 1000);
-  const ms = Math.floor(last / 1000);
-  return new Date(ms).toISOString().slice(0, 23) + String(last % 1000).padStart(3, "0") + "+00:00";
-}
-export function defaultValue(c: Column, w: Who, now: string): any {
-  const d = c.default;
-  if (d == null) return null;
-  if (d === "auth.uid()") return w.uid;
-  if (/^(now\(\)|clock_timestamp\(\)|timezone\()/.test(d)) return now;
-  if (d === "CURRENT_DATE") return now.slice(0, 10);
-  if (d === "gen_random_uuid()") return crypto.randomUUID();
-  if (d === "true" || d === "false") return d === "true";
-  const lit = /^'((?:[^']|'')*)'::/.exec(d);
-  if (!lit) return Number(d.replace(/[()]|::\w+/g, ""));
-  const v = lit[1].replace(/''/g, "'");
-  return isJson(c.type) ? JSON.parse(v) : isArray(c.type) ? check(c, v) : v;
-}
-function translate(e: any): RestError {
+const STATUS: Record<string, number> = { "23503": 409, "23505": 409, "42501": 403, "42883": 404 };
+export function translate(e: any): RestError {
   const m = String(e?.sqlMessage || e?.message || e);
   switch (e?.errno) {
     case 1062: return new RestError(409, "23505", `duplicate key value violates unique constraint "${/for key '(?:[^']*\.)?([^']+)'/.exec(m)?.[1] ?? ""}"`);
@@ -472,7 +401,7 @@ function translate(e: any): RestError {
     case 1406: case 1264: return new RestError(400, "22003", m);
     case 1213: case 1205: return new RestError(500, "40001", "The database was busy. Please try again.");
   }
-  if (e?.code === "P0001") return new RestError(400, "P0001", m);
+  if (e instanceof Refused) return new RestError(STATUS[e.state] ?? 400, e.state, m);
   return new RestError(500, "XX000", m);
 }
 

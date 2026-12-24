@@ -17,6 +17,15 @@ export const AUTH_USERS: Table = {
   indexes: [{ name: "auth_users_email_key", unique: true, method: "btree", where: "(email IS NOT NULL)", keys: ["lower(email)"] }],
 };
 
+/** Long-lived sign-in keys (Gmail, Drive), always encrypted. */
+const KEYS: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "name", type: "text", notNull: true }, { name: "secret", type: "text", notNull: true }, { name: "updated_at", type: "timestamp with time zone", default: "now()" }],
+  constraints: [{ name: "studio_keys_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "studio_keys_name_key", unique: true, method: "btree", keys: ["name"] }],
+};
+/** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS };
+
 const TEXT = "CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin"; // like Postgres: capitals and trailing spaces count
 export const q = (name: string) => "`" + name.replace(/`/g, "``") + "`";
 const str = (s: string) => "'" + s.replace(/\\/g, "\\\\").replace(/'/g, "''") + "'";
@@ -136,6 +145,6 @@ export function foreignKeys(name: string, t: Table): string[] {
 }
 
 export function createAll(schema: Schema): string[] {
-  const all: Schema = { auth_users: AUTH_USERS, ...schema };
+  const all: Schema = { ...PRIVATE, ...schema };
   return [...Object.entries(all).map(([n, t]) => createTable(n, t, all)), ...Object.entries(all).flatMap(([n, t]) => foreignKeys(n, t))];
 }
