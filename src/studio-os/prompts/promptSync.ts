@@ -6,6 +6,7 @@ export type SyncRow = { id: string; updated_at?: string | null; position?: numbe
 export type Mark = { id: string; updated_at: string | null };
 
 const FULL_AT = 60;
+const downloads = new Map<string, Promise<SyncRow[] | null>>();
 const copies = new Map<string, Map<string, SyncRow>>();
 
 export const serverCopy = <T extends SyncRow>(uid: string) => copies.get(uid) as Map<string, T> | undefined;
@@ -27,7 +28,14 @@ export async function syncPrompts<T extends SyncRow>(uid: string, io: {
   marks: () => Promise<Mark[] | null>; some: (ids: string[]) => Promise<T[] | null>; all: () => Promise<T[] | null>;
 }): Promise<T[] | null> {
   const have = serverCopy<T>(uid);
-  const full = async () => { const rows = await io.all(); if (rows) setServerCopy(uid, rows); return rows; };
+  // Two callers asking at the same moment share one download.
+  const full = () => {
+    const busy = downloads.get(uid) as Promise<T[] | null> | undefined;
+    if (busy) return busy;
+    const job = io.all().then((rows) => { if (rows) setServerCopy(uid, rows); return rows; }).finally(() => downloads.delete(uid));
+    downloads.set(uid, job);
+    return job;
+  };
   if (!have?.size) return full();
   const marks = await io.marks();
   if (!marks) return null;

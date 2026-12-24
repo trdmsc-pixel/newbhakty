@@ -37,3 +37,7 @@ test("live changes keep the mark equal to the server's", () => {
   noteLive("u4", "b", null, true); assert.equal(copyMark("u4"), serverMark(1, "2026-01-01T00:00:03Z"));
   noteLive("u4", "a", row("a", 5), false); assert.equal(copyMark("u4"), serverMark(1, "2026-01-01T00:00:03Z"));
 });
+test("two screens opening together share one download", async () => {
+  const a = io([row("a")]);
+  await Promise.all([syncPrompts("u5", a), syncPrompts("u5", a)]); assert.deepEqual(a.log, ["all"]);
+});
