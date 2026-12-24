@@ -25,6 +25,7 @@ const cloud = http.createServer((req, res) => {
   if (u.includes("/rpc/studio_os_storage_usage")) return json({ db_bytes: 1, file_bytes: 2, file_count: 3 });
   if (u.startsWith("/rest/v1/portal_asset_versions")) return json(who === "client" && u.includes("storage://studio-review/p1/r.png") ? [{ url: "x" }] : []);
   if (u.startsWith("/rest/v1/")) return json([]);
+  if (u === "/gh/x.webm") return res.end("skip");
   if (u.startsWith("/storage/v1/object/")) {
     if (who !== "service") return json({}, 403);
     if (req.method === "DELETE") { deletes++; return json([]); }
@@ -129,4 +130,12 @@ test("server code keeps files here through the same calls as before", async () =
   assert.equal(await (await fetch((await sb.storage.from("images").createSignedUrl("h/1.jpg", 60)).data!.signedUrl)).text(), "j");
   const o = await (await fetch(`${base}/api/files/overview`, { headers: { Authorization: "Bearer owner" } })).json(); assert.ok(o.files.some((f: any) => f.path === "h/1.jpg"));
   assert.equal((await fetch(`${base}/api/files/overview`, { headers: { Authorization: "Bearer client" } })).status, 401);
+});
+test("the old store is emptied only where a matching copy is kept", async () => {
+  process.env.SITE_MEDIA_URL = `${process.env.VITE_SUPABASE_URL}/gh`;
+  assert.equal((await post("clear-old", "client", {})).status, 401);
+  await S.save("studio-review", "p1/r.png", Buffer.from("rEview"), true);
+  const before = deletes, r = await (await post("clear-old", "c".repeat(40), {})).json();
+  assert.deepEqual(r.problems, ["studio-review/p1/r.png: different"]); assert.equal(r.deleted, 2); assert.equal(deletes, before + 2);
+  assert.ok(await S.locate("images", "studio-results/p1/old one.png"));
 });

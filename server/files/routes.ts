@@ -3,7 +3,7 @@ import crypto from "crypto";
 import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { BUCKETS, dropLocal, linkOk, listFiles, locate, md5, mimeOf, preview, pull, receive, remove, safe, signPath } from "./store.js";
+import { BUCKETS, dropLocal, dropOld, linkOk, listFiles, locate, md5, mimeOf, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
 const known = new Map<string, { at: number; who: Promise<Access | null> }>();
@@ -192,6 +192,41 @@ export function registerFileRoutes(app: Express) {
         } catch (e: any) { result.problems.push(`${id}: ${String(e?.message).slice(0, 80)}`); }
       }
       result.problems = result.problems.slice(0, 40);
+      res.json(result);
+    } catch (e) { fail(res, e); } finally { copying = false; }
+  });
+
+  /** Empties the old store. A file goes only after its kept copy (here, or on GitHub for website media) is re-read and matches. */
+  app.post("/api/files/clear-old", async (req, res) => {
+    if (!await verifyCronOrOwnerAuth(req)) return res.status(401).json({ error: "Unauthorized." });
+    if (copying) return res.status(409).json({ error: "Already working." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(500).json({ error: "The database key is missing." });
+    copying = true;
+    const stop = Date.now() + 35_000;
+    try {
+      const { data, error } = await sb.rpc("studio_os_old_files");
+      if (error) throw new Error(error.message);
+      const all = data as { bucket: string; path: string; size: number; etag: string }[];
+      const result = { total: all.length, deleted: 0, bytes: 0, left: 0, problems: [] as string[] };
+      const ready = new Map<string, typeof all>();
+      for (const f of all) {
+        if (Date.now() > stop) { result.left++; continue; }
+        const id = `${f.bucket}/${f.path}`;
+        try {
+          let kept: { size: number; md5: string } | null = null;
+          if (f.bucket === "site-media") {
+            const r = await fetch(`${process.env.SITE_MEDIA_URL || "https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/media"}/${f.path.split("/").map(encodeURIComponent).join("/")}`, { signal: AbortSignal.timeout(20_000) });
+            if (r.ok) { const b = Buffer.from(await r.arrayBuffer()); kept = { size: b.length, md5: crypto.createHash("md5").update(b).digest("hex") }; }
+          } else if (safe(f.bucket, f.path)) kept = await md5(f.bucket, f.path);
+          if (kept && kept.size === Number(f.size) && (!/^[0-9a-f]{32}$/.test(f.etag) || kept.md5 === f.etag)) ready.set(f.bucket, [...(ready.get(f.bucket) || []), f]);
+          else result.problems.push(`${id}: ${kept ? "different" : "no copy"}`);
+        } catch (e: any) { result.problems.push(`${id}: ${String(e?.message).slice(0, 80)}`); }
+      }
+      for (const [bucket, list] of ready) {
+        try { await dropOld(bucket, list.map((f) => f.path)); result.deleted += list.length; result.bytes += list.reduce((n, f) => n + Number(f.size), 0); }
+        catch (e: any) { result.problems.push(`${bucket}: ${String(e?.message).slice(0, 80)}`); }
+      }
       res.json(result);
     } catch (e) { fail(res, e); } finally { copying = false; }
   });

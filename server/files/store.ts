@@ -146,6 +146,14 @@ export async function remove(bucket: string, paths: string[]): Promise<{ name: s
   return gone;
 }
 
+/** Deletes files from the old store only; the copies here stay. */
+export async function dropOld(bucket: string, paths: string[]) {
+  const o = old();
+  if (!o) throw new Error("The database key is missing.");
+  const r = await fetch(`${o.base}/${bucket}`, { method: "DELETE", headers: { ...o.headers, "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: paths }), signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`The old store refused (${r.status}).`);
+}
+
 export type StoredFile = { bucket: string; path: string; size: number; at: string };
 export async function listFiles(only?: string): Promise<StoredFile[]> {
   const out: StoredFile[] = [];
