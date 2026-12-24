@@ -1,3 +1,4 @@
+import { adminAuthHeaders } from "../lib/adminAuth";
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { VideoBlock, PricingTier, PortfolioTab } from "../types";
@@ -747,7 +748,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     // Saved by the server (the admin's password login can't write media_assets directly).
     try {
-      const r = await fetch("/api/media-asset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, url, type }) });
+      const r = await fetch("/api/media-asset", { method: "POST", headers: { ...(await adminAuthHeaders()), "Content-Type": "application/json" }, body: JSON.stringify({ name, url, type }) });
       if (r.ok) {
         const { asset } = await r.json();
         if (asset) {
@@ -797,7 +798,6 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const asset = mediaAssets.find((item) => item.id === id);
     if (!asset) return false;
     if (!opts.silent && !await askConfirm(`Delete "${asset.name}"?\n\nThe file is removed from GitHub storage and the library. This cannot be undone.`)) return false;
-    const { adminAuthHeaders } = await import("../lib/adminAuth");
     const call = async (force: boolean) =>
       fetch(`/api/media-asset/${encodeURIComponent(id)}${force ? "?force=1" : ""}`, { method: "DELETE", headers: await adminAuthHeaders() });
     try {

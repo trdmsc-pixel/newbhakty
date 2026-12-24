@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import express from "express";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "files-test-"));
+const OLD: Record<string, Buffer> = { "images/studio-results/p1/old one.png": Buffer.from("old picture"), "studio-review/p1/r.png": Buffer.from("review"), "site-media/x.webm": Buffer.from("skip") };
+const CLIENT = "11111111-1111-4111-8111-111111111111";
+const gets: string[] = [];
+let deletes = 0, tamper = false;
+// A stand-in for the database account: sign-in, rules and the old files.
+const cloud = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url || ""), who = String(req.headers.authorization || "").replace("Bearer ", "");
+  const json = (v: unknown, c = 200) => { res.writeHead(c, { "content-type": "application/json" }); res.end(JSON.stringify(v)); };
+  if (u.startsWith("/auth/v1/user")) return ["owner", "client", "member", "stranger"].includes(who) ? json({ id: `id-${who}`, email: `${who}@example.com` }) : json({ msg: "bad" }, 401);
+  if (u.includes("/rpc/studio_os_is_owner")) return json(who === "owner");
+  if (u.includes("/rpc/studio_os_member_id")) return json(who === "member" ? "m1" : null);
+  if (u.includes("/rpc/portal_client_ids")) return json(who === "client" ? [CLIENT] : []);
+  if (u.includes("/rpc/studio_os_cron_secret_matches")) { let b = ""; req.on("data", (c) => { b += c; }).on("end", () => json(JSON.parse(b).p_token === "c".repeat(40))); return; }
+  if (u.includes("/rpc/studio_os_old_files")) return json(Object.entries(OLD).map(([k, b]) => ({ bucket: k.split("/")[0], path: k.slice(k.indexOf("/") + 1), size: b.length, etag: crypto.createHash("md5").update(b).digest("hex") })));
+  if (u.includes("/rpc/studio_os_storage_usage")) return json({ db_bytes: 1, file_bytes: 2, file_count: 3 });
+  if (u.startsWith("/rest/v1/portal_asset_versions")) return json(who === "client" && u.includes("storage://studio-review/p1/r.png") ? [{ url: "x" }] : []);
+  if (u.startsWith("/rest/v1/")) return json([]);
+  if (u.startsWith("/storage/v1/object/")) {
+    if (who !== "service") return json({}, 403);
+    if (req.method === "DELETE") { deletes++; return json([]); }
+    const id = u.slice("/storage/v1/object/".length); gets.push(id);
+    const b = OLD[id]; if (!b) return json({ error: "not found" }, 400);
+    res.writeHead(200, { "content-length": String(b.length) }); return res.end(tamper ? Buffer.from("X".repeat(b.length)) : b);
+  }
+  json({}, 404);
+});
+let base = "", site: http.Server, S: typeof import("./store.js");
+const listen = (s: http.Server) => new Promise<number>((r) => s.listen(0, "127.0.0.1", () => r((s.address() as any).port)));
+before(async () => {
+  Object.assign(process.env, { STUDIO_PRIVATE_DIR: dir, VITE_SUPABASE_URL: `http://127.0.0.1:${await listen(cloud)}`, VITE_SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service", INGEST_HMAC_SECRET: "test" });
+  const app = express(); app.use(express.json());
+  site = http.createServer(app); base = `http://127.0.0.1:${await listen(site)}`;
+  process.env.FILES_ORIGIN = base;
+  S = await import("./store.js");
+  (await import("./routes.js")).registerFileRoutes(app);
+});
+after(() => { site.close(); cloud.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const post = (p: string, who: string, body: unknown) => fetch(`${base}/api/files/${p}`, { method: "POST", headers: { Authorization: `Bearer ${who}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const up = (who: string, q: Record<string, string | number>, body: Uint8Array) => fetch(`${base}/api/files/upload?${new URLSearchParams(q as any)}`, { method: "POST", headers: { Authorization: `Bearer ${who}`, "Content-Type": "application/octet-stream" }, body: body as any });
+const sign = async (who: string, bucket: string, p: string, more = {}) => { const r = await post("sign", who, { bucket, path: p, expires: 60, ...more }); return { status: r.status, url: r.ok ? base + (await r.json()).url : "" }; };
+
+test("unsafe names never reach the disk", () => {
+  for (const p of ["../x", "a/../../x", "/etc/passwd", "a//b", ".hidden", "a\\b", "a\u0000b", ""]) assert.equal(S.safe("images", p), null, p);
+  for (const b of ["nope", "__proto__", "constructor", "../images"]) assert.equal(S.safe(b, "a.png"), null, b);
+  assert.ok(S.safe("client-uploads", `${CLIENT}/ब्रीफ (1).pdf`)!.startsWith(dir));
+});
+test("an upload in parts resumes, finishes once and is never replaced", async () => {
+  const data = crypto.randomBytes(3000), q = { bucket: "videos", path: "studio-results/p1/a.mp4", id: crypto.randomUUID(), total: 3000, type: "video/mp4" };
+  assert.deepEqual(await (await up("owner", { ...q, offset: 0 }, data.subarray(0, 1000))).json(), { received: 1000, done: false });
+  const again = await up("owner", { ...q, offset: 0 }, data.subarray(0, 1000));
+  assert.equal(again.status, 409); assert.equal((await again.json()).received, 1000);
+  assert.equal((await (await up("owner", { ...q, offset: 1000 }, data.subarray(1000))).json()).done, true);
+  assert.equal((await (await up("owner", { ...q, offset: 1000 }, data.subarray(1000))).json()).done, true, "a lost answer is not an error");
+  const other = await up("owner", { ...q, id: crypto.randomUUID(), offset: 0 }, data); assert.equal(other.status, 409);
+  const r = await fetch(`${base}/api/files/public/videos/studio-results/p1/a.mp4`, { headers: { Range: "bytes=10-19" } });
+  assert.equal(r.status, 206); assert.deepEqual(Buffer.from(await r.arrayBuffer()), data.subarray(10, 20)); assert.equal(r.headers.get("content-type"), "video/mp4");
+});
+test("each person can upload only where the rules allow", async () => {
+  const go = async (who: string, bucket: string, p: string, type = "image/png") => (await up(who, { bucket, path: p, id: crypto.randomUUID(), offset: 0, total: 3, type }, Buffer.from("abc"))).status;
+  assert.equal(await go("nobody", "images", "n.png"), 401);
+  assert.equal(await go("client", "images", "n.png"), 403);
+  assert.equal(await go("client", "client-uploads", `${CLIENT}/ok.pdf`, "application/pdf"), 200);
+  assert.equal(await go("client", "client-uploads", "22222222-1111-4111-8111-111111111111/no.pdf"), 403);
+  assert.equal(await go("member", "studio-scripts", "p1/0/s.pdf", "application/pdf"), 200);
+  assert.equal(await go("member", "studio-receipts", "r.pdf"), 403);
+  assert.equal(await go("owner", "studio-os-backups", "b.json"), 403);
+  assert.equal(await go("owner", "studio-review", "p1/x.svg", "image/svg+xml"), 415);
+  assert.equal((await up("owner", { bucket: "studio-review", path: "p1/big.png", id: crypto.randomUUID(), offset: 0, total: 26 * 1048576, type: "image/png" }, Buffer.from("a"))).status, 413);
+});
+test("private files open only through a valid link given to the right person", async () => {
+  assert.equal((await fetch(`${base}/api/files/public/client-uploads/${CLIENT}/ok.pdf`)).status, 404);
+  assert.equal((await fetch(`${base}/api/files/private/client-uploads/${CLIENT}/ok.pdf`)).status, 403);
+  assert.equal((await sign("stranger", "client-uploads", `${CLIENT}/ok.pdf`)).status, 403);
+  assert.equal((await sign("nobody", "client-uploads", `${CLIENT}/ok.pdf`)).status, 401);
+  const l = await sign("client", "client-uploads", `${CLIENT}/ok.pdf`);
+  const r = await fetch(l.url); assert.equal(r.status, 200); assert.match(r.headers.get("cache-control")!, /private/);
+  assert.equal((await fetch(l.url.replace("ok.pdf", "other.pdf"))).status, 403);
+  assert.equal((await fetch(l.url.replace(/e=\d+/, "e=9999999999"))).status, 403);
+  assert.equal((await sign("client", "studio-review", "p1/r.png")).status, 200);
+  assert.equal((await sign("stranger", "studio-review", "p1/r.png")).status, 403);
+  assert.equal((await sign("owner", "studio-os-backups", "b.json")).status, 403);
+});
+test("a page uploaded by someone is downloaded, never opened on our site", async () => {
+  await S.save("client-uploads", `${CLIENT}/page.html`, Buffer.from("<script>1</script>"));
+  const r = await fetch((await sign("owner", "client-uploads", `${CLIENT}/page.html`)).url);
+  assert.match(r.headers.get("content-disposition")!, /^attachment/); assert.equal(r.headers.get("x-content-type-options"), "nosniff"); assert.match(r.headers.get("content-security-policy")!, /sandbox/);
+});
+test("previews are small copies", async () => {
+  const sharp = (await import("sharp")).default;
+  await S.save("images", "pic.png", await sharp({ create: { width: 1200, height: 600, channels: 3, background: "#844" } }).png().toBuffer());
+  const r = await fetch(`${base}/api/files/public/images/pic.png?w=300`), m = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
+  assert.equal(r.headers.get("content-type"), "image/webp"); assert.equal(m.width, 320);
+});
+test("an old file is fetched once, then served from here", async () => {
+  const u = `${base}/api/files/public/images/studio-results/p1/old%20one.png`;
+  const all = await Promise.all([fetch(u), fetch(u)]); for (const r of all) assert.equal(await r.text(), "old picture");
+  await fetch(u); assert.equal(gets.filter((g) => g.includes("old one")).length, 1);
+  assert.equal((await fetch(`${base}/api/files/public/images/none.png`)).status, 404);
+});
+test("the copy checks every file, reports a damaged one and deletes nothing", async () => {
+  assert.equal((await post("copy-old", "client", {})).status, 401);
+  tamper = true; const bad = await (await post("copy-old", "c".repeat(40), {})).json(); tamper = false;
+  assert.deepEqual(bad.problems, ["studio-review/p1/r.png: different"]); assert.equal(bad.total, 2);
+  const good = await (await post("copy-old", "c".repeat(40), {})).json(); assert.equal(good.copied, 1); assert.deepEqual(good.problems, []);
+  const check = await (await post("copy-old?check=1", "c".repeat(40), {})).json(); assert.equal(check.verified, 2); assert.deepEqual(check.problems, []);
+  assert.equal(deletes, 0);
+});
+test("deleting removes the file here and in the old store", async () => {
+  assert.equal((await post("remove", "client", { bucket: "client-uploads", paths: [`${CLIENT}/ok.pdf`] })).status, 403);
+  assert.equal((await post("remove", "owner", { bucket: "client-uploads", paths: [`${CLIENT}/ok.pdf`] })).status, 200);
+  assert.equal(deletes, 1); assert.equal((await fetch((await sign("owner", "client-uploads", `${CLIENT}/ok.pdf`)).url)).status, 404);
+});
+test("server code keeps files here through the same calls as before", async () => {
+  const { getServiceSupabase } = await import("../studioOsRoutes.js"), sb = getServiceSupabase()!;
+  assert.equal((await sb.storage.from("images").upload("h/1.jpg", Buffer.from("j"))).error, null);
+  assert.match((await sb.storage.from("images").upload("h/1.jpg", Buffer.from("j"))).error!.message, /exist/);
+  assert.equal(await (await fetch(sb.storage.from("images").getPublicUrl("h/1.jpg").data.publicUrl)).text(), "j");
+  assert.equal(await (await fetch((await sb.storage.from("images").createSignedUrl("h/1.jpg", 60)).data!.signedUrl)).text(), "j");
+  const o = await (await fetch(`${base}/api/files/overview`, { headers: { Authorization: "Bearer owner" } })).json(); assert.ok(o.files.some((f: any) => f.path === "h/1.jpg"));
+  assert.equal((await fetch(`${base}/api/files/overview`, { headers: { Authorization: "Bearer client" } })).status, 401);
+});

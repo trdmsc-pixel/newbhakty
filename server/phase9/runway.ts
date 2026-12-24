@@ -10,6 +10,7 @@
  *    endFrame {url}, referenceImages [{url, tag}], referenceVideos [{url}], referenceAudio [{url}].
  *  • Status: get_task { id } (it takes nothing else).
  */
+import { ownFile } from "../../src/lib/fileUrls.js";
 import type { PromptRef } from "../../src/studio-os/prompts/models.js";
 
 export const isRunway = (s: { name?: string; url?: string } | null | undefined) => /runwayml\.com/i.test(String(s?.url || "")) || /^runway$/i.test(String(s?.name || "").trim());
@@ -365,7 +366,7 @@ export function runwayTask(out: any, id: string, payloads: (r: any) => any[], te
   const raw = status.toUpperCase();
   const norm = raw === "SUCCEEDED" ? "completed" : /FAIL|CANCEL/.test(raw) ? "failed" : raw === "RUNNING" ? "processing" : "queued";
   // only finished media, never the source images we sent
-  const media = [...urls].filter((u) => !/supabase\.co\/storage/.test(u) && !/_thumb\./.test(u));
+  const media = [...urls].filter((u) => !ownFile(u) && !/_thumb\./.test(u));
   return { job_id: id, status: norm, urls: norm === "completed" ? media : [], pct: progress != null ? Math.max(0, Math.min(100, Math.round(progress))) : undefined, error: norm === "failed" ? (error || t.slice(0, 300) || "Runway couldn't finish this.") : undefined };
 }
 

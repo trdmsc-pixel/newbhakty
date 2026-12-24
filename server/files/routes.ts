@@ -1,0 +1,198 @@
+/** Web addresses of the file store: upload, private links, delete, and the owner's Storage page. */
+import crypto from "crypto";
+import express, { type Express, type Request, type Response } from "express";
+import { createClient } from "@supabase/supabase-js";
+import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { BUCKETS, dropLocal, linkOk, listFiles, locate, md5, mimeOf, preview, pull, receive, remove, safe, signPath } from "./store.js";
+
+type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
+const known = new Map<string, { at: number; who: Promise<Access | null> }>();
+
+/** Who is asking, by the database's own rules (the same functions the old store used). */
+function access(req: Request): Promise<Access | null> {
+  const token = extractBearerToken(req), url = getSupabaseUrl(), anon = getEnv("SUPABASE_ANON_KEY") || getEnv("VITE_SUPABASE_ANON_KEY");
+  if (!token || !url || !anon) return Promise.resolve(null);
+  const id = crypto.createHash("sha256").update(token).digest("hex"), hit = known.get(id);
+  if (hit && Date.now() - hit.at < 60_000) return hit.who;
+  const who = (async () => {
+    const db = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
+    const { data: user, error } = await db.auth.getUser(token);
+    if (error || !user?.user) return null;
+    const [o, m, c] = await Promise.all([db.rpc("studio_os_is_owner"), db.rpc("studio_os_member_id"), db.rpc("portal_client_ids")]);
+    return { id: user.user.id, owner: o.data === true, member: Boolean(m.data), clients: new Set<string>((c.data || []).map((x: any) => String(typeof x === "string" ? x : x?.portal_client_ids))), db };
+  })();
+  if (known.size > 2000) known.clear();
+  known.set(id, { at: Date.now(), who });
+  who.then((a) => { if (!a) known.delete(id); }, () => known.delete(id));
+  return who;
+}
+async function mayRead(a: Access, bucket: string, p: string): Promise<boolean> {
+  if (BUCKETS[bucket].public) return true;
+  if (bucket === "studio-os-backups" || bucket === "site-media") return false;
+  if (a.owner) return true;
+  if (bucket === "studio-scripts") return a.member;
+  if (bucket === "client-uploads") return a.clients.has(p.split("/")[0]);
+  if (bucket === "studio-review") {
+    const url = `storage://studio-review/${p}`;
+    const found = await Promise.all([
+      a.db.from("portal_asset_versions").select("url").eq("url", url).limit(1),
+      a.db.from("portal_deliverables").select("url").eq("url", url).limit(1),
+      a.db.from("portal_deliverables").select("download_url").eq("download_url", url).limit(1),
+    ]);
+    return found.some((r: any) => !r.error && r.data?.length);
+  }
+  return false;
+}
+function mayWrite(a: Access, bucket: string, p: string): boolean {
+  if (!BUCKETS[bucket].max || bucket === "studio-os-backups") return false;
+  if (a.owner) return true;
+  if (bucket === "studio-scripts") return a.member;
+  return bucket === "client-uploads" && a.clients.has(p.split("/")[0]);
+}
+
+async function send(res: Response, bucket: string, p: string, o: { width?: number; download?: string; cache: string }) {
+  const file = o.width ? await preview(bucket, p, o.width) : await locate(bucket, p);
+  if (!file) { res.setHeader("Cache-Control", "no-store"); return res.status(404).json({ error: "This file is not in storage." }); }
+  const type = mimeOf(file);
+  // Pages, drawings with scripts and unknown types are never opened as part of this site.
+  const plain = /^(image\/(?!svg)|video\/|audio\/|application\/pdf)/.test(type);
+  const headers: Record<string, string> = {
+    "Content-Type": type, "Cache-Control": o.cache, "X-Content-Type-Options": "nosniff",
+    "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin", "X-Robots-Tag": "noindex",
+  };
+  if (type !== "application/pdf") headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox";
+  if (o.download || (!plain && type !== "image/svg+xml")) {
+    const name = o.download || p.split("/").pop()!;
+    headers["Content-Disposition"] = `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`;
+  }
+  res.sendFile(file, { headers, dotfiles: "allow", cacheControl: false, lastModified: true }, (e: any) => {
+    if (e && !res.headersSent) res.status(e.status || 500).json({ error: "The file could not be read." });
+  });
+}
+
+let copying = false;
+
+export function registerFileRoutes(app: Express) {
+  const fail = (res: Response, e: any) => {
+    const m = String(e?.message || "");
+    if (/already exists/.test(m)) return res.status(409).json({ error: m });
+    if (/can't be used|larger than/.test(m)) return res.status(400).json({ error: m });
+    console.error(`[files] ${e?.code || ""} ${m}`.slice(0, 200));
+    return res.status(502).json({ error: /could not be deleted/.test(m) ? m : "The file storage had a problem. Please try again." });
+  };
+  const target = (req: Request) => ({ bucket: String(req.params.bucket), p: String((req.params as any)[0] || "") });
+
+  app.get("/api/files/public/:bucket/*", async (req, res) => {
+    const { bucket, p } = target(req);
+    if (!safe(bucket, p) || !BUCKETS[bucket].public) return res.status(404).json({ error: "This file is not in storage." });
+    try {
+      const download = typeof req.query.download === "string" ? req.query.download.slice(0, 150) || p.split("/").pop()! : undefined;
+      await send(res, bucket, p, { width: Math.max(0, Math.min(2400, Number(req.query.w) || 0)), download, cache: "public, max-age=86400" });
+    } catch (e) { fail(res, e); }
+  });
+  app.get("/api/files/private/:bucket/*", async (req, res) => {
+    const { bucket, p } = target(req);
+    const link = safe(bucket, p) ? linkOk(bucket, p, req.query) : null;
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!link) return res.status(403).json({ error: "This private link has expired. Open the file again from the app." });
+    try { await send(res, bucket, p, { width: link.w, download: link.d || undefined, cache: "private, max-age=3000" }); } catch (e) { fail(res, e); }
+  });
+
+  app.post("/api/files/sign", async (req, res) => {
+    const { bucket, path: p, expires, width, download } = req.body || {};
+    if (!safe(bucket, p)) return res.status(400).json({ error: "That file name can't be used." });
+    try {
+      const a = await access(req);
+      if (!a) return res.status(401).json({ error: "Please sign in again." });
+      if (!await mayRead(a, bucket, p)) return res.status(403).json({ error: "You don't have access to this file." });
+      res.json({ url: signPath(bucket, p, Number(expires), { width, download }) });
+    } catch (e) { fail(res, e); }
+  });
+
+  app.post("/api/files/upload", async (req, res, next) => {
+    const q = req.query as Record<string, string>, bucket = q.bucket, p = q.path, total = Number(q.total), offset = Number(q.offset);
+    if (!safe(bucket, p) || !/^[\w-]{16,64}$/.test(q.id || "") || !Number.isSafeInteger(total) || total < 1 || !Number.isSafeInteger(offset) || offset < 0) return res.status(400).json({ error: "This file can't be uploaded." });
+    try {
+      const a = await access(req);
+      if (!a) return res.status(401).json({ error: "Please sign in again." });
+      if (!mayWrite(a, bucket, p)) return res.status(403).json({ error: "You can't upload here." });
+      const rule = BUCKETS[bucket];
+      if (total > rule.max) return res.status(413).json({ error: `This file is over ${Math.round(rule.max / 1048576)} MB.` });
+      if (rule.types && !rule.types.test(String(q.type || "").split(";")[0])) return res.status(415).json({ error: "This kind of file can't go here." });
+      res.locals.who = a.id;
+      next();
+    } catch (e) { fail(res, e); }
+  }, express.raw({ type: "application/octet-stream", limit: "8mb" }), async (req, res) => {
+    const q = req.query as Record<string, string>;
+    try {
+      if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: "The upload was empty." });
+      const r = await receive(res.locals.who, { bucket: q.bucket, path: q.path, id: q.id, offset: Number(q.offset), total: Number(q.total) }, req.body);
+      res.status(r.mismatch ? 409 : 200).json(r.mismatch ? { error: "Continue from the last part.", received: r.received } : r);
+    } catch (e) { fail(res, e); }
+  });
+
+  app.post("/api/files/remove", async (req, res) => {
+    const { bucket, paths } = req.body || {};
+    if (!Array.isArray(paths) || !paths.length || paths.length > 200 || paths.some((p) => !safe(bucket, p))) return res.status(400).json({ error: "Choose the files to delete." });
+    try {
+      const a = await access(req);
+      if (!a) return res.status(401).json({ error: "Please sign in again." });
+      const ok = bucket !== "studio-os-backups" && bucket !== "site-media" && bucket !== "chat-media" && (a.owner || (bucket === "studio-scripts" && a.member));
+      if (!ok) return res.status(403).json({ error: "You can't delete this file." });
+      res.json({ removed: await remove(bucket, paths) });
+    } catch (e) { fail(res, e); }
+  });
+
+  // ---- owner: what is stored, and the move from the old store ----
+  app.get("/api/files/overview", async (req, res) => {
+    try {
+      const a = await access(req);
+      if (!a?.owner) return res.status(401).json({ error: "Owner sign-in required." });
+      const sb = getServiceSupabase();
+      const [files, usage] = await Promise.all([listFiles(), sb ? sb.rpc("studio_os_storage_usage") : null]);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ files, supabase: usage?.data || null });
+    } catch (e) { fail(res, e); }
+  });
+
+  /**
+   * Copies files from the old store, a batch per call, and checks each one: same size and, where the
+   * old store recorded one, the same fingerprint. Deletes nothing. `?check=1` re-reads every copy.
+   */
+  app.post("/api/files/copy-old", async (req, res) => {
+    if (!await verifyCronOrOwnerAuth(req)) return res.status(401).json({ error: "Unauthorized." });
+    if (copying) return res.status(409).json({ error: "Already copying." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(500).json({ error: "The database key is missing." });
+    copying = true;
+    const stop = Date.now() + 40_000;
+    try {
+      const { data, error } = await sb.rpc("studio_os_old_files");
+      if (error) throw new Error(error.message);
+      const all = (data as { bucket: string; path: string; size: number; etag: string }[]).filter((f) => f.bucket !== "site-media");
+      const have = new Map((await listFiles()).map((f) => [`${f.bucket}/${f.path}`, f.size]));
+      const result = { total: all.length, copied: 0, bytes: 0, verified: 0, left: 0, problems: [] as string[] };
+      for (const f of all) {
+        const id = `${f.bucket}/${f.path}`, print = /^[0-9a-f]{32}$/.test(f.etag) ? f.etag : "";
+        const good = (g: { size: number; md5: string } | null) => Boolean(g && g.size === Number(f.size) && (!print || g.md5 === print));
+        if (!safe(f.bucket, f.path)) { result.problems.push(`${id}: name`); continue; }
+        if (have.get(id) === Number(f.size)) {
+          if (!req.query.check) { result.verified++; continue; }
+          if (Date.now() > stop) { result.left++; continue; }
+          if (good(await md5(f.bucket, f.path))) result.verified++; else result.problems.push(`${id}: different`);
+          continue;
+        }
+        if (Date.now() > stop) { result.left++; continue; }
+        try {
+          const g = await pull(f.bucket, f.path);
+          if (good(g)) { result.copied++; result.verified++; result.bytes += g!.size; } else {
+            if (g) await dropLocal(f.bucket, f.path); // a bad copy is never kept
+            result.problems.push(`${id}: ${g ? "different" : "missing"}`);
+          }
+        } catch (e: any) { result.problems.push(`${id}: ${String(e?.message).slice(0, 80)}`); }
+      }
+      result.problems = result.problems.slice(0, 40);
+      res.json(result);
+    } catch (e) { fail(res, e); } finally { copying = false; }
+  });
+}

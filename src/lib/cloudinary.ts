@@ -1,3 +1,4 @@
+import { adminAuthHeaders } from "./adminAuth";
 /**
  * GitHub Media Upload Uploader (Transparent Replacement for Cloudinary)
  * Reads media files on the client and uploads them to the GitHub media branch repository.
@@ -329,7 +330,7 @@ async function postJson(url: string, body: unknown, timeoutMs: number) {
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
+    const res = await fetch(url, { method: "POST", headers: { ...(await adminAuthHeaders()), "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || data?.message || `Server media upload error (HTTP ${res.status}).`);
     return data;
@@ -493,7 +494,7 @@ export const uploadToCloudinary = async (
           const res = await fetch("/api/media-upload", {
             method: "POST",
             headers: {
-              "Content-Type": "application/json"
+              ...(await adminAuthHeaders()), "Content-Type": "application/json"
             },
             body: JSON.stringify({
               fileName: targetName,

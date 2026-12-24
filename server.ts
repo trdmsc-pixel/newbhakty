@@ -32,6 +32,7 @@ import { registerDriveRoutes } from "./server/website/drive.js";
 import { registerInvoiceRoutes } from "./server/website/invoiceNotify.js";
 import { registerAdminCopilotRoutes } from "./server/website/adminCopilot.js";
 import { registerAdminPublish } from "./server/website/adminPublish.js";
+import { registerFileRoutes } from "./server/files/routes.js";
 import { registerPublicPages } from "./server/website/publicPages.js";
 import { loadHostSecrets } from "./server/hostSecrets.js";
 
@@ -169,6 +170,10 @@ app.use((req, res, next) => {
   // ----------------------------------------------------
   // API ROUTE: SITE MEDIA UPLOAD (GitHub "media" branch, stable /api/media URLs)
   // ----------------------------------------------------
+  app.use("/api/media-upload", async (req, res, next) => {
+    try { if (await isWebsiteAdmin(req)) return next(); } catch { /* answered below */ }
+    res.status(401).json({ error: "Admin sign-in required." });
+  });
   app.post("/api/media-upload", async (req, res) => {
     try {
       const { fileName, fileType, fileData } = req.body;
@@ -293,6 +298,7 @@ app.use((req, res, next) => {
   registerInvoiceRoutes(app);
   registerAdminCopilotRoutes(app);
   registerAdminPublish(app);
+  registerFileRoutes(app);
 
   // Serve static UI assets or run Vite middleware
 async function startServer() {

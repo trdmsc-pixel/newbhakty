@@ -23,7 +23,7 @@ const KIND: Record<string, { icon: React.ElementType; label: string; tint: strin
   other: { icon: Layers, label: "Reference", tint: "#475467" },
 };
 const STOP = new Set("the a an of and with for ref reference image photo sheet version v1 v2 final new use in on at to from".split(" "));
-const toks = (s: string) => (s.toLowerCase().replace(/@/g, " ").replace(/[_\-–—/|·.,()]+/g, " ").match(/[a-z0-9]+/g) || []).filter((t) => t.length > 1 && !STOP.has(t));
+const toks = (s: string) => ((s.toLowerCase().replace(/@/g, " ").replace(/[_\-–—/|·.,()]+/g, " ").match(/[a-z0-9]+/g) || []) as string[]).filter((t) => t.length > 1 && !STOP.has(t));
 
 /** Best Media match for a needed reference (references first, then newest). */
 export function matchNeed(need: RefNeed, lib: LibItem[]): LibItem | null {

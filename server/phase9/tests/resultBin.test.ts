@@ -60,7 +60,7 @@ test("the bin lists newest first across prompts", () => {
 });
 
 test("only our own storage files can be deleted when emptying", () => {
-  assert.deepEqual(storageObject(A.url, "https://x.supabase.co"), { bucket: "images", path: "a.png" });
-  assert.deepEqual(storageObject("https://x.supabase.co/storage/v1/object/public/videos/studio-results/p/a%20b.mp4?t=1", "https://x.supabase.co/"), { bucket: "videos", path: "studio-results/p/a b.mp4" });
-  assert.equal(storageObject(B.url, "https://x.supabase.co"), null, "provider-hosted files are left alone");
+  assert.deepEqual(storageObject(A.url), { bucket: "images", path: "a.png" });
+  assert.deepEqual(storageObject("https://x.supabase.co/storage/v1/object/public/videos/studio-results/p/a%20b.mp4?t=1"), { bucket: "videos", path: "studio-results/p/a b.mp4" });
+  assert.equal(storageObject(B.url), null, "provider-hosted files are left alone");
 });

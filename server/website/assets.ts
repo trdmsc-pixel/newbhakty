@@ -5,20 +5,14 @@
  * Only files in the site's own storage (/api/media/…) are accepted; duplicates
  * (same URL) are not added twice.
  */
+import { isWebsiteAdmin } from "./adminAccess.js";
 import type { Express, Request, Response } from "express";
 import { extractBearerToken, getEnv, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
 
 const GH = "https://api.github.com/repos/trdmsc-pixel/newbhakty";
 const BRANCH = "media";
 
-/** Admin check: a Studio OS owner session, or the admin password (header). */
-async function isAdmin(req: Request): Promise<boolean> {
-  const jwt = extractBearerToken(req);
-  if (jwt && (await verifyOwnerJwt(jwt)).ok) return true;
-  const key = String(req.headers["x-admin-key"] || "");
-  const pass = getEnv("ADMIN_PASSWORD") || getEnv("VITE_ADMIN_PASSWORD") || "admin_bhakty_studio";
-  return !!key && key === pass;
-}
+const isAdmin = isWebsiteAdmin;
 
 const gh = (path: string, init: RequestInit = {}) => {
   const token = getEnv("GITHUB_TOKEN") || getEnv("VITE_GITHUB_TOKEN");
@@ -110,6 +104,7 @@ export function registerAssetRoutes(app: Express) {
   });
 
   app.post("/api/media-asset", async (req: Request, res: Response) => {
+    if (!(await isAdmin(req))) return res.status(401).json({ error: "Admin sign-in required." });
     const name = String(req.body?.name || "").slice(0, 200).trim();
     const url = String(req.body?.url || "").trim();
     const type = req.body?.type === "video" ? "video" : "image";

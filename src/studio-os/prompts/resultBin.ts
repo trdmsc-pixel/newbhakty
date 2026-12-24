@@ -1,3 +1,5 @@
+import { ownFile } from "../../lib/fileUrls.js";
+
 /**
  * The Workspace Bin: deleting a result moves it to the prompt's results_bin instead of dropping it,
  * and the prompt's status follows what is actually left. Pure — the caller saves the returned change.
@@ -74,11 +76,5 @@ export function binItems<P extends BinPrompt & { id: string }>(prompts: P[]): { 
     .sort((a, b) => (b.item.binned_at || "").localeCompare(a.item.binned_at || ""));
 }
 
-/** Our own storage file behind a public URL, if it is one: { bucket, path }. */
-export function storageObject(url: string, supabaseUrl: string): { bucket: string; path: string } | null {
-  const base = supabaseUrl.replace(/\/+$/, "") + "/storage/v1/object/public/";
-  if (!url.startsWith(base)) return null;
-  const rest = decodeURIComponent(url.slice(base.length).split("?")[0]);
-  const i = rest.indexOf("/");
-  return i > 0 ? { bucket: rest.slice(0, i), path: rest.slice(i + 1) } : null;
-}
+/** Our own stored file behind a public link (new or old address), if it is one. */
+export const storageObject = ownFile;

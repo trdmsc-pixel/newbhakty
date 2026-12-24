@@ -12,7 +12,8 @@
 import { isRunway, runwayArgs, runwayCatalog, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
 import type { Express, Request, Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
-import { getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { ownFile } from "../../src/lib/fileUrls.js";
+import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { storageObject } from "../../src/studio-os/prompts/resultBin.js";
 import { mcpCall } from "./mcpAuth.js";
 import { summarizeJobs } from "./genStatus.js";
@@ -24,11 +25,11 @@ import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/m
  * Magnific…) often sign or expire their links, or refuse fetches from other services' importers —
  * PixVerse then fails with SOURCE_FETCH_FAILED. A plain Supabase public URL always answers 200.
  */
-const OWN_STORAGE = /\.supabase\.co\/storage\/v1\/object\/public\//;
+const isOwnFile = (u: string) => Boolean(ownFile(u));
 /** A PixVerse app link (app.pixverse.ai/image/upload/123…, /video/…/123…) already names a PixVerse asset — use it directly. */
 export const pixverseAssetFrom = (url?: string | null) => String(url || "").match(/^https?:\/\/(?:app\.)?pixverse\.ai\/(?:[a-z-]+\/)*?(?:image|video|asset|create)\/(?:[a-z-]+\/)?(\d{8,})/i)?.[1] || null;
 async function mirrorRef(sb: any, url: string, projectId: string, type: string, depth = 0): Promise<string> {
-  if (OWN_STORAGE.test(url)) return url;
+  if (isOwnFile(url)) return url;
   let r: globalThis.Response;
   try {
     r = await fetch(url, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36", accept: "image/*,video/*,audio/*;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(30000) });
@@ -325,8 +326,7 @@ export function registerPromptGenerateRoutes(app: Express) {
       if (error || !data) { skipped += gone.length; continue; }
       removed.push(...gone.map((b: any) => ({ prompt_id: p.id, binned_at: b.binned_at, url: b.url, hub_asset_id: b.hub_asset_id })));
     }
-    const base = getSupabaseUrl() || "";
-    const objectFor = (url: string) => { try { return storageObject(url, base); } catch { return null; } };
+    const objectFor = (url: string) => { return storageObject(url); };
     const objectKey = (url: string) => { const o = objectFor(url); return o ? `${o.bucket}/${o.path}` : null; };
     const owned = new Set(removed.filter((r) => objectFor(r.url)).map((r) => r.url));
     let deleted = 0, kept = 0, cleanup_failed = false;
@@ -436,7 +436,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         for (const r of pending) {
           let src: string;
           try {
-            src = r.mirror_url && OWN_STORAGE.test(r.mirror_url) ? r.mirror_url : await mirrorRef(sb, r.url!, p.project_id, r.type);
+            src = r.mirror_url && isOwnFile(r.mirror_url) ? r.mirror_url : await mirrorRef(sb, r.url!, p.project_id, r.type);
             if (r.type === "image" && !/-fit\.jpg$/.test(src)) src = await fitForImport(sb, src, p.project_id);
           }
           catch (e: any) { throw new Error(`@${r.key} couldn't be prepared for PixVerse: ${e.message}.`); }
@@ -537,7 +537,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         const problems = runwayRefWarnings(cat, refs, kind);
         if (problems.length) return fail(`${problems.join(" ")} Nothing was sent or charged.`, 400);
         for (const r of refs) {
-          if (!r.url || (r.mirror_url && OWN_STORAGE.test(r.mirror_url))) continue;
+          if (!r.url || (r.mirror_url && isOwnFile(r.mirror_url))) continue;
           try { r.mirror_url = await mirrorRef(sb, r.url, p.project_id, r.type); }
           catch (e: any) { return fail(`Couldn't prepare @${r.key} for Runway: ${e.message}. Nothing was sent or charged.`, 400); }
         }

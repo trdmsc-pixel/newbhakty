@@ -315,7 +315,7 @@ export const DataExport: React.FC = () => {
       <Title
         icon={<Download className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />}
         title="Export data"
-        sub="Download your data any time. A daily JSON backup also runs automatically to private Supabase Storage."
+        sub="Download your data any time. A full backup is also kept on Hostinger every night."
         action={
           <button type="button" disabled={busy} onClick={exportAll} className="sos-pill-btn h-10 px-4 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-ink)", color: "var(--sos-ink-text)" }}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileJson className="w-4 h-4" />} Everything (JSON)

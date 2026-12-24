@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { withFileStore } from "./files/store.js";
 import * as webpushNamespace from "web-push";
 import { computeProjectForecast, generateBriefSummary } from "../src/studio-os/forecastEngine.js";
 import type {
@@ -37,9 +38,9 @@ export function getServiceSupabase(): SupabaseClient | null {
   const url = getSupabaseUrl();
   const key = getEnv("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return null;
-  return createClient(url, key, {
+  return withFileStore(createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
-  });
+  }));
 }
 
 function getAuthVerifySupabase(): SupabaseClient | null {

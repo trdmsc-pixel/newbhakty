@@ -1,61 +1,60 @@
+/**
+ * Nightly copy of the whole database, kept on the studio's own server (30 days), so it survives
+ * even if the database account is lost. Also warns once a week when the database plan is 70% full.
+ */
+import { promisify } from "util";
+import { gzip } from "zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { clearStaleUploads, listFiles, remove, save } from "../files/store.js";
 
-const TABLES = [
-  "studio_settings",
-  "studio_members",
-  "studio_clients",
-  "studio_client_contacts",
-  "studio_projects",
-  "studio_gates",
-  "studio_tasks",
-  "studio_generation_blocks",
-  "studio_time_entries",
-  "studio_payments",
-  "studio_expenses",
-  "studio_deliverables",
-  "studio_inbox_items",
-  "studio_email_threads",
-  "studio_holidays",
-  "studio_activity_log",
-  "studio_notifications",
-];
 const BUCKET = "studio-os-backups";
 const KEEP_DAYS = 30;
+export const LIMITS = { db: 500 * 1024 * 1024, files: 1024 * 1024 * 1024 }; // the database's free plan
+const WARN_AT = 0.7;
 
 export async function runBackup(sb: SupabaseClient) {
+  const { data: usage, error: usageErr } = await sb.rpc("studio_os_storage_usage");
+  if (usageErr || !usage?.tables?.length) throw new Error(`Backup stopped: the list of tables could not be read. ${usageErr?.message || ""}`.trim());
   const snapshot: Record<string, unknown[]> = {};
   const counts: Record<string, number> = {};
-  for (const table of TABLES) {
+  const failed: string[] = [];
+  for (const { name: table, key } of usage.tables as { name: string; key: string | null }[]) {
     const rows: unknown[] = [];
-    for (let from = 0; from < 50_000; from += 1000) {
-      const { data, error } = await sb.from(table).select("*").range(from, from + 999);
-      if (error) break;
+    let ok = true;
+    for (let from = 0; ; from += 500) {
+      let q = sb.from(table).select("*");
+      if (key) q = q.order(key); // a fixed order, so no row is skipped between pages
+      const { data, error } = await q.range(from, from + 499);
+      if (error) { ok = false; break; }
       rows.push(...(data || []));
-      if (!data || data.length < 1000) break;
+      if (!data || data.length < 500) break;
     }
+    if (!ok) { failed.push(table); continue; }
     snapshot[table] = rows;
     counts[table] = rows.length;
   }
+  if (!Object.keys(counts).length) throw new Error("Backup stopped: no table could be read.");
 
-  const day = new Date().toISOString().slice(0, 10);
-  const path = `studio-os-${day}.json`;
-  const body = JSON.stringify({ version: 1, created_at: new Date().toISOString(), counts, tables: snapshot });
-  const { error: upErr } = await sb.storage.from(BUCKET).upload(path, Buffer.from(body, "utf8"), {
-    contentType: "application/json",
-    upsert: true,
-  });
-  if (upErr) throw new Error(`Backup upload failed: ${upErr.message}`);
+  const path = `studio-os-${new Date().toISOString().slice(0, 10)}.json.gz`;
+  const body = await promisify(gzip)(JSON.stringify({ version: 2, created_at: new Date().toISOString(), counts, failed, tables: snapshot }));
+  await save(BUCKET, path, body, true);
 
   // Retention
-  const { data: files } = await sb.storage.from(BUCKET).list("", { limit: 200 });
   const cutoff = Date.now() - KEEP_DAYS * 86400000;
-  const stale = (files || [])
-    .filter((f) => /^studio-os-\d{4}-\d{2}-\d{2}\.json$/.test(f.name))
-    .filter((f) => new Date(f.name.slice(10, 20)).getTime() < cutoff)
-    .map((f) => f.name);
-  if (stale.length) await sb.storage.from(BUCKET).remove(stale);
+  const stale = (await listFiles(BUCKET)).map((f) => f.path)
+    .filter((n) => /^studio-os-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/.test(n) && new Date(n.slice(10, 20)).getTime() < cutoff);
+  if (stale.length) await remove(BUCKET, stale);
+  await clearStaleUploads();
 
   await sb.from("studio_gmail_processed").delete().lt("processed_at", new Date(Date.now() - 45 * 86400000).toISOString());
 
-  return { path, bytes: body.length, counts, pruned: stale.length };
+  const db = Number(usage.db_bytes) / LIMITS.db, files = Number(usage.file_bytes) / LIMITS.files, high = Math.max(db, files);
+  if (high >= WARN_AT) {
+    const { data: recent } = await sb.from("studio_notifications").select("id").eq("kind", "storage_warning").gte("created_at", new Date(Date.now() - 7 * 86400000).toISOString()).limit(1);
+    if (recent && !recent.length) await sb.from("studio_notifications").insert({
+      kind: "storage_warning", title: `Supabase is ${Math.round(high * 100)}% full`,
+      body: db >= files ? "The database is close to its plan's limit." : "Old files are taking most of the space. New files already go to Hostinger.", url: "/studio-os/settings",
+    });
+  }
+  return { path, bytes: body.length, tables: Object.keys(counts).length, failed, pruned: stale.length };
 }

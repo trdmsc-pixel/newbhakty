@@ -1,10 +1,11 @@
 /**
- * Fast image previews for private review files (storage://studio-review/…) and public Supabase images.
- * Asks Supabase for a resized, compressed copy; if image transforms aren't available the <img> falls back
+ * Fast image previews for private review files (storage://studio-review/…) and the studio's public images.
+ * Asks our file store for a small copy; if one can't be made the <img> falls back
  * to the original. Signed URLs are cached for ~50 min so reopening a card or tab is instant.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase as studioClient } from "./supabase";
+import { ownFile, publicFileUrl } from "./fileUrls";
 
 type Client = SupabaseClient | null | undefined;
 
@@ -25,7 +26,7 @@ async function sign(path: string, opts?: { width?: number; download?: string | b
   if (inflight.has(key)) return inflight.get(key)!;
   const p = (async () => {
     const { data } = await client!.storage.from(BUCKET).createSignedUrl(path, TTL, {
-      ...(opts?.width ? { transform: { width: opts.width, quality: 72, resize: "contain" as const } } : {}),
+      ...(opts?.width ? { transform: { width: opts.width } } : {}),
       ...(opts?.download ? { download: opts.download } : {}),
     });
     const url = data?.signedUrl || null;
@@ -45,8 +46,8 @@ export async function fullUrl(url: string, client?: Client): Promise<string | nu
 /** Resized preview URL, or null if the URL can't be resized (use fullUrl then). */
 export async function previewUrl(url: string, width: number, client?: Client): Promise<string | null> {
   if (isStoragePath(url)) return sign(url.slice(PREFIX.length), { width }, client ?? studioClient);
-  const m = url.match(/^(https:\/\/[^/]+\.supabase\.co\/storage\/v1)\/object\/public\/(.+?)(\?.*)?$/);
-  if (m) return `${m[1]}/render/image/public/${m[2]}?width=${width}&quality=72&resize=contain`;
+  const own = ownFile(url);
+  if (own) return `${publicFileUrl(own.bucket, own.path)}?w=${width}`;
   return null;
 }
 
@@ -55,7 +56,8 @@ export async function downloadUrl(url: string, name?: string, client?: Client): 
   const ext = (url.split("?")[0].match(/\.([a-z0-9]{2,5})$/i)?.[1] || "").toLowerCase();
   const file = name ? `${name.replace(/[^\p{L}\p{N} _.-]+/gu, "").trim().slice(0, 80) || "file"}${ext ? `.${ext}` : ""}` : true;
   if (isStoragePath(url)) return sign(url.slice(PREFIX.length), { download: file }, client ?? studioClient);
-  if (/\.supabase\.co\/storage\/v1\/object\/public\//.test(url)) return `${url.split("?")[0]}?download=${encodeURIComponent(typeof file === "string" ? file : "")}`;
+  const own = ownFile(url);
+  if (own) return `${publicFileUrl(own.bucket, own.path)}?download=${encodeURIComponent(typeof file === "string" ? file : "")}`;
   return url;
 }
 

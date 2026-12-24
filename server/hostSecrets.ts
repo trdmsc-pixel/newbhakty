@@ -6,7 +6,9 @@ import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import webpush from "web-push";
+import * as webpushNamespace from "web-push";
+
+const webpush = ((webpushNamespace as any).default || webpushNamespace) as typeof webpushNamespace;
 
 /** Private folder in the hosting account's home: a new deploy never touches it, and no web address reaches it. */
 export const privateDir = () => process.env.STUDIO_PRIVATE_DIR || path.join(os.homedir(), "studio-private");

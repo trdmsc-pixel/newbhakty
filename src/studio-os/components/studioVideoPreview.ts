@@ -1,3 +1,4 @@
+import { ownFile } from "../../lib/fileUrls";
 /**
  * Explicit allowlist of compressed public previews already published to the GitHub
  * media branch. Never mirror an arbitrary Workspace or client asset on view.
@@ -16,9 +17,8 @@ const previewHost = "https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/me
 
 export function studioVideoPreview(original: string): { url: string; poster: string } | undefined {
   try {
-    const url = new URL(original);
-    if (url.origin !== "https://kiynfcgdtmfcfmkgsyxo.supabase.co") return;
-    const match = /^\/storage\/v1\/object\/public\/videos\/studio-(?:refs|results)\/[a-f0-9-]{36}\/([a-f0-9-]{36})\.mp4$/i.exec(url.pathname);
+    const own = ownFile(original);
+    const match = own?.bucket === "videos" ? /^studio-(?:refs|results)\/[a-f0-9-]{36}\/([a-f0-9-]{36})\.mp4$/i.exec(own.path) : null;
     if (!match || !published.has(match[1])) return;
     const base = `${previewHost}/sos-preview-${match[1]}`;
     return { url: `${base}.mp4`, poster: `${base}.webp` };

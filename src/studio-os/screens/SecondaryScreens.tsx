@@ -6,6 +6,7 @@ import { AutomationSettings } from "../components/AutomationSettings";
 import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
 import { AppearanceSettings } from "../components/AppearanceSettings";
 import { getMcpConsentId } from "../mcpConsent";
+import { StorageSettings } from "../components/StorageSettings";
 import { DataExport, MoneySettings, TeamSettings } from "../components/OwnerSettings";
 import {
   Bell,
@@ -490,6 +491,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
         </div>
       </section>
 
+          <StorageSettings />
           <DataExport />
         </>
       )}

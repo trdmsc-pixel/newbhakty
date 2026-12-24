@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { withStudioFiles } from "../lib/fileStorage";
 
 /**
  * The portal's own Supabase client with a separate storage key, so a client
@@ -12,5 +13,5 @@ export const isSupabaseConfigured = Boolean(url && key);
 export const portalSupabaseUrl = url;
 export const portalSupabaseKey = key;
 export const supabase = isSupabaseConfigured
-  ? createClient(url, key, { auth: { storageKey: "tcs-client-portal-auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
+  ? withStudioFiles(createClient(url, key, { auth: { storageKey: "tcs-client-portal-auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }))
   : null;
