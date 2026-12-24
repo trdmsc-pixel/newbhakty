@@ -71,7 +71,7 @@ test("file metadata rounds seconds before formatting the duration",()=>{
 });
 test("SEO inventory has one entry per page backed by declared publish keys",()=>{
   const entries=Object.values(pageSeo);
-  assert.equal(new Set(entries.map(p=>p.path)).size,8);
+  assert.equal(new Set(entries.map(p=>p.path)).size,10);
   for(const p of entries) for(const k of [p.title,p.description,p.image,p.index].filter(Boolean)) assert.ok(HOME_DEFAULTS[k],k);
   assert.equal(socialImage("javascript:alert(1)"),"https://www.thechantingstudio.in/og.jpg");
 });

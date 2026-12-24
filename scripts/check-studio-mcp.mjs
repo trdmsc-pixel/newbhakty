@@ -30,6 +30,13 @@ for (const scope of ['finance.read', 'finance.write', 'invoices.read', 'invoices
 for (const name of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) {
   assert.equal(new URL(metadata[name]).origin, new URL(issuer).origin);
 }
+const card = await request('/.well-known/mcp/server-card.json');
+assert.equal(card.status, 200, 'The MCP Server Card must be published');
+assert.match(card.headers.get('content-type') || '', /^application\/json\b/i);
+assert.equal(card.headers.get('access-control-allow-origin'), '*');
+const cardBody = await card.json();
+assert.ok(cardBody.serverInfo?.name && cardBody.serverInfo?.version && cardBody.capabilities?.tools);
+assert.equal(cardBody.transport?.endpoint, resource.resource);
 const sendRpc = (method, token, pathname = endpoint) => request(pathname, {
   method: 'POST',
   headers: {

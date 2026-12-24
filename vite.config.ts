@@ -1,4 +1,6 @@
 import { services } from './src/home/services';
+import { studioPages } from './src/home/studioPages';
+import { HOME_DEFAULTS } from './src/home/schema';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
@@ -11,6 +13,13 @@ const LANDING_PAGES = [
     path: service.path,
     title: service.heading + ' | The Chanting Studio',
     description: service.statement,
+    noindex: false,
+  })),
+  ...studioPages.map(page => ({
+    file: page.path.slice(1) + '.html',
+    path: page.path,
+    title: page.title,
+    description: page.description,
     noindex: false,
   })),
   {
@@ -27,13 +36,15 @@ const SITE = 'https://www.thechantingstudio.in';
 /** The same pages as plain text, for AI tools: llms.txt and one Markdown file per page. */
 function writeForAi(outDir: string) {
   const about = "AI-native film studio in Delhi, India, working worldwide. We make brand films, AI commercials, product videos, trailers and devotional cinema for brands, agencies, publishers and producers.";
-  const contact = `## Contact\n\n- Email: studio@thechantingstudio.in\n- Location: Delhi, India. We work with clients worldwide.\n- [Start a project](${SITE}/#contact)\n`;
+  const contact = `## Contact\n\n- Email: studio@thechantingstudio.in\n- Location: Delhi, India. We work with clients worldwide.\n- [Start a project](${SITE}/contact)\n`;
   const list = services.map(s => `- [${s.label}](${SITE}${s.path}): ${s.statement}`).join('\n');
-  const index = `# The Chanting Studio\n\n> ${about}\n\n## Services\n\n${list}\n\n${contact}\n## Policies\n\n- [Privacy](${SITE}/privacy)\n- [Terms](${SITE}/terms)\n- [Refunds](${SITE}/refunds)\n`;
+  const index = `# The Chanting Studio\n\n> ${about}\n\n## Services\n\n${list}\n\n${contact}\n## Studio\n\n- [About](${SITE}/about)\n- [Contact](${SITE}/contact)\n\n## Policies\n\n- [Privacy](${SITE}/privacy)\n- [Terms](${SITE}/terms)\n- [Refunds](${SITE}/refunds)\n`;
   fs.writeFileSync(path.join(outDir, 'llms.txt'), index);
   fs.writeFileSync(path.join(outDir, 'index.md'), index);
   for (const s of services) fs.writeFileSync(path.join(outDir, s.path.slice(1) + '.md'),
     `# ${s.heading}\n\n> ${s.statement}\n\n## ${s.topic}\n\n${s.example}\n\n## What to send us\n\n${s.brief}\n\n${contact}\n[All services](${SITE}/)\n`);
+  fs.writeFileSync(path.join(outDir, 'about.md'), `# About The Chanting Studio\n\n${HOME_DEFAULTS.hp_about_text}\n\n- ${HOME_DEFAULTS.hp_founder_name}, ${HOME_DEFAULTS.hp_founder_role}\n- ${HOME_DEFAULTS.hp_company_line}\n\n## Services\n\n${list}\n\n${contact}`);
+  fs.writeFileSync(path.join(outDir, 'contact.md'), `# Contact The Chanting Studio\n\nWe read every brief personally.\n\n${contact}`);
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -111,6 +122,32 @@ function landingPages(): Plugin {
             <nav aria-label="Other services"><ul>${directory(p.path)}</ul></nav>`;
           html = html.replace(/<header>[\s\S]*?<\/main>/, '<main>' + content + '</main>')
             .replace('</head>', `<script type="application/ld+json">${JSON.stringify(schema)}</script></head>`);
+        }
+        const studio = studioPages.find(item => item.path === p.path);
+        if (studio) {
+          const schema = {
+            '@context': 'https://schema.org',
+            '@type': studio.id === 'about' ? 'AboutPage' : 'ContactPage',
+            name: studio.title,
+            url,
+            description: studio.description,
+            mainEntity: { '@id': 'https://www.thechantingstudio.in/#org' },
+          };
+          const body = studio.id === 'about' ? `
+            <h1>About The Chanting Studio</h1>
+            <p>${esc(HOME_DEFAULTS.hp_about_text)}</p>
+            <p>${esc(HOME_DEFAULTS.hp_founder_name)}, ${esc(HOME_DEFAULTS.hp_founder_role)}</p>
+            <p>${esc(HOME_DEFAULTS.hp_company_line)}</p>
+            <h2>What we make</h2>
+            <ul>${directory(p.path)}</ul>
+            <a href="/contact">Start a project</a>` : `
+            <h1>Contact The Chanting Studio</h1>
+            <p>We read every brief personally. Tell us what you are making, where it will run and any deadline.</p>
+            <p>Email <a href="mailto:studio@thechantingstudio.in">studio@thechantingstudio.in</a></p>
+            <p>Delhi, India. We work with clients worldwide.</p>
+            <a href="/about">About the studio</a>`;
+          html = html.replace(/<header>[\s\S]*?<\/main>/, () => '<main><a href="/">The Chanting Studio</a>' + body + '</main>')
+            .replace('</head>', () => `<script type="application/ld+json">${JSON.stringify(schema)}</script></head>`);
         }
         if (p.noindex) html = html.replace('</head>', '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
         fs.writeFileSync(path.join(outDir, p.file), html);

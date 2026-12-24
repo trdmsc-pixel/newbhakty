@@ -1023,7 +1023,7 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_footer_col_studio_show", label: "Show Studio column", type: "toggle", def: ON },
       { key: "hp_footer_col_studio_title", label: "Studio column title", type: "text", def: "Studio" },
       { key: "hp_footer_studio", label: "Studio links", type: "items", item: LINK, def: J([
-        { label: "Client Portal", url: "/portal" }, { label: "Studio Admin", url: "/admin" },
+        { label: "About", url: "/about" }, { label: "Contact", url: "/contact" }, { label: "Client Portal", url: "/portal" }, { label: "Studio Admin", url: "/admin" },
       ]) },
     ],
   },

@@ -735,7 +735,7 @@ export const Testimonials: React.FC<{ h: Home; list: Testimonial[] }> = ({ h, li
 
 // ───────────────────────────────────────────── about
 
-export const About: React.FC<{ h: Home }> = ({ h }) => {
+export const About: React.FC<{ h: Home; heading?: "h1" | "h2" }> = ({ h, heading: Heading = "h2" }) => {
   const photo = h.s("hp_founder_photo");
   const name = h.s("hp_founder_name");
   const initials = name
@@ -763,9 +763,9 @@ export const About: React.FC<{ h: Home }> = ({ h }) => {
         </Reveal>
         <Reveal delay={100}>
           {h.s("hp_about_eyebrow") && <p className="hp-micro hp-eyebrow">{h.s("hp_about_eyebrow")}</p>}
-          <h2 id="hp-about-title" className="hp-h2" style={{ marginBottom: "clamp(20px, 2.4vw, 36px)" }}>
+          <Heading id="hp-about-title" className="hp-h2" style={{ marginBottom: "clamp(20px, 2.4vw, 36px)" }}>
             {h.s("hp_about_title")}
-          </h2>
+          </Heading>
           {h.s("hp_about_text") && <p className="hp-about__text">{h.s("hp_about_text")}</p>}
           {h.s("hp_founder_bio") && <p className="hp-about__bio">{h.s("hp_founder_bio")}</p>}
           <div className="hp-about__facts hp-micro">
@@ -811,14 +811,14 @@ export const Faq: React.FC<{ h: Home }> = ({ h }) => {
 
 // ───────────────────────────────────────────── contact side panel
 
-export const ContactAside: React.FC<{ h: Home }> = ({ h }) => {
+export const ContactAside: React.FC<{ h: Home; heading?: "h1" | "h2" }> = ({ h, heading: Heading = "h2" }) => {
   const email = h.site("contact_email", "studio@thechantingstudio.in");
   const wa = whatsappLink(h.site("whatsapp_number"), h.s("hp_whatsapp_text"));
   return (
     <Reveal className="hp-contact__aside">
       <div>
         {h.s("hp_form_eyebrow") && <p className="hp-micro hp-eyebrow">{h.s("hp_form_eyebrow")}</p>}
-        <h2 id="hp-contact-title" className="hp-h2">{h.s("hp_form_title")}</h2>
+        <Heading id="hp-contact-title" className="hp-h2">{h.s("hp_form_title")}</Heading>
         {(h.s("hp_form_intro") || h.s("hp_reply_promise")) && (
           <p className="hp-statement" style={{ fontSize: "clamp(18px, 1.6vw, 24px)", marginTop: 20, color: "var(--muted)" }}>
             {[h.s("hp_form_intro"), h.s("hp_reply_promise")].filter(Boolean).join(" ")}
