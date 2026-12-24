@@ -57,6 +57,7 @@ export async function mirror(db: Connection, schema: Schema, from: From): Promis
   await prepare(db);
   const [[lock]] = await db.query<any[]>("SELECT GET_LOCK(CONCAT(DATABASE(),' mirror'),0) n");
   if (Number(lock.n) !== 1) throw new Error("A copy is already running.");
+  const beat = setInterval(() => { db.ping().catch(() => {}); }, 5000); // reading takes a while; the host closes connections that stay quiet
   try {
     const made = await ensureTables(db, schema), logins = (await get(from, "rpc/studio_move_logins", { method: "POST", body: "{}" })).rows as Logins;
     const read: [string, Table, Row[]][] = [["auth_users", AUTH_USERS, logins.users]], names = Object.keys(schema);
@@ -67,5 +68,5 @@ export async function mirror(db: Connection, schema: Schema, from: From): Promis
     try { for (const [n, t, rows] of read) tables.push(await settle(db, n, t, rows)); await db.commit(); } catch (e) { await db.rollback(); throw e; }
     await db.query("SET foreign_key_checks=1");
     return { made, tables, broken: await brokenLinks(db, { auth_users: AUTH_USERS, ...schema }), logins };
-  } finally { await db.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(),' mirror'))").catch(() => {}); }
+  } finally { clearInterval(beat); await db.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(),' mirror'))").catch(() => {}); }
 }

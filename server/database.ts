@@ -53,7 +53,11 @@ let pool: Pool | null = null, gate: Gateway | null = null;
 function getPool(): Pool {
   if (!pool) {
     pool = mysql.createPool({ uri: address(), ...CONNECTION, connectionLimit: 8, maxIdle: 4, idleTimeout: 60_000, enableKeepAlive: true, connectTimeout: 10_000 });
-    pool.on("connection", (c: any) => { c.query("SET time_zone='+00:00', sql_mode='STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION'"); });
+    pool.on("connection", (c: any) => { c.query("SET wait_timeout=300, time_zone='+00:00', sql_mode='STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION'"); });
+    // The host may close a quiet connection at any moment: reading is tried once more on a new one, and saving starts only on a connection that answers.
+    const query = pool.query.bind(pool) as any, take = pool.getConnection.bind(pool), lost = (e: any) => e?.fatal || /ECONNRESET|EPIPE|PROTOCOL_CONNECTION_LOST|closed state/.test(`${e?.code} ${e?.message}`);
+    pool.query = (async (sql: any, p?: any) => { try { return await query(sql, p); } catch (e) { if (!lost(e) || !/^\s*SELECT/i.test(String(sql))) throw e; return query(sql, p); } }) as any;
+    pool.getConnection = async () => { for (let i = 0; ; i++) { const c = await take(); try { await c.ping(); return c; } catch (e) { c.destroy(); if (i === 9) throw e; } } };
   }
   return pool;
 }
@@ -135,7 +139,7 @@ async function compareNow() {
   const cols = (n: string): string[] => (schema[n]?.columns ?? views[n]).map((c: any) => c.name), out = { questions: 0, rows: 0, different: [] as string[], ms: { supabase: 0, own: 0 } };
   const read = async (f: typeof fetch, side: "supabase" | "own", path: string) => { const t = Date.now(), r = await f(`${base}/rest/v1/${path}`, { headers }), j = await r.json(); out.ms[side] += Date.now() - t; return { s: r.status, n: r.headers.get("content-range")?.split("/")[1], j }; };
   for (const name of [...Object.keys(schema), ...Object.keys(views)]) {
-    const c = cols(name), id = ["id", "key"].filter((x) => c.includes(x)), order = (id.length ? id : c.filter((x) => /_id$|slug|email|token/.test(x))).map((x) => `${x}.asc`).join(",");
+    const c = cols(name), id = ["id", "key"].filter((x) => c.includes(x)), own = schema[name]?.constraints.find((k) => k.kind === "p")?.columns, order = (own ?? (id.length ? id : c.filter((x) => /_id$|slug|email|token/.test(x)))).map((x) => `${x}.asc`).join(",");
     const asks = [`${name}?select=*&limit=1000${order ? `&order=${order}` : ""}`];
     if (id.length) for (const x of ["created_at", "updated_at", "status", "title", "name", "category"]) if (c.includes(x)) asks.push(`${name}?select=${id[0]},${x}&order=${x}.desc,${id[0]}.asc&limit=200`);
     for (const p of asks) {
@@ -155,7 +159,7 @@ export function registerDatabaseRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req).catch(() => false))) return res.status(401).json({ error: "Not allowed." });
     const step = String(req.query.step || "status");
     if (step === "status") {
-      const facts = getEnv("DATABASE_URL") ? await Promise.resolve().then(() => getPool()).then((p) => p.query<any[]>("SELECT VERSION() v, DATABASE() d, @@max_allowed_packet p, @@max_user_connections c, @@collation_database k")).then((r) => r[0][0], (e) => ({ error: e?.code || e?.message })) : { error: "DATABASE_URL is not set" };
+      const facts = getEnv("DATABASE_URL") ? await Promise.resolve().then(() => getPool()).then((p) => p.query<any[]>("SELECT VERSION() v, @@global.wait_timeout w, DATABASE() d, @@max_allowed_packet p, @@max_user_connections c, @@collation_database k")).then((r) => r[0][0], (e) => ({ error: e?.code || e?.message })) : { error: "DATABASE_URL is not set" };
       return res.json({ own: ownDatabase(), facts, job });
     }
     if (ownDatabase() || !["copy", "digest", "compare"].includes(step)) return res.status(409).json({ error: "Not possible now." }); // a copy must never replace the database in use
