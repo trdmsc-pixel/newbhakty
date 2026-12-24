@@ -35,6 +35,7 @@ import { registerAdminPublish } from "./server/website/adminPublish.js";
 import { registerFileRoutes } from "./server/files/routes.js";
 import { registerPublicPages } from "./server/website/publicPages.js";
 import { loadHostSecrets } from "./server/hostSecrets.js";
+import { attachDatabase, registerDatabaseRoutes, useDatabase } from "./server/database.js";
 
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -70,6 +71,7 @@ const app = express();
 // Behind the host's proxy, req.ip must be the visitor, not the proxy.
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
+useDatabase(app); // before anything reads a request body
 app.use((req, res, next) => {
   if (req.body) {
     next();
@@ -299,6 +301,7 @@ app.use((req, res, next) => {
   registerAdminCopilotRoutes(app);
   registerAdminPublish(app);
   registerFileRoutes(app);
+  registerDatabaseRoutes(app);
 
   // Serve static UI assets or run Vite middleware
 async function startServer() {
@@ -321,8 +324,8 @@ async function startServer() {
   }
 
   const ready = () => console.log(`Server running on port ${PORT}`);
-  if (Number.isNaN(Number(PORT))) app.listen(PORT as string, ready);
-  else app.listen(Number(PORT), "0.0.0.0", ready);
+  const server = Number.isNaN(Number(PORT)) ? app.listen(PORT as string, ready) : app.listen(Number(PORT), "0.0.0.0", ready);
+  attachDatabase(server);
 }
 
 if (!process.env.VERCEL) {

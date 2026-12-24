@@ -12,11 +12,12 @@
  */
 import React, { useEffect, useState } from "react";
 import { useLogoTone } from "../lib/logoTone";
+import { databaseUrl } from "../lib/databaseUrl";
 
 const DEFAULT_LOGO = "/api/media/1795140062728-ue7slvsrx_white_logo.png";
 const CACHE_KEY = "tcs_site_logo_url";
 
-const supabaseUrl = ((import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL || "") as string).trim().replace(/\/+$/, "");
+const supabaseUrl = databaseUrl((import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL || "") as string);
 const anonKey = ((import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "") as string).trim();
 
 let inflight: Promise<string | null> | null = null;

@@ -2,6 +2,7 @@
  * Answers the app's database requests in the same language Supabase uses, but from MySQL.
  * The app's own code does not change: it sends the same request and gets the same answer.
  */
+import { createHash } from "node:crypto";
 import type { Pool, PoolConnection } from "mysql2/promise";
 import { Refused, tidy, transact, type Row, type Shop, type Tx } from "./store.js";
 import { isArray, isJson, q, type Column, type Schema } from "./ddl.js";
@@ -138,6 +139,14 @@ export class Rest {
     if (!s.view) return { sql: `${q(s.name)} ${a}`, params: [] };
     const v = viewSql(w, s.name);
     return { sql: `(${v.sql}) ${a}`, params: v.params };
+  }
+  /** How many rows of a table or view someone may see, and a fingerprint of which. Used to compare both databases. */
+  async seen(w: Who, name: string): Promise<string> {
+    const s = this.shape(name);
+    if (!granted(w, name, "select", s.view)) return "no";
+    const src = this.from(w, s, "t"), rule = this.rule(w, s, "select", "t"), id = ["id", "key", "message_id", "invoice_id", "project_id"].find((n) => s.columns.some((c) => c.name === n)) ?? s.columns[0].name;
+    const rows = (await this.e.pool.query<any[]>(`SELECT CAST(t.${q(id)} AS CHAR) id FROM ${src.sql} WHERE ${rule.sql}`, [...src.params, ...rule.params]))[0];
+    return `${rows.length} ${createHash("md5").update(rows.map((r) => String(r.id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(",")).digest("hex").slice(0, 8)}`;
   }
   private rule = (w: Who, s: Shape, action: Action, a: string): Sql => (s.view ? { sql: "1", params: [] } : rowRule(w, s.name, action, a));
 

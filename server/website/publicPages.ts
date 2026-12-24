@@ -2,6 +2,7 @@
  * The public website on a normal Node host: the right hero on the first visit, plain-text pages for AI tools,
  * and a real "not found".
  */
+import { ownDatabase } from "../database.js";
 import express, { type Express, type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
@@ -36,6 +37,9 @@ async function currentSettings() {
 
 const inScript = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
 
+/** Tells the pages when the studio's own database answers instead of Supabase. */
+const withDatabase = (html: string) => (ownDatabase() ? html.replace("<head>", "<head><script>window.__studioDb=1</script>") : html);
+
 export function withSettings(html: string, s: Record<string, string> | null): string {
   if (!s) return html;
   // First visit only: start from the saved website, not the built-in one, so the old hero is never downloaded.
@@ -61,7 +65,7 @@ export function registerPublicPages(app: Express, dist: string) {
     res.setHeader("Vary", "Accept");
     res.setHeader("Link", '</llms.txt>; rel="describedby"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"');
     if (page !== "/thank-you" && /text\/markdown/i.test(String(req.headers.accept || ""))) return res.type("text/markdown").send(file(`${name(page)}.md`));
-    res.type("html").send(withSettings(file(`${name(page)}.html`), await currentSettings()));
+    res.type("html").send(withDatabase(withSettings(file(`${name(page)}.html`), await currentSettings())));
   });
 
   // The built server sits beside the site: never hand it out.
@@ -80,7 +84,7 @@ export function registerPublicPages(app: Express, dist: string) {
   }));
   app.get("*", (req, res) => {
     fresh(res);
-    if (APP.test(clean(req.path))) return res.type("html").send(file("index.html"));
+    if (APP.test(clean(req.path))) return res.type("html").send(withDatabase(file("index.html")));
     res.status(404).type("html").send(file("404.html"));
   });
 }

@@ -20,6 +20,16 @@ const read = (file: string): Record<string, string> => {
   }
 };
 
+/** One secret in its own file: written complete, and only the first server process to arrive can place it, so all share the same one. Protects sign-ins and stored keys in our own database. */
+function madeOnce(file: string): string {
+  if (!fs.existsSync(file)) {
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, crypto.randomBytes(32).toString("hex"), { mode: 0o600 });
+    try { fs.linkSync(tmp, file); } catch (e: any) { if (e?.code !== "EEXIST") throw e; } finally { fs.unlinkSync(tmp); }
+  }
+  return fs.readFileSync(file, "utf8").trim();
+}
+
 export function loadHostSecrets(): void {
   try {
     const dir = privateDir();
@@ -42,6 +52,7 @@ export function loadHostSecrets(): void {
       process.env.VAPID_PUBLIC_KEY = keys.VAPID_PUBLIC_KEY; process.env.VAPID_PRIVATE_KEY = keys.VAPID_PRIVATE_KEY;
     }
     process.env.INGEST_HMAC_SECRET ||= keys.INGEST_HMAC_SECRET;
+    process.env.STUDIO_DATABASE_SECRET ||= madeOnce(path.join(dir, "database.key"));
   } catch (e: any) {
     console.error(`[keys] The private folder could not be used: ${e?.code || e?.message}`);
   }

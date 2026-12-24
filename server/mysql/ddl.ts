@@ -23,8 +23,32 @@ const KEYS: Table = {
   constraints: [{ name: "studio_keys_pkey", kind: "p", columns: ["id"] }],
   indexes: [{ name: "studio_keys_name_key", unique: true, method: "btree", keys: ["name"] }],
 };
+const TIME = "timestamp with time zone";
+/** Who is signed in where. A renewed sign-in raises `turn`; an old one used again ends the session. */
+const SESSIONS: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "user_id", type: "uuid", notNull: true }, { name: "turn", type: "integer", notNull: true, default: "0" }, { name: "turned_at", type: TIME, notNull: true, default: "now()" }, { name: "created_at", type: TIME, notNull: true, default: "now()" }],
+  constraints: [{ name: "auth_sessions_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "auth_sessions_user", method: "btree", keys: ["user_id"] }],
+};
+/** One-time sign-in links. Only a fingerprint of the link is kept. */
+const LINKS: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "fingerprint", type: "text", notNull: true }, { name: "user_id", type: "uuid", notNull: true }, { name: "kind", type: "text", notNull: true }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "expires_at", type: TIME, notNull: true }],
+  constraints: [{ name: "auth_links_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "auth_links_fingerprint_key", unique: true, method: "btree", keys: ["fingerprint"] }, { name: "auth_links_user", method: "btree", keys: ["user_id"] }],
+};
+/** When each timed job last ran. */
+const JOBS: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "name", type: "text", notNull: true }, { name: "slot", type: TIME, notNull: true }],
+  constraints: [{ name: "studio_jobs_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "studio_jobs_name_key", unique: true, method: "btree", keys: ["name"] }],
+};
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS };
+/** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
+export const LIVE = [
+  "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",
+  "CREATE TABLE studio_live_people (channel VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, ref CHAR(36) CHARACTER SET ascii NOT NULL, name VARCHAR(255) CHARACTER SET utf8mb4 NOT NULL, meta LONGTEXT CHARACTER SET utf8mb4 NOT NULL, sender CHAR(36) CHARACTER SET ascii NOT NULL, seen DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), PRIMARY KEY (ref), KEY studio_live_people_channel (channel)) ENGINE=InnoDB",
+];
 
 const TEXT = "CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin"; // like Postgres: capitals and trailing spaces count
 export const q = (name: string) => "`" + name.replace(/`/g, "``") + "`";
@@ -146,5 +170,5 @@ export function foreignKeys(name: string, t: Table): string[] {
 
 export function createAll(schema: Schema): string[] {
   const all: Schema = { ...PRIVATE, ...schema };
-  return [...Object.entries(all).map(([n, t]) => createTable(n, t, all)), ...Object.entries(all).flatMap(([n, t]) => foreignKeys(n, t))];
+  return [...Object.entries(all).map(([n, t]) => createTable(n, t, all)), ...Object.entries(all).flatMap(([n, t]) => foreignKeys(n, t)), ...LIVE];
 }

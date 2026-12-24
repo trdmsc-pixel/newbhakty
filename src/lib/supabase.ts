@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { withStudioFiles } from "./fileStorage";
+import { databaseUrl } from "./databaseUrl";
 
 // ---------------------------------------------------------------
 // IMPORTANT: Vite statically replaces import.meta.env.VITE_* ONLY
@@ -34,7 +35,7 @@ try {
 }
 
 // Strip trailing slashes from the URL to prevent double-slash path construction
-export const supabaseUrl = rawSupabaseUrl ? rawSupabaseUrl.replace(/\/+$/, "") : "";
+export const supabaseUrl = databaseUrl(rawSupabaseUrl);
 export const supabaseAnonKey = rawSupabaseAnonKey;
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);

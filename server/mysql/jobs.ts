@@ -1,0 +1,64 @@
+/** Timed work, at the same times as today. Any server process may do it; the database makes sure only one does. */
+import { SERVER } from "./auth.js";
+import { ownerMember } from "./hooks.js";
+import { transact, type Shop, type Tx } from "./store.js";
+
+const MIN = 60e3, DAY = 864e5;
+type Job = { name: string; /** The latest moment it should have run (UTC). */ due(now: number): number; path?: string; when?(tx: Tx): Promise<boolean>; work?(tx: Tx): Promise<void> };
+const every = (n: number) => (now: number) => Math.floor(now / (n * MIN)) * n * MIN;
+const daily = (h: number, m: number) => (now: number) => { const at = Math.floor(now / DAY) * DAY + (h * 60 + m) * MIN; return at <= now ? at : at - DAY; };
+
+/** Is there anything to finish or to tell? Checked every minute. */
+async function pushWaits(tx: Tx): Promise<boolean> {
+  const hour = Math.floor(((Date.now() / 36e5 + 5.5) % 24 + 24) % 24);
+  return (await tx.has(`SELECT 1 FROM studio_prompts WHERE JSON_UNQUOTE(JSON_EXTRACT(generation,'$.status')) IN ('submitting','queued','processing','finalizing') AND archived_at IS NULL
+      AND JSON_TYPE(JSON_EXTRACT(generation,'$.job_ids'))='ARRAY' AND JSON_LENGTH(generation,'$.job_ids')>0 AND updated_at > UTC_TIMESTAMP(6) - INTERVAL 6 HOUR`))
+    || (await tx.has("SELECT 1 FROM studio_render_push WHERE JSON_LENGTH(state,'$.runs')>0"))
+    || (hour >= 8 && hour <= 21 && (await tx.has("SELECT 1 FROM studio_notifications WHERE sent_push=0 AND kind<>'test_push' AND read_at IS NULL AND created_at > UTC_TIMESTAMP(6) - INTERVAL 24 HOUR")));
+}
+/** A promise due within three hours: one reminder per 18 hours. */
+export async function promises(tx: Tx): Promise<void> {
+  const list = await tx.ask(`SELECT t.\`key\` k, t.promised_to_name n, t.title, IFNULL(p.is_confidential,0)=1 OR IFNULL(c.is_confidential,0)=1 hidden FROM studio_tasks t LEFT JOIN studio_projects p ON p.id=t.project_id LEFT JOIN studio_clients c ON c.id=p.client_id
+    WHERE t.type='promise' AND t.status<>'done' AND t.archived_at IS NULL AND t.due_date BETWEEN UTC_TIMESTAMP(6) - INTERVAL 30 MINUTE AND UTC_TIMESTAMP(6) + INTERVAL 3 HOUR`);
+  const bodies = list.map((r) => (Number(r.hidden) ? "Promise due soon on Confidential project" : `${r.k} (${r.n || "Client"}): ${r.title}`)), told = new Set<string>();
+  for (const b of bodies) if (await tx.has("SELECT 1 FROM studio_notifications WHERE kind='promise_due_3h' AND body=? AND created_at > UTC_TIMESTAMP(6) - INTERVAL 18 HOUR", b)) told.add(b);
+  for (const body of bodies) if (!told.has(body)) await tx.insert("studio_notifications", { member_id: await ownerMember(tx), kind: "promise_due_3h", title: "Promise due in <= 3h", body, url: "/studio-os?route=today" });
+}
+export const JOBS: Job[] = [
+  { name: "gmail-sync", due: every(15), path: "/api/cron/gmail-sync" },
+  { name: "push", due: every(1), path: "/api/cron/push", when: pushWaits },
+  { name: "promises", due: every(15), work: promises },
+  { name: "brief", due: daily(2, 0), path: "/api/cron/brief" },
+  { name: "forecast", due: daily(3, 45), path: "/api/cron/forecast" },
+  { name: "backup", due: daily(21, 30), path: "/api/cron/backup" },
+];
+
+export class Jobs {
+  private timer?: NodeJS.Timeout; private busy: Promise<string[]> | null = null;
+  /** `call` asks one of our own addresses to do the work. */
+  constructor(private shop: Shop, private call: (path: string) => Promise<void>, private upkeep: () => Promise<void> = async () => {}) {}
+  start() { clearInterval(this.timer); this.timer = setInterval(() => void this.tick(), 20_000); this.timer.unref(); }
+  stop() { clearInterval(this.timer); }
+  /** Does whatever is due and not done yet. Safe to ask for at any time, by anyone. */
+  tick(now = Date.now()): Promise<string[]> { return (this.busy ??= this.round(now).finally(() => { this.busy = null; })); }
+  private async round(now: number): Promise<string[]> {
+    const did: string[] = [];
+    await Promise.all(JOBS.map(async (j) => {
+      try {
+        const mine = await transact(this.shop, SERVER, async (tx) => {
+          const slot = new Date(j.due(now)).toISOString().slice(0, 23).replace("T", " ");
+          // The first time only notes the hour, so a new database does not start with yesterday's work.
+          const [first] = (await tx.db.query<any>("INSERT IGNORE INTO studio_jobs (id,name,slot) VALUES (?,?,?)", [crypto.randomUUID(), j.name, slot]));
+          if (first.affectedRows) return false;
+          const [turn] = await tx.db.query<any>("UPDATE studio_jobs SET slot=? WHERE name=? AND slot<?", [slot, j.name, slot]);
+          return turn.affectedRows > 0 && (!j.when || (await j.when(tx)));
+        });
+        if (!mine) return;
+        did.push(j.name);
+        if (j.work) await transact(this.shop, SERVER, j.work); else await this.call(j.path!);
+      } catch (e: any) { console.error(`timed job ${j.name} failed`, e?.code || e?.message); }
+    }));
+    if (now % (60 * MIN) < 20_000) await this.upkeep().catch(() => {});
+    return did;
+  }
+}
