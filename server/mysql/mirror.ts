@@ -10,9 +10,10 @@ export type MirrorReport = { table: string; rows: number; added: number; changed
 async function get(f: From, path: string, init: RequestInit = {}): Promise<any> {
   for (let again = 0; ; again++) {
     try {
-      const r = await f.fetch(`${f.url}/rest/v1/${path}`, { ...init, headers: { apikey: f.key, authorization: `Bearer ${f.key}`, "content-type": "application/json", prefer: "count=exact" }, signal: AbortSignal.timeout(30_000) });
+      const r = await f.fetch(`${f.url}/rest/v1/${path}`, { ...init, headers: { apikey: f.key, authorization: `Bearer ${f.key}`, "content-type": "application/json", prefer: "count=exact", "x-studio-move": "1" }, signal: AbortSignal.timeout(30_000) });
+      if (r.status === 204) return { rows: null, total: 0 };
       if (r.ok || r.status === 206) return { rows: await r.json(), total: Number(r.headers.get("content-range")?.split("/")[1]) };
-      throw new Error(`${path.split("?")[0]}: ${r.status}`);
+      throw new Error(`${path.split("?")[0]}: ${r.status} ${String((await r.json().catch(() => null))?.message || "").slice(0, 120)}`);
     } catch (e) { if (again === 2) throw e; await new Promise((ok) => setTimeout(ok, 1000 * (again + 1))); }
   }
 }
@@ -69,4 +70,45 @@ export async function mirror(db: Connection, schema: Schema, from: From): Promis
     await db.query("SET foreign_key_checks=1");
     return { made, tables, broken: await brokenLinks(db, { auth_users: AUTH_USERS, ...schema }), logins };
   } finally { clearInterval(beat); await db.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(),' mirror'))").catch(() => {}); }
+}
+
+export type BackReport = { rows: number; sent: number; takenOut: number; left: string[]; logins: number; keys: number };
+/**
+ * The way back: makes Supabase hold exactly what the own database holds. Changes only rows that differ; Supabase keeps a copy of everything it replaces.
+ * Can be stopped and started again at any point. `readToken` reads the Google key of an account here.
+ */
+export async function carryBack(db: Connection, schema: Schema, to: From, readToken: (secretId: string) => Promise<string | null>): Promise<BackReport> {
+  await prepare(db);
+  const rpc = (name: string, body: any) => get(to, `rpc/${name}`, { method: "POST", body: JSON.stringify(body) }), out: BackReport = { rows: 0, sent: 0, takenOut: 0, left: [], logins: 0, keys: 0 };
+  const beat = setInterval(() => { db.ping().catch(() => {}); }, 5000), print = (t: Table, r: Row) => fingerprint(t, r);
+  try {
+    const there = async () => ((await rpc("studio_move_logins", {})).rows as Logins).users;
+    // Logins first: taking one out also touches rows that belong to it, and those are put right after.
+    const mine = await readTable(db, "auth_users", AUTH_USERS), theirs = new Map((await there()).map((u) => [u.id, u]));
+    if (!mine.length) throw new Error("The own database has no logins; nothing was changed.");
+    for (const u of theirs.values()) if (!mine.some((m) => m.id === u.id)) { await rpc("studio_move_login", { p_user: u, p_remove: true }); out.logins++; }
+    for (const u of mine) if (!theirs.has(u.id) || print(AUTH_USERS, theirs.get(u.id)!) !== print(AUTH_USERS, u)) { await rpc("studio_move_login", { p_user: u }); out.logins++; }
+    const after = new Map((await there()).map((u) => [u.id, print(AUTH_USERS, u)]));
+    if (after.size !== mine.length || mine.some((u) => after.get(u.id) !== print(AUTH_USERS, u))) out.left.push("auth_users");
+    const names = Object.keys(schema);
+    const one = async (name: string) => {
+      const t = schema[name], key = keyOf(t), id = (r: Row) => JSON.stringify(key.map((k) => r[k])), only = (r: Row) => Object.fromEntries(key.map((k) => [k, r[k]]));
+      const kind = /^studio_(gmail|drive)_accounts$/.exec(name)?.[1], look = kind ? { ...t, columns: t.columns.filter((c) => c.name !== "refresh_token_secret_id") } : t; // each side names its keys itself
+      const here = await readTable(db, name, t), had = new Map((await all(to, name, t)).map((r) => [id(r), r])), wanted = new Map(here.map((r) => [id(r), r]));
+      const send = here.filter((r) => !had.has(id(r)) || print(look, had.get(id(r))!) !== print(look, r)).map((r) => (kind && r.refresh_token_secret_id && had.get(id(r))?.refresh_token_secret_id ? { ...r, refresh_token_secret_id: had.get(id(r))!.refresh_token_secret_id } : r));
+      const gone = [...had.values()].filter((r) => !wanted.has(id(r))), del = [...gone, ...send.filter((r) => had.has(id(r)))].map(only);
+      const parts: Row[][] = [[]]; let size = 0;
+      for (const r of send) { const n = JSON.stringify(r).length; if (parts.at(-1)!.length >= 200 || (size + n > 2e6 && parts.at(-1)!.length)) { parts.push([]); size = 0; } parts.at(-1)!.push(r); size += n; }
+      if (del.length || send.length) for (const [i, p] of parts.entries()) await rpc("studio_move_rows", { p_table: name, p_delete: i ? [] : del, p_insert: p });
+      if (kind) for (const r of [...here, ...gone]) {
+        const live = wanted.has(id(r)) && r.refresh_token_secret_id, before = had.get(id(r))?.refresh_token_secret_id;
+        await rpc("studio_move_key", { p_kind: kind, p_account: r.id, p_token: live ? await readToken(r.refresh_token_secret_id) : null, p_forgotten: live ? null : before ?? null }); if (live) out.keys++;
+      }
+      const now = del.length || send.length ? new Map((await all(to, name, t)).map((r) => [id(r), print(look, r)])) : new Map([...had].map(([k, r]) => [k, print(look, r)]));
+      if (now.size !== here.length || here.some((r) => now.get(id(r)) !== print(look, r))) out.left.push(name);
+      out.rows += here.length; out.sent += send.length; out.takenOut += gone.length;
+    };
+    for (let i = 0; i < names.length; i += 6) await Promise.all(names.slice(i, i + 6).map(one));
+    return out;
+  } finally { clearInterval(beat); }
 }

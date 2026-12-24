@@ -40,7 +40,8 @@ export class Jobs {
   start() { clearInterval(this.timer); this.timer = setInterval(() => void this.tick(), 20_000); this.timer.unref(); }
   stop() { clearInterval(this.timer); }
   /** Does whatever is due and not done yet. Safe to ask for at any time, by anyone. */
-  tick(now = Date.now()): Promise<string[]> { return (this.busy ??= this.round(now).finally(() => { this.busy = null; })); }
+  held = false;
+  tick(now = Date.now()): Promise<string[]> { if (this.held) return Promise.resolve([]); return (this.busy ??= this.round(now).finally(() => { this.busy = null; })); }
   private async round(now: number): Promise<string[]> {
     const did: string[] = [];
     await Promise.all(JOBS.map(async (j) => {

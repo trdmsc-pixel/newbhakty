@@ -12,10 +12,10 @@ import { WebSocketServer } from "ws";
 import { privateDir } from "./hostSecrets.js";
 import { CONNECTION } from "./mysql/copy.js";
 import type { Schema } from "./mysql/ddl.js";
-import { saveKey } from "./mysql/functions/keys.js";
+import { readKey, saveKey } from "./mysql/functions/keys.js";
 import { Gateway } from "./mysql/gateway.js";
 import { SERVER } from "./mysql/auth.js";
-import { mirror } from "./mysql/mirror.js";
+import { carryBack, mirror } from "./mysql/mirror.js";
 import { whoIs } from "./mysql/rules.js";
 import { transact } from "./mysql/store.js";
 import schemaFile from "./mysql/schema.json" with { type: "json" };
@@ -26,20 +26,24 @@ import { getEnv, getSupabaseUrl, verifyCronOrOwnerAuth } from "./studioOsRoutes.
 const schema = schemaFile as unknown as Schema, views = viewsFile as any;
 const direct = globalThis.fetch; // Supabase itself, whatever is chosen
 const file = () => path.join(privateDir(), "database.json");
-let seen = { at: 0, own: false };
+let seen = { at: 0, own: false, hold: 0 };
 /** Is the studio's own database in use? */
 export function ownDatabase(): boolean {
   if (Date.now() - seen.at > 1500) {
-    let own = getEnv("STUDIO_DATABASE") === "mysql";
-    try { own = JSON.parse(fs.readFileSync(file(), "utf8")).use === "mysql"; } catch { /* never chosen: as today */ }
-    seen = { at: Date.now(), own };
+    let own = getEnv("STUDIO_DATABASE") === "mysql", hold = 0;
+    try { const c = JSON.parse(fs.readFileSync(file(), "utf8")); own = c.use === "mysql"; hold = Number(c.hold) || 0; } catch { /* never chosen: as today */ }
+    seen = { at: Date.now(), own, hold };
   }
   return seen.own && Boolean(getEnv("DATABASE_URL"));
 }
-export function chooseDatabase(use: "mysql" | "supabase") {
+/** During the way back, saving waits a moment. The wait ends by itself if something breaks. */
+const waiting = () => ownDatabase() && seen.hold > Date.now();
+const mayPass = (method: string, path: string) => /^(GET|HEAD|OPTIONS)$/.test(method) || path === "/auth/v1/token" || !waiting();
+const pleaseWait = { code: "PT503", message: "Saving is paused for a minute. Please try again.", details: null, hint: null };
+function chooseDatabase(use: "mysql" | "supabase", hold = 0) {
   fs.mkdirSync(privateDir(), { recursive: true, mode: 0o700 });
   const tmp = `${file()}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ use, at: new Date().toISOString() }), { mode: 0o600 }); fs.renameSync(tmp, file()); seen.at = 0;
+  fs.writeFileSync(tmp, JSON.stringify({ use, hold, at: new Date().toISOString() }), { mode: 0o600 }); fs.renameSync(tmp, file()); seen.at = 0;
 }
 
 /** hPanel shows the address with the outside name; from the app the database is next door. */
@@ -76,13 +80,17 @@ export function useDatabase(app: Express) {
   globalThis.fetch = ((input: any, init?: any) => {
     if (ownDatabase()) {
       const url = String(input instanceof Request_ ? input.url : input), base = getSupabaseUrl();
-      if (base && url.startsWith(`${base}/`) && /^\/(rest|auth|realtime)\/v1\//.test(url.slice(base.length))) return gateway().fetch(input, init);
+      if (base && url.startsWith(`${base}/`) && /^\/(rest|auth|realtime)\/v1\//.test(url.slice(base.length))) {
+        if (!mayPass(String(init?.method || (input instanceof Request_ ? input.method : "GET")).toUpperCase(), new URL(url).pathname)) return Promise.resolve(globalThis.Response.json(pleaseWait, { status: 503 }));
+        return gateway().fetch(input, init);
+      }
     }
     return direct(input, init);
   }) as typeof fetch;
   const mounted: { handle?: any } = {};
   app.use((req, res, next) => {
     if (!/^\/(rest|auth|realtime)\/v1\/|^\/api\/cron\/tick$/.test(req.path) || !ownDatabase()) return next();
+    if (req.path === "/api/cron/tick" ? waiting() : !mayPass(req.method, req.path)) return void res.status(503).setHeader("Access-Control-Allow-Origin", "*").json(pleaseWait);
     try { mounted.handle ??= gateway().door(); } catch (e: any) { console.error("[database]", e?.message); return void res.status(503).json({ message: "The database is not available right now." }); }
     mounted.handle(req, res, next);
   });
@@ -102,7 +110,7 @@ export function attachDatabase(server: Server) {
   const look = () => {
     const own = ownDatabase();
     if (own && !on) { try { gateway().attach(server); on = true; } catch (e: any) { console.error("[database]", e?.message); } }
-    if (on) gateway().pause(!own);
+    if (on) gateway().pause(!own, waiting());
   };
   look(); setInterval(look, 2000).unref();
 }
@@ -116,11 +124,60 @@ async function copyNow() {
     // Gmail and Drive sign-ins: read once through the same doors the app uses, stored encrypted here.
     let keys = 0;
     for (const kind of ["gmail", "drive"]) for (const a of (await getPool().query<any[]>(`SELECT id, refresh_token_secret_id s FROM studio_${kind}_accounts WHERE refresh_token_secret_id IS NOT NULL`))[0]) {
-      const t = await direct(`${from.url}/rest/v1/rpc/studio_${kind}_get_token`, { method: "POST", headers: { apikey: from.key, authorization: `Bearer ${from.key}`, "content-type": "application/json" }, body: JSON.stringify({ p_account_id: a.id }) }).then((x) => (x.ok ? x.json() : null));
+      const t = await direct(`${from.url}/rest/v1/rpc/studio_${kind}_get_token`, { method: "POST", headers: { apikey: from.key, authorization: `Bearer ${from.key}`, "content-type": "application/json", "x-studio-move": "1" }, body: JSON.stringify({ p_account_id: a.id }) }).then((x) => (x.ok ? x.json() : null));
       if (typeof t === "string" && t) { await transact(g.engine, SERVER, async (tx) => { await saveKey(tx, `kept ${a.s}`, t, a.s); }); keys++; }
     }
     return { made: r.made, rows: r.tables.reduce((n, t) => n + t.rows, 0), different: r.tables.reduce((n, t) => n + t.left, 0), touched: r.tables.filter((t) => t.added || t.changed || t.removed), broken: r.broken, logins: r.logins.users.length, owners: r.logins.owners.studio.length + r.logins.owners.site.length, keys };
   } finally { await db.end().catch(() => {}); }
+}
+const nap = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const old = () => ({ url: getSupabaseUrl(), key: getEnv("SUPABASE_SERVICE_ROLE_KEY"), fetch: direct });
+const oldRpc = async (name: string, body: any, first = true) => { const f = old(); return direct(`${f.url}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: f.key, authorization: `Bearer ${f.key}`, "content-type": "application/json", ...(first ? { "x-studio-move": "1" } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) }); };
+async function lockOld(until: string | null) { const r = await oldRpc("studio_move_lock", { p_until: until }); if (!r.ok) throw new Error(`Supabase could not be ${until ? "closed" : "opened"} for saving (${r.status}).`); }
+const PAUSE = 60_000, soon = () => new Date(Date.now() + PAUSE).toISOString();
+/** Keeps a pause going only while this process is alive and working: after a crash it is over within a minute. */
+function keep(renew: () => unknown) { const t = setInterval(() => { Promise.resolve().then(renew).catch(() => {}); }, 15_000); return () => clearInterval(t); }
+
+/** The switch: Supabase stops saving, the last changes are copied and proven, then the own database takes over. Any doubt: nothing is switched. */
+async function switchNow() {
+  await copyNow(); // most of the work, while everything still runs
+  await lockOld(soon());
+  const stop = keep(() => lockOld(soon()));
+  try {
+    // Proof that Supabase really refuses to save now; without it a change could land there unseen.
+    if ((await oldRpc("studio_move_lock", { p_until: soon() }, false)).status !== 503) throw new Error("Supabase still accepts changes; the gate is not on.");
+    await nap(2000);
+    const r = await copyNow();
+    if (r.different || r.broken.length) throw new Error(`Not switched: ${r.different} rows differ, ${r.broken.length} broken links.`);
+    stop(); await nap(1000); await lockOld("infinity"); chooseDatabase("mysql");
+    return { switched: true, ...r };
+  } catch (e) { stop(); await nap(1000); await lockOld(null).catch(() => {}); throw e; }
+}
+async function backOnce() {
+  const db = await mysql.createConnection({ uri: address(), ...CONNECTION, connectTimeout: 10_000 }), g = gateway();
+  try { return await carryBack(db, schema, old(), (id) => transact(g.engine, SERVER, (tx) => readKey(tx, id))); } finally { await db.end().catch(() => {}); }
+}
+/** The way back: everything new here is carried to Supabase and proven, then Supabase takes over again. Any doubt: the own database stays in use. */
+async function returnNow() {
+  const first = await backOnce(); // most of the work, while everything still runs
+  const pause = () => chooseDatabase("mysql", Date.now() + PAUSE); pause();
+  const stop = keep(pause);
+  try {
+    await nap(4000); // every server process has seen the pause, and saves that had begun are finished
+    const last = await backOnce();
+    if (last.left.length) throw new Error(`Not returned: ${last.left.join(", ")} differ.`);
+    if (!waiting()) throw new Error("Not returned: it took too long. Please start again.");
+    stop(); await lockOld(null); chooseDatabase("supabase");
+    return { returned: true, first, last };
+  } catch (e) { stop(); chooseDatabase("mysql"); throw e; }
+}
+/** Works whichever database is in use: Supabase's own timed-work word also opens this one address. */
+async function mayAsk(req: Request): Promise<boolean> {
+  if (await verifyCronOrOwnerAuth(req).catch(() => false)) return true;
+  const word = /^Bearer (.{32,200})$/.exec(req.headers.authorization || "")?.[1];
+  if (!word || !ownDatabase()) return false;
+  const r = await oldRpc("studio_os_cron_secret_matches", { p_token: word }).catch(() => null);
+  return Boolean(r?.ok) && (await r!.json()) === true;
 }
 let job: { step: string; at: string; state: "running" | "done" | "failed"; answer?: any } | null = null;
 /** What each person may see: how many rows, and a fingerprint of which ones. */
@@ -156,16 +213,17 @@ async function compareNow() {
 export function registerDatabaseRoutes(app: Express) {
   app.get("/api/database", (_req: Request, res: Response) => { res.setHeader("Cache-Control", "no-store"); res.json({ own: ownDatabase() }); });
   app.post("/api/cron/database", async (req: Request, res: Response) => {
-    if (!(await verifyCronOrOwnerAuth(req).catch(() => false))) return res.status(401).json({ error: "Not allowed." });
+    if (!(await mayAsk(req))) return res.status(401).json({ error: "Not allowed." });
     const step = String(req.query.step || "status");
     if (step === "status") {
       const facts = getEnv("DATABASE_URL") ? await Promise.resolve().then(() => getPool()).then((p) => p.query<any[]>("SELECT VERSION() v, @@global.wait_timeout w, DATABASE() d, @@max_allowed_packet p, @@max_user_connections c, @@collation_database k")).then((r) => r[0][0], (e) => ({ error: e?.code || e?.message })) : { error: "DATABASE_URL is not set" };
       return res.json({ own: ownDatabase(), facts, job });
     }
-    if (ownDatabase() || !["copy", "digest", "compare"].includes(step)) return res.status(409).json({ error: "Not possible now." }); // a copy must never replace the database in use
+    const steps: Record<string, () => Promise<unknown>> = ownDatabase() ? { return: returnNow, back: backOnce } : { copy: copyNow, digest, compare: compareNow, switch: switchNow };
+    if (!steps[step] || (["switch", "return"].includes(step) && req.query.sure !== "yes")) return res.status(409).json({ error: "Not possible now." }); // a copy must never replace the database in use
     if (job?.state === "running") return res.status(409).json({ error: "Already running." });
     const mine: NonNullable<typeof job> = (job = { step, at: new Date().toISOString(), state: "running" });
-    const work: Promise<unknown> = (step === "copy" ? copyNow() : step === "compare" ? compareNow() : digest()).then((answer) => { mine.answer = answer; mine.state = "done"; }, (e) => { mine.answer = String(e?.message || e).slice(0, 300); mine.state = "failed"; console.error("[database]", step, mine.answer); });
+    const work: Promise<unknown> = steps[step]().then((answer) => { mine.answer = answer; mine.state = "done"; }, (e) => { mine.answer = String(e?.message || e).slice(0, 300); mine.state = "failed"; console.error("[database]", step, mine.answer); });
     await Promise.race([work, new Promise((ok) => setTimeout(ok, 50_000))]);
     res.json(job);
   });

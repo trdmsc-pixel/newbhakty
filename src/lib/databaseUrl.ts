@@ -12,4 +12,5 @@ if (typeof window !== "undefined" && import.meta.env?.PROD && /^\/(studio-os|por
   };
   document.addEventListener("visibilitychange", look);
   window.addEventListener("focus", look);
+  setInterval(look, 90_000); // a screen that is always open changes over too
 }

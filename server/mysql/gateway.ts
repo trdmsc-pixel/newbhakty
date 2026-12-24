@@ -142,7 +142,7 @@ export class Gateway {
   }
   attach(server: Server) { this.live.attach(server); this.jobs.start(); }
   /** When the other database is chosen again: no new visitors, no timed work. */
-  pause(off: boolean) { if (this.off === off) return; this.off = off; this.live.off = off; if (off) this.jobs.stop(); else this.jobs.start(); }
+  pause(off: boolean, waiting = false) { this.jobs.held = off || waiting; if (this.off === off) return; this.off = off; this.live.off = off; if (off) this.jobs.stop(); else this.jobs.start(); }
   private off = false;
   close() { this.live.close(); this.jobs.stop(); }
 }
