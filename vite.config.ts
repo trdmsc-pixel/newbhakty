@@ -22,15 +22,45 @@ const LANDING_PAGES = [
   },
 ];
 
+const SITE = 'https://www.thechantingstudio.in';
+
+/** The same pages as plain text, for AI tools: llms.txt and one Markdown file per page. */
+function writeForAi(outDir: string) {
+  const about = "AI-native film studio in Delhi, India, working worldwide. We make brand films, AI commercials, product videos, trailers and devotional cinema for brands, agencies, publishers and producers.";
+  const contact = `## Contact\n\n- Email: studio@thechantingstudio.in\n- Location: Delhi, India. We work with clients worldwide.\n- [Start a project](${SITE}/#contact)\n`;
+  const list = services.map(s => `- [${s.label}](${SITE}${s.path}): ${s.statement}`).join('\n');
+  const index = `# The Chanting Studio\n\n> ${about}\n\n## Services\n\n${list}\n\n${contact}\n## Policies\n\n- [Privacy](${SITE}/privacy)\n- [Terms](${SITE}/terms)\n- [Refunds](${SITE}/refunds)\n`;
+  fs.writeFileSync(path.join(outDir, 'llms.txt'), index);
+  fs.writeFileSync(path.join(outDir, 'index.md'), index);
+  for (const s of services) fs.writeFileSync(path.join(outDir, s.path.slice(1) + '.md'),
+    `# ${s.heading}\n\n> ${s.statement}\n\n## ${s.topic}\n\n${s.example}\n\n## What to send us\n\n${s.brief}\n\n${contact}\n[All services](${SITE}/)\n`);
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 function landingPages(): Plugin {
   let outDir = 'dist';
+  let homeCode: string[] = [];
   return {
     name: 'tcs-landing-pages',
     apply: 'build',
     configResolved(c) {
       outDir = path.resolve(c.root, c.build.outDir);
+    },
+    generateBundle(_o, bundle) {
+      // Every file the homepage needs, so the browser can ask for them together.
+      const seen = new Set<string>(), css = new Set<string>();
+      const walk = (f: string) => {
+        const c = bundle[f];
+        if (!c || c.type !== 'chunk' || seen.has(f)) return;
+        seen.add(f);
+        ((c as any).viteMetadata?.importedCss as Set<string> | undefined)?.forEach(x => css.add(x));
+        c.imports.forEach(walk);
+      };
+      const home = Object.values(bundle).find(c => c.type === 'chunk' && /\/src\/home\/HomeApp\.tsx$/.test(c.facadeModuleId || ''));
+      if (!home) this.error('The homepage chunk was not found.');
+      walk(home.fileName);
+      homeCode = [...seen, ...css].map(f => '/' + f);
     },
     closeBundle() {
       const indexPath = path.join(outDir, 'index.html');
@@ -40,8 +70,13 @@ function landingPages(): Plugin {
         .filter(service => service.path !== current)
         .map(service => `<li><a href="${service.path}">${esc(service.label)}</a></li>`)
         .join('\n');
-      const home = base.replace('<!-- service-links -->', directory('/'));
-      fs.writeFileSync(indexPath, home);
+      const org = { '@id': 'https://www.thechantingstudio.in/#studio' };
+      const offered = { '@context': 'https://schema.org', '@graph': services.map(s => ({ '@type': 'Service', name: s.heading, url: SITE + s.path, description: s.statement, provider: org })) };
+      const code = base.replace('/*home-code*/[]', JSON.stringify(homeCode));
+      if (code === base || !homeCode.length) throw new Error('The homepage file list could not be added.');
+      const home = code.replace('<!-- service-links -->', directory('/'));
+      writeForAi(outDir);
+      fs.writeFileSync(indexPath, home.replace('</head>', `<script type="application/ld+json">${JSON.stringify(offered)}</script></head>`));
       for (const p of LANDING_PAGES) {
         const url = `https://www.thechantingstudio.in${p.path}`;
         let html = home

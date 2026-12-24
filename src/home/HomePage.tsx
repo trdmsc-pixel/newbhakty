@@ -1,4 +1,5 @@
 import { pageSeo, socialImage } from "./pageSeo";
+import { offerAiTools } from "./webmcp";
 import { services } from "./services";
 import { scrollToY, startSmoothScroll } from "./smoothScroll";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -334,6 +335,9 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
     setPreset({ type, n: Date.now() });
     requestAnimationFrame(() => go("#contact"));
   };
+  const openBrief = useRef(briefLike);
+  openBrief.current = briefLike;
+  useEffect(() => offerAiTools((type) => openBrief.current(type)), []);
   const onLeadSuccess = () => {
     // A real URL for ad-platform conversion rules, without leaving the page.
     try {

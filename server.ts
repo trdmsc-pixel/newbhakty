@@ -32,6 +32,7 @@ import { registerDriveRoutes } from "./server/website/drive.js";
 import { registerInvoiceRoutes } from "./server/website/invoiceNotify.js";
 import { registerAdminCopilotRoutes } from "./server/website/adminCopilot.js";
 import { registerAdminPublish } from "./server/website/adminPublish.js";
+import { registerPublicPages } from "./server/website/publicPages.js";
 import { loadHostSecrets } from "./server/hostSecrets.js";
 
 // Load environment variables
@@ -67,6 +68,7 @@ const getEnvVariable = (key: string): string => {
 const app = express();
 // Behind the host's proxy, req.ip must be the visitor, not the proxy.
 app.set("trust proxy", 1);
+app.disable("x-powered-by");
 app.use((req, res, next) => {
   if (req.body) {
     next();
@@ -308,20 +310,8 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = built ? __dirname : path.join(process.cwd(), "dist");
-    // The built server sits beside the site: never hand it out.
-    app.use(["/server.cjs", "/server.cjs.map"], (_req, res) => { res.status(404).end(); });
     app.use("/api", (_req, res) => { res.status(404).json({ error: "Not found." }); });
-    // "extensions" serves /brand-films from brand-films.html. Hashed assets never change; everything else is checked each time.
-    app.use(express.static(distPath, {
-      extensions: ["html"],
-      setHeaders: (res, file) => {
-        res.setHeader("Cache-Control", file.startsWith(path.join(distPath, "assets") + path.sep) ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate");
-      },
-    }));
-    app.get("*", (_req, res) => {
-      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-      res.sendFile(path.join(distPath, "index.html"));
-    });
+    registerPublicPages(app, distPath);
   }
 
   const ready = () => console.log(`Server running on port ${PORT}`);

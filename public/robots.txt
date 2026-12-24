@@ -1,11 +1,12 @@
 User-agent: *
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 Disallow: /admin
 Disallow: /client
 Disallow: /api/
 Disallow: /thank-you
 Disallow: /portal
+Disallow: /studio-os
 Disallow: /i/
 
 Sitemap: https://www.thechantingstudio.in/sitemap.xml
-Disallow: /studio-os

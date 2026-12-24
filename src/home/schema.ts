@@ -455,7 +455,7 @@ export const HOME_SCHEMA: HSection[] = [
         help: "Shown on phones only (screens up to 760 px wide). 1080×1920, 12–15 s, under 4 MB. Empty = phones use the desktop loop.",
       },
       { key: "hp_hero_video_mobile_webm", label: "Phone hero loop — vertical WebM (optional)", type: "media", media: "video", def: "" },
-      { key: "hp_hero_poster_mobile", label: "Phone hero poster (vertical)", type: "media", media: "image", def: "/api/media/1795973872218-hp04mobl_hero_poster.jpg", help: "A frame from the vertical loop, 1080×1920. Empty = desktop poster." },
+      { key: "hp_hero_poster_mobile", label: "Phone hero poster (vertical)", type: "media", media: "image", def: "/media/hero/hero-poster-mobile.jpg", help: "A frame from the vertical loop, 1080×1920. Empty = desktop poster." },
       { key: "hp_hero_overlay", label: "Darkening over the footage", type: "number", def: "42", min: 0, max: 85, step: 1, unit: "%" },
       {
         key: "hp_hero_ratio_desktop",
