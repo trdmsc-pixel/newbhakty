@@ -1,19 +1,5 @@
 {
   "version": 2,
-  "crons": [
-    {
-      "path": "/api/cron/forecast",
-      "schedule": "45 3 * * *"
-    },
-    {
-      "path": "/api/cron/brief",
-      "schedule": "0 2 * * *"
-    },
-    {
-      "path": "/api/cron/backup",
-      "schedule": "30 21 * * *"
-    }
-  ],
   "rewrites": [
     {
       "source": "/.well-known/oauth-protected-resource",

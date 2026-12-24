@@ -32,6 +32,7 @@ import { registerDriveRoutes } from "./server/website/drive.js";
 import { registerInvoiceRoutes } from "./server/website/invoiceNotify.js";
 import { registerAdminCopilotRoutes } from "./server/website/adminCopilot.js";
 import { registerAdminPublish } from "./server/website/adminPublish.js";
+import { loadHostSecrets } from "./server/hostSecrets.js";
 
 // Load environment variables
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
@@ -64,6 +65,8 @@ const getEnvVariable = (key: string): string => {
 };
 
 const app = express();
+// Behind the host's proxy, req.ip must be the visitor, not the proxy.
+app.set("trust proxy", 1);
 app.use((req, res, next) => {
   if (req.body) {
     next();
@@ -291,7 +294,11 @@ app.use((req, res, next) => {
 
   // Serve static UI assets or run Vite middleware
 async function startServer() {
-  const PORT = 3000;
+  const PORT = process.env.PORT || 3000; // the host picks the port (a number or a socket path)
+  // The built server lives in dist, wherever the host starts it from.
+  const built = typeof __dirname === "string" && path.basename(__dirname) === "dist";
+  if (built) process.env.NODE_ENV ||= "production";
+  if (process.env.NODE_ENV === "production") loadHostSecrets();
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
@@ -300,16 +307,26 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+    const distPath = built ? __dirname : path.join(process.cwd(), "dist");
+    // The built server sits beside the site: never hand it out.
+    app.use(["/server.cjs", "/server.cjs.map"], (_req, res) => { res.status(404).end(); });
+    app.use("/api", (_req, res) => { res.status(404).json({ error: "Not found." }); });
+    // "extensions" serves /brand-films from brand-films.html. Hashed assets never change; everything else is checked each time.
+    app.use(express.static(distPath, {
+      extensions: ["html"],
+      setHeaders: (res, file) => {
+        res.setHeader("Cache-Control", file.startsWith(path.join(distPath, "assets") + path.sep) ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate");
+      },
+    }));
+    app.get("*", (_req, res) => {
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
-  });
+  const ready = () => console.log(`Server running on port ${PORT}`);
+  if (Number.isNaN(Number(PORT))) app.listen(PORT as string, ready);
+  else app.listen(Number(PORT), "0.0.0.0", ready);
 }
 
 if (!process.env.VERCEL) {
