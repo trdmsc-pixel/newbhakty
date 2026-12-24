@@ -273,7 +273,7 @@ export const AutomationSettings: React.FC = () => {
               {settings.ai_provider === "gemini" ? status.geminiModel : status.gemmaModel} ·{" "}
               {(settings.ai_provider === "gemini" ? status.gemini : status.gemma)
                 ? "key set"
-                : "provider is not configured in Vercel"}
+                : "provider is not configured in Hostinger"}
             </span>
           )}
         </div>
@@ -392,7 +392,7 @@ export const AutomationSettings: React.FC = () => {
         )}
         {status?.google === false && (
           <p className="text-[12px] px-3 py-2 rounded-[12px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
-            Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel to enable Gmail.
+            Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Hostinger to enable Gmail.
           </p>
         )}
 

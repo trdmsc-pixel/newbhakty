@@ -83,7 +83,7 @@ const ConnectEmpty: React.FC<{ d: DriveAccts }> = ({ d }) => (
   <div className="rounded-2xl border border-dashed p-6 text-center max-w-md mx-auto my-8" style={{ borderColor: "var(--sos-border)" }}>
     <span className="w-11 h-11 rounded-2xl grid place-items-center mx-auto mb-3" style={{ background: "linear-gradient(135deg,#E7F5FF,#E6FCF5)", color: "#1C7ED6" }}><HardDrive className="w-5 h-5" /></span>
     <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connect your Google Drive</p>
-    <p className="text-[12.5px] mt-1 mb-3" style={{ color: "var(--sos-text-3)" }}>{d.configured ? "Browse, upload, copy links, share and send files to client deliverables. Add as many Google accounts as you like." : "Google sign-in isn't set up on the server yet (GOOGLE_DRIVE_CLIENT_ID / SECRET in Vercel)."}</p>
+    <p className="text-[12.5px] mt-1 mb-3" style={{ color: "var(--sos-text-3)" }}>{d.configured ? "Browse, upload, copy links, share and send files to client deliverables. Add as many Google accounts as you like." : "Google sign-in isn't set up on the server yet (GOOGLE_DRIVE_CLIENT_ID / SECRET in Hostinger)."}</p>
     <button type="button" disabled={!d.configured} onClick={() => d.connect()} className="h-9 px-4 rounded-full text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-primary-fill)" }}><Plus className="w-3.5 h-3.5" /> Connect Google Drive</button>
   </div>
 );

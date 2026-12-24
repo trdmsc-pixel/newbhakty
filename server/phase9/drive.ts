@@ -90,7 +90,7 @@ export function registerStudioDriveRoutes(app: Express) {
   };
 
   app.get("/api/studio-os/drive/auth-url", wrap(async (req, res) => {
-    if (!driveConfigured()) return res.status(400).json({ error: "Set GOOGLE_DRIVE_CLIENT_ID and GOOGLE_DRIVE_CLIENT_SECRET in Vercel first." });
+    if (!driveConfigured()) return res.status(400).json({ error: "Set GOOGLE_DRIVE_CLIENT_ID and GOOGLE_DRIVE_CLIENT_SECRET in Hostinger first." });
     const params = new URLSearchParams({
       client_id: clientId(), redirect_uri: redirectUri(req), response_type: "code",
       scope: DRIVE_SCOPES.join(" "), access_type: "offline", prompt: "consent select_account", include_granted_scopes: "false",

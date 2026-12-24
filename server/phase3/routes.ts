@@ -283,7 +283,7 @@ export function registerPhase3Routes(app: Express) {
   // ---- Gmail OAuth ----
   app.get("/api/studio-os/gmail/auth-url", async (req, res) => {
     if (!(await requireOwner(req, res))) return;
-    if (!googleConfigured()) return res.status(400).json({ error: "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel first." });
+    if (!googleConfigured()) return res.status(400).json({ error: "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Hostinger first." });
     const hint = typeof req.query.hint === "string" ? req.query.hint.slice(0, 200) : undefined;
     const label = typeof req.query.label === "string" ? req.query.label.slice(0, 60) : undefined;
     res.json({ url: buildAuthUrl(req, signState({ label }), hint) });
