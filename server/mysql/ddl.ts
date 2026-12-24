@@ -1,0 +1,141 @@
+/** Turns the Postgres table structure (schema.json) into the same tables for MySQL (MariaDB). */
+export type Column = { name: string; type: string; notNull?: boolean; default?: string; generated?: string; enum?: string[] };
+export type Constraint = { name: string; kind: "p" | "u" | "f" | "c"; columns: string[]; def?: string; refTable?: string; refColumns?: string[]; onDelete?: string };
+export type Index = { name: string; unique?: boolean; method: string; where?: string; keys: string[] };
+export type Table = { columns: Column[]; constraints: Constraint[]; indexes: Index[] };
+export type Schema = Record<string, Table>;
+
+/** Logins live in Supabase's own area today; here they are an ordinary table. */
+export const AUTH_USERS: Table = {
+  columns: [
+    { name: "id", type: "uuid", notNull: true }, { name: "email", type: "text" }, { name: "encrypted_password", type: "text" },
+    { name: "email_confirmed_at", type: "timestamp with time zone" }, { name: "last_sign_in_at", type: "timestamp with time zone" },
+    { name: "raw_app_meta_data", type: "jsonb" }, { name: "raw_user_meta_data", type: "jsonb" },
+    { name: "created_at", type: "timestamp with time zone", default: "now()" }, { name: "updated_at", type: "timestamp with time zone", default: "now()" },
+  ],
+  constraints: [{ name: "auth_users_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "auth_users_email_key", unique: true, method: "btree", where: "(email IS NOT NULL)", keys: ["lower(email)"] }],
+};
+
+const TEXT = "CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin"; // like Postgres: capitals and trailing spaces count
+export const q = (name: string) => "`" + name.replace(/`/g, "``") + "`";
+const str = (s: string) => "'" + s.replace(/\\/g, "\\\\").replace(/'/g, "''") + "'";
+const ON_DELETE: Record<string, string> = { a: "", r: " ON DELETE RESTRICT", c: " ON DELETE CASCADE", n: " ON DELETE SET NULL" };
+
+export const isArray = (type: string) => type.endsWith("[]");
+export const isJson = (type: string) => type === "jsonb" || type === "json";
+
+export function columnType(c: Column, keyed: boolean): string {
+  if (isArray(c.type) || isJson(c.type)) return "JSON";
+  if (c.enum) return `VARCHAR(64) ${TEXT}`;
+  const numeric = /^numeric\((\d+),(\d+)\)$/.exec(c.type);
+  if (numeric) return `DECIMAL(${numeric[1]},${numeric[2]})`;
+  switch (c.type) {
+    case "uuid": return "CHAR(36) CHARACTER SET ascii COLLATE ascii_bin";
+    case "text": return keyed ? `VARCHAR(255) ${TEXT}` : `LONGTEXT ${TEXT}`;
+    case "boolean": return "TINYINT(1)";
+    case "smallint": return "SMALLINT";
+    case "integer": return "INT";
+    case "bigint": return "BIGINT";
+    case "numeric": return "DECIMAL(38,12)";
+    case "date": return "DATE";
+    case "time without time zone": return "TIME(6)";
+    case "timestamp with time zone": case "timestamp without time zone": return "DATETIME(6)"; // always UTC
+  }
+  throw new Error(`No MySQL type for ${c.name} ${c.type}`);
+}
+
+/** Defaults that depend on who is asking (auth.uid()) are filled in by the server layer. */
+export const serverSideDefault = (c: Column) => c.default === "auth.uid()";
+export function columnDefault(c: Column): string {
+  const d = c.default;
+  if (d == null || serverSideDefault(c)) return "";
+  if (/^(now\(\)|clock_timestamp\(\)|timezone\('utc'::text, now\(\)\))$/.test(d)) return " DEFAULT CURRENT_TIMESTAMP(6)";
+  if (d === "CURRENT_DATE") return " DEFAULT (CURRENT_DATE)";
+  if (d === "gen_random_uuid()") return " DEFAULT (UUID())";
+  if (d === "true" || d === "false") return ` DEFAULT ${d === "true" ? 1 : 0}`;
+  if (/^\(?-?\d+(\.\d+)?\)?(::numeric)?$/.test(d)) return ` DEFAULT ${d.replace(/[()]|::numeric/g, "")}`;
+  const lit = /^'((?:[^']|'')*)'::([\w ]+?)(\[\])?$/.exec(d);
+  if (!lit) throw new Error(`No MySQL default for ${c.name}: ${d}`);
+  const value = lit[1].replace(/''/g, "'");
+  if (lit[3]) {
+    const items = value.slice(1, -1) ? value.slice(1, -1).split(",") : [];
+    return ` DEFAULT ${str(JSON.stringify(/int$/.test(lit[2]) ? items.map(Number) : items))}`;
+  }
+  return ` DEFAULT ${str(value)}`;
+}
+
+/** The few expression forms used in checks, generated columns and index conditions. */
+export function expression(pg: string, columns: Column[] = []): string {
+  let s = pg
+    .replace(/'((?:[^']|'')*)'::[a-z_]+( without time zone)?(\[\])?/g, (_m, v) => `'${v.replace(/\\/g, "\\\\")}'`)
+    .replace(/\((\d+)\)::numeric/g, "$1").replace(/\)::(text|numeric)\b/g, ")").replace(/::(text|numeric)\b/g, "")
+    .replace(/= ANY \(ARRAY\[([^\]]*)\]\)/g, "IN ($1)").replace(/<> ALL \(ARRAY\[([^\]]*)\]\)/g, "NOT IN ($1)")
+    .replace(/TRIM\(BOTH FROM (\w+)\)/g, "TRIM($1)").replace(/\bbtrim\(/g, "TRIM(").replace(/\b(char_)?length\(/g, "CHAR_LENGTH(")
+    .replace(/regexp_replace\((\w+), ('[^']*'), '', 'g'\)/g, "REGEXP_REPLACE($1, $2, '')")
+    .replace(/ !~ /g, " NOT REGEXP ").replace(/ ~ /g, " REGEXP ")
+    .replace(/jsonb_typeof\(\((\w+) -> '(\w+)'\)\) = '(\w+)'/g, (_m, c, k, t) => `JSON_TYPE(JSON_EXTRACT(${c}, '$.${k}')) = '${t.toUpperCase()}'`)
+    .replace(/jsonb_typeof\((\w+)\) = '(\w+)'/g, (_m, c, t) => `JSON_TYPE(${c}) = '${t.toUpperCase()}'`)
+    .replace(/jsonb_array_length\((\w+)\)/g, "JSON_LENGTH($1)")
+    .replace(/\((\w+) ->> '(\w+)'\)/g, "JSON_UNQUOTE(JSON_EXTRACT($1, '$.$2')) COLLATE utf8mb4_nopad_bin");
+  for (const c of columns) s = s.replace(new RegExp(`(?<![\\w'\`.$"])"?${c.name}"?(?![\\w'(])`, "g"), (m, at: number, all: string) => (all.slice(0, at).split("'").length % 2 ? q(c.name) : m));
+  if (/::|\bANY\b|->|~/.test(s)) throw new Error(`No MySQL form for: ${pg}\n got: ${s}`);
+  return s;
+}
+
+const short = (name: string) => (name.length <= 60 ? name : name.slice(0, 60));
+
+export function createTable(name: string, t: Table, schema: Schema): string {
+  // Text that is a primary key or a foreign key target must have a fixed limit in MySQL.
+  const keyed = new Set<string>();
+  for (const k of t.constraints) if (k.kind === "p" || k.kind === "f") k.columns.forEach((c) => keyed.add(c));
+  for (const other of Object.values(schema)) for (const k of other.constraints) if (k.kind === "f" && k.refTable === name) k.refColumns!.forEach((c) => keyed.add(c));
+  const byName = new Map(t.columns.map((c) => [c.name, c]));
+  const long = (c: string) => { const col = byName.get(c); return col?.type === "text" && !keyed.has(c); };
+  const lines = t.columns.map((c) => {
+    const type = columnType(c, keyed.has(c.name));
+    if (c.generated) return `  ${q(c.name)} ${type} GENERATED ALWAYS AS (${expression(c.generated, t.columns)}) STORED`;
+    return `  ${q(c.name)} ${type}${c.notNull ? " NOT NULL" : " NULL"}${columnDefault(c)}`;
+  });
+  const unique = (id: string, keys: string[], where?: string) => {
+    // Long text gets a hidden fingerprint column. "Unique only when …" gets a hidden column that is empty when the rule does not apply.
+    const hidden = (suffix: string, type: string, sql: string) => {
+      const col = short(`_${suffix}_${id}`);
+      lines.push(`  ${q(col)} ${type} GENERATED ALWAYS AS (${sql}) STORED INVISIBLE`);
+      return q(col);
+    };
+    const cols = keys.map((k, n) => {
+      const plain = k.replace(/"/g, "");
+      if (byName.has(plain) && !long(plain)) return q(plain);
+      return hidden(`u${n}`, "CHAR(64) CHARACTER SET ascii COLLATE ascii_bin", `SHA2(${byName.has(plain) ? q(plain) : expression(k, t.columns)}, 256)`);
+    });
+    if (where) cols.push(hidden("w", "TINYINT(1)", `CASE WHEN ${expression(where, t.columns)} THEN 1 END`));
+    lines.push(`  UNIQUE KEY ${q(short(id))} (${cols.join(", ")})`);
+  };
+  let checks = 0;
+  for (const k of t.constraints) {
+    const cols = k.columns.map(q).join(", ");
+    if (k.kind === "p") lines.push(`  PRIMARY KEY (${cols})`);
+    if (k.kind === "u") { if (k.columns.some(long)) unique(k.name, k.columns); else lines.push(`  UNIQUE KEY ${q(short(k.name))} (${cols})`); }
+    if (k.kind === "c") lines.push(`  CONSTRAINT ${q(short(`c${++checks}_${name}`))} CHECK (${expression(k.def!.replace(/^CHECK /, ""), t.columns)})`);
+  }
+  for (const c of t.columns) if (c.enum) lines.push(`  CONSTRAINT ${q(short(`e_${name}_${c.name}`))} CHECK (${q(c.name)} IN (${c.enum.map(str).join(", ")}))`);
+  for (const c of t.columns) if (isArray(c.type)) lines.push(`  CONSTRAINT ${q(short(`a_${name}_${c.name}`))} CHECK (JSON_TYPE(${q(c.name)}) = 'ARRAY')`);
+  for (const i of t.indexes) {
+    if (i.unique) { unique(i.name, i.keys, i.where); continue; }
+    if (i.method !== "btree") continue; // only speeds up searching inside lists; not a rule
+    const keys = i.keys.map((k) => { const m = /^"?(\w+)"?( DESC)?( NULLS (FIRST|LAST))?$/.exec(k); return m && byName.has(m[1]) ? q(m[1]) + (long(m[1]) ? "(120)" : "") : null; });
+    if (keys.every(Boolean)) lines.push(`  KEY ${q(short(i.name))} (${keys.join(", ")})`);
+  }
+  return `CREATE TABLE ${q(name)} (\n${lines.join(",\n")}\n) ENGINE=InnoDB DEFAULT ${TEXT} ROW_FORMAT=DYNAMIC`;
+}
+
+export function foreignKeys(name: string, t: Table): string[] {
+  return t.constraints.filter((k) => k.kind === "f").map((k) =>
+    `ALTER TABLE ${q(name)} ADD CONSTRAINT ${q(short(k.name))} FOREIGN KEY (${k.columns.map(q).join(", ")}) REFERENCES ${q(k.refTable!)} (${k.refColumns!.map(q).join(", ")})${ON_DELETE[k.onDelete || "a"]}`);
+}
+
+export function createAll(schema: Schema): string[] {
+  const all: Schema = { auth_users: AUTH_USERS, ...schema };
+  return [...Object.entries(all).map(([n, t]) => createTable(n, t, all)), ...Object.entries(all).flatMap(([n, t]) => foreignKeys(n, t))];
+}
