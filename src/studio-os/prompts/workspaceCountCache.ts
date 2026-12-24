@@ -20,11 +20,12 @@ export function readWorkspacePromptCache<T>(uid: string | null, now = Date.now()
   } catch { return null; }
 }
 
-export function writeWorkspacePromptCache<T>(uid: string, rows: T[], now = Date.now()) {
+/** `saved` is what goes to disk: rows as the server has them, without edits still being saved. */
+export function writeWorkspacePromptCache<T>(uid: string, rows: T[], now = Date.now(), saved: T[] = rows) {
   const value = { at: now, rows };
   memory.set(uid, value);
   try {
-    const serialized = JSON.stringify(value);
+    const serialized = JSON.stringify({ at: now, rows: saved });
     if (serialized.length <= MAX_BYTES) localStorage.setItem(PREFIX + uid, serialized);
     else localStorage.removeItem(PREFIX + uid);
   } catch { /* Offline/private browsing still has the in-memory snapshot. */ }

@@ -92,6 +92,13 @@ export const InboxProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const available = supabaseSyncStatus === "synced" && Boolean(supabase);
   const inflight = useRef(false);
 
+  const seen = useRef("");
+  /** One tiny request: has anything in the inbox changed since the last look? */
+  const mark = useCallback(async () => {
+    const { data, count, error } = await supabase!.from("studio_inbox_items").select("updated_at", { count: "exact" }).is("archived_at", null).order("updated_at", { ascending: false }).limit(1);
+    const { count: pending } = await supabase!.from("studio_inbox_items").select("id", { count: "exact", head: true }).is("archived_at", null).eq("status", "pending");
+    return error ? "" : `${count}|${pending}|${data?.[0]?.updated_at || ""}`;
+  }, []);
   const refresh = useCallback(async () => {
     if (!available || !supabase || inflight.current) return;
     inflight.current = true;
@@ -115,14 +122,20 @@ export const InboxProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     refresh();
     if (!available) return;
-    const t = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
-    const onFocus = () => refresh();
+    let checking = false;
+    const check = async () => {
+      if (checking || document.visibilityState !== "visible") return;
+      checking = true;
+      try { const now = await mark(); if (!now || now !== seen.current) { await refresh(); seen.current = now; } } finally { checking = false; }
+    };
+    const t = setInterval(() => void check(), 60_000);
+    const onFocus = () => void check();
     window.addEventListener("focus", onFocus);
     return () => {
       clearInterval(t);
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh, available]);
+  }, [refresh, available, mark]);
 
   const withBusy = useCallback(async (id: string, fn: () => Promise<void>) => {
     setBusyIds((prev) => new Set(prev).add(id));

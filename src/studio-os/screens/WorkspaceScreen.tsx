@@ -55,6 +55,7 @@ import { WorkspaceFilters } from "../components/WorkspaceFilters";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { useTheme } from "../aura";
 import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
+import { copyMark, noteLive, serverCopy, serverMark, setServerCopy, syncPrompts } from "../prompts/promptSync";
 import { peekWorkspacePromptCache, readWorkspacePromptCache, writeWorkspacePromptCache, readWorkspaceInParallel, workspaceCountRollups, readWorkspaceCountRollups, writeWorkspaceCountRollups, type WorkspaceCountRollup, type WorkspaceCountSlice } from "../prompts/workspaceCountCache";
 import { isVideoUrl } from "../components/MediaLibrary";
 
@@ -313,9 +314,16 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       const { data, error } = await query.order("position").order("created_at");
       return !error && data ? data as PromptRow[] : null;
     };
+    const live = () => db.from("studio_prompts");
+    if (!serverCopy(uid) && timingMode !== "cold") { const disk = readWorkspacePromptCache<PromptRow>(uid); if (disk) setServerCopy(uid, disk); }
     const ok = await readWorkspaceInParallel(
-      () => rows(),
-      selectedId && cached == null ? () => rows(selectedId) : undefined,
+      // Only prompts that changed are downloaded again; the whole list is over 2 MB.
+      () => syncPrompts<PromptRow>(uid, {
+        all: () => rows(),
+        marks: async () => { const { data, error } = await live().select("id,updated_at").is("archived_at", null).order("position").order("created_at"); return error ? null : data; },
+        some: async (ids) => { const { data, error } = await live().select("*").in("id", ids).is("archived_at", null); return error ? null : data as PromptRow[]; },
+      }),
+      selectedId && cached == null && !serverCopy(uid) ? () => rows(selectedId) : undefined,
       (all) => {
         if (!active()) return;
         serverRowsReady.current = true;
@@ -335,7 +343,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     );
     if (active()) setLoading(false);
     return ok;
-  }, [uid, cached]);
+  }, [uid, cached, timingMode]);
   const firstProject = React.useRef(projectId || projects.find((p) => p.status === "active")?.id);
   useEffect(() => { void load(cached != null || countCache != null, firstProject.current); }, [load, cached, countCache]);
   useEffect(() => {
@@ -360,7 +368,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   useEffect(() => {
     if (!uid || !fresh) return;
     // Keep disk writes off the first paint; update the cache for optimistic/realtime edits too.
-    const timer = window.setTimeout(() => writeWorkspacePromptCache(uid, prompts), 0);
+    const timer = window.setTimeout(() => writeWorkspacePromptCache(uid, prompts, Date.now(), [...(serverCopy<PromptRow>(uid)?.values() || prompts)]), 0);
     return () => window.clearTimeout(timer);
   }, [uid, fresh, prompts]);
   // ChatGPT / Claude / Gemini push prompts from outside — keep the panel live in real time:
@@ -374,6 +382,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       const gone = m.eventType === "DELETE" || (row && (row as any).archived_at);
       const id = (m.old as any)?.id || row?.id;
       if (!id) return bump();
+      noteLive(uid, id, gone ? null : row || null, Boolean(row?.prompt));
       setPrompts((list) => {
         if (gone) return list.filter((x) => x.id !== id);
         if (!row?.prompt && m.eventType !== "INSERT") { bump(); return list; } // partial payload: fetch it
@@ -393,8 +402,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       busy = true;
       try {
         const { data, count } = await supabase.from("studio_prompts").select("updated_at", { count: "exact" }).is("archived_at", null).order("updated_at", { ascending: false }).limit(1);
-        const now = `${count}|${(data as any)?.[0]?.updated_at || ""}`;
-        if (mark && now !== mark) await load(true); else if (Date.now() - shown > 15000) { shown = Date.now(); setSyncedAt(shown); } // checked, nothing new
+        const now = serverMark(count, (data as any)?.[0]?.updated_at);
+        if (mark && now !== mark && now !== copyMark(uid)) await load(true); else if (Date.now() - shown > 15000) { shown = Date.now(); setSyncedAt(shown); } // checked, nothing new
         mark = now;
       } finally { busy = false; }
     };

@@ -152,6 +152,8 @@ async function accessTokenFor(serverId: string): Promise<Auth | null> {
   const k = unseal(c?.api_key_sealed);
   return srv && k ? { token: k, url: srv.url, header: c?.api_key_header || "authorization" } : null;
 }
+/** Never "*": the saved tool list in this row is hundreds of KB and is not needed here. */
+const CONN = "server_id,access_token_sealed,refresh_token_sealed,expires_at,token_endpoint,client_id,client_secret_sealed,resource";
 const authHeader = (a: Auth): Record<string, string> =>
   !a.header || /^authorization$/i.test(a.header) ? { authorization: /^(bearer|basic|token) /i.test(a.token) ? a.token : `Bearer ${a.token}` } : { [a.header.toLowerCase()]: a.token };
 
@@ -160,7 +162,7 @@ async function oauthTokenFor(serverId: string): Promise<{ token: string; url: st
   if (!sb) return null;
   const [{ data: srv }, { data: c }] = await Promise.all([
     sb.from("studio_mcp_servers").select("url").eq("id", serverId).eq("purpose", "generate").maybeSingle(),
-    sb.from("studio_mcp_connections").select("*").eq("server_id", serverId).maybeSingle(),
+    sb.from("studio_mcp_connections").select(CONN).eq("server_id", serverId).maybeSingle(),
   ]);
   if (!srv || !c?.access_token_sealed) return null;
   const fresh = !c.expires_at || new Date(c.expires_at).getTime() - Date.now() > 60_000;
@@ -304,7 +306,7 @@ export function registerMcpAuthRoutes(app: Express) {
     const { data: server } = await sb.from("studio_mcp_servers").select("id").eq("id", st.server_id).eq("purpose", "generate").maybeSingle();
     if (!server) return res.status(404).send(closePage({ ok: false, error: "MCP not found." }));
     if (req.query.error) return res.send(closePage({ ok: false, server_id: st.server_id, error: String(req.query.error_description || req.query.error) }));
-    const { data: c } = await sb.from("studio_mcp_connections").select("*").eq("server_id", st.server_id).maybeSingle();
+    const { data: c } = await sb.from("studio_mcp_connections").select(CONN).eq("server_id", st.server_id).maybeSingle();
     try {
       if (!c) throw new Error("Connection missing.");
       const t = await tokenRequest(c.token_endpoint, {
