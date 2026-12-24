@@ -128,6 +128,27 @@ async function digest() {
   for (const [name, who] of people) { out[name] = {}; for (const t of [...Object.keys(schema), ...Object.keys(views)]) out[name][t] = await g.rest.seen(who, t); }
   return out;
 }
+const stable = (v: any): any => (Array.isArray(v) ? v.map(stable) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v);
+/** Asks both databases the same questions, the way the app does, and compares every value of every answer. Reads only; returns counts and times, never contents. */
+async function compareNow() {
+  const base = getSupabaseUrl(), key = getEnv("SUPABASE_SERVICE_ROLE_KEY"), headers = { apikey: key, authorization: `Bearer ${key}`, prefer: "count=exact" }, g = gateway();
+  const cols = (n: string): string[] => (schema[n]?.columns ?? views[n]).map((c: any) => c.name), out = { questions: 0, rows: 0, different: [] as string[], ms: { supabase: 0, own: 0 } };
+  const read = async (f: typeof fetch, side: "supabase" | "own", path: string) => { const t = Date.now(), r = await f(`${base}/rest/v1/${path}`, { headers }), j = await r.json(); out.ms[side] += Date.now() - t; return { s: r.status, n: r.headers.get("content-range")?.split("/")[1], j }; };
+  for (const name of [...Object.keys(schema), ...Object.keys(views)]) {
+    const c = cols(name), id = ["id", "key"].filter((x) => c.includes(x)), order = (id.length ? id : c.filter((x) => /_id$|slug|email|token/.test(x))).map((x) => `${x}.asc`).join(",");
+    const asks = [`${name}?select=*&limit=1000${order ? `&order=${order}` : ""}`];
+    if (id.length) for (const x of ["created_at", "updated_at", "status", "title", "name", "category"]) if (c.includes(x)) asks.push(`${name}?select=${id[0]},${x}&order=${x}.desc,${id[0]}.asc&limit=200`);
+    for (const p of asks) {
+      const [a, b] = await Promise.all([read(direct, "supabase", p), read(g.fetch as typeof fetch, "own", p)]); out.questions++;
+      if (Array.isArray(a.j)) out.rows += a.j.length;
+      if (a.s !== b.s || a.n !== b.n || JSON.stringify(stable(a.j)) !== JSON.stringify(stable(b.j))) {
+        const row = Array.isArray(a.j) && Array.isArray(b.j) ? a.j.findIndex((r: any, i: number) => JSON.stringify(stable(r)) !== JSON.stringify(stable(b.j[i]))) : -1, fields = row >= 0 && b.j[row] ? Object.keys(a.j[row]).filter((k) => JSON.stringify(stable(a.j[row][k])) !== JSON.stringify(stable(b.j[row][k]))).slice(0, 4) : [];
+        out.different.push(`${p.split("&limit")[0]}: ${a.s}/${b.s}, ${a.n}/${b.n} rows, first at ${row} ${fields}`);
+      }
+    }
+  }
+  return out;
+}
 export function registerDatabaseRoutes(app: Express) {
   app.get("/api/database", (_req: Request, res: Response) => { res.setHeader("Cache-Control", "no-store"); res.json({ own: ownDatabase() }); });
   app.post("/api/cron/database", async (req: Request, res: Response) => {
@@ -137,10 +158,10 @@ export function registerDatabaseRoutes(app: Express) {
       const facts = getEnv("DATABASE_URL") ? await Promise.resolve().then(() => getPool()).then((p) => p.query<any[]>("SELECT VERSION() v, DATABASE() d, @@max_allowed_packet p, @@max_user_connections c, @@collation_database k")).then((r) => r[0][0], (e) => ({ error: e?.code || e?.message })) : { error: "DATABASE_URL is not set" };
       return res.json({ own: ownDatabase(), facts, job });
     }
-    if (ownDatabase() || !["copy", "digest"].includes(step)) return res.status(409).json({ error: "Not possible now." }); // a copy must never replace the database in use
+    if (ownDatabase() || !["copy", "digest", "compare"].includes(step)) return res.status(409).json({ error: "Not possible now." }); // a copy must never replace the database in use
     if (job?.state === "running") return res.status(409).json({ error: "Already running." });
     const mine: NonNullable<typeof job> = (job = { step, at: new Date().toISOString(), state: "running" });
-    const work = (step === "copy" ? copyNow() : digest()).then((answer) => { mine.answer = answer; mine.state = "done"; }, (e) => { mine.answer = String(e?.message || e).slice(0, 300); mine.state = "failed"; console.error("[database]", step, mine.answer); });
+    const work: Promise<unknown> = (step === "copy" ? copyNow() : step === "compare" ? compareNow() : digest()).then((answer) => { mine.answer = answer; mine.state = "done"; }, (e) => { mine.answer = String(e?.message || e).slice(0, 300); mine.state = "failed"; console.error("[database]", step, mine.answer); });
     await Promise.race([work, new Promise((ok) => setTimeout(ok, 50_000))]);
     res.json(job);
   });

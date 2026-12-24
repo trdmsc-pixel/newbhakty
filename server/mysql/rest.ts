@@ -242,6 +242,8 @@ export class Rest {
       const m = /^([^.]+)(?:\.(asc|desc))?(?:\.(nullsfirst|nullslast))?$/.exec(o.trim()); if (!m) throw bad(`order (${spec})`);
       const c = this.column(s, parsePath(m[1]).column), col = `${a}.${q(c.name)}`, desc = m[2] === "desc";
       const nullsFirst = m[3] ? m[3] === "nullsfirst" : desc, dir = desc ? " DESC" : "";
+      // A fixed list of choices sorts in the list's own order, not by letter.
+      if (c.enum) return `${col} IS NULL${nullsFirst ? " DESC" : ""}, FIELD(${col}, ${c.enum.map((e) => `'${e}'`).join(", ")})${dir}`;
       return `${col} IS NULL${nullsFirst ? " DESC" : ""}, ${c.type === "text" ? `WEIGHT_STRING(LEFT(${col}, 120) COLLATE ${this.words})${dir}, ${col} COLLATE ${this.words}${dir}, ` : ""}${col}${dir}`;
     }).join(", ");
   }
