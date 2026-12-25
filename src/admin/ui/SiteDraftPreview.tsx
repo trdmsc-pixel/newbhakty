@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, FlaskConical } from "lucide-react";
+import { Eye, FlaskConical, Monitor, Smartphone } from "lucide-react";
+import { Tabs } from "./Tabs";
+import { SafeArea } from "./SafeArea";
 import type { BrandLogo, NavigationMenuItem } from "../../context/SiteDataContext";
 import { readHome, type Home } from "../../home/useHome";
 import { About, Background, Faq, Footer, Header, Hero, Lanes, Numbers, Process, Proof, Services, Ticker, Triptych, type HeroCopy } from "../../home/parts/Sections";
@@ -9,10 +11,10 @@ import siteCss from "../../home/home.css?raw";
 import "./siteDraftPreview.css";
 
 type Target = "page" | "hero" | "menu" | "faq" | "form" | "brands";
-type Props = { settings: Record<string, string>; target: Target; section?: string; navigation?: NavigationMenuItem[]; brandLogos?: BrandLogo[]; initialOpen?: boolean; title?: string };
+type Props = { settings: Record<string, string>; target: Target; section?: string; navigation?: NavigationMenuItem[]; brandLogos?: BrandLogo[]; initialOpen?: boolean; title?: string; /** Clicking a part of the page opens its setting. */ onPick?: (el: Element) => void };
 const noop = () => {};
 const FRAME_DOC = `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><title>Draft preview</title><body></body></html>`;
-const previewCss = "html,body{margin:0;min-height:100%;overflow-x:hidden} .hp{min-height:100vh}.hp .hp-header.is-hidden{transform:none}.hp .hp-reveal{opacity:1;transform:none} .hp .hp-wrap{box-sizing:border-box}.hp-admin-test{margin:0 auto;padding:26px 18px 40px;max-width:740px}.hp-admin-test h2{margin-bottom:18px}.hp-admin-test p{margin-bottom:18px}";
+const previewCss = ".hp[data-pick] :is(h1,h2,h3,p,li,a,button,span,img,video,.hp-frame__media,.hp-card__media):hover{outline:2px solid #8ab4ff;outline-offset:3px;border-radius:4px;cursor:pointer}html,body{margin:0;min-height:100%;overflow-x:hidden} .hp{min-height:100vh}.hp .hp-header.is-hidden{transform:none}.hp .hp-reveal{opacity:1;transform:none} .hp .hp-wrap{box-sizing:border-box}.hp-admin-test{margin:0 auto;padding:26px 18px 40px;max-width:740px}.hp-admin-test h2{margin-bottom:18px}.hp-admin-test p{margin-bottom:18px}";
 
 function theme(h: Home): React.CSSProperties {
   const stop = h.s("hp_spectrum").split(",").map((s) => s.trim()).filter(Boolean);
@@ -31,27 +33,31 @@ function theme(h: Home): React.CSSProperties {
   } as React.CSSProperties;
 }
 
-export const SiteDraftPreview: React.FC<Props> = ({ settings, navigation = [], brandLogos = [], target, section = "hero", initialOpen = false, title = "Preview draft" }) => {
+export const SiteDraftPreview: React.FC<Props> = ({ settings, navigation = [], brandLogos = [], target, section = "hero", initialOpen = false, title = "Preview draft", onPick }) => {
   const [open, setOpen] = useState(initialOpen);
   const [phone, setPhone] = useState(false);
   const [doc, setDoc] = useState<HTMLDocument | null>(null);
   const [scale, setScale] = useState(1);
+  const [room, setRoom] = useState(0);
   const [testRun, setTestRun] = useState(0);
   const [success, setSuccess] = useState(false);
   const stage = useRef<HTMLDivElement | null>(null);
   const h = useMemo(() => readHome(settings), [settings]);
   const width = phone ? 390 : 1080;
-  const height = target === "menu" ? (phone ? 600 : 132) : target === "form" ? 740 : target === "brands" ? 250 : 620;
+  const base = target === "menu" ? (phone ? 600 : 132) : target === "form" ? 740 : target === "brands" ? 250 : 620;
+  // On a wide screen the preview uses all the height there is.
+  const height = target === "page" && room > 200 ? Math.max(base * .7, Math.min(phone ? 844 : 880, Math.round(room / scale))) : base;
   const previewId = React.useId();
 
   useEffect(() => {
     if (!open || !stage.current) return;
     const node = stage.current;
-    const fit = () => setScale(Math.min(1, node.clientWidth / width));
+    const fit = () => { setScale(Math.min(1, node.clientWidth / width)); setRoom(window.innerWidth >= 1160 ? window.innerHeight - node.getBoundingClientRect().top - 24 : 0); };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(node);
-    return () => observer.disconnect();
+    window.addEventListener("resize", fit);
+    return () => { observer.disconnect(); window.removeEventListener("resize", fit); };
   }, [open, width]);
 
   const variant = h.s("hp_hero_ab") === "b";
@@ -63,11 +69,10 @@ export const SiteDraftPreview: React.FC<Props> = ({ settings, navigation = [], b
     webm: phone && (h.s("hp_hero_video_mobile_mp4") || h.s("hp_hero_video_mobile_webm")) ? h.s("hp_hero_video_mobile_webm") : h.s("hp_hero_video_webm"),
     poster: phone ? h.s("hp_hero_poster_mobile") || h.s("hp_hero_poster") : h.s("hp_hero_poster"),
   };
-  const displayHome = { ...h, s: (key: string) => /_video(?:_|$)/.test(key) ? "" : h.s(key) };
   const views: Record<string, React.ReactNode> = {
-    about: <About h={h} />, footer: <Footer h={h} go={noop} />, lanes: <Lanes h={displayHome} onFilter={noop} />,
+    about: <About h={h} />, footer: <Footer h={h} go={noop} />, lanes: <Lanes h={h} onFilter={noop} />,
     numbers: <Numbers h={h} />, process: <Process h={h} go={noop} />, proof: <Proof h={h} logos={brandLogos} />,
-    services: <Services h={h} />, ticker: <Ticker h={h} />, triptych: <Triptych h={displayHome} />,
+    services: <Services h={h} />, ticker: <Ticker h={h} />, triptych: <Triptych h={h} />,
     header: <Header h={h} nav={navigation} go={noop} />,
   };
   const currentPreview = views[section] || <>
@@ -85,25 +90,23 @@ export const SiteDraftPreview: React.FC<Props> = ({ settings, navigation = [], b
         <button type="button" aria-expanded={open} aria-controls={previewId} className="admin-draft-preview-toggle" onClick={toggle}>
           {target === "form" ? <FlaskConical size={16} aria-hidden /> : <Eye size={16} aria-hidden />} {title}
         </button>
-        {open && <div className="admin-draft-preview-sizes" role="group" aria-label="Preview size">
-          <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>Desktop</button>
-          <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
-        </div>}
+        {open && <Tabs label="Preview size" value={phone ? "phone" : "desktop"} onChange={(v) => setPhone(v === "phone")} options={[{ id: "desktop", label: "Desktop", icon: <Monitor size={14} aria-hidden /> }, { id: "phone", label: "Phone", icon: <Smartphone size={14} aria-hidden /> }]} />}
       </div>
       {open && <div id={previewId}>
-        <p className="admin-draft-preview-note">{target === "form" ? "Test the actual form, including required fields and the success screen, without creating a lead, sending email, or recording analytics." : "Renders the draft with the website components. Links are disabled and video sections use posters instead of autoplay."}</p>
+        <p className="admin-draft-preview-note">{target === "form" ? "Test the actual form, including required fields and the success screen, without creating a lead, sending email, or recording analytics." : onPick ? "This is your draft. Click any text, picture or video to edit it." : "This is your draft, as the website will show it."}</p>
         {target === "form" && <p className="admin-draft-preview-note">
           {success && <span role="status">Validation passed. No lead was sent. </span>}
           <button type="button" onClick={() => { setTestRun((v) => v + 1); setSuccess(false); }}>Reset test form</button>
         </p>}
-        <div className="admin-draft-preview-stage" style={mobile} ref={stage}>
+        <div className="admin-draft-preview-stage" data-phone={phone || undefined} style={mobile} ref={stage}>
           <iframe title={`${title} · ${phone ? "phone" : "desktop"}`} sandbox={target === "form" ? "allow-same-origin allow-forms" : "allow-same-origin"} srcDoc={FRAME_DOC}
             style={{ width, height, transform: `scale(${scale})` }}
             onLoad={(event) => setDoc(event.currentTarget.contentDocument)} />
           {doc?.body && createPortal(<>
             <style>{siteCss + previewCss}</style>
             <div className="hp" style={theme(h)} data-motion="off" data-accent={h.s("hp_accent_mode")}
-              onClickCapture={(event) => { if ((event.target as Element).closest?.("a")) event.preventDefault(); }}>
+              data-pick={onPick ? "" : undefined}
+              onClickCapture={(event) => { const el = event.target as Element; if (el.closest?.("a")) event.preventDefault(); if (onPick) { event.preventDefault(); event.stopPropagation(); onPick(el); } }}>
               {target === "page" && <><Background h={h} />{currentPreview}</>}
               {target === "menu" && <Header h={h} nav={navigation} go={noop} />}
               {target === "hero" && <Hero h={h} copy={copy} go={noop} onReel={noop} heroEndRef={null} />}

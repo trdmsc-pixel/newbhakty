@@ -107,6 +107,8 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poste
   const [playing, setPlaying] = useState(false);
   const allowed = !prefersReducedMotion() && !isConstrained();
   const srcs = sources.filter(Boolean);
+  // With no image to stand in, visitors who asked for less motion still get the still first frame.
+  const load = near && (allowed || !poster);
 
   useEffect(() => {
     const el = ref.current;
@@ -146,7 +148,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poste
         muted
         loop
         playsInline
-        preload={near && allowed ? "metadata" : "none"}
+        preload={load ? "metadata" : "none"}
         poster={poster || undefined}
         aria-label={label}
         {...noSave}
@@ -156,7 +158,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poste
         }}
         style={!poster ? { opacity: 1 } : undefined}
       >
-        {near && allowed && srcs.map((s) => <source key={s} src={poster ? s : firstFrame(s)} type={videoType(s)} />)}
+        {load && srcs.map((s) => <source key={s} src={poster ? s : firstFrame(s)} type={videoType(s)} />)}
       </video>
     </>
   );

@@ -85,6 +85,10 @@ export const drivePoster = (url: string) => {
   return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1920` : "";
 };
 
+/** One place, one thing: the video or the image, never one before the other. */
+export const oneMedia = (mode: string | undefined, video = "", image = ""): { video: string; image: string } =>
+  (mode || (video ? "video" : "image")) === "image" ? { video: "", image } : { video, image: "" };
+
 export function mediaUrl(url: string): string {
   if (!url) return url;
   // Drive links play as a plain video file (no Drive player, no download button).

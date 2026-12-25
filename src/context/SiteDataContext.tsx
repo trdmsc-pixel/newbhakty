@@ -455,8 +455,9 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     loadData();
   }, []);
 
+  // Quiet: what is on screen stays there while fresh data loads.
   const refreshAllData = async () => {
-    await loadData();
+    await loadData(true);
   };
 
   // 1. UPDATE SINGLE SITE SETTING

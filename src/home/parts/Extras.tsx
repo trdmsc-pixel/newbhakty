@@ -1,13 +1,14 @@
 import React, { useState } from "react";
 import type { VideoBlock } from "../../types";
 import type { Home } from "../useHome";
-import { mediaUrl } from "../useHome";
+import { mediaUrl, oneMedia } from "../useHome";
 import { track } from "../tracking";
 import { AutoVideo, IconArrow, IconPlay, Reveal } from "./Media";
 import { Player, StageClose, WorkSection, backdropClose, trapTab, useLightbox } from "./Work";
 
 /** One admin-defined extra section (Homepage → Gallery & sections → Extra sections). */
 export interface Extra extends Record<string, string> {
+  media?: string;
   type: string; // video | reel | gallery
   after: string;
   eyebrow: string;
@@ -60,6 +61,11 @@ export const ExtraSection: React.FC<{ h: Home; x: Extra; i: number; works: Video
     );
   }
 
+  // A video place shows the video or the image, whichever was picked.
+  if (x.type === "video") {
+    const m = oneMedia(x.media, x.video, x.poster);
+    x = { ...x, video: m.video, poster: m.image };
+  }
   if (!x.video && !x.poster) return null;
   const play = () => {
     setOpen(true);

@@ -12,7 +12,7 @@
 .admin-editor-section-desktop button,.admin-editor-result{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;width:100%;min-height:36px;padding:6px 8px;font-size:13px;border-radius:6px;color:var(--a-text-2)}
 .admin-editor-section-desktop button svg,.admin-editor-result svg{flex:none}
 .admin-editor-section-desktop button[aria-current=true],.admin-editor-section-desktop button:hover,.admin-editor-result:hover{background:var(--a-surface-2);color:var(--a-text)}
-.admin-editor-section-desktop button[aria-current=true]{font-weight:650;box-shadow:inset 3px 0 var(--a-accent)}
+.admin-editor-section-desktop button[aria-current=true]{font-weight:650}
 .admin-editor-embedded{display:flex;align-items:center;text-align:left;gap:8px;min-height:36px;font-weight:650;color:var(--a-text);width:100%}
 .admin-editor-result{justify-content:flex-start}
 .admin-editor-result span:first-child{margin-right:auto}

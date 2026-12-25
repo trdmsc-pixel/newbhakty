@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Ellipsis, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, Eye, EyeOff, Plus } from "lucide-react";
 import { PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { TextInput } from "../ui/TextInput";
+import { LinkField } from "../ui/LinkField";
+import { DragList } from "../ui/smart";
 import { Toggle } from "../ui/Toggle";
 import { SiteDraftPreview } from "../ui/SiteDraftPreview";
 import type { NavigationMenuItem } from "../../context/SiteDataContext";
@@ -80,10 +82,12 @@ export const NavigationTab: React.FC<NavigationTabProps> = ({
         <section className="admin-collection-box" aria-label="Menu links">
           <p className="admin-collection-meta pb-2">{visible} visible · {items.length} links</p>
           <nav aria-label="Choose menu link" className="admin-collection-list">
-            {items.map((item, i) => <button type="button" key={item.id} className="admin-collection-row" aria-current={selected?.id === item.id ? "true" : undefined} onClick={() => { setId(item.id); setNewItem(false); }}>
-              <span className="admin-collection-status">{i + 1}</span><span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.is_visible === false && <span className="admin-collection-status">Hidden</span>}<ChevronRight size={14} aria-hidden />
-            </button>)}
+            <DragList count={items.length} rowClass={(i) => "a-section-row a-thumb-row" + (items[i]?.is_visible === false ? " is-off" : "")} onOrder={(o) => { setBusy(true); void Promise.resolve(onReorder(o.map((x, i) => ({ ...items[x], display_order: i + 1 })))).finally(() => setBusy(false)); }}
+              row={(i, handle) => { const item = items[i]; const shown = item.is_visible !== false; return <>
+                {handle}
+                <button type="button" className="admin-collection-row" aria-current={selected?.id === item.id ? "true" : undefined} onClick={() => { setId(item.id); setNewItem(false); }}><span className="min-w-0 flex-1 truncate">{item.label}</span></button>
+                <button type="button" className="a-section-eye" disabled={busy} aria-pressed={shown} title={shown ? "In the menu" : "Hidden"} aria-label={`${shown ? "Hide" : "Show"} ${item.label}`} onClick={() => void onUpdateItem(item.id, { is_visible: !shown })}>{shown ? <Eye size={16} aria-hidden /> : <EyeOff size={16} aria-hidden />}</button>
+              </>; }} />
             {!items.length && <p className="admin-collection-empty">No menu links yet. Add a link to an important page or section.</p>}
           </nav>
         </section>
@@ -100,9 +104,9 @@ export const NavigationTab: React.FC<NavigationTabProps> = ({
                 </details>
               </>}
             </div>
-            <Field label="Link label" htmlFor="admin-menu-label"><TextInput id="admin-menu-label" required value={edit.label} onChange={(e) => setEdit((v) => ({ ...v, label: e.target.value }))} /></Field>
-            <Field label="Destination" htmlFor="admin-menu-target" help="For example: #work, /about, or https://example.com." error={error}><TextInput id="admin-menu-target" required value={edit.target_url} onChange={(e) => { setError(""); setEdit((v) => ({ ...v, target_url: e.target.value })); }} /></Field>
-            <Toggle checked={edit.is_visible} onChange={(value) => setEdit((v) => ({ ...v, is_visible: value }))} label="Show in website menu" />
+            <Field label="Name in the menu" htmlFor="admin-menu-label"><TextInput id="admin-menu-label" required value={edit.label} onChange={(e) => setEdit((v) => ({ ...v, label: e.target.value }))} /></Field>
+            <Field label="Goes to" error={error}><LinkField id="admin-menu-target" label="Goes to" value={edit.target_url} onChange={(target_url) => { setError(""); setEdit((v) => ({ ...v, target_url })); }} /></Field>
+            <div className="a-switch-row"><span>Show in the menu</span><Toggle ariaLabel="Show in the menu" checked={edit.is_visible} onChange={(value) => setEdit((v) => ({ ...v, is_visible: value }))} /></div>
             <div className="admin-collection-toolbar">
               <Button variant="accent" size="sm" type="submit" disabled={!changed} loading={busy}>{newItem ? "Add link" : "Save link"}</Button>
               {newItem && <Button variant="secondary" size="sm" onClick={() => setNewItem(false)}>Cancel</Button>}

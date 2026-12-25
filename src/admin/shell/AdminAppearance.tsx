@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Tabs } from "../ui/Tabs";
 import { FX_PREFS, STUDIO_THEME_IDS, THEMES, useFxQuality } from "../../studio-os/aura";
 import "../../studio-os/studio-os.css";
 import "../../studio-os/themes.css";
@@ -76,13 +77,8 @@ export function AdminAppearance({ appearance }: { appearance: AdminAppearanceSta
   function segments(key: Exclude<keyof typeof preview, "aura"|"theme">, title: string, options: readonly (keyof typeof labels)[]) {
     return <div className="a-display-row">
       <h3>{title}</h3>
-      <div className="a-admin-studio-segments" role="group" aria-label={title}>
-        {options.map(value => <button type="button" key={value} aria-pressed={preview[key] === value}
-          title={key==="size" ? value : undefined} onClick={() => change({[key]:value})}>
-          {value==="light" ? <Sun size={15}/> : value==="dark" ? <Moon size={15}/> : value==="system" ? <Monitor size={15}/> : null}
-          {labels[value]}
-        </button>)}
-      </div>
+      <Tabs label={title} value={preview[key]} onChange={value => change({[key]:value})} options={options.map(value => ({ id: value, label: labels[value],
+        title: key==="size" ? value : undefined, icon: value==="light" ? <Sun size={15}/> : value==="dark" ? <Moon size={15}/> : value==="system" ? <Monitor size={15}/> : undefined }))}/>
     </div>;
   }
   return <div className="a-admin-appearance-grid" onKeyDown={e=>{if(e.key==="Escape" && dirty) cancel();}}>

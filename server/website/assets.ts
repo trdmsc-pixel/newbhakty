@@ -108,7 +108,7 @@ export function registerAssetRoutes(app: Express) {
     const name = String(req.body?.name || "").slice(0, 200).trim();
     const url = String(req.body?.url || "").trim();
     const type = req.body?.type === "video" ? "video" : "image";
-    if (!OWN.test(url)) return res.status(400).json({ error: "Only site media can be added." });
+    if (!OWN.test(url) && !(url.length < 1500 && /^https:\/\/[^\s"'<>\\]+$/i.test(url))) return res.status(400).json({ error: "Add a site file or a full https:// link." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Storage not configured." });
     const { data: existing } = await sb.from("media_assets").select("*").eq("url", url).limit(1);

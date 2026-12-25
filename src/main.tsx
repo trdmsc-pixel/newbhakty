@@ -8,6 +8,19 @@ const root = createRoot(document.getElementById('root')!);
 const path = window.location.pathname;
 const goHome = () => window.location.assign('/');
 
+// A tab left open while the site was updated asks for files that are gone. Load the new version once instead of going blank.
+window.addEventListener('vite:preloadError', () => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('tcs_reloaded_at') || 0) < 60000) return;
+    // Only when the site itself answers: on a dropped connection the page stays.
+    void fetch('/', { method: 'HEAD', cache: 'no-store' }).then((r) => {
+      if (!r.ok) return;
+      sessionStorage.setItem('tcs_reloaded_at', String(Date.now()));
+      window.location.reload();
+    }).catch(() => {});
+  } catch { /* storage is off: leave the page as it is */ }
+});
+
 const boot = async () => {
   if (path.replace(/\/+$/, '') === '/studio-os/premiere') {
     const { default: PremiereWorkspaceApp } = await import('./studio-os/PremiereWorkspaceApp');

@@ -25,6 +25,10 @@ export interface ItemField {
   type: "text" | "textarea" | "select" | "media" | "toggle";
   options?: { value: string; label: string }[];
   placeholder?: string;
+  media?: "image" | "video";
+  slot?: { video: string; image: string };
+  /** Shown only while another field of the row has one of these values. */
+  showIf?: { key: string; is: string[] };
 }
 
 export interface HField {
@@ -45,11 +49,16 @@ export interface HField {
   media?: "image" | "video";
   /** Admin tab override (otherwise derived from section + field type). */
   group?: AdminGroup;
-  /** Shown in the admin only while another field has this value. */
-  showIf?: { key: string; is: string };
+  /**
+   * One media box for one place on the page: an Image / Video switch and only that file. `mode` holds the choice
+   * (the field's own key unless given); `clear` lists older keys that would otherwise win over a new file.
+   */
+  slot?: { mode?: string; video: string; image: string; clear?: string[] };
+  /** Edited inside that media box instead of on its own. */
+  slotOf?: string;
+  /** Shown in the admin only while it still holds a value. */
+  older?: boolean;
 }
-
-const HERO_VIDEO = { key: "hp_hero_media", is: "video" }, HERO_IMAGE = { key: "hp_hero_media", is: "image" };
 
 export type AdminGroup = "design" | "text" | "media" | "gallery" | "brands" | "testimonials" | "form" | "faq" | "footer" | "ads";
 
@@ -179,7 +188,7 @@ export const HOME_SCHEMA: HSection[] = [
         label: "Section order",
         type: "list",
         def: J(PAGE_SECTIONS.map((s) => s.id)),
-        help: "Drag-free ordering: move items up/down. Ids: " + PAGE_SECTIONS.map((s) => s.id).join(", "),
+        help: "Move a section up or down, or switch it off.",
       },
       ...PAGE_SECTIONS.map<HField>((s) => ({
         key: `hp_show_${s.id}`,
@@ -201,16 +210,16 @@ export const HOME_SCHEMA: HSection[] = [
     summary: "Colour tokens, fonts and type scale",
     fields: [
       { key: "hp_color_surface", label: "Background", type: "color", def: "#0B0B0D" },
-      { key: "hp_color_surface_low", label: "Surface (low)", type: "color", def: "#141417" },
+      { key: "hp_color_surface_low", label: "Quiet surface", type: "color", def: "#141417" },
       { key: "hp_color_card", label: "Card", type: "color", def: "#19191D" },
-      { key: "hp_color_elevated", label: "Elevated surface", type: "color", def: "#222228" },
+      { key: "hp_color_elevated", label: "Raised surface", type: "color", def: "#222228" },
       { key: "hp_color_text", label: "Text", type: "color", def: "#FFFFFF" },
       { key: "hp_color_muted", label: "Muted text", type: "color", def: "#A1A1AA", help: "Keep this light enough for WCAG AA on the background (A1A1AA passes)." },
-      { key: "hp_color_outline", label: "Hairlines & borders", type: "color", def: "#2A2A32" },
-      { key: "hp_color_accent", label: "Solid accent (fallback)", type: "color", def: "#E5482B" },
+      { key: "hp_color_outline", label: "Thin lines", type: "color", def: "#2A2A32" },
+      { key: "hp_color_accent", label: "Accent colour", type: "color", def: "#E5482B" },
       {
         key: "hp_accent_mode",
-        label: "Accent style for dots, focus rings and hairlines",
+        label: "Accent style",
         type: "select",
         def: "spectral",
         options: [
@@ -220,16 +229,16 @@ export const HOME_SCHEMA: HSection[] = [
       },
       {
         key: "hp_spectrum",
-        label: "Spectral gradient stops",
+        label: "Rainbow colours",
         type: "text",
         def: "#1F6BFF, #C8177E, #F0262F, #FFA62B",
         help: "Comma-separated colours. Default = the logo's arcs: blue → magenta → red → amber.",
       },
-      { key: "hp_font_display", label: "Display font (Google Fonts name)", type: "text", def: "Space Grotesk", group: "design" },
-      { key: "hp_font_body", label: "Body font (Google Sans built in, or any Google Fonts name)", type: "text", def: "Google Sans", group: "design" },
+      { key: "hp_font_display", label: "Headline font", type: "text", def: "Space Grotesk", group: "design" },
+      { key: "hp_font_body", label: "Text font", type: "text", def: "Google Sans", group: "design" },
       {
         key: "hp_font_ui",
-        label: "Menu, buttons & small caps font",
+        label: "Menu and button font",
         type: "text",
         def: "Google Sans",
         group: "design",
@@ -246,8 +255,8 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_font_footer", label: "Font — Footer", type: "text", def: "", group: "design", help: "Any Google Fonts name, exactly as on fonts.google.com (e.g. Playfair Display). Empty = the main font." },
       { key: "hp_adobe_kit", label: "Adobe Fonts project ID (for Neue Haas Grotesk Display)", type: "text", def: "", todo: true, group: "design", help: "fonts.adobe.com → Web Projects → the 7-character ID (e.g. abc1defg). Add thechantingstudio.in to the project's domains." },
       { key: "hp_font_ui_fallback", label: "Fallback for that font (Google Fonts name)", type: "text", def: "Inter Tight", group: "design" },
-      { key: "hp_ui_tracking", label: "Small-caps letter spacing", type: "number", def: "8", min: 0, max: 20, step: 1, unit: "/100 em" },
-      { key: "hp_display_scale", label: "Display type scale", type: "number", def: "100", min: 70, max: 130, step: 5, unit: "%" },
+      { key: "hp_ui_tracking", label: "Letter spacing in small caps", type: "number", def: "8", min: 0, max: 20, step: 1, unit: "/100 em" },
+      { key: "hp_display_scale", label: "Headline size everywhere", type: "number", def: "100", min: 70, max: 130, step: 5, unit: "%" },
     ],
   },
   {
@@ -255,10 +264,10 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Shape & motion",
     summary: "Corner radii, page width, reveal animations and grain",
     fields: [
-      { key: "hp_radius_frame", label: "Cinema frame corner radius", type: "number", def: "16", min: 0, max: 40, step: 1, unit: "px" },
-      { key: "hp_radius_card", label: "Card corner radius", type: "number", def: "12", min: 0, max: 32, step: 1, unit: "px" },
-      { key: "hp_page_width", label: "Max content width", type: "number", def: "1680", min: 1100, max: 2200, step: 20, unit: "px" },
-      { key: "hp_motion", label: "Scroll reveal animations", type: "toggle", def: ON, help: "Always off for visitors who ask their device for reduced motion." },
+      { key: "hp_radius_frame", label: "Picture corners", type: "number", def: "16", min: 0, max: 40, step: 1, unit: "px" },
+      { key: "hp_radius_card", label: "Card corners", type: "number", def: "12", min: 0, max: 32, step: 1, unit: "px" },
+      { key: "hp_page_width", label: "Page width", type: "number", def: "1680", min: 1100, max: 2200, step: 20, unit: "px" },
+      { key: "hp_motion", label: "Animate while scrolling", type: "toggle", def: ON, help: "Always off for visitors who ask their device for reduced motion." },
     ],
   },
   {
@@ -266,7 +275,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Background & buttons",
     summary: "Page background (aura, grid, dots, lines) and the glass glow on buttons",
     fields: [
-      { key: "hp_btn_glow", label: "Glass + aura glow on buttons (hover)", type: "toggle", def: ON },
+      { key: "hp_btn_glow", label: "Button glow", type: "toggle", def: ON },
       { key: "hp_btn_glow_strength", label: "Glow strength", type: "number", def: "60", min: 10, max: 100, step: 5, unit: "%" },
       {
         key: "hp_bg_style",
@@ -285,11 +294,11 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_bg_color_1", label: "Background tint 1", type: "color", def: "#1F6BFF" },
       { key: "hp_bg_color_2", label: "Background tint 2", type: "color", def: "#C8177E" },
       { key: "hp_bg_color_3", label: "Background tint 3", type: "color", def: "#FFA62B" },
-      { key: "hp_bg_intensity", label: "Tint intensity", type: "number", def: "14", min: 0, max: 50, step: 1, unit: "%" },
-      { key: "hp_bg_blur", label: "Aura softness (blur)", type: "number", def: "140", min: 40, max: 260, step: 10, unit: "px" },
-      { key: "hp_bg_pattern", label: "Pattern visibility (grid / dots / lines)", type: "number", def: "5", min: 0, max: 20, step: 1, unit: "%" },
-      { key: "hp_bg_animate", label: "Animate the aura", type: "toggle", def: ON },
-      { key: "hp_grain", label: "Film grain overlay", type: "toggle", def: ON },
+      { key: "hp_bg_intensity", label: "Glow strength on the page", type: "number", def: "14", min: 0, max: 50, step: 1, unit: "%" },
+      { key: "hp_bg_blur", label: "Glow softness", type: "number", def: "140", min: 40, max: 260, step: 10, unit: "px" },
+      { key: "hp_bg_pattern", label: "Pattern strength", type: "number", def: "5", min: 0, max: 20, step: 1, unit: "%" },
+      { key: "hp_bg_animate", label: "Let the glow move", type: "toggle", def: ON },
+      { key: "hp_grain", label: "Film grain", type: "toggle", def: ON },
     ],
   },
 
@@ -311,7 +320,7 @@ export const HOME_SCHEMA: HSection[] = [
       },
       {
         key: "hp_logo_arrangement",
-        label: "Logo arrangement (vector logo)",
+        label: "Arrangement",
         type: "select",
         def: "horizontal",
         options: [
@@ -321,16 +330,16 @@ export const HOME_SCHEMA: HSection[] = [
           { value: "stacked", label: "Stacked (mark above wordmark)" },
         ],
       },
-      { key: "hp_logo_text_color", label: "Wordmark colour", type: "color", def: "#FFFFFF" },
-      { key: "navbar_logo_url", label: "Uploaded logo — header", type: "media", media: "image", def: "", group: "design", help: "Used when Logo = Uploaded logo file." },
-      { key: "footer_logo_url", label: "Uploaded logo — footer", type: "media", media: "image", def: "", group: "design", help: "Empty = the header logo." },
-      { key: "hp_logo_render", label: "Logo image rendering", type: "select", def: "smooth", options: [{ value: "smooth", label: "Smooth (photographic logos)" }, { value: "crisp", label: "Crisp edges (pixel-sharp)" }] },
-      { key: "hp_logo_height", label: "Logo height (desktop)", type: "number", def: "40", min: 16, max: 64, step: 1, unit: "px" },
-      { key: "hp_logo_height_mobile", label: "Logo height (mobile)", type: "number", def: "32", min: 14, max: 48, step: 1, unit: "px" },
-      { key: "hp_logo_text", label: "Wordmark text (vector logo)", type: "text", def: "THE CHANTING STUDIO" },
+      { key: "hp_logo_text_color", label: "Name colour", type: "color", def: "#FFFFFF" },
+      { key: "navbar_logo_url", label: "Logo for the header", type: "media", media: "image", def: "", group: "design" },
+      { key: "footer_logo_url", label: "Logo for the footer", type: "media", media: "image", def: "", group: "design", help: "Empty = the header logo." },
+      { key: "hp_logo_render", label: "Logo edges", type: "select", def: "smooth", options: [{ value: "smooth", label: "Smooth (photographic logos)" }, { value: "crisp", label: "Crisp edges (pixel-sharp)" }] },
+      { key: "hp_logo_height", label: "Size on computers", type: "number", def: "40", min: 16, max: 64, step: 1, unit: "px" },
+      { key: "hp_logo_height_mobile", label: "Size on phones", type: "number", def: "32", min: 14, max: 48, step: 1, unit: "px" },
+      { key: "hp_logo_text", label: "Studio name in the logo", type: "text", def: "THE CHANTING STUDIO" },
       {
         key: "hp_header_mode",
-        label: "Header behaviour",
+        label: "While scrolling",
         type: "select",
         def: "smart",
         options: [
@@ -342,7 +351,7 @@ export const HOME_SCHEMA: HSection[] = [
       },
       {
         key: "hp_header_layout",
-        label: "Header layout",
+        label: "Arrangement",
         type: "select",
         def: "split",
         options: [
@@ -351,25 +360,25 @@ export const HOME_SCHEMA: HSection[] = [
           { value: "minimal", label: "Logo left · button + menu icon (no inline links)" },
         ],
       },
-      { key: "hp_header_fade", label: "Top gradient behind the header", type: "number", def: "60", min: 0, max: 100, step: 5, unit: "%" },
-      { key: "hp_nav_cta_label", label: "Header pill label", type: "text", def: "START A PROJECT" },
-      { key: "hp_nav_cta_target", label: "Header pill link", type: "text", def: "#contact" },
+      { key: "hp_header_fade", label: "Shade behind the header", type: "number", def: "60", min: 0, max: 100, step: 5, unit: "%" },
+      { key: "hp_nav_cta_label", label: "Button text", type: "text", def: "START A PROJECT" },
+      { key: "hp_nav_cta_target", label: "Button goes to", type: "text", def: "#contact" },
       { key: "hp_nav_portal_show", label: "Show CLIENT PORTAL link", type: "toggle", def: ON },
-      { key: "hp_nav_portal_label", label: "Client portal label", type: "text", def: "CLIENT PORTAL" },
-      { key: "hp_nav_portal_url", label: "Client portal link", type: "text", def: "/portal" },
-      { key: "hp_nav_menu_label", label: "Mobile menu button label", type: "text", def: "MENU" },
+      { key: "hp_nav_portal_label", label: "Link text", type: "text", def: "CLIENT PORTAL" },
+      { key: "hp_nav_portal_url", label: "Goes to", type: "text", def: "/portal" },
+      { key: "hp_nav_menu_label", label: "Menu button on phones", type: "text", def: "MENU" },
     ],
   },
 
   // ───────────────────────────────────────────── 02 HERO
   {
     id: "hero",
-    title: "Hero — the cinema frame",
-    summary: "Eyebrow, the giant headline, image or video, frame details, statement and the two buttons",
+    title: "Hero",
+    summary: "The first thing visitors see",
     fields: [
       {
         key: "hp_hero_layout",
-        label: "Hero layout",
+        label: "Layout",
         type: "select",
         def: "fullbleed",
         options: [
@@ -392,7 +401,7 @@ export const HOME_SCHEMA: HSection[] = [
       },
       {
         key: "hp_hero_cta_pos",
-        label: "Statement & buttons",
+        label: "Text and buttons",
         type: "select",
         def: "inside",
         options: [
@@ -400,18 +409,18 @@ export const HOME_SCHEMA: HSection[] = [
           { value: "below", label: "Below the hero" },
         ],
       },
-      { key: "hp_hero_height", label: "Full-bleed hero height", type: "number", def: "100", min: 60, max: 100, step: 5, unit: "vh" },
-      { key: "hp_hero_bottom_fade", label: "Bottom gradient strength", type: "number", def: "88", min: 0, max: 100, step: 2, unit: "%" },
+      { key: "hp_hero_height", label: "Height of the picture", type: "number", def: "100", min: 60, max: 100, step: 5, unit: "vh" },
+      { key: "hp_hero_bottom_fade", label: "Darker at the bottom", type: "number", def: "88", min: 0, max: 100, step: 2, unit: "%" },
       { key: "hp_hero_title_size", label: "Headline size", type: "number", def: "100", min: 50, max: 160, step: 5, unit: "%" },
-      { key: "hp_hero_eyebrow_size", label: "Eyebrow size", type: "number", def: "100", min: 70, max: 180, step: 5, unit: "%" },
-      { key: "hp_statement_size", label: "Statement (text under the headline) size", type: "number", def: "100", min: 60, max: 160, step: 5, unit: "%" },
-      { key: "hp_below_gap", label: "Space between the framed hero and the text below", type: "number", def: "40", min: 0, max: 160, step: 4, unit: "px" },
-      { key: "hp_hero_eyebrow", label: "Eyebrow", type: "text", def: "AI-NATIVE CINEMATIC STUDIO — DELHI → WORLDWIDE" },
+      { key: "hp_hero_eyebrow_size", label: "Small line size", type: "number", def: "100", min: 70, max: 180, step: 5, unit: "%" },
+      { key: "hp_statement_size", label: "Size of the text under it", type: "number", def: "100", min: 60, max: 160, step: 5, unit: "%" },
+      { key: "hp_below_gap", label: "Space under the picture", type: "number", def: "40", min: 0, max: 160, step: 4, unit: "px" },
+      { key: "hp_hero_eyebrow", label: "Small line above", type: "text", def: "AI-NATIVE CINEMATIC STUDIO — DELHI → WORLDWIDE" },
       { key: "hp_hero_line1", label: "Headline line 1", type: "text", def: "FILM-SCALE CRAFT." },
       { key: "hp_hero_line2", label: "Headline line 2", type: "text", def: "AI-SPEED DELIVERY." },
       {
         key: "hp_hero_ab",
-        label: "A/B test the headline",
+        label: "Who sees the second headline",
         type: "select",
         def: "off",
         options: [
@@ -421,51 +430,25 @@ export const HOME_SCHEMA: HSection[] = [
         ],
         help: "The variant shown is sent with every lead and as a Pixel parameter, so you can compare.",
       },
-      { key: "hp_hero_b_line1", label: "Headline B line 1", type: "text", def: "WE MAKE FILMS" },
-      { key: "hp_hero_b_line2", label: "Headline B line 2", type: "text", def: "THAT SHOULDN'T BE POSSIBLE." },
+      { key: "hp_hero_b_line1", label: "Second headline, line 1", type: "text", def: "WE MAKE FILMS" },
+      { key: "hp_hero_b_line2", label: "Second headline, line 2", type: "text", def: "THAT SHOULDN'T BE POSSIBLE." },
       {
-        key: "hp_hero_media",
-        label: "Behind the headline",
-        type: "select",
-        def: "video",
-        group: "media",
-        options: [
-          { value: "video", label: "Video" },
-          { value: "image", label: "Image" },
-        ],
-        help: "Only the one you pick is shown on the website. The other stays saved for later.",
+        key: "hp_hero_media", label: "Behind the headline", type: "media", def: "video",
+        slot: { video: "hp_hero_video_mp4", image: "hp_hero_poster", clear: ["hp_hero_video_webm"] },
+        help: "Only the one you pick is shown. Best: wide, 12–15 s, no text burned in, under 4 MB so it starts at once.",
       },
       {
-        key: "hp_hero_video_mp4",
-        label: "Video (MP4)",
-        type: "media",
-        media: "video",
-        def: "/api/media/1795973872218-hp01desk_hero_loop_16x9.mp4",
-        showIf: HERO_VIDEO,
-        help: "Wide, 12–15 s, no text burned in, under 4 MB so it starts at once. Plays without sound.",
+        key: "hp_hero_media_phone", label: "On phones", type: "media", def: "",
+        slot: { mode: "hp_hero_media", video: "hp_hero_video_mobile_mp4", image: "hp_hero_poster_mobile", clear: ["hp_hero_video_mobile_webm"] },
+        help: "Tall, 1080×1920. Empty = phones use the one above.",
       },
-      {
-        key: "hp_hero_video_mobile_mp4",
-        label: "Video for phones (tall MP4)",
-        type: "media",
-        media: "video",
-        def: "/api/media/1795973872218-hp02mobl_hero_loop_9x16.mp4",
-        showIf: HERO_VIDEO,
-        help: "1080×1920, 12–15 s, under 4 MB. Empty = phones use the wide video.",
-      },
-      { key: "hp_hero_video_webm", label: "Video (WebM, optional)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
-      { key: "hp_hero_video_mobile_webm", label: "Video for phones (WebM, optional)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
-      {
-        key: "hp_hero_poster",
-        label: "Image",
-        type: "media",
-        media: "image",
-        def: "/api/media/1795973872218-hp03desk_hero_poster.jpg",
-        showIf: HERO_IMAGE,
-        help: "Wide, 1920×1080 or larger.",
-      },
-      { key: "hp_hero_poster_mobile", label: "Image for phones (tall)", type: "media", media: "image", def: "/media/hero/hero-poster-mobile.jpg", showIf: HERO_IMAGE, help: "1080×1920. Empty = phones use the wide image." },
-      { key: "hp_hero_overlay", label: "Darkening over the footage", type: "number", def: "42", min: 0, max: 85, step: 1, unit: "%" },
+      { key: "hp_hero_video_mp4", label: "Top video", type: "media", media: "video", slotOf: "hp_hero_media", def: "/api/media/1795973872218-hp01desk_hero_loop_16x9.mp4" },
+      { key: "hp_hero_poster", label: "Top image", type: "media", media: "image", slotOf: "hp_hero_media", def: "/api/media/1795973872218-hp03desk_hero_poster.jpg" },
+      { key: "hp_hero_video_mobile_mp4", label: "Top video on phones", type: "media", media: "video", slotOf: "hp_hero_media_phone", def: "/api/media/1795973872218-hp02mobl_hero_loop_9x16.mp4" },
+      { key: "hp_hero_poster_mobile", label: "Top image on phones", type: "media", media: "image", slotOf: "hp_hero_media_phone", def: "/media/hero/hero-poster-mobile.jpg" },
+      { key: "hp_hero_video_webm", label: "Top video (WebM copy)", type: "media", media: "video", def: "", older: true },
+      { key: "hp_hero_video_mobile_webm", label: "Top video on phones (WebM copy)", type: "media", media: "video", def: "", older: true },
+      { key: "hp_hero_overlay", label: "Darken the whole picture", type: "number", def: "42", min: 0, max: 85, step: 1, unit: "%" },
       {
         key: "hp_hero_ratio_desktop",
         label: "Frame shape — desktop",
@@ -489,17 +472,17 @@ export const HOME_SCHEMA: HSection[] = [
           { value: "1", label: "1 : 1" },
         ],
       },
-      { key: "hp_hero_dots", label: "Corner dots", type: "toggle", def: ON },
-      { key: "hp_hero_hairline", label: "Spectral hairline under the frame", type: "toggle", def: ON },
+      { key: "hp_hero_dots", label: "Small dots in the corners", type: "toggle", def: ON },
+      { key: "hp_hero_hairline", label: "Colour line under the frame", type: "toggle", def: ON },
       { key: "hp_hero_reel_label", label: "Reel button label", type: "text", def: "WATCH THE FULL REEL" },
       { key: "hp_hero_location", label: "Bottom-right label", type: "text", def: "DELHI → WORLDWIDE" },
       {
         key: "hp_statement",
-        label: "Statement paragraph",
+        label: "Text under the headline",
         type: "textarea",
         def: "We make brand films, AI commercials, trailers and India's epics with cinema-grade craft — for brands, agencies and storytellers from Delhi to New York.",
       },
-      { key: "hp_statement_align", label: "Statement alignment", type: "select", def: "left", options: align },
+      { key: "hp_statement_align", label: "Text under it lines up", type: "select", def: "left", options: align },
       { key: "hp_cta_primary_label", label: "Primary button", type: "text", def: "START A PROJECT" },
       { key: "hp_cta_primary_target", label: "Primary button link", type: "text", def: "#contact" },
       { key: "hp_cta_secondary_label", label: "Secondary button", type: "text", def: "SEE THE WORK" },
@@ -528,7 +511,7 @@ export const HOME_SCHEMA: HSection[] = [
         type: "list",
         def: J(["CompoSecure", "STR Media", "ISKCON New York", "Uplifting Cinema", "Global Image Factory"]),
       },
-      { key: "hp_legacy_show", label: "SHOW_LEGACY_BRANDS — show the second row", type: "toggle", def: ON },
+      { key: "hp_legacy_show", label: "Show the second row of brands", type: "toggle", def: ON },
       { key: "hp_legacy_label", label: "Second-row lead-in", type: "text", def: "BRANDS OUR WORK HAS APPEARED FOR" },
       {
         key: "hp_legacy_brands",
@@ -572,14 +555,16 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Three-panel row",
     summary: "Video card · typographic card · video card",
     fields: [
-      { key: "hp_tri_left_video", label: "Left card video", type: "media", media: "video", def: "/api/media/1781188639970-pidyexbk5_seedance_2_0___tv_spot_ad___lip__create_an_ultra_luxury_cinematic_lipstick_commercial_for_a_deep_che_4k.webm", todo: true, help: "Brief: a CompoSecure commercial clip. Stand-in for now." },
-      { key: "hp_tri_left_poster", label: "Left card poster", type: "media", media: "image", def: "" },
+      { key: "hp_tri_left_media", label: "Left card", type: "media", def: "", slot: { video: "hp_tri_left_video", image: "hp_tri_left_poster" } },
+      { key: "hp_tri_left_video", label: "Left card video", type: "media", media: "video", slotOf: "hp_tri_left_media", def: "/api/media/1781188639970-pidyexbk5_seedance_2_0___tv_spot_ad___lip__create_an_ultra_luxury_cinematic_lipstick_commercial_for_a_deep_che_4k.webm", todo: true, help: "Brief: a CompoSecure commercial clip. Stand-in for now." },
+      { key: "hp_tri_left_poster", label: "Left card poster", type: "media", media: "image", slotOf: "hp_tri_left_media", def: "" },
       { key: "hp_tri_left_caption", label: "Left card caption", type: "text", def: "AI COMMERCIAL" },
       { key: "hp_tri_center_line1", label: "Centre card line 1", type: "text", def: "WE MAKE FILMS" },
       { key: "hp_tri_center_line2", label: "Centre card line 2", type: "text", def: "THAT TURN HEADS" },
       { key: "hp_tri_center_caption", label: "Centre card caption", type: "text", def: "THE CHANTING STUDIO®" },
-      { key: "hp_tri_right_video", label: "Right card video", type: "media", media: "video", def: "/api/media/1781187552284-5vy90f1ov_seedance_20___gen_a___graphic_texture_open_source__ex_____white_tee__govinda_00_graphic__extreme_cl_4k__1_.webm", todo: true, help: "Brief: an epic clip (Kurukshetra / the Gita). Stand-in for now." },
-      { key: "hp_tri_right_poster", label: "Right card poster", type: "media", media: "image", def: "" },
+      { key: "hp_tri_right_media", label: "Right card", type: "media", def: "", slot: { video: "hp_tri_right_video", image: "hp_tri_right_poster" } },
+      { key: "hp_tri_right_video", label: "Right card video", type: "media", media: "video", slotOf: "hp_tri_right_media", def: "/api/media/1781187552284-5vy90f1ov_seedance_20___gen_a___graphic_texture_open_source__ex_____white_tee__govinda_00_graphic__extreme_cl_4k__1_.webm", todo: true, help: "Brief: an epic clip (Kurukshetra / the Gita). Stand-in for now." },
+      { key: "hp_tri_right_poster", label: "Right card poster", type: "media", media: "image", slotOf: "hp_tri_right_media", def: "" },
       { key: "hp_tri_right_caption", label: "Right card caption", type: "text", def: "EPIC CINEMA" },
     ],
   },
@@ -608,9 +593,9 @@ export const HOME_SCHEMA: HSection[] = [
     summary: "Headline, filter chips and lightbox labels. The projects themselves live in the Selected Work tab.",
     fields: [
       { key: "hp_work_layout", label: "Gallery layout", type: "select", def: "bento", options: GALLERY_LAYOUTS },
-      { key: "hp_work_autoplay", label: "Carousel / showcase auto-advance", type: "number", def: "6", min: 0, max: 20, step: 1, unit: "s", help: "0 = no auto-advance." },
-      { key: "hp_work_limit", label: "Max projects shown (0 = all)", type: "number", def: "0", min: 0, max: 40, step: 1 },
-      { key: "hp_work_eyebrow", label: "Eyebrow", type: "text", def: "SELECTED WORK" },
+      { key: "hp_work_autoplay", label: "Move to the next film after", type: "number", def: "6", min: 0, max: 20, step: 1, unit: "s", help: "0 = no auto-advance." },
+      { key: "hp_work_limit", label: "Films shown (0 = all)", type: "number", def: "0", min: 0, max: 40, step: 1 },
+      { key: "hp_work_eyebrow", label: "Small line above", type: "text", def: "SELECTED WORK" },
       { key: "hp_work_title", label: "Headline", type: "text", def: "A CINEMATIC PRODUCTION STUDIO" },
       {
         key: "hp_work_filters",
@@ -630,11 +615,11 @@ export const HOME_SCHEMA: HSection[] = [
           { key: "value", label: "Category value", type: "text" },
         ],
       },
-      { key: "hp_work_hide_empty_filters", label: "Hide chips with no published projects", type: "toggle", def: ON },
-      { key: "hp_work_role", label: "Default ROLE line", type: "text", def: "Direction · AI cinematography · Edit · Sound" },
-      { key: "hp_work_cta", label: "Lightbox call-to-action", type: "text", def: "WANT SOMETHING LIKE THIS? →" },
+      { key: "hp_work_hide_empty_filters", label: "Hide empty filters", type: "toggle", def: ON },
+      { key: "hp_work_role", label: "What the studio did", type: "text", def: "Direction · AI cinematography · Edit · Sound" },
+      { key: "hp_work_cta", label: "Button text", type: "text", def: "WANT SOMETHING LIKE THIS? →" },
       { key: "hp_work_count_label", label: "Count label (after the number)", type: "text", def: "FILMS" },
-      { key: "hp_work_hover_play", label: "Play muted preview on hover (desktop)", type: "toggle", def: ON },
+      { key: "hp_work_hover_play", label: "Play when the mouse is over a film", type: "toggle", def: ON },
       { key: "hp_work_empty", label: "Text when no project is published yet", type: "text", def: "New work is being cut. Ask us for the private reel →" },
     ],
   },
@@ -645,7 +630,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "What we make",
     summary: "The six service cards — numbered automatically",
     fields: [
-      { key: "hp_services_eyebrow", label: "Eyebrow", type: "text", def: "SERVICES" },
+      { key: "hp_services_eyebrow", label: "Small line above", type: "text", def: "SERVICES" },
       { key: "hp_services_title", label: "Headline", type: "text", def: "WHAT WE MAKE" },
       {
         key: "hp_services",
@@ -676,14 +661,16 @@ export const HOME_SCHEMA: HSection[] = [
     fields: [
       { key: "hp_lane_brand_title", label: "Brand half — headline", type: "text", def: "FOR BRANDS THAT MOVE MARKETS" },
       { key: "hp_lane_brand_text", label: "Brand half — text", type: "textarea", def: "Product films, explainers and launch spots for fintech, tech and consumer brands — delivered to marketing teams from New York to Delhi." },
-      { key: "hp_lane_brand_video", label: "Brand half — video", type: "media", media: "video", def: "/api/media/1781187684691-d0gy5sgbg_seedance_20___shot_1__000_002____cold_open__fabric_texture_pusheffect_slow_macro_push_in___raking_s_4k.webm", todo: true, help: "Brief: metal-card macro footage." },
-      { key: "hp_lane_brand_poster", label: "Brand half — poster", type: "media", media: "image", def: "" },
+      { key: "hp_lane_brand_media", label: "Brand half", type: "media", def: "", slot: { video: "hp_lane_brand_video", image: "hp_lane_brand_poster" } },
+      { key: "hp_lane_brand_video", label: "Brand half — video", type: "media", media: "video", slotOf: "hp_lane_brand_media", def: "/api/media/1781187684691-d0gy5sgbg_seedance_20___shot_1__000_002____cold_open__fabric_texture_pusheffect_slow_macro_push_in___raking_s_4k.webm", todo: true, help: "Brief: metal-card macro footage." },
+      { key: "hp_lane_brand_poster", label: "Brand half — poster", type: "media", media: "image", slotOf: "hp_lane_brand_media", def: "" },
       { key: "hp_lane_brand_cta", label: "Brand half — button", type: "text", def: "SEE BRAND & TECH WORK" },
       { key: "hp_lane_brand_filter", label: "Brand half — opens filter", type: "text", def: "brand" },
       { key: "hp_lane_epic_title", label: "Epic half — headline", type: "text", def: "FOR STORIES THAT MOVE PEOPLE" },
       { key: "hp_lane_epic_text", label: "Epic half — text", type: "textarea", def: "Krishna, the Gita at Kurukshetra, Dhruva, Govardhan — photoreal Indian epics for storytellers, foundations and platforms, made with a filmmaker's restraint." },
-      { key: "hp_lane_epic_video", label: "Epic half — video", type: "media", media: "video", def: "", todo: true, help: "Brief: epic footage. Until set, the half shows a dark poster card." },
-      { key: "hp_lane_epic_poster", label: "Epic half — poster", type: "media", media: "image", def: "" },
+      { key: "hp_lane_epic_media", label: "Epic half", type: "media", def: "", slot: { video: "hp_lane_epic_video", image: "hp_lane_epic_poster" }, help: "Empty = a dark card." },
+      { key: "hp_lane_epic_video", label: "Epic half — video", type: "media", media: "video", slotOf: "hp_lane_epic_media", def: "", todo: true },
+      { key: "hp_lane_epic_poster", label: "Epic half — poster", type: "media", media: "image", slotOf: "hp_lane_epic_media", def: "" },
       { key: "hp_lane_epic_cta", label: "Epic half — button", type: "text", def: "SEE THE EPICS" },
       { key: "hp_lane_epic_filter", label: "Epic half — opens filter", type: "text", def: "epics" },
     ],
@@ -695,7 +682,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Process",
     summary: "Four steps plus the client-portal line",
     fields: [
-      { key: "hp_process_eyebrow", label: "Eyebrow", type: "text", def: "PROCESS" },
+      { key: "hp_process_eyebrow", label: "Small line above", type: "text", def: "PROCESS" },
       { key: "hp_process_title", label: "Headline", type: "text", def: "FROM BRIEF TO MASTER" },
       {
         key: "hp_process_steps",
@@ -723,7 +710,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Numbers band",
     summary: "Hidden until every value is filled in — real numbers only",
     fields: [
-      { key: "hp_numbers_eyebrow", label: "Eyebrow", type: "text", def: "IN NUMBERS" },
+      { key: "hp_numbers_eyebrow", label: "Small line above", type: "text", def: "IN NUMBERS" },
       {
         key: "hp_numbers",
         label: "Stats",
@@ -749,7 +736,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Testimonials",
     summary: "Headline only — quotes live in the Testimonials tab and appear once marked Approved",
     fields: [
-      { key: "hp_testimonials_eyebrow", label: "Eyebrow", type: "text", def: "CLIENTS" },
+      { key: "hp_testimonials_eyebrow", label: "Small line above", type: "text", def: "CLIENTS" },
       { key: "hp_testimonials_title", label: "Headline", type: "text", def: "IN THEIR WORDS" },
     ],
   },
@@ -760,7 +747,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "About / founder",
     summary: "Short, human, director-led",
     fields: [
-      { key: "hp_about_eyebrow", label: "Eyebrow", type: "text", def: "THE STUDIO" },
+      { key: "hp_about_eyebrow", label: "Small line above", type: "text", def: "THE STUDIO" },
       { key: "hp_about_title", label: "Headline", type: "text", def: "DIRECTOR-LED. AI-NATIVE." },
       {
         key: "hp_about_text",
@@ -773,7 +760,7 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_founder_name", label: "Founder name", type: "text", def: "Shyam Sharma" },
       { key: "hp_founder_role", label: "Founder role", type: "text", def: "Founder & Director · AI filmmaker" },
       { key: "hp_founder_style", label: "Founder photo style", type: "select", def: "cutout", options: [{ value: "cutout", label: "Cut-out — transparent PNG sits on the page, soft fade at the bottom" }, { value: "framed", label: "Framed card" }] },
-      { key: "hp_founder_fade", label: "Bottom fade of the photo", type: "number", def: "30", min: 0, max: 70, step: 2, unit: "%" },
+      { key: "hp_founder_fade", label: "Fade at the bottom", type: "number", def: "30", min: 0, max: 70, step: 2, unit: "%" },
       { key: "hp_founder_photo", label: "Founder photo", type: "media", media: "image", def: "", todo: true, help: "Portrait, at least 1200 px tall. Until set, a monogram card is shown." },
       { key: "hp_founder_bio", label: "Founder bio (2–3 sentences)", type: "textarea", def: "", todo: true, help: "Hidden until filled." },
       { key: "hp_about_location", label: "Location fact", type: "text", def: "DELHI → WORLDWIDE" },
@@ -787,7 +774,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "Fields",
     summary: "One or two steps, which fields are asked, which are required, and error messages",
     fields: [
-      { key: "hp_form_eyebrow", label: "Eyebrow", type: "text", def: "START A PROJECT" },
+      { key: "hp_form_eyebrow", label: "Small line above", type: "text", def: "START A PROJECT" },
       { key: "hp_form_two_step", label: "Two steps (chips first, details second)", type: "toggle", def: ON, help: "Off = one long form." },
       { key: "hp_form_show_budget", label: "Ask: budget", type: "toggle", def: ON },
       { key: "hp_form_show_timeline", label: "Ask: timeline", type: "toggle", def: ON },
@@ -822,8 +809,8 @@ export const HOME_SCHEMA: HSection[] = [
     fields: [
       { key: "hp_form_title", label: "Headline", type: "text", def: "TELL US WHAT YOU'RE MAKING" },
       { key: "hp_form_intro", label: "Intro line", type: "textarea", def: "Two quick steps. We read every brief personally." },
-      { key: "hp_reply_promise", label: "REPLY_PROMISE — reply-time promise", type: "text", def: "", todo: true, help: "e.g. “We reply within one working day.” Empty = no time promise anywhere (form, success panel, auto-reply email)." },
-      { key: "hp_turnaround_note", label: "TURNAROUND_NOTE", type: "text", def: "", todo: true, help: "Optional line about typical turnaround. Empty = hidden." },
+      { key: "hp_reply_promise", label: "Reply-time promise", type: "text", def: "", todo: true, help: "e.g. “We reply within one working day.” Empty = no time promise anywhere (form, success panel, auto-reply email)." },
+      { key: "hp_turnaround_note", label: "Turnaround note", type: "text", def: "", todo: true, help: "Optional line about typical turnaround. Empty = hidden." },
       { key: "hp_form_step1", label: "Step 1 label", type: "text", def: "THE PROJECT" },
       { key: "hp_form_step2", label: "Step 2 label", type: "text", def: "YOUR DETAILS" },
     ],
@@ -944,7 +931,7 @@ export const HOME_SCHEMA: HSection[] = [
     title: "FAQ",
     summary: "Accordion questions — also published as FAQPage structured data for Google",
     fields: [
-      { key: "hp_faq_eyebrow", label: "Eyebrow", type: "text", def: "FAQ" },
+      { key: "hp_faq_eyebrow", label: "Small line above", type: "text", def: "FAQ" },
       { key: "hp_faq_title", label: "Headline", type: "text", def: "GOOD QUESTIONS" },
       {
         key: "hp_faq",
@@ -1075,17 +1062,17 @@ export const HOME_SCHEMA: HSection[] = [
         item: [
           { key: "type", label: "Type", type: "select", options: [
             { value: "video", label: "Featured video (wide, plays muted, click for sound)" },
-            { value: "reel", label: "Showreel block (poster + play button → lightbox)" },
+            { value: "reel", label: "Showreel block (play button, opens large)" },
             { value: "gallery", label: "Extra gallery (projects by category)" },
           ] },
           { key: "after", label: "Place after", type: "select", options: [{ value: "hero", label: "Hero" }, ...PAGE_SECTIONS.map((p) => ({ value: p.id, label: p.label }))] },
-          { key: "eyebrow", label: "Eyebrow", type: "text" },
+          { key: "eyebrow", label: "Small line above", type: "text" },
           { key: "title", label: "Headline", type: "text" },
           { key: "text", label: "Text", type: "textarea" },
-          { key: "video", label: "Video (video / reel types)", type: "media" },
-          { key: "poster", label: "Poster image", type: "media" },
-          { key: "filter", label: "Gallery: work category (e.g. epics, brand, all)", type: "text" },
-          { key: "layout", label: "Gallery layout", type: "select", options: GALLERY_LAYOUTS },
+          { key: "media", label: "Image or video", type: "media", slot: { video: "video", image: "poster" }, showIf: { key: "type", is: ["video", ""] } },
+          { key: "video", label: "Showreel video", type: "media", media: "video", showIf: { key: "type", is: ["reel"] } },
+          { key: "filter", label: "Work category to show (e.g. epics, brand, all)", type: "text", showIf: { key: "type", is: ["gallery"] } },
+          { key: "layout", label: "Gallery layout", type: "select", options: GALLERY_LAYOUTS, showIf: { key: "type", is: ["gallery"] } },
           { key: "cta", label: "Button label (optional)", type: "text" },
           { key: "link", label: "Button link", type: "text" },
         ],
@@ -1100,9 +1087,9 @@ export const HOME_SCHEMA: HSection[] = [
     summary: "The 60–75 s reel in the lightbox, and the HTML title cards that play over it",
     fields: [
       { key: "hp_reel_label", label: "Lightbox label", type: "text", def: "SHOWREEL" },
-      { key: "hp_reel_mp4", label: "Full reel — MP4", type: "media", media: "video", def: "", todo: true, help: "60–75 s with sound. Until set, the hero loop plays here." },
-      { key: "hp_reel_webm", label: "Full reel — WebM (optional)", type: "media", media: "video", def: "" },
-      { key: "hp_reel_poster", label: "Full reel — poster", type: "media", media: "image", def: "" },
+      { key: "hp_reel_mp4", label: "Full reel", type: "media", media: "video", def: "", todo: true, help: "60–75 s with sound. Empty = the top video plays here." },
+      { key: "hp_reel_webm", label: "Full reel (WebM copy)", type: "media", media: "video", def: "", older: true },
+      { key: "hp_reel_poster", label: "Full reel — cover (also shown by Google)", type: "media", media: "image", def: "", older: true },
       { key: "hp_reel_duration", label: "Reel length (ISO, for Google)", type: "text", def: "PT1M10S" },
       {
         key: "hp_reel_titles",
@@ -1185,9 +1172,10 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_v_brand_line1", label: "Brand — headline line 1", type: "text", def: "BRAND FILMS." },
       { key: "hp_v_brand_line2", label: "Brand — headline line 2", type: "text", def: "AT AI SPEED." },
       { key: "hp_v_brand_statement", label: "Brand — statement", type: "textarea", def: "Product films, explainers and launch spots for fintech, tech and consumer brands — directed like cinema, delivered to teams from New York to Delhi." },
-      { key: "hp_v_brand_video_mp4", label: "Brand — top video MP4 (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
-      { key: "hp_v_brand_video_webm", label: "Brand — top video WebM (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
-      { key: "hp_v_brand_poster", label: "Brand — top image (empty = main image)", type: "media", media: "image", def: "", showIf: HERO_IMAGE },
+      { key: "hp_v_brand_media", label: "Brand — top of the page", type: "media", def: "", slot: { mode: "hp_hero_media", video: "hp_v_brand_video_mp4", image: "hp_v_brand_poster", clear: ["hp_v_brand_video_webm"] }, help: "Empty = the same as the homepage. Follows the homepage's Image / Video choice." },
+      { key: "hp_v_brand_video_mp4", label: "Brand — top video", type: "media", media: "video", slotOf: "hp_v_brand_media", def: "" },
+      { key: "hp_v_brand_poster", label: "Brand — top image", type: "media", media: "image", slotOf: "hp_v_brand_media", def: "" },
+      { key: "hp_v_brand_video_webm", label: "Brand — top video (WebM copy)", type: "media", media: "video", def: "", older: true },
       { key: "hp_v_brand_type", label: "Brand — pre-selected project type", type: "text", def: "AI commercial" },
       { key: "hp_v_brand_filter", label: "Brand — work filter shown first", type: "text", def: "brand" },
       { key: "hp_v_brand_title", label: "Brand — page title", type: "text", def: "Brand Films & AI Commercials — The Chanting Studio" },
@@ -1195,9 +1183,10 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_v_epic_line1", label: "Epic — headline line 1", type: "text", def: "INDIA'S EPICS." },
       { key: "hp_v_epic_line2", label: "Epic — headline line 2", type: "text", def: "FILMED AT LAST." },
       { key: "hp_v_epic_statement", label: "Epic — statement", type: "textarea", def: "Photoreal epic and devotional cinema — trailers, series, shorts and music videos — for storytellers, foundations and platforms." },
-      { key: "hp_v_epic_video_mp4", label: "Epic — top video MP4 (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
-      { key: "hp_v_epic_video_webm", label: "Epic — top video WebM (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
-      { key: "hp_v_epic_poster", label: "Epic — top image (empty = main image)", type: "media", media: "image", def: "", showIf: HERO_IMAGE },
+      { key: "hp_v_epic_media", label: "Epic — top of the page", type: "media", def: "", slot: { mode: "hp_hero_media", video: "hp_v_epic_video_mp4", image: "hp_v_epic_poster", clear: ["hp_v_epic_video_webm"] }, help: "Empty = the same as the homepage. Follows the homepage's Image / Video choice." },
+      { key: "hp_v_epic_video_mp4", label: "Epic — top video", type: "media", media: "video", slotOf: "hp_v_epic_media", def: "" },
+      { key: "hp_v_epic_poster", label: "Epic — top image", type: "media", media: "image", slotOf: "hp_v_epic_media", def: "" },
+      { key: "hp_v_epic_video_webm", label: "Epic — top video (WebM copy)", type: "media", media: "video", def: "", older: true },
       { key: "hp_v_epic_type", label: "Epic — pre-selected project type", type: "text", def: "Epic / devotional" },
       { key: "hp_v_epic_filter", label: "Epic — work filter shown first", type: "text", def: "epics" },
       { key: "hp_v_epic_title", label: "Epic — page title", type: "text", def: "Epic & Devotional Cinema — The Chanting Studio" },

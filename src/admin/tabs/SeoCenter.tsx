@@ -6,10 +6,12 @@ import { SeoPreview, seoEditablePages, type PageId } from "./SeoPreview";
 
 import "./growth.css";
 import { TrackingCheck } from "./TrackingCheck";
+import { Slide, Tabs } from "../ui/Tabs";
 import { TextInput, TextArea } from "../ui/TextInput";
 
 const areas = ["Site Health", "Keywords", "Indexing", "Video SEO", "AI Search", "Competitors", "Backlinks", "Content SEO", "Performance", "Integrations"] as const;
 type Area = typeof areas[number];
+const AREA_TABS = ([["Site Health", "Pages"], ["Indexing", "On Google"], ["Video SEO", "Films"], ["Keywords", "Keywords"], ["AI Search", "AI search"], ["Competitors", "Competitors"], ["Backlinks", "Links to us"], ["Performance", "Speed"], ["Integrations", "Tracking"]] as [Area, string][]).map(([id, label]) => ({ id, label }));
 const register = {
   Keywords: ["Search phrase", "Target page, intent and priority"],
   "AI Search": ["Question tested", "Assistant, date, studio mention and cited URL"],
@@ -102,29 +104,22 @@ export function SeoCenter({ works, settings, change }: { works: VideoBlock[]; se
   const activeAudit = audit.find(a=>a.path===selected);
   const health = area === "Site Health" || area === "Indexing" || area === "Content SEO";
   return <section className="ad-growth">
-    <div className="flex flex-wrap items-end gap-3 justify-between">
-      <h2 className="text-admin-h3 font-semibold">Page inventory</h2>
-      <label className="text-sm">Tool <select className="ad-growth-control ml-2" value={area} onChange={e=>select(e.target.value as Area)}>
-        {areas.map(name=><option key={name}>{name}</option>)}</select></label>
-    </div>
+    <Tabs className="a-tabs-scroll" label="SEO tools" value={area} onChange={select} options={AREA_TABS} />
     {health && <>
-      <div className="flex flex-wrap items-center gap-3">
-
-        <button disabled={busy} className={button} onClick={scan}>{busy?"Checking…":"Inspect published pages"}</button>
-      </div>
       {message && <p role="status">{message}</p>}
       <div className="a-seo-split">
-        <nav aria-label="Page inventory">
+        <nav aria-label="Pages">
+          <button type="button" disabled={busy} className="a-publish-secondary" onClick={scan}>{busy?"Checking…":"Check all live pages"}</button>
           {publicPages.map(p=>{
             const a=audit.find(x=>x.path===p.path);
             return <button type="button" key={p.path} aria-pressed={selected===p.path} onClick={()=>setSelected(p.path)}>
-              <strong>{p.label}</strong><small>{p.path}</small>
-              <small>{p.editId?"Editable":"Read only"} · {a ? "HTTP "+a.status : "Not checked"}
-                {indexing && (indexing.urls.includes("https://www.thechantingstudio.in"+p.path) ? " · Listed":" · Outside sitemap")}</small>
+              <strong>{p.label}</strong>
+              <small>{p.path}{a && (a.status===200 ? " · Working" : " · Error "+a.status)}
+                {indexing && (indexing.urls.includes("https://www.thechantingstudio.in"+p.path) ? "":" · Not in sitemap")}</small>
             </button>;
           })}
         </nav>
-      <section key={page.path} className="rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] p-4 space-y-3" aria-label={`SEO details for ${page.label}`}>
+      <section key={page.path} className="a-seo-page a-slide space-y-3" aria-label={`SEO details for ${page.label}`}>
         <h3 className="font-semibold">{page.label} <small className="text-[var(--a-text-2)]">{page.path}</small></h3>
         {activeAudit && <dl className="space-y-1 text-sm break-words">
           <div><dt className="inline font-semibold">Search title </dt><dd className="inline">{activeAudit.title || "Missing"}</dd></div>

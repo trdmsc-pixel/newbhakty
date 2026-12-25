@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { Home } from "../useHome";
-import { drivePoster, mediaUrl, whatsappLink } from "../useHome";
+import { drivePoster, mediaUrl, oneMedia, whatsappLink } from "../useHome";
 import type { BrandLogo, NavigationMenuItem, Testimonial } from "../../context/SiteDataContext";
 import { track } from "../tracking";
 import { useStrip } from "./useStrip";
@@ -475,9 +475,9 @@ export const Ticker: React.FC<{ h: Home }> = ({ h }) => {
 
 // ───────────────────────────────────────────── triptych
 
-const MediaCard: React.FC<{ video: string; poster: string; caption: string }> = ({ video, poster, caption }) => (
-  <div className={`hp-card ${!video && !poster ? "hp-card--empty" : ""}`}>
-    <div className="hp-card__media">{(video || poster) && <AutoVideo sources={[video]} poster={poster} label={caption || "Studio work"} />}</div>
+const MediaCard: React.FC<{ media: { video: string; image: string }; caption: string }> = ({ media, caption }) => (
+  <div className={`hp-card ${!media.video && !media.image ? "hp-card--empty" : ""}`}>
+    <div className="hp-card__media">{(media.video || media.image) && <AutoVideo sources={[media.video]} poster={media.image} label={caption || "Studio work"} />}</div>
     {caption && (
       <div className="hp-card__caption">
         <span className="hp-micro">{caption}</span>
@@ -491,7 +491,7 @@ export const Triptych: React.FC<{ h: Home }> = ({ h }) => (
   <section className="hp-section--tight" aria-label="Featured">
     <div className="hp-wrap">
       <Reveal className="hp-tri">
-        <MediaCard video={h.s("hp_tri_left_video")} poster={h.s("hp_tri_left_poster")} caption={h.s("hp_tri_left_caption")} />
+        <MediaCard media={oneMedia(h.s("hp_tri_left_media"), h.s("hp_tri_left_video"), h.s("hp_tri_left_poster"))} caption={h.s("hp_tri_left_caption")} />
         <div className="hp-card hp-card--type">
           <p className="hp-h2">
             {h.s("hp_tri_center_line1")}
@@ -504,7 +504,7 @@ export const Triptych: React.FC<{ h: Home }> = ({ h }) => (
           </p>
           {h.s("hp_tri_center_caption") && <span className="hp-micro hp-muted">{h.s("hp_tri_center_caption")}</span>}
         </div>
-        <MediaCard video={h.s("hp_tri_right_video")} poster={h.s("hp_tri_right_poster")} caption={h.s("hp_tri_right_caption")} />
+        <MediaCard media={oneMedia(h.s("hp_tri_right_media"), h.s("hp_tri_right_video"), h.s("hp_tri_right_poster"))} caption={h.s("hp_tri_right_caption")} />
       </Reveal>
     </div>
   </section>
@@ -557,12 +557,12 @@ export const Services: React.FC<{ h: Home }> = ({ h }) => {
 // ───────────────────────────────────────────── lanes
 
 export const Lanes: React.FC<{ h: Home; onFilter: (value: string) => void }> = ({ h, onFilter }) => {
-  const lane = (k: "brand" | "epic", n: string) => (
+  const lane = (k: "brand" | "epic", n: string) => {
+    const media = oneMedia(h.s(`hp_lane_${k}_media`), h.s(`hp_lane_${k}_video`), h.s(`hp_lane_${k}_poster`));
+    return (
     <Reveal as="article" className="hp-lane" delay={k === "epic" ? 120 : 0}>
       <div className="hp-lane__media">
-        {(h.s(`hp_lane_${k}_video`) || h.s(`hp_lane_${k}_poster`)) && (
-          <AutoVideo sources={[h.s(`hp_lane_${k}_video`)]} poster={h.s(`hp_lane_${k}_poster`)} label={h.s(`hp_lane_${k}_title`)} />
-        )}
+        {(media.video || media.image) && <AutoVideo sources={[media.video]} poster={media.image} label={h.s(`hp_lane_${k}_title`)} />}
       </div>
       <span className="hp-micro hp-muted">{n}</span>
       <h2 className="hp-lane__title">{h.s(`hp_lane_${k}_title`)}</h2>
@@ -575,7 +575,8 @@ export const Lanes: React.FC<{ h: Home; onFilter: (value: string) => void }> = (
         </div>
       )}
     </Reveal>
-  );
+    );
+  };
   return (
     <section className="hp-section--tight" aria-label="Two kinds of film">
       <div className="hp-wrap hp-lanes">

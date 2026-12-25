@@ -11,7 +11,7 @@
 .a-admin-rail-group a,.a-admin-rail-account button{display:flex;align-items:center;gap:8px;min-height:33px;padding:4px 7px;border-radius:6px;color:var(--a-text-2);font-size:12px;text-align:left}
 .a-admin-rail-group a>svg{flex:none}.a-admin-rail-group a>span:nth-child(2){flex:1}
 .a-admin-rail-group a:hover,.a-admin-rail-account button:hover,.a-admin-icon:hover,.a-admin-search:hover{background:var(--a-surface-2);color:var(--a-text)}
-.a-admin-rail-group a[aria-current=page]{background:var(--a-accent-soft);color:var(--a-text);font-weight:750;box-shadow:inset 2px 0 var(--a-accent)}
+.a-admin-rail-group a[aria-current=page]{background:var(--a-accent-soft);color:var(--a-text);font-weight:750}
 .a-admin-rail-count{font-size:10px;font-weight:750;font-variant-numeric:tabular-nums;padding:1px 4px;border-radius:4px;background:var(--a-surface-1);border:1px solid var(--a-line)}
 .a-admin-rail-account{padding:9px 12px;border-top:1px solid var(--a-line);display:grid;gap:4px}
 .a-admin-rail-account>span{font-size:10px;color:var(--a-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

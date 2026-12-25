@@ -43,8 +43,8 @@
 .tcs-admin-studio .a-admin-studio-segments button {border-radius:var(--sos-r-pill,999px)}
 .tcs-admin-studio[data-sos-theme="signal"] :is(.a-admin-icon,.a-admin-search,.a-publish-primary,.a-publish-secondary,.ad-growth-button,.admin-editor-embedded,.a-admin-studio-segments button){border-radius:9px}
 .tcs-admin-studio .a-admin-rail-group a[aria-current=page]{
-  background:var(--a-accent-soft);box-shadow:inset 2px 0 var(--a-accent);
-  transition:box-shadow var(--fx-out,220ms) var(--fx-ease,ease),background-color 160ms ease
+  background:var(--a-accent-soft);
+  transition:background-color 160ms ease
 }
 @media (hover:hover) and (pointer:fine){
   .tcs-admin-studio .a-admin-rail-group a[aria-current=page]:hover,

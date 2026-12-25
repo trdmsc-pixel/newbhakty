@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { MotionConfig } from "motion/react";
+import { motion, MotionConfig } from "motion/react";
 import { StudioLogo } from "../../brand/StudioLogo";
 import { AuraBackdrop } from "../../studio-os/aura";
 import type { AdminAppearanceState } from "./AdminAppearance";
@@ -80,7 +80,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
           const badge = id === "publish" ? changeCount : id === "submissions" ? unreadInquiries : websiteBadges[id] || 0;
           return <a key={id} href={adminHref(id)} data-tone={sectionTone(id)} aria-label={label + (dirtyTabs.has(id) ? ", unsaved changes" : "")} title={label} aria-current={activeTab === id ? "page" : undefined}
             onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return; event.preventDefault(); setNav(false); onTabChange(id); }}>
-            <Icon size={15} aria-hidden="true"/><span>{id === "publish" ? "Review changes" : label}</span>
+            {activeTab === id && <motion.i layoutId="a-nav-shape" className="a-nav-shape" aria-hidden transition={{ type: "spring", stiffness: 420, damping: 38 }}/>}
+            <Icon size={16} aria-hidden="true"/><span>{id === "publish" ? "Review changes" : label}</span>
             {dirtyTabs.has(id) && <i className="a-dirty" aria-hidden/>}
             {!!badge && <span className="a-admin-rail-count" aria-label={badge + (id === "publish" ? " draft changes" : id === "submissions" ? " new leads" : " items to review")}>{badge}</span>}
           </a>;
@@ -88,7 +89,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
       </div>)}
     </nav>
   </>;
-  const motionOff = appearance.reduce || appearance.level !== "full";
+  const motionOff = appearance.reduce || appearance.level === "off";
   return <MotionConfig reducedMotion={motionOff ? "always":"user"} transition={{ duration: motionOff ? 0 : .16 }}>
   <div className={appearance.className} {...appearance.attributes} data-tone={sectionTone(activeTab)}
     onKeyDown={event=>{
@@ -120,7 +121,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
             <span className="a-admin-save" role="status">{saveStatus}</span>
             <button type="button" className="a-admin-search sos-pill-btn border" onClick={() => setPalette(true)} aria-label="Search content and sections"><Search size={16} aria-hidden="true"/><span>Search</span><kbd>⌘K</kbd></button>
             <a className="a-admin-icon sos-pill-btn border" href="/" target="_blank" rel="noreferrer" aria-label="Open live website"><ExternalLink size={17} aria-hidden="true"/></a>
-            {activeTab!=="publish" && <button type="button" className="a-publish-primary a-review" onClick={()=>onTabChange("publish")}>Publish <span>{changeCount}</span></button>}
+            {activeTab!=="publish" && <button type="button" className="a-publish-primary a-review" onClick={()=>onTabChange("publish")}>Publish <span key={changeCount} className="a-pop">{changeCount}</span></button>}
             <details className="a-account" ref={account} onKeyDown={e=>{if(e.key==="Escape"){account.current!.open=false;account.current!.querySelector("summary")?.focus();}}}>
               <summary aria-label="Account and appearance">{userEmail?.[0]?.toUpperCase() || "A"}</summary>
               <div>

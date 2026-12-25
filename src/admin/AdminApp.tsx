@@ -13,7 +13,9 @@ import "./ui/tokens.css";
 import { useSiteData, NavigationMenuItem, MediaAsset, BrandLogo, Testimonial } from "../context/SiteDataContext";
 import { useToast } from "../context/ToastContext";
 import { uploadToCloudinary, isCloudinaryConfigured } from "../lib/cloudinary";
-import { MediaUploadContext } from "./ui/MediaField";
+import { MediaUploadContext } from "./mediaContext";
+import { Loading, SafeArea } from "./ui/SafeArea";
+import { mediaIdentity } from "./mediaCatalogue";
 import { StudioLogo } from "../brand/StudioLogo";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
@@ -22,6 +24,7 @@ import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
 import { AdminShell } from "./shell/AdminShell";
 import { AdminAppearance, useAdminAppearance } from "./shell/AdminAppearance";
 import "./shell/workspace.css";
+import "./shell/look.css";
 import { PublishPanel } from "./shell/PublishPanel";
 import { ADMIN_ROUTES, adminHref, readAdminLocation, resolveAdminTab } from "./adminRoutes";
 import { type PublishVersion, type SettingPatch, draftConflicts, editPatch, emptyDraft, invertVersion, overlaySettings, parseSavedDraft, patchEntries, rawValue, redoDraft, replacePatch, serializeDraft, undoDraft } from "./adminDraft";
@@ -152,16 +155,27 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState("");
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const verifyAdminAccess=async (headers?:Record<string,string>)=>{
+  /** true or false is the server's answer; null means it could not be asked (slow network, site restarting). */
+  const askAdminAccess=async (headers?:Record<string,string>):Promise<boolean|null>=>{
+    const stop=new AbortController(),timer=window.setTimeout(()=>stop.abort(),12000);
     try{
-      const response=await fetch("/api/admin/copilot/access",{headers:headers??await adminAuthHeaders(),cache:"no-store"});
-      return response.status===204;
-    }catch{return false;}
+      const response=await fetch("/api/admin/copilot/access",{headers:headers??await adminAuthHeaders(),cache:"no-store",signal:stop.signal});
+      return response.status===204?true:response.status===401||response.status===403?false:null;
+    }catch{return null;}
+    finally{window.clearTimeout(timer);}
   };
+  const verifyAdminAccess=async (headers?:Record<string,string>)=>(await askAdminAccess(headers))===true;
   useEffect(()=>{
-    let active=true;
-    const validate=()=>void verifyAdminAccess().then(async ok=>{
+    let active=true, known=false;
+    const validate=(attempt=0):void=>void askAdminAccess().then(async ok=>{
       if(!active) return;
+      if(ok===null){
+        // No answer is not a "no": keep the page as it is and ask again.
+        if(attempt<5) window.setTimeout(()=>active&&validate(attempt+1),1500*(attempt+1));
+        if(attempt>=2&&!known) setCheckingAuth(false);
+        return;
+      }
+      known=true;
       if(ok) {
         const account = await supabase?.auth.getSession().catch(() => null);
         if(!active) return;
@@ -171,7 +185,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       setCheckingAuth(false);
     });
     validate();
-    const subscription=supabase?.auth?.onAuthStateChange(()=>window.setTimeout(validate,0)).data.subscription;
+    const subscription=supabase?.auth?.onAuthStateChange(()=>window.setTimeout(()=>validate(),0)).data.subscription;
     return ()=>{active=false;subscription?.unsubscribe();};
   },[]);
 
@@ -233,6 +247,17 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
     window.history.pushState(null, "", href);
     setRoute(readAdminLocation(window.location.pathname, window.location.search));
   };
+
+  // Project videos that were never added to the gallery can still be picked from it.
+  const workOnly = useMemo(() => {
+    const seen = new Set(mediaAssets.map((x) => mediaIdentity(x.url)));
+    return portfolioWorks.flatMap((w) => {
+      const url = w.highResVideoUrl || w.videoUrl;
+      if (!url || seen.has(mediaIdentity(url))) return [];
+      seen.add(mediaIdentity(url));
+      return [{ id: "work:" + w.id, name: w.title || "Untitled film", url, type: "video" as const }];
+    });
+  }, [mediaAssets, portfolioWorks]);
 
   // Drafts never update live settings until the owner reviews the diff.
   const storageKey = ownerIdentity ? "tcs:admin:draft:v1:" + ownerIdentity : "";
@@ -730,7 +755,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
                 STUDIO ADMINISTRATOR
               </p>
               <h2 className="text-admin-h2 text-[var(--a-text)] font-semibold tracking-tight mt-1">
-                Command Access
+                Sign in
               </h2>
               <p className="text-admin-meta text-[var(--a-text-3)] mt-1">
                 Enter your administrative credentials to manage live production channels
@@ -855,13 +880,14 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       />
 
       {/* Mount immediately and keep editor contrast steady during navigation. */}
-      <MediaUploadContext.Provider value={{ onUploaded: (name, url, kind) => addMediaAsset(name, url, kind), assets: mediaAssets, removeAsset: (id) => deleteMediaAsset(id, { silent: true }) }}>
+      <MediaUploadContext.Provider value={{ onUploaded: (name, url, kind) => addMediaAsset(name, url, kind), assets: mediaAssets, extra: workOnly, removeAsset: (id) => deleteMediaAsset(id, { silent: true }) }}>
         <DraftContext.Provider value={{dirty,reset:key=>resolveSetting(key,false)}}>
         <SearchTarget.Provider value={target}>
+        <SafeArea name="This page" resetKey={activeTab}>
         <div key={activeTab} className="a-workspace" data-tab={activeTab}>
           {verification==="failed" && <div role="alert" className="a-publish-warning">Live settings could not be refreshed. <button type="button" onClick={()=>{setVerification("pending");setRetry(n=>n+1);}}>Retry</button></div>}
           {isLoading || (!liveSettings && ["pages","form","faq","ads"].includes(activeTab) && verification==="pending") || (activeTab==="submissions" && isLoadingSubmissions) ?
-            <div className="a-skeleton" role="status" aria-label="Loading editor"><i/><i/><i/><i/></div> : <>
+            <Loading label="Loading editor"/> : <>
           {activeTab === "publish" && <LaunchReview settings={editSettings} leads={leadError||isLoadingSubmissions?null:submissions.filter(s=>!s.status||/^(new|pending)$/i.test(s.status)).length} open={handleTabChange}/>}
           {activeTab === "publish" && <PublishPanel changes={changes} live={liveSettings} conflicts={conflicts} versions={draft.versions} busy={isSavingSettings}
             submit={() => void handleSaveSettings()} undo={handleUndoSettings} redo={handleRedoSettings} canUndo={settingsHistory.length > 0} canRedo={settingsFuture.length > 0} stageRollback={stageRollback} resolve={resolveSetting} />}
@@ -881,16 +907,13 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onRedo={handleRedoSettings}
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
-              mediaAssets={mediaAssets}
-              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
             />
           )}
 
           {activeTab === "ads" && <HomepageTab group="ads" embedded focusFieldKey={route.pageField} editSettings={editSettings}
             onSettingChange={handleSettingChange} onSave={async()=>{reviewSettings();}} isSaving={isSavingSettings} hasUnsaved={hasUnsavedSettings}
-            onUndo={handleUndoSettings} onRedo={handleRedoSettings} canUndo={settingsHistory.length>0} canRedo={settingsFuture.length>0}
-            mediaAssets={mediaAssets} workVideos={portfolioWorks.map(w=>({title:w.title,url:w.highResVideoUrl||w.videoUrl,poster:w.imageUrl}))} onOpenGroup={handleTabChange} />}
+            onUndo={handleUndoSettings} onRedo={handleRedoSettings} canUndo={settingsHistory.length>0} canRedo={settingsFuture.length>0} onOpenGroup={handleTabChange} />}
 
           {activeTab === "ads" && <SeoCenter works={portfolioWorks} settings={editSettings} change={handleSettingChange} />}
           {activeTab === "portfolio" && (
@@ -922,8 +945,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onRedo={handleRedoSettings}
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
-              mediaAssets={mediaAssets}
-              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
               />
             </div>
@@ -944,8 +965,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onRedo={handleRedoSettings}
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
-              mediaAssets={mediaAssets}
-              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
               />) }}
               brandLogos={brandLogos}
@@ -973,8 +992,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onRedo={handleRedoSettings}
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
-              mediaAssets={mediaAssets}
-              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
               />) }}
               testimonials={testimonials}
@@ -1001,8 +1018,6 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
               onRedo={handleRedoSettings}
               canUndo={settingsHistory.length > 0}
               canRedo={settingsFuture.length > 0}
-              mediaAssets={mediaAssets}
-              workVideos={portfolioWorks.map((w) => ({ title: w.title, url: w.highResVideoUrl || w.videoUrl, poster: w.imageUrl }))}
               onOpenGroup={handleTabChange}
               />) }}
               navItems={navigationMenu}
@@ -1036,6 +1051,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
           </>}
         </div>
+        </SafeArea>
         </SearchTarget.Provider>
         </DraftContext.Provider>
       </MediaUploadContext.Provider>

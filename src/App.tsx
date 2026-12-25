@@ -5,6 +5,7 @@ import { SiteDataProvider } from "./context/SiteDataContext";
 import { ToastProvider } from "./context/ToastContext";
 import { Ring } from "./components/brand/Ring";
 import { supabase, isSupabaseConfigured } from "./lib/supabase";
+import { SafeArea } from "./admin/ui/SafeArea";
 
 // Code-split heavy administrative and client-portal bundles
 const AdminPanel = lazy(() => import("./components/AdminPanel"));
@@ -119,7 +120,7 @@ function AppContent() {
           </div>
         }
       >
-        <AdminPanel onNavigateHome={() => navigate("/")} />
+        <SafeArea name="The admin"><AdminPanel onNavigateHome={() => navigate("/")} /></SafeArea>
       </Suspense>
     );
   }

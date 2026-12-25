@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { PageHeader } from "../shell/PageHeader";
-import { DetailPanel } from "../ui/DetailPanel";
 import { Button } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { Dialog } from "../ui/Dialog";
@@ -9,6 +8,8 @@ import { Toggle } from "../ui/Toggle";
 import { TextInput, TextArea } from "../ui/TextInput";
 import { MediaField } from "../ui/MediaField";
 import { Select } from "../ui/Select";
+import { Tabs } from "../ui/Tabs";
+import { SettingsCard } from "../ui/smart";
 import { VideoBlock, PortfolioTab as PortfolioTabType } from "../../types";
 import type { MediaAsset } from "../../context/SiteDataContext";
 import { mediaUrl } from "../../home/useHome";
@@ -19,13 +20,14 @@ import {
   Plus,
   Search,
   MoreHorizontal,
-  ChevronDown,
   ArrowUp,
   ArrowDown,
   GripVertical,
   Layers,
   Save,
   Film,
+  Eye,
+  EyeOff,
   Video,
   Image as ImageIcon,
 } from "lucide-react";
@@ -115,6 +117,15 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
     } catch { setMessage("Visibility could not be confirmed. Refresh to check the live list."); }
     finally { setIsSaving(false); }
   }
+  const showOne = async (work: VideoBlock, published: boolean) => {
+    if (isSaving || (published && !await askConfirm(`Show “${work.title}” on the live website?`))) return;
+    setIsSaving(true);
+    try {
+      if (!await onVisibility(portfolioWorks.map((w) => (w.id === work.id ? { ...w, published } : w)))) throw Error();
+      setMessage(published ? `“${work.title}” is on the website.` : `“${work.title}” is hidden.`);
+    } catch { setMessage("Could not change this film. Try again."); }
+    finally { setIsSaving(false); }
+  };
   React.useEffect(() => {
     if (focusedWorkId && focusedWorkId !== effectOnFocus.current) { setSearch(""); setActiveTabFilter("all"); setStatus("all"); }
     effectOnFocus.current = focusedWorkId;
@@ -286,8 +297,9 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     {work.imageUrl ? <img src={work.imageUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <Film size={16} aria-hidden="true" />}
                   </span>
                   <span className="flex-1 min-w-0"><strong className="block truncate text-sm">{work.title}</strong><span className="block text-xs text-[var(--a-text-2)] truncate">{[work.client || work.creator, work.category || "Film", work.duration].filter(Boolean).join(" · ")}</span></span>
-                  {drafts[work.id] && <i className="a-dirty" title="Unsaved edits"/>}<span className="shrink-0 text-xs text-[var(--a-text-2)]">{work.confidential ? "Confidential" : work.published ? "Listed" : "Hidden"}</span>
+                  {drafts[work.id] && <i className="a-dirty" title="Unsaved edits"/>}
                 </button>
+                {!reorderEnabled && !bulk && <button type="button" className="a-section-eye" disabled={work.confidential || isSaving} aria-pressed={!!work.published && !work.confidential} title={work.confidential ? "Confidential: never shown" : work.published ? "On the website" : "Hidden"} aria-label={`${work.published ? "Hide" : "Show"} ${work.title}`} onClick={() => void showOne(work, !work.published)}>{work.published && !work.confidential ? <Eye size={16} aria-hidden /> : <EyeOff size={16} aria-hidden />}</button>}
                 {reorderEnabled && <div className="flex shrink-0">
                   <button type="button" disabled={idx === 0} aria-label={`Move ${work.title} up`} className="w-8 h-10 grid place-items-center disabled:opacity-40" onClick={() => void handleMoveWork(idx, "up")}><ArrowUp size={15} /></button>
                   <button type="button" disabled={idx === filteredWorks.length - 1} aria-label={`Move ${work.title} down`} className="w-8 h-10 grid place-items-center disabled:opacity-40" onClick={() => void handleMoveWork(idx, "down")}><ArrowDown size={15} /></button>
@@ -304,205 +316,67 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
 
         <section aria-label="Film details" ref={detailsRef} tabIndex={-1} className="min-w-0 scroll-mt-20">
           {selectedWork ? (
-            <DetailPanel className="!rounded-xl !p-4 !space-y-3" columns={[
-                {
-                  label: "Film Title",
-                  value: editFilm.title || "Untitled",
-                },
-                {
-                  label: "Category",
-                  value: editFilm.category || "Commercial",
-                },
-                {
-                  label: "Client",
-                  value: editFilm.client || editFilm.creator || "Studio",
-                },
-              ]}
-            >
-              {/* 16:9 Video / Poster Preview Frame */}
-              <div className="w-full aspect-video max-h-[min(36vh,270px)] rounded-xl bg-[var(--a-surface-2)] border border-[var(--a-line)] overflow-hidden relative shadow-inner flex items-center justify-center">
-                {editFilm.videoUrl ? (
-                  <video
-                    src={mediaUrl(editFilm.videoUrl)}
-                    poster={editFilm.imageUrl && mediaUrl(editFilm.imageUrl)}
-                    controls
-                    preload="none"
-                    playsInline
-                    className="w-full h-full object-contain"
-                  />
-                ) : editFilm.imageUrl ? (
-                  <img
-                    src={mediaUrl(editFilm.imageUrl)}
-                    alt=""
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className="text-center text-[var(--a-text-3)] p-6">
-                    <Film className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                    <p className="text-admin-meta">No media URL assigned yet</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="a-film-actions flex items-center gap-2 mb-3">
-                <Button variant="accent" size="sm" loading={isSaving} disabled={!drafts[selectedWork.id]} onClick={handleSaveSelectedFilm} icon={<Save size={14} />}>Save details</Button>
-                <button type="button" onClick={() => setSelectedWorkId("")} className="min-h-10 text-xs px-2 text-[var(--a-text-2)]">Close details</button>
-                <details className="relative ms-auto group">
-                  <summary className="list-none cursor-pointer min-w-10 min-h-10 grid place-items-center rounded-lg hover:bg-[var(--a-surface-2)]" aria-label="Film actions"><MoreHorizontal size={18} /></summary>
-                  <button type="button" className="absolute top-full end-0 z-10 whitespace-nowrap min-h-10 px-3 rounded-lg border border-[var(--a-line)] bg-[var(--a-surface-1)] text-[var(--a-danger-text)]" onClick={async () => { if (await onDeleteWork(selectedWork.id)) setSelectedWorkId(""); }}>Delete film</button>
+            <div className="a-film-editor">
+              <header>
+                <h2>{editFilm.title || "Untitled"}</h2>
+                <p role="status">{message || (drafts[selectedWork.id] ? "Unsaved changes" : "Saved")}</p>
+                <Button variant="accent" size="sm" loading={isSaving} disabled={!drafts[selectedWork.id]} onClick={handleSaveSelectedFilm} icon={<Save size={14} />}>Save</Button>
+                <details className="admin-collection-actions">
+                  <summary aria-label="Film actions"><MoreHorizontal size={18} /></summary>
+                  <div><button type="button" onClick={() => setSelectedWorkId("")}>Close film</button>
+                  <button type="button" className="text-[var(--a-danger-text)]" onClick={async () => { if (await onDeleteWork(selectedWork.id)) setSelectedWorkId(""); }}>Delete film…</button></div>
                 </details>
-              </div>
-              <p role="status" className="text-xs text-[var(--a-text-2)]">{message || (drafts[selectedWork.id] ? "Unsaved changes" : "")}</p>
-              <Disclosure title="Film details" defaultOpen>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Field label="Film Title" ai={{ field: "Portfolio film title", value: editFilm.title || "", onApply: (t) => handleFieldChange("title", t), context: `Category: ${editFilm.category || ""} · ${editFilm.description || ""}`, maxChars: 48 }}>
-                    <TextInput
-                      value={editFilm.title || ""}
-                      onChange={(e) => handleFieldChange("title", e.target.value)}
-                      placeholder="e.g. Prestige Synthetic Odyssey"
-                    />
-                  </Field>
-
-                  <Field label="Creator credit">
-                    <TextInput
-                      value={editFilm.creator || ""}
-                      onChange={(e) => handleFieldChange("creator", e.target.value)}
-                      placeholder="e.g. United Colors of Benetton"
-                    />
-                  </Field>
-
-                  <Field label="Homepage category">
-                    <select className="ad-growth-control w-full" aria-label="Homepage category" value={editFilm.workCategory?.split(",")[0]?.trim().toLowerCase() || ""}
-                      onChange={e=>handleFieldChange("workCategory",[e.target.value,...(editFilm.workCategory||"").split(",").slice(1).map(x=>x.trim()).filter(x=>x && x.toLowerCase()!==e.target.value)].filter(Boolean).join(", "))}>
-                      <option value="">Unassigned</option>
-                      {categoryOptions.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Genre label">
-                    <TextInput
-                      value={editFilm.category || ""}
-                      onChange={(e) => handleFieldChange("category", e.target.value)}
-                      placeholder="e.g. AI Commercial, Luxury Brand Film"
-                    />
-                  </Field>
-
-                  <Field label="Duration / Run Time">
-                    <TextInput
-                      value={editFilm.duration || ""}
-                      onChange={(e) => handleFieldChange("duration", e.target.value)}
-                      placeholder="e.g. 0:45, 1:12"
-                    />
-                  </Field>
-
-                  <Field label="Portfolio Tab Assignment">
-                    <Select
-                      value={editFilm.tab_id || portfolioTabs[0]?.id || ""}
-                      onChange={(val) => handleFieldChange("tab_id", val)}
-                      options={portfolioTabs.map((t) => ({
-                        value: t.id,
-                        label: t.tab_title,
-                      }))}
-                    />
-                  </Field>
-
-                    <Field label="Frame / aspect">
-                      <Select
-                        value={editFilm.aspect || (editFilm.ratio==="portrait"?"9:16":editFilm.ratio==="video-post"?"4:5":"16:9")}
-                        onChange={(val) => handleFieldChange("aspect", val)}
-                        options={[
-                          { value: "16:9", label: "16:9" },
-                          { value: "2.39:1", label: "2.39:1 anamorphic" },
-                          { value: "9:16", label: "9:16 vertical" },
-                          { value: "1:1", label: "1:1" },
-                          { value: "4:5", label: "4:5" },
-                        ]}
-                      />
-                    </Field>
+              </header>
+              <div className="a-film-cols">
+                <div>
+                  <MediaField type="video" label="Film" value={editFilm.videoUrl || ""} onChange={(val) => handleFieldChange("videoUrl", val)}
+                    onPoster={(url) => handleFieldChange("imageUrl", url)} autoPoster={!editFilm.imageUrl} aiContext={`Portfolio film: ${editFilm.title || ""} (${editFilm.category || ""})`} />
+                  <MediaField type="image" label="Cover" value={editFilm.imageUrl || ""} onChange={(val) => handleFieldChange("imageUrl", val)} />
+                  <p className="a-hint">Length, shape and cover are read from the film when you add one.</p>
                 </div>
-
-              </Disclosure>
-              <Disclosure title="Homepage placement and metadata">
-                <div className="p-4 rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="font-mono text-admin-eyebrow text-[var(--a-text-3)]">ON THE HOMEPAGE</span>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[0.75rem] font-mono uppercase tracking-wider border ${
-                        editFilm.published && !editFilm.confidential
-                          ? "bg-[var(--a-ok-bg)] text-[var(--a-ok-text)] border-[var(--a-success)]/30"
-                          : "bg-[var(--a-warn-bg)] text-[var(--a-warn-text)] border-[var(--a-warning)]/30"
-                      }`}
-                    >
-                      {editFilm.confidential ? "Confidential — never shown" : editFilm.published ? "Live on homepage" : "Hidden (not published)"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <Toggle checked={!!editFilm.published} onChange={(c) => handleFieldChange("published", c)} label="Published" />
-                    <Toggle checked={!!editFilm.confidential} onChange={(c) => handleFieldChange("confidential", c)} label="Confidential" />
-                    <Toggle checked={!!editFilm.featured} onChange={(c) => handleFieldChange("featured", c)} label="Featured (shown first)" />
-                  </div>
-                  <p className="text-admin-meta text-[var(--a-text-3)]">
-                    Only delivered, cleared work should be published. Confidential always wins: a confidential project never appears, even if published.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field label="Client (shown on the card)">
-                      <TextInput value={editFilm.client || ""} onChange={(e) => handleFieldChange("client", e.target.value)} placeholder="e.g. CompoSecure, Studio original" />
-                    </Field>
-                    <Field label="Year">
-                      <TextInput value={editFilm.year || ""} onChange={(e) => handleFieldChange("year", e.target.value)} placeholder="2026" />
-                    </Field>
-                    <fieldset className="min-w-0"><legend className="text-sm font-semibold">Homepage categories</legend>
-                      <p className="text-xs text-[var(--a-text-2)] mb-1">Choose all that apply. Existing custom values are kept.</p>
-                      <div className="flex flex-wrap gap-1">
-                        {categoryOptions.map((option) => <label key={option.value} className="inline-flex min-h-9 items-center gap-1 px-1.5 text-xs">
-                          <input type="checkbox" checked={editFilm.workCategory?.split(",").some((v) => v.trim().toLowerCase() === option.value) || false}
-                            onChange={() => handleFieldChange("workCategory", toggleWorkCategory(editFilm.workCategory, option.value))} />{option.label}
-                        </label>)}
+                <div>
+                  <SettingsCard title="On the website" startOpen>
+                    <Tabs className="a-tabs-fill" label="Who can see this film" value={editFilm.confidential ? "private" : editFilm.published ? "shown" : "hidden"}
+                      onChange={(v: string) => { handleFieldChange("confidential", v === "private"); if (v !== "private") handleFieldChange("published", v === "shown"); }}
+                      options={[{ id: "shown", label: "Shown" }, { id: "hidden", label: "Hidden" }, { id: "private", label: "Confidential" }]} />
+                    <p className="a-hint">{editFilm.confidential ? "Never appears on the website, whatever else is set." : editFilm.published ? "Visitors can see it after you save." : "Only you can see it."}</p>
+                    <div className="a-switch-row mt-2.5"><span onClick={() => handleFieldChange("featured", !editFilm.featured)}>Show first</span><Toggle ariaLabel="Show first" checked={!!editFilm.featured} onChange={(c) => handleFieldChange("featured", c)} /></div>
+                    <fieldset className="mt-3 min-w-0"><legend className="text-[13px] font-semibold mb-1.5">Appears under</legend>
+                      <div className="a-picks">
+                        {categoryOptions.map((option) => { const on = editFilm.workCategory?.split(",").some((v) => v.trim().toLowerCase() === option.value) || false;
+                          return <button type="button" key={option.value} aria-pressed={on} onClick={() => handleFieldChange("workCategory", toggleWorkCategory(editFilm.workCategory, option.value))}>{option.label}</button>; })}
                       </div>
+                      <p className="a-hint">The first one you pick is its main category.</p>
                     </fieldset>
-
-                  </div>
-                  <Field label="Lightbox brief (2–3 lines)">
-                    <TextArea value={editFilm.summary || ""} onChange={(e) => handleFieldChange("summary", e.target.value)} placeholder="What it was, who it was for, what it had to do." />
-                  </Field>
-                  <Field label="ROLE line" help="Empty = the default from Homepage → Selected work.">
-                    <TextInput value={editFilm.role || ""} onChange={(e) => handleFieldChange("role", e.target.value)} placeholder="Direction · AI cinematography · Edit · Sound" />
-                  </Field>
-                  <Field label="Hover preview (short, muted, small MP4/WebM)" help="Empty = the main video is used for the hover preview.">
-                    <MediaField type="video" value={editFilm.previewUrl || ""} onChange={(val) => handleFieldChange("previewUrl", val)} placeholder="/api/media/… preview clip" />
-                  </Field>
+                  </SettingsCard>
+                  <SettingsCard title="Details" startOpen brief={[editFilm.client, editFilm.year, editFilm.duration].filter(Boolean).join(", ")}>
+                    <div className="a-fields a-fields-pair">
+                      <div className="col-span-full"><Field label="Title" htmlFor="film-title" ai={{ field: "Portfolio film title", value: editFilm.title || "", onApply: (t) => handleFieldChange("title", t), context: `Category: ${editFilm.category || ""} · ${editFilm.description || ""}`, maxChars: 48 }}><TextInput id="film-title" value={editFilm.title || ""} onChange={(e) => handleFieldChange("title", e.target.value)} placeholder="Name of the film" /></Field></div>
+                      <Field label="Client" htmlFor="film-client"><TextInput id="film-client" value={editFilm.client || ""} onChange={(e) => handleFieldChange("client", e.target.value)} placeholder="Shown on the card" /></Field>
+                      <Field label="Genre" htmlFor="film-genre"><TextInput id="film-genre" value={editFilm.category || ""} onChange={(e) => handleFieldChange("category", e.target.value)} placeholder="AI commercial" /></Field>
+                      <Field label="Year" htmlFor="film-year"><TextInput id="film-year" inputMode="numeric" value={editFilm.year || ""} onChange={(e) => handleFieldChange("year", e.target.value)} placeholder={String(new Date().getFullYear())} /></Field>
+                      <Field label="Length" htmlFor="film-length"><TextInput id="film-length" value={editFilm.duration || ""} onChange={(e) => handleFieldChange("duration", e.target.value)} placeholder="0:45" /></Field>
+                      <div className="col-span-full"><Field label="Shape"><Tabs className="a-tabs-fill" label="Shape of the film" value={editFilm.aspect || (editFilm.ratio === "portrait" ? "9:16" : editFilm.ratio === "video-post" ? "4:5" : "16:9")} onChange={(val: string) => handleFieldChange("aspect", val)}
+                        options={["16:9", "2.39:1", "1:1", "4:5", "9:16"].map((id) => ({ id, label: id }))} /></Field></div>
+                    </div>
+                  </SettingsCard>
+                  <SettingsCard title="Story" startOpen={false} brief={editFilm.summary || editFilm.description || "Empty"}>
+                    <div className="space-y-3">
+                      <Field label="Short brief" htmlFor="film-brief" help="Two or three lines, shown when the film opens."><TextArea id="film-brief" rows={3} value={editFilm.summary || ""} onChange={(e) => handleFieldChange("summary", e.target.value)} placeholder="What it was, who it was for, what it had to do." /></Field>
+                      <Field label="Full story" htmlFor="film-story" ai={{ field: "Portfolio film logline / description", value: editFilm.description || "", onApply: (t) => handleFieldChange("description", t), context: `Film: ${editFilm.title || ""} · Category: ${editFilm.category || ""} · Client/creator: ${editFilm.creator || ""}` }}><TextArea id="film-story" rows={3} value={editFilm.description || ""} onChange={(e) => handleFieldChange("description", e.target.value)} placeholder="What the film is about, in a few lines." /></Field>
+                    </div>
+                  </SettingsCard>
+                  <SettingsCard title="More" startOpen={false} brief="Credits, collection, hover clip">
+                    <div className="a-fields a-fields-pair">
+                      <Field label="Creator credit" htmlFor="film-creator"><TextInput id="film-creator" value={editFilm.creator || ""} onChange={(e) => handleFieldChange("creator", e.target.value)} /></Field>
+                      <Field label="Collection"><Select compact ariaLabel="Collection" value={editFilm.tab_id || portfolioTabs[0]?.id || ""} onChange={(val) => handleFieldChange("tab_id", val)} options={portfolioTabs.map((t) => ({ value: t.id, label: t.tab_title }))} /></Field>
+                      <div className="col-span-full"><Field label="What the studio did" htmlFor="film-role" help="Empty uses the standard line from the Work settings."><TextInput id="film-role" value={editFilm.role || ""} onChange={(e) => handleFieldChange("role", e.target.value)} placeholder="Direction, AI cinematography, edit, sound" /></Field></div>
+                      <div className="col-span-full"><MediaField type="video" label="Hover clip" value={editFilm.previewUrl || ""} onChange={(val) => handleFieldChange("previewUrl", val)} /><p className="a-hint">A short silent clip. Empty uses the film itself.</p></div>
+                    </div>
+                  </SettingsCard>
                 </div>
-              </Disclosure>
-              <Disclosure title="Master, cover and story">
-                <Field label="Direct 4K Video Master URL">
-                  <MediaField
-                    type="video"
-                    value={editFilm.videoUrl || ""}
-                    onChange={(val) => handleFieldChange("videoUrl", val)}
-                    onPoster={(url) => handleFieldChange("imageUrl", url)}
-                    aiContext={`Portfolio film: ${editFilm.title || ""} (${editFilm.category || ""})`}
-                    placeholder="Direct MP4 / WEBM video stream link"
-                  />
-                </Field>
-
-                <Field label="Cover Poster Frame URL">
-                  <MediaField
-                    type="image"
-                    value={editFilm.imageUrl || ""}
-                    onChange={(val) => handleFieldChange("imageUrl", val)}
-                    placeholder="Poster image still link"
-                  />
-                </Field>
-
-                <Field label="Editorial Narrative / Logline" ai={{ field: "Portfolio film logline / description", value: editFilm.description || "", onApply: (t) => handleFieldChange("description", t), context: `Film: ${editFilm.title || ""} · Category: ${editFilm.category || ""} · Client/creator: ${editFilm.creator || ""}`, maxChars: 320 }}>
-                  <TextArea
-                    value={editFilm.description || ""}
-                    onChange={(e) => handleFieldChange("description", e.target.value)}
-                    placeholder="Describe the conceptual world-building and production synthesis..."
-                  />
-                </Field>
-              </Disclosure>
-            </DetailPanel>
+              </div>
+            </div>
           ) : (
             <div className="a-film-preview">
               {(() => {
@@ -577,7 +451,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
               await onAddTab("video");
               setAddTabModalOpen(false);
             }}
-            className="flex flex-col items-center gap-3 p-6 rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] hover:border-[var(--a-accent)] text-center transition-all cursor-pointer group"
+            className="flex flex-col items-center gap-3 p-6 rounded-[1.25rem] bg-[var(--a-surface-2)] border border-[var(--a-line)] text-center cursor-pointer group"
           >
             <Video className="w-8 h-8 text-[var(--a-accent)] group-hover:scale-110 transition-transform" />
             <div>
@@ -614,10 +488,3 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   );
 };
 
-function Disclosure({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return <div className="rounded-lg border border-[var(--a-line)]">
-    <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="w-full min-h-11 px-3 flex items-center justify-between text-sm font-semibold text-left">{title}<ChevronDown size={15} aria-hidden="true" className={open ? "rotate-180" : ""} /></button>
-    {open && <div className="px-3 pb-3 space-y-3">{children}</div>}
-  </div>;
-}
