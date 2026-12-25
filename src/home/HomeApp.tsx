@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import HomePage from "./HomePage";
 
 /** Paths served by the lightweight homepage entry (no admin / toast / motion bundles). */
-export const HOME_PATHS = ["/", "/brand-films", "/epic-cinema", "/thank-you"];
+export const HOME_PATHS = ["/", "/brand-films", "/epic-cinema", "/about", "/contact", "/thank-you"];
 export const isHomePath = (p: string) => HOME_PATHS.includes(p.replace(/(.)\/+$/, "$1"));
 
 /** Visitor city/device log (same as before) — first-party, once per session. */

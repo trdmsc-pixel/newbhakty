@@ -1,6 +1,7 @@
 import { pageSeo, socialImage } from "./pageSeo";
 import { offerAiTools } from "./webmcp";
 import { services } from "./services";
+import { studioPages } from "./studioPages";
 import { scrollToY, startSmoothScroll } from "./smoothScroll";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./home.css";
@@ -120,6 +121,8 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
   const adMode = useMemo(() => h.b("hp_ad_focus") && (!!lane || isPaidVisit()), [h, lane]);
   const keyword = useMemo(searchKeyword, []);
   const thanks = useMemo(isThankYou, []);
+  // /about and /contact: one section of the homepage as a page of its own.
+  const studioPage = useMemo(() => studioPages.find(item => item.path === window.location.pathname.replace(/\/+$/, "")), []);
   const [variant] = useState(() => heroVariantFor(h.s("hp_hero_ab")));
   const [reelOpen, setReelOpen] = useState(false);
   const [filterRequest, setFilterRequest] = useState<{ value: string; n: number } | null>(null);
@@ -228,7 +231,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
 
   // ── SEO: title, description, canonical, structured data
   useEffect(() => {
-    const path = thanks ? "/thank-you" : service?.path || (lane==="brand"?"/brand-films":lane==="epic"?"/epic-cinema":"/");
+    const path = thanks ? "/thank-you" : studioPage?.path || service?.path || (lane==="brand"?"/brand-films":lane==="epic"?"/epic-cinema":"/");
     const page = Object.values(pageSeo).find(p=>p.path===path) || pageSeo.home;
     const title = h.s(page.title);
     const desc = h.s(page.description);
@@ -250,13 +253,13 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
     setMeta('meta[property="og:url"]',"content",canonical);
     setMeta('meta[name="twitter:url"]',"content",canonical);
     return ()=>{if(old===undefined)robots.remove();else robots.content=old;};
-  }, [h, lane, thanks, service]);
+  }, [h, lane, thanks, service, studioPage]);
 
   useEffect(() => {
     const faq = faqItems(h);
     setJsonLd(
       "hp-ld-faq",
-      faq.length && h.b("hp_show_faq")
+      faq.length && h.b("hp_show_faq") && !studioPage
         ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map((x) => ({ "@type": "Question", name: x.q, acceptedAnswer: { "@type": "Answer", text: x.a } })) }
         : null
     );
@@ -285,12 +288,12 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
         ...(h.s("hp_reel_duration") ? { duration: h.s("hp_reel_duration") } : {}),
       } as any);
     }
-    setJsonLd("hp-ld-videos", videos.length ? { "@context": "https://schema.org", "@graph": videos } : null);
+    setJsonLd("hp-ld-videos", videos.length && !studioPage ? { "@context": "https://schema.org", "@graph": videos } : null);
     return () => {
       setJsonLd("hp-ld-faq", null);
       setJsonLd("hp-ld-videos", null);
     };
-  }, [h, works]);
+  }, [h, works, studioPage]);
 
   // Smooth inertial scrolling (follows the screen refresh rate, 120 fps on 120 Hz displays).
   useEffect(() => startSmoothScroll(), []);
@@ -301,6 +304,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
       if(!initial && target==="#contact") measureAction("website_cta");
       if (!target) return;
       if (target === "#top") {
+        if (studioPage) return navigate("/");
         scrollToY(0);
         if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
         return;
@@ -311,7 +315,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
           const y = el.getBoundingClientRect().top + window.scrollY - 72;
           scrollToY(y);
           window.history.replaceState(null, "", window.location.pathname + window.location.search + target);
-        } else if (thanks) {
+        } else if (thanks || studioPage) {
           navigate(`/${target}`);
         }
         return;
@@ -322,7 +326,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
       }
       navigate(target);
     },
-    [navigate, thanks]
+    [navigate, thanks, studioPage]
   );
 
   const openReel = () => {
@@ -420,7 +424,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
   const contact = (
     <section key="contact" id="contact" ref={contactRef} className="hp-section" aria-labelledby="hp-contact-title">
       <div className="hp-wrap hp-contact" style={h.b("hp_form_show_aside") ? undefined : { gridTemplateColumns: "minmax(0, 1fr)", maxWidth: 980 }}>
-        {h.b("hp_form_show_aside") ? <ContactAside h={h} /> : <span id="hp-contact-title" hidden>{h.s("hp_form_title")}</span>}
+        {h.b("hp_form_show_aside") ? <ContactAside h={h} heading={studioPage ? "h1" : "h2"} /> : <span id="hp-contact-title" hidden>{h.s("hp_form_title")}</span>}
         <LeadForm h={h} preset={preset} heroVariant={variant} lane={lane} onWatchReel={openReel} onSuccess={onLeadSuccess} />
       </div>
     </section>
@@ -445,7 +449,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
     process: <Process key="process" h={h} go={go} />,
     numbers: <Numbers key="numbers" h={h} />,
     testimonials: <Testimonials key="testimonials" h={h} list={testimonials} />,
-    about: <About key="about" h={h} />,
+    about: <About key="about" h={h} heading={studioPage ? "h1" : "h2"} />,
     contact,
     faq: <Faq key="faq" h={h} />,
   };
@@ -478,6 +482,8 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
               </div>
             </div>
           </section>
+        ) : studioPage ? (
+          <div className="hp-page">{sections[studioPage.id]}</div>
         ) : (
           <>
             <Hero h={h} copy={heroCopy} go={go} onReel={openReel} heroEndRef={heroEndRef} />
@@ -514,7 +520,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
       </main>
 
       <Footer h={h} go={go} />
-      {!thanks && <MobileBar h={h} go={go} afterHero={afterHero && !banner} formInView={contactInView} />}
+      {!thanks && !studioPage && <MobileBar h={h} go={go} afterHero={afterHero && !banner} formInView={contactInView} />}
       {banner && <ConsentBanner h={h} onChoice={onConsent} />}
       {reelOpen && (
         <ReelLightbox h={h} logoUrl={h.s("hp_logo_mode") === "image" ? siteSettings.navbar_logo_url || "" : ""} fallbackUrl={fallbackReel} onClose={() => setReelOpen(false)} />

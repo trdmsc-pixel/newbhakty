@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@capacitor/android": "^8.6.3",
+    "@capacitor/android": "^8.7.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "@capacitor/splash-screen": "^8.0.2",
@@ -45,7 +45,7 @@
     "sharp": "^0.34.5",
     "tesseract.js": "6.0.1",
     "tus-js-client": "^4.3.1",
-    "vite": "^6.2.3",
+    "vite": "^6.4.6",
     "web-push": "^4.0.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
@@ -61,7 +61,7 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "vite": "^6.4.6"
   },
   "overrides": {
     "@react-pdf/fns": "3.1.3",

@@ -14,6 +14,10 @@
       "destination": "/api/index.ts"
     },
     {
+      "source": "/.well-known/mcp/server-card.json",
+      "destination": "/api/index.ts"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/index.ts"
     },
@@ -40,6 +44,14 @@
     {
       "source": "/for-agencies",
       "destination": "/for-agencies.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact.html"
     },
     {
       "source": "/thank-you",
