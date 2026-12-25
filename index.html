@@ -109,7 +109,7 @@
     <script>
       (function () {
         var p = location.pathname.replace(/(.)\/+$/, "$1");
-        if (["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/thank-you"].indexOf(p) < 0) return;
+        if (["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/about", "/contact", "/thank-you"].indexOf(p) < 0) return;
         // The homepage code, all at once instead of one file after another (filled in by the build).
         var code = /*home-code*/[];
         code.forEach(function (u) { var c = document.createElement("link"); if (/\.css$/.test(u)) { c.rel = "preload"; c.as = "style"; } else c.rel = "modulepreload"; c.crossOrigin = ""; c.href = u; document.head.appendChild(c); });

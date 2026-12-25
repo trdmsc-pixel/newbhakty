@@ -187,7 +187,12 @@ export const HeroVideo: React.FC<{ sources: string[]; label: string; paused?: bo
     let seen = true;
     const load = () => { v.src = still ? firstFrame(files[at]) : files[at]; };
     const play = () => { if (!still && seen && wantsPlay.current && !doc.hidden) v.play()?.catch(() => {}); };
-    const show = () => v.classList.add("is-playing");
+    // Ready before the page is revealed: simply there. Later: it fades in from the dark background.
+    const show = () => {
+      if (v.classList.contains("is-playing")) return;
+      v.style.transition = doc.querySelector("#boot-loader:not(.boot-done)") ? "none" : "";
+      v.classList.add("is-playing");
+    };
     const failed = () => { if (++at < files.length) { load(); play(); } };
     if (!mine) {
       v.muted = v.defaultMuted = true;
@@ -202,8 +207,6 @@ export const HeroVideo: React.FC<{ sources: string[]; label: string; paused?: bo
     v.disablePictureInPicture = true;
     (v as any).disableRemotePlayback = true;
     v.oncontextmenu = (e) => e.preventDefault();
-    // Already loaded: there from the first paint. Otherwise it fades in from the dark background.
-    v.style.transition = v.readyState >= 2 ? "none" : "";
     if (v.readyState >= 2) show();
     v.addEventListener("loadeddata", show);
     v.addEventListener("playing", show);
