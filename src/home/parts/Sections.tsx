@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { Home } from "../useHome";
 import { drivePoster, mediaUrl, oneMedia, whatsappLink } from "../useHome";
 import type { BrandLogo, NavigationMenuItem, Testimonial } from "../../context/SiteDataContext";
 import { track } from "../tracking";
 import { useStrip } from "./useStrip";
-import { AutoVideo, HeroVideo, noSave, IconArrow, IconClose, IconMenu, IconPause, IconPlay, IconWhatsApp, LogoMark, Reveal, isConstrained, prefersReducedMotion, useInView, type LogoArrangement } from "./Media";
+import { AutoVideo, HeroVideo, noSave, IconArrow, IconClose, IconMenu, IconPlay, IconWhatsApp, LogoMark, Reveal, useInView, type LogoArrangement } from "./Media";
 
 export type Go = (target: string) => void;
 
@@ -29,6 +29,7 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go; mini
   const [solid, setSolid] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     let last = window.scrollY;
     const on = () => {
@@ -46,10 +47,15 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go; mini
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // Turning a tablet sideways can bring the full menu back: this one is then no longer needed.
+    const onResize = () => menuBtn.current && !menuBtn.current.offsetParent && setOpen(false);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
     return () => {
       document.body.style.overflow = overflow;
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+      menuBtn.current?.focus({ preventScroll: true });
     };
   }, [open]);
 
@@ -79,7 +85,9 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go; mini
     </nav>
   );
 
+  const wa = whatsappLink(h.site("whatsapp_number"), h.s("hp_whatsapp_text"));
   return (
+    <>
     <header className={`hp-header ${solid && mode !== "static" ? "is-solid" : ""} ${hidden && !open ? "is-hidden" : ""}`} data-mode={mode} data-layout={layout} style={style}>
       <div className="hp-wrap hp-header__bar">
         {layout === "center" && navEl("hp-nav--left")}
@@ -92,14 +100,16 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go; mini
             {h.s("hp_nav_cta_label")}
           </a>
           {all.length > 0 && (
-            <button type="button" className="hp-icon-btn hp-header__menu" aria-label={h.s("hp_nav_menu_label") || "Menu"} aria-expanded={open} onClick={() => setOpen(true)}>
+            <button type="button" ref={menuBtn} className="hp-icon-btn hp-header__menu" aria-label={h.s("hp_nav_menu_label") || "Menu"} aria-expanded={open} onClick={() => setOpen(true)}>
               <IconMenu />
             </button>
           )}
         </div>
       </div>
+    </header>
+      {/* Beside the header, not inside it: the frosted header would trap the menu in its own strip. */}
       {open && (
-        <div className="hp-sheet" role="dialog" aria-modal="true" aria-label="Menu" style={style}>
+        <div className="hp-sheet" data-lenis-prevent role="dialog" aria-modal="true" aria-label="Menu" style={style}>
           <div className="hp-sheet__top">
             <span className="hp-header__logo">
               <Logo h={h} />
@@ -119,10 +129,15 @@ export const Header: React.FC<{ h: Home; nav: NavigationMenuItem[]; go: Go; mini
             <a href={h.s("hp_nav_cta_target")} onClick={click(h.s("hp_nav_cta_target"))} className="hp-btn hp-btn--primary">
               {h.s("hp_nav_cta_label")}
             </a>
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className="hp-btn hp-btn--ghost" onClick={() => track("Contact", { method: "whatsapp", where: "menu" })}>
+                <IconWhatsApp /> WhatsApp
+              </a>
+            )}
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 };
 
@@ -192,8 +207,6 @@ const Headline: React.FC<{ copy: HeroCopy }> = ({ copy }) => (
 
 export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => void; heroEndRef: React.Ref<HTMLDivElement> }> = ({ h, copy, go, onReel, heroEndRef }) => {
   const loaded = useHeroLoaded();
-  const [paused, setPaused] = useState(false);
-  const motionOk = !prefersReducedMotion() && !isConstrained();
   const layout = h.s("hp_hero_layout") || "fullbleed";
   const phone = usePhone();
   const hasPhoneVideo = !!(copy.mMp4 || copy.mWebm);
@@ -209,13 +222,8 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
           <img src={mediaUrl(copy.poster || copy.mPoster || "")} alt="" fetchPriority="high" decoding="async" />
         </picture>
       )}
-      {hasVideo && <HeroVideo sources={[vWebm, vMp4]} label="Showreel loop" paused={paused} />}
+      {hasVideo && <HeroVideo sources={[vWebm, vMp4]} label="Showreel loop" />}
     </div>
-  );
-  const pauseBtn = hasVideo && motionOk && (
-    <button type="button" className="hp-frame__pause" aria-label={paused ? "Play background video" : "Pause background video"} onClick={() => setPaused((p) => !p)}>
-      {paused ? <IconPlay /> : <IconPause />}
-    </button>
   );
   const reelBtn = (
     <button type="button" className="hp-frame__reel hp-micro" onClick={onReel}>
@@ -254,7 +262,6 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
           {media}
           <div className="hp-bleed__shade" />
           <div className="hp-bleed__fadeout" />
-          {pauseBtn && <div className="hp-bleed__top-right">{pauseBtn}</div>}
           <div className="hp-bleed__inner" data-pos={pos}>
             <div className="hp-wrap">
               {h.s("hp_hero_eyebrow") && <p className="hp-micro" style={{ marginBottom: "clamp(14px, 1.6vw, 22px)", color: "rgba(255,255,255,.82)" }}>{h.s("hp_hero_eyebrow")}</p>}
@@ -298,10 +305,7 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
             </div>
           )}
           <div className="hp-frame__inner">
-            <div className="hp-frame__top">
-              <span />
-              {pauseBtn}
-            </div>
+            <div className="hp-frame__top" />
             <div className="hp-frame__center">
               {h.s("hp_hero_eyebrow") && <p className="hp-micro" style={{ margin: 0 }}>{h.s("hp_hero_eyebrow")}</p>}
               <Headline copy={copy} />
@@ -449,7 +453,9 @@ export const Proof: React.FC<{ h: Home; logos?: BrandLogo[] }> = ({ h, logos = [
         </div>
       </div>
       <div data-size={h.s("hp_proof_size") || "lg"}>
+        {clients.length > 0 && <p className="hp-proof__lab hp-micro">{h.s("hp_proof_label")} <strong>{h.s("hp_proof_locations")}</strong></p>}
         {clients.length > 0 && <Marquee items={clients} speed={speed} label={`Clients: ${clients.join(", ")}`} itemClass={outline("a") ? "hp-name--outline" : ""} />}
+        {showLegacy && <p className="hp-proof__lab hp-micro">{h.s("hp_legacy_label")}</p>}
         {showLegacy &&
           (useLogos ? (
             <div style={{ ["--logo-row" as any]: `${h.n("hp_proof_logo_height", 30)}px` }}>
