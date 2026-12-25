@@ -9,7 +9,7 @@ import path from "path";
 import { getEnv, getSupabaseUrl } from "../studioOsRoutes.js";
 
 /** Pages with their own file: "/brand-films" is brand-films.html, "/" is index.html. */
-const PAGES = ["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/thank-you"];
+const PAGES = ["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/about", "/contact", "/thank-you"];
 /** Screens drawn by the app itself. */
 const APP = /^\/(?:admin|portal|studio-os|i)(?:\/|$)|^\/(?:client|mobile-app|cinematic-websites|terms|privacy|refunds)$/;
 const clean = (p: string) => p.replace(/(.)\/+$/, "$1");
