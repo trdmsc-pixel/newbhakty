@@ -53,12 +53,24 @@ const inScript = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").repl
 /** Tells the pages when the studio's own database answers instead of Supabase. */
 const withDatabase = (html: string) => (ownDatabase() ? html.replace("<head>", "<head><script>window.__studioDb=1</script>") : html);
 
+/** The icon chosen in Admin → Header & logo, or none for the studio's own mark. */
+export function chosenIcon(site: SiteData | null): string {
+  const u = String(site?.settings?.hp_favicon || "").trim();
+  return /^(?:https:\/\/|\/(?!\/))[^\s"'<>\\]+$/.test(u) ? u : "";
+}
+/** Puts the chosen icon in the page itself, where browsers and Google look for it. */
+export function withIcon(html: string, site: SiteData | null): string {
+  const icon = chosenIcon(site).replace(/&/g, "&amp;");
+  if (!icon) return html;
+  return html.replace(/<!-- icons -->[\s\S]*?<!-- \/icons -->/, () => `<link rel="icon" href="${icon}" />\n    <link rel="apple-touch-icon" href="${icon}" />`);
+}
+
 export function withSettings(html: string, site: SiteData | null): string {
   if (!site) return html;
   const s = site.settings;
   // The page starts from today's website: nothing old shows first, nothing arrives late.
   const seed = `<script>window.__site=${inScript(site)};try{localStorage.setItem("bhakty_site_settings",JSON.stringify(window.__site.settings))}catch(e){}</script>`;
-  let out = html.replace("<!-- site-settings -->", () => seed);
+  let out = withIcon(html, site).replace("<!-- site-settings -->", () => seed);
   const phone = String(s.whatsapp_number || "").replace(/[^\d+]/g, "");
   if (/^\+\d{8,15}$/.test(phone)) out = out.replace(/("@type": "(?:Organization|LocalBusiness)",)/g, (m) => `${m}\n          "telephone": "${phone}",`);
   return out;
@@ -82,6 +94,14 @@ export function registerPublicPages(app: Express, dist: string) {
     res.type("html").send(withDatabase(withSettings(file(`${name(page)}.html`), await currentSettings())));
   });
 
+  // Asked for by name, by older browsers and some services.
+  app.get("/favicon.ico", async (_req, res, next) => {
+    const icon = chosenIcon(await currentSettings());
+    if (!icon) return next();
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.redirect(302, icon);
+  });
+
   // The built server sits beside the site: never hand it out.
   app.use(["/server.cjs", "/server.cjs.map"], (_req, res) => { res.status(404).end(); });
   app.use(express.static(dist, {
@@ -98,7 +118,7 @@ export function registerPublicPages(app: Express, dist: string) {
   }));
   app.get("*", (req, res) => {
     fresh(res);
-    if (APP.test(clean(req.path))) return res.type("html").send(withDatabase(file("index.html")));
+    if (APP.test(clean(req.path))) return res.type("html").send(withDatabase(withIcon(file("index.html"), settings)));
     res.status(404).type("html").send(file("404.html"));
   });
 }

@@ -75,3 +75,14 @@ test("SEO inventory has one entry per page backed by declared publish keys",()=>
   for(const p of entries) for(const k of [p.title,p.description,p.image,p.index].filter(Boolean)) assert.ok(HOME_DEFAULTS[k],k);
   assert.equal(socialImage("javascript:alert(1)"),"https://www.thechantingstudio.in/og.jpg");
 });
+
+test("the website icon chosen in Admin replaces the studio mark, and only a safe address is used", async () => {
+  const { withIcon, chosenIcon } = await import("../server/website/publicPages");
+  const page = "<head><!-- icons -->\n<link rel=\"icon\" href=\"/favicon.svg?v=3\" />\n<!-- /icons --></head>";
+  assert.equal(withIcon(page, null), page);
+  assert.equal(withIcon(page, { settings: { hp_favicon: "" } }), page);
+  const own = withIcon(page, { settings: { hp_favicon: "/api/media/mark.png" } });
+  assert.match(own, /rel="icon" href="\/api\/media\/mark\.png"/);
+  assert.doesNotMatch(own, /favicon\.svg/);
+  for (const bad of ["javascript:alert(1)", "//evil.example/x.png", "/x.png\" onload=\"y", "http://a.example/x.png"]) assert.equal(chosenIcon({ settings: { hp_favicon: bad } }), "");
+});

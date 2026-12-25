@@ -144,7 +144,7 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   ]),
 
   // SEO & OpenGraph (Section 8 & 9)
-  seo_title: "AI Video Production Studio in India | The Chanting Studio",
+  seo_title: "The Chanting Studio | AI Film Production Studio in India",
   seo_description: "Brand films, AI commercials, trailers and hybrid live-action VFX for brands, agencies and production houses. Delhi → Worldwide.",
   og_image_url: "/og.jpg",
   footer_copyright: "© 2026 Chaitravarna Ventures Pvt. Ltd. — The Chanting Studio",

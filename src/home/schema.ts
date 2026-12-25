@@ -333,6 +333,7 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_logo_text_color", label: "Name colour", type: "color", def: "#FFFFFF" },
       { key: "navbar_logo_url", label: "Logo for the header", type: "media", media: "image", def: "", group: "design" },
       { key: "footer_logo_url", label: "Logo for the footer", type: "media", media: "image", def: "", group: "design", help: "Empty = the header logo." },
+      { key: "hp_favicon", label: "Website icon (favicon)", type: "media", media: "image", def: "", group: "design", help: "The small icon in the browser tab and beside your name on Google. Use a square PNG, at least 192 × 192 px. Empty = the studio's logo mark. The website changes in about a minute; Google can take days or weeks." },
       { key: "hp_logo_render", label: "Logo edges", type: "select", def: "smooth", options: [{ value: "smooth", label: "Smooth (photographic logos)" }, { value: "crisp", label: "Crisp edges (pixel-sharp)" }] },
       { key: "hp_logo_height", label: "Size on computers", type: "number", def: "40", min: 16, max: 64, step: 1, unit: "px" },
       { key: "hp_logo_height_mobile", label: "Size on phones", type: "number", def: "32", min: 14, max: 48, step: 1, unit: "px" },
@@ -1205,8 +1206,8 @@ export const HOME_SCHEMA: HSection[] = [
     title: "SEO & sharing",
     summary: "Title, description and the thank-you page",
     fields: [
-      { key: "hp_seo_title", label: "Page title", type: "text", def: "AI Video Production Studio in India | The Chanting Studio" },
-      { key: "hp_seo_description", label: "Meta description", type: "textarea", def: "Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed, from an AI-native film studio in Delhi working worldwide." },
+      { key: "hp_seo_title", label: "Page title", type: "text", def: "The Chanting Studio | AI Film Production Studio in India" },
+      { key: "hp_seo_description", label: "Meta description", type: "textarea", def: "Brand films, AI commercials, trailers and India's epics. Directed by filmmakers, made with AI. A film studio in Delhi, working with brands worldwide." },
       ...pageFields,
       { key: "hp_thankyou_title", label: "/thank-you page title", type: "text", def: "Brief received — The Chanting Studio" },
     ],
