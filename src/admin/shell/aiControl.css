@@ -1,0 +1,28 @@
+.a-ai{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.a-ai>[role=alert],.a-ai>details{grid-column:1/-1}
+.a-ai section>p,.a-ai li p{margin:0;color:var(--a-text-2);line-height:1.5}
+.a-ai section{display:grid;gap:14px;min-width:0}
+.a-ai>section,.a-ai>details{padding:20px}
+.a-ai h2{margin:0;font-size:1.1em;font-weight:600}
+.a-ai section>*{min-width:0}
+.a-ai input{min-height:42px;width:100%;padding:0 14px;border:0;border-radius:12px;background:var(--a-surface-3);box-shadow:var(--well);color:inherit;font:inherit}
+.a-ai-new{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.a-ai-new label{flex:1 1 180px;display:grid;gap:6px}
+.a-ai-fresh{display:grid;gap:6px;padding:14px;border-radius:16px;background:var(--a-surface-2);box-shadow:var(--lift-sm)}
+.a-ai-fresh>div{display:flex;gap:8px}
+.a-ai-fresh button,.a-ai li>button{flex:none}
+.a-ai ul,.a-ai ol{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.a-ai-steps{counter-reset:s}
+.a-ai-steps li{counter-increment:s;display:flex;gap:10px;line-height:1.5}
+.a-ai-steps li::before{content:counter(s);flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--a-surface-3);font-size:.8em;font-weight:600}
+.a-ai-links li,.a-ai-changes li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--a-surface-2);box-shadow:var(--lift-sm)}
+.a-ai-links span,.a-ai-changes li>div{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.a-ai small{color:var(--a-text-2)}
+.a-ai-changes{max-height:min(620px,70dvh);overflow:auto;padding:2px!important}
+.a-ai-changes li{align-items:flex-start}
+.a-ai-changes [data-undone]{opacity:.6}
+.a-ai-tools summary{cursor:pointer;font-weight:600;min-height:32px}
+.a-ai-tools ul{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-top:12px;gap:14px}
+.a-ai-tools b{text-transform:capitalize}
+.a-ai-tools i{margin-left:8px;font-style:normal;font-size:.8em;padding:2px 8px;border-radius:99px;background:var(--a-surface-3)}
+@media(max-width:600px){.a-ai-fresh>div,.a-ai-links li,.a-ai-changes li{flex-wrap:wrap}}

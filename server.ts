@@ -31,6 +31,7 @@ import { registerAssetRoutes } from "./server/website/assets.js";
 import { registerDriveRoutes } from "./server/website/drive.js";
 import { registerInvoiceRoutes } from "./server/website/invoiceNotify.js";
 import { registerAdminCopilotRoutes } from "./server/website/adminCopilot.js";
+import { registerWebsiteMcp } from "./server/website/mcp.js";
 import { registerAdminPublish } from "./server/website/adminPublish.js";
 import { registerFileRoutes } from "./server/files/routes.js";
 import { registerPublicPages } from "./server/website/publicPages.js";
@@ -300,6 +301,7 @@ app.use((req, res, next) => {
   registerInvoiceRoutes(app);
   registerAdminCopilotRoutes(app);
   registerAdminPublish(app);
+  registerWebsiteMcp(app);
   registerFileRoutes(app);
   registerDatabaseRoutes(app);
 

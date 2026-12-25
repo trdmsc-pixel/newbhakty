@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import { z } from "zod";
+import { LOG } from "./mcpTools.js";
 import { extractBearerToken, getEnv, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
 
 const record = z.object({
@@ -24,7 +25,7 @@ export function registerAdminSeo(app: Express) {
   });
   const table = () => getServiceSupabase()!.from("website_admin_seo_records");
   app.get(route, async (_req, res) => {
-    const { data, error } = await table().select("id,area,subject,detail,created_at").order("created_at", { ascending: false }).limit(1000);
+    const { data, error } = await table().select("id,area,subject,detail,created_at").not("subject", "like", LOG + "%").order("created_at", { ascending: false }).limit(1000);
     res.status(error ? 503 : 200).json(error ? { error: "Could not load SEO records." } : data);
   });
   app.post(route, async (req, res) => {

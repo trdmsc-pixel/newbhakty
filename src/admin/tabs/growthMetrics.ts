@@ -27,7 +27,11 @@ export function funnelSessions(events: readonly FunnelEvent[], stages: readonly 
 }
 export function leadStatus(value?: string) {
   const status = value?.trim().toLowerCase();
-  return status === "replied" ? "Replied" : status === "archived" ? "Archived" : !status || status === "new" || status === "pending" ? "New" : value!.trim();
+  return status === "replied" || status === "in_progress" ? "Replied" : status === "archived" || status === "closed" ? "Archived" : !status || /^(new|viewed|pending)$/.test(status) ? "New" : value!.trim();
+}
+/** The database knows new, viewed, in_progress and closed. */
+export function leadDbStatus(value: string) {
+  return ({ Replied: "in_progress", Archived: "closed", New: "new" } as Record<string, string>)[leadStatus(value)] ?? value;
 }
 export function leadSla(created: string, status?: string, now = Date.now(), targetHours = 24) {
   if (leadStatus(status) !== "New") return { state: "closed", label: "—", ms: Infinity };

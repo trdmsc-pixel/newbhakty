@@ -17,6 +17,7 @@ export const ADMIN_SECTIONS = [
   { name: "System", pages: [
     ["assets","media","Media","Browse, upload and manage site assets"],
     ["system","system","Appearance","Preview display preferences for this device"],
+    ["ai","ai","AI control","Let Claude, ChatGPT or another AI run the website"],
   ] },
 ] as const;
 export type AdminRoute = (typeof ADMIN_SECTIONS)[number]["pages"][number];

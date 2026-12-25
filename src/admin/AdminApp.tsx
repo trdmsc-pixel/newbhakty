@@ -23,6 +23,8 @@ import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
 // Shell & UI
 import { AdminShell } from "./shell/AdminShell";
 import { AdminAppearance, useAdminAppearance } from "./shell/AdminAppearance";
+import { UpdateNotice } from "../components/UpdateNotice";
+import { AiControl } from "./shell/AiControl";
 import "./shell/workspace.css";
 import "./shell/look.css";
 import { PublishPanel } from "./shell/PublishPanel";
@@ -42,6 +44,7 @@ import { PortfolioTab } from "./tabs/PortfolioTab";
 import { TestimonialsTab } from "./tabs/TestimonialsTab";
 import { NavigationTab } from "./tabs/NavigationTab";
 import { InquiriesTab, SubmissionItem } from "./tabs/InquiriesTab";
+import { leadDbStatus } from "./tabs/growthMetrics";
 import { AssetsTab } from "./tabs/AssetsTab";
 import { AnalyticsTab } from "./tabs/AnalyticsTab";
 
@@ -417,7 +420,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
   const handleUpdateSubmissionStatus = async (id:string,status:string)=>{
     if(!supabase)return false;
     try{
-      const {data,error}=await supabase.from("form_submissions").update({status}).eq("id",id).select("id").maybeSingle();
+      const {data,error}=await supabase.from("form_submissions").update({status:leadDbStatus(status)}).eq("id",id).select("id").maybeSingle();
       if(error||!data)return false;
       setSubmissions(prev=>prev.map(s=>s.id===id?{...s,status}:s));
       toast.success(`Inquiry marked as ${status}`);
@@ -851,7 +854,8 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       dirtyTabs={dirtyTabs}
       changeCount={changes.length}
       saveStatus={appearance.dirty ? "Preview" : isSavingSettings ? "Publishing…" : !liveSettings ? "Checking…" : !draftSaved ? "Draft not saved" : hasUnsavedSettings ? "Draft saved locally" : "Up to date"}
-      overlay={
+      overlay={<>
+<UpdateNotice admin />
 <AdminCopilot key={email.toLowerCase()}
         identity={email}
         onRecords={handleCopilotRecords}
@@ -868,6 +872,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
         onLogo={(id, visible) => handleUpdateBrandLogo(id, { is_visible: visible })}
         onPublish={async () => { reviewSettings(); return "review"; }}
       />
+</>
       }
     >
       {/* Hidden file input for uploads */}
@@ -892,6 +897,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
           {activeTab === "publish" && <PublishPanel changes={changes} live={liveSettings} conflicts={conflicts} versions={draft.versions} busy={isSavingSettings}
             submit={() => void handleSaveSettings()} undo={handleUndoSettings} redo={handleRedoSettings} canUndo={settingsHistory.length > 0} canRedo={settingsFuture.length > 0} stageRollback={stageRollback} resolve={resolveSetting} />}
           {activeTab === "system" && <AdminAppearance appearance={appearance} />}
+          {activeTab === "ai" && <AiControl onChanged={() => { setRetry(n=>n+1); void refreshAllData(); }} />}
 
           {(["pages", "form", "faq"] as string[]).includes(activeTab) && (
             <HomepageTab

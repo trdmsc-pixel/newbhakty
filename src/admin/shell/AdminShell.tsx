@@ -5,7 +5,7 @@ import { AuraBackdrop } from "../../studio-os/aura";
 import type { AdminAppearanceState } from "./AdminAppearance";
 import { CommandPalette, type CommandItem } from "../ui/CommandPalette";
 import { ADMIN_ROUTES, ADMIN_SECTIONS, sectionTone, adminHref, type AdminTab, type AdminRoute } from "../adminRoutes";
-import { PanelLeft, Palette, BarChart3, Building2, ClipboardList, Compass, ExternalLink, FileText, Film, FolderOpen, HelpCircle, Inbox, LogOut, Menu, MessageSquareQuote, Search, Settings, UploadCloud, X } from "lucide-react";
+import { Bot, PanelLeft, Palette, BarChart3, Building2, ClipboardList, Compass, ExternalLink, FileText, Film, FolderOpen, HelpCircle, Inbox, LogOut, Menu, MessageSquareQuote, Search, Settings, UploadCloud, X } from "lucide-react";
 import "./adminShell.css";
 
 
@@ -24,7 +24,7 @@ interface AdminShellProps {
   children: React.ReactNode;
   overlay?: React.ReactNode;
 }
-const ICONS = { publish: UploadCloud, pages: FileText, portfolio: Film, brand_logos: Building2, testimonials: MessageSquareQuote, form: ClipboardList, faq: HelpCircle, footer: Compass, ads: Search, submissions: Inbox, assets: FolderOpen, analytics: BarChart3, system: Settings };
+const ICONS = { publish: UploadCloud, ai: Bot, pages: FileText, portfolio: Film, brand_logos: Building2, testimonials: MessageSquareQuote, form: ClipboardList, faq: HelpCircle, footer: Compass, ads: Search, submissions: Inbox, assets: FolderOpen, analytics: BarChart3, system: Settings };
 
 export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, unreadInquiries = 0, userEmail, onLogout, appearance, commandItems, websiteBadges = {}, dirtyTabs, changeCount = 0, saveStatus, children, overlay }) => {
   const darkMode = appearance.dark;

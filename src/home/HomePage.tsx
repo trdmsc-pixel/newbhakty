@@ -1,3 +1,4 @@
+import { UpdateNotice } from "../components/UpdateNotice";
 import { pageSeo, socialImage } from "./pageSeo";
 import { offerAiTools } from "./webmcp";
 import { services } from "./services";
@@ -456,6 +457,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
 
   return (
     <div className="hp" style={theme} data-accent={h.s("hp_accent_mode") === "solid" ? "solid" : "spectral"} data-motion={h.b("hp_motion") ? "on" : "off"} data-mbar={h.b("hp_mobilebar_show") ? "on" : "off"} data-glow={h.b("hp_btn_glow") ? "on" : "off"}>
+      <UpdateNotice />
       <Background h={h} />
       {h.b("hp_grain") && <div className="hp-grain" aria-hidden="true" />}
       <Header h={h} nav={adMode ? [] : navigationMenu} go={go} minimal={adMode} />
