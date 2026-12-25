@@ -48,7 +48,7 @@ export const ExtraSection: React.FC<{ h: Home; x: Extra; i: number; works: Video
       <WorkSection
         h={h}
         works={works}
-        initialFilter={(x.filter || "all").toLowerCase()}
+        firstFilter="all"
         fixedFilter={(x.filter || "all").toLowerCase()}
         filterRequest={null}
         onBrief={onBrief}

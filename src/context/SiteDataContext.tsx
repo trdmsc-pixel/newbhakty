@@ -144,7 +144,7 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   ]),
 
   // SEO & OpenGraph (Section 8 & 9)
-  seo_title: "The Chanting Studio — AI-Native Cinematic Studio, Delhi",
+  seo_title: "AI Video Production Studio in India | The Chanting Studio",
   seo_description: "Brand films, AI commercials, trailers and hybrid live-action VFX for brands, agencies and production houses. Delhi → Worldwide.",
   og_image_url: "/og.jpg",
   footer_copyright: "© 2026 Chaitravarna Ventures Pvt. Ltd. — The Chanting Studio",
@@ -186,181 +186,7 @@ const readCache = (key: string): string | null => {
   return raw ? raw.replace(LEGACY_MEDIA_PREFIX, "/api/media/") : raw;
 };
 
-export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [activePage, setActivePage] = useState<"ai" | "live">("ai");
-  
-  // Synchronous local storage initializers to eliminate initial rendering flash and timing races
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
-    try {
-      const stored = readCache("bhakty_site_settings");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return { ...DEFAULT_SITE_SETTINGS, ...parsed };
-      }
-    } catch (e) {}
-    return DEFAULT_SITE_SETTINGS;
-  });
-  const [navigationMenu, setNavigationMenu] = useState<NavigationMenuItem[]>(() => {
-    try {
-      const stored = readCache("bhakty_navigation_menu");
-      if (stored) return JSON.parse(stored);
-    } catch (e) {}
-    return DEFAULT_NAVIGATION_MENU;
-  });
-  const [portfolioWorks, setPortfolioWorks] = useState<VideoBlock[]>(() => {
-    try {
-      const stored = readCache("bhakty_portfolio_works");
-      if (stored) return JSON.parse(stored);
-    } catch (e) {}
-    return PORTFOLIO_VIDEOS.map(w => ({
-      ...w,
-      tab_id: w.tab_id || (w.type === "image" ? "default-ai-image" : "default-ai-video")
-    }));
-  });
-  const [pricingTiers, setPricingTiers] = useState<PricingTier[]>(() => {
-    try {
-      const stored = readCache("bhakty_pricing_tiers");
-      if (stored) return JSON.parse(stored);
-    } catch (e) {}
-    return PRICING_TIERS;
-  });
-  const [portfolioTabs, setPortfolioTabs] = useState<PortfolioTab[]>(() => {
-    try {
-      const stored = readCache("bhakty_portfolio_tabs");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return DEFAULT_PORTFOLIO_TABS;
-  });
-  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(DEFAULT_MEDIA_ASSETS);
-  const [brandLogos, setBrandLogos] = useState<BrandLogo[]>([]);
-  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
-
-  // Load from Supabase
-  const loadData = async (silent = false) => {
-    if (!silent) setIsLoading(true);
-    let success = false;
-
-    if (isSupabaseConfigured && supabase) {
-      try {
-        // Fetch Site Settings
-        const { data: settingsData, error: settingsError } = await supabase
-          .from("site_settings")
-          .select("key, value");
-
-        // Fetch Navigation
-        const { data: menuData, error: menuError } = await supabase
-          .from("navigation_menu")
-          .select("*")
-          .order("display_order", { ascending: true });
-
-        // Fetch Portfolio Works
-        const { data: worksData, error: worksError } = await supabase
-          .from("portfolio_works")
-          .select("*")
-          .order("display_order", { ascending: true });
-
-        // Fetch Portfolio Tabs
-        const { data: tabsData, error: tabsError } = await supabase
-          .from("portfolio_tabs")
-          .select("*")
-          .order("display_order", { ascending: true });
-
-        // Fetch Pricing Tiers
-        const { data: pricingData, error: pricingError } = await supabase
-          .from("pricing_tiers")
-          .select("*")
-          .order("display_order", { ascending: true });
-
-        // Fetch Media Assets
-        let fetchedAssets: MediaAsset[] = [];
-        try {
-          const { data: assetsData, error: assetsError } = await supabase
-            .from("media_assets")
-            .select("*")
-            .order("created_at", { ascending: false });
-
-          if (!assetsError && assetsData && assetsData.length > 0) {
-            fetchedAssets = assetsData.map((a: any) => ({
-              id: a.id,
-              name: a.name,
-              url: a.url,
-              type: a.type as "image" | "video",
-              created_at: a.created_at
-            }));
-            setMediaAssets(fetchedAssets);
-          }
-        } catch (tableErr) {
-          console.warn("Could not query 'media_assets' table from Supabase.", tableErr);
-        }
-
-        // Fetch Brand Logos
-        try {
-          const { data: logosData, error: logosError } = await supabase
-            .from("brand_logos")
-            .select("*")
-            .order("display_order", { ascending: true });
-
-          if (!logosError && logosData && logosData.length > 0) {
-            setBrandLogos(logosData.map((l: any) => ({
-              id: l.id,
-              url: l.url,
-              name: l.name || "",
-              display_order: l.display_order || 0,
-              page: l.page || "ai",
-              is_visible: l.is_visible !== false,
-              display_mode: (["auto", "original", "light"].includes(l.display_mode) ? l.display_mode : "auto") as BrandLogo["display_mode"],
-            })));
-          }
-        } catch (tableErr) {
-          console.warn("Could not query 'brand_logos' table from Supabase.", tableErr);
-        }
-
-        // Fetch Testimonials
-        try {
-          const { data: testimonialsData, error: testimonialsError } = await supabase
-            .from("testimonials")
-            .select("*")
-            .order("display_order", { ascending: true });
-
-          if (!testimonialsError && testimonialsData && testimonialsData.length > 0) {
-            setTestimonials(testimonialsData.map((t: any) => ({
-              id: t.id,
-              client_name: t.client_name || "",
-              role: t.role || "",
-              company: t.company || "",
-              text: t.text || "",
-              video_url: t.video_url || "",
-              rating: t.rating || 5,
-              approved: t.approved === true,
-              display_order: t.display_order || 0,
-            })));
-          }
-        } catch (tableErr) {
-          console.warn("Could not query 'testimonials' table from Supabase.", tableErr);
-        }
-
-        // If queries succeeded, update state
-        if (!settingsError && settingsData && settingsData.length > 0) {
-          const settingsObj: SiteSettings = {};
-          settingsData.forEach((item) => {
-            settingsObj[item.key] = item.value;
-          });
-          const merged = { ...DEFAULT_SITE_SETTINGS, ...settingsObj };
-          setSiteSettings(merged);
-          localStorage.setItem("bhakty_site_settings", JSON.stringify(merged));
-        }
-
-        if (!menuError && menuData && menuData.length > 0) {
-          setNavigationMenu(menuData);
-          localStorage.setItem("bhakty_navigation_menu", JSON.stringify(menuData));
-        }
-
-        if (!worksError && worksData && worksData.length > 0) {
-          const mappedWorks: VideoBlock[] = worksData.map((w) => ({
+const mapWork = (w: any): VideoBlock => ({
             id: w.id,
             title: w.title,
             category: w.category,
@@ -388,7 +214,190 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             confidential: w.confidential === true,
             featured: w.featured === true,
             aspect: w.aspect || "",
-          }));
+          });
+const mapLogo = (l: any): BrandLogo => ({
+              id: l.id,
+              url: l.url,
+              name: l.name || "",
+              display_order: l.display_order || 0,
+              page: l.page || "ai",
+              is_visible: l.is_visible !== false,
+              display_mode: (["auto", "original", "light"].includes(l.display_mode) ? l.display_mode : "auto") as BrandLogo["display_mode"],
+            });
+const mapQuote = (t: any): Testimonial => ({
+              id: t.id,
+              client_name: t.client_name || "",
+              role: t.role || "",
+              company: t.company || "",
+              text: t.text || "",
+              video_url: t.video_url || "",
+              rating: t.rating || 5,
+              approved: t.approved === true,
+              display_order: t.display_order || 0,
+            });
+const mapTab = (t: any): PortfolioTab => ({
+            id: t.id,
+            tab_title: t.tab_title,
+            tab_type: t.tab_type as "video" | "image",
+            page: t.page || "ai",
+            display_order: t.display_order || 0
+          });
+
+/** What the server put in the page: everything the public website shows, so nothing arrives late. */
+interface PageData { settings: SiteSettings; navigation_menu: any[]; portfolio_works: any[]; portfolio_tabs: any[]; brand_logos: any[]; testimonials: any[] }
+const pageData = (): PageData | null => (typeof window === "undefined" ? null : (window as any).__site || null);
+
+export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: boolean }> = ({ children, fromPage }) => {
+  // Only the public website uses it. The admin always reads the database, drafts included.
+  const [page] = useState(() => (fromPage ? pageData() : null));
+  const [isLoading, setIsLoading] = useState(!page);
+  const [activePage, setActivePage] = useState<"ai" | "live">("ai");
+  
+  // Synchronous local storage initializers to eliminate initial rendering flash and timing races
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
+    if (page) return { ...DEFAULT_SITE_SETTINGS, ...page.settings };
+    try {
+      const stored = readCache("bhakty_site_settings");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return { ...DEFAULT_SITE_SETTINGS, ...parsed };
+      }
+    } catch (e) {}
+    return DEFAULT_SITE_SETTINGS;
+  });
+  const [navigationMenu, setNavigationMenu] = useState<NavigationMenuItem[]>(() => {
+    if (page) return page.navigation_menu;
+    try {
+      const stored = readCache("bhakty_navigation_menu");
+      if (stored) return JSON.parse(stored);
+    } catch (e) {}
+    return DEFAULT_NAVIGATION_MENU;
+  });
+  const [portfolioWorks, setPortfolioWorks] = useState<VideoBlock[]>(() => {
+    if (page) return page.portfolio_works.map(mapWork);
+    try {
+      const stored = readCache("bhakty_portfolio_works");
+      if (stored) return JSON.parse(stored);
+    } catch (e) {}
+    return PORTFOLIO_VIDEOS.map(w => ({
+      ...w,
+      tab_id: w.tab_id || (w.type === "image" ? "default-ai-image" : "default-ai-video")
+    }));
+  });
+  const [pricingTiers, setPricingTiers] = useState<PricingTier[]>(() => {
+    try {
+      const stored = readCache("bhakty_pricing_tiers");
+      if (stored) return JSON.parse(stored);
+    } catch (e) {}
+    return PRICING_TIERS;
+  });
+  const [portfolioTabs, setPortfolioTabs] = useState<PortfolioTab[]>(() => {
+    if (page) return page.portfolio_tabs.map(mapTab);
+    try {
+      const stored = readCache("bhakty_portfolio_tabs");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {}
+    return DEFAULT_PORTFOLIO_TABS;
+  });
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(DEFAULT_MEDIA_ASSETS);
+  const [brandLogos, setBrandLogos] = useState<BrandLogo[]>(() => page?.brand_logos.map(mapLogo) || []);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>(() => page?.testimonials.map(mapQuote) || []);
+
+  // Load from Supabase
+  const loadData = async (silent = false) => {
+    if (!silent) setIsLoading(true);
+    let success = false;
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        // Asked together, not one after another.
+        const ask = {
+          site_settings: Promise.resolve(supabase.from("site_settings").select("key, value")),
+          navigation_menu: Promise.resolve(supabase.from("navigation_menu").select("*").order("display_order",{ascending:true})),
+          portfolio_works: Promise.resolve(supabase.from("portfolio_works").select("*").order("display_order",{ascending:true})),
+          portfolio_tabs: Promise.resolve(supabase.from("portfolio_tabs").select("*").order("display_order",{ascending:true})),
+          pricing_tiers: Promise.resolve(supabase.from("pricing_tiers").select("*").order("display_order",{ascending:true})),
+          media_assets: Promise.resolve(supabase.from("media_assets").select("*").order("created_at",{ascending:false})),
+          brand_logos: Promise.resolve(supabase.from("brand_logos").select("*").order("display_order",{ascending:true})),
+          testimonials: Promise.resolve(supabase.from("testimonials").select("*").order("display_order",{ascending:true})),
+        };
+        // Fetch Site Settings
+        const { data: settingsData, error: settingsError } = await ask.site_settings;
+
+        // Fetch Navigation
+        const { data: menuData, error: menuError } = await ask.navigation_menu;
+
+        // Fetch Portfolio Works
+        const { data: worksData, error: worksError } = await ask.portfolio_works;
+
+        // Fetch Portfolio Tabs
+        const { data: tabsData, error: tabsError } = await ask.portfolio_tabs;
+
+        // Fetch Pricing Tiers
+        const { data: pricingData, error: pricingError } = await ask.pricing_tiers;
+
+        // Fetch Media Assets
+        let fetchedAssets: MediaAsset[] = [];
+        try {
+          const { data: assetsData, error: assetsError } = await ask.media_assets;
+
+          if (!assetsError && assetsData && assetsData.length > 0) {
+            fetchedAssets = assetsData.map((a: any) => ({
+              id: a.id,
+              name: a.name,
+              url: a.url,
+              type: a.type as "image" | "video",
+              created_at: a.created_at
+            }));
+            setMediaAssets(fetchedAssets);
+          }
+        } catch (tableErr) {
+          console.warn("Could not query 'media_assets' table from Supabase.", tableErr);
+        }
+
+        // Fetch Brand Logos
+        try {
+          const { data: logosData, error: logosError } = await ask.brand_logos;
+
+          if (!logosError && logosData && logosData.length > 0) {
+            setBrandLogos(logosData.map(mapLogo));
+          }
+        } catch (tableErr) {
+          console.warn("Could not query 'brand_logos' table from Supabase.", tableErr);
+        }
+
+        // Fetch Testimonials
+        try {
+          const { data: testimonialsData, error: testimonialsError } = await ask.testimonials;
+
+          if (!testimonialsError && testimonialsData && testimonialsData.length > 0) {
+            setTestimonials(testimonialsData.map(mapQuote));
+          }
+        } catch (tableErr) {
+          console.warn("Could not query 'testimonials' table from Supabase.", tableErr);
+        }
+
+        // If queries succeeded, update state
+        if (!settingsError && settingsData && settingsData.length > 0) {
+          const settingsObj: SiteSettings = {};
+          settingsData.forEach((item) => {
+            settingsObj[item.key] = item.value;
+          });
+          const merged = { ...DEFAULT_SITE_SETTINGS, ...settingsObj };
+          setSiteSettings(merged);
+          localStorage.setItem("bhakty_site_settings", JSON.stringify(merged));
+        }
+
+        if (!menuError && menuData && menuData.length > 0) {
+          setNavigationMenu(menuData);
+          localStorage.setItem("bhakty_navigation_menu", JSON.stringify(menuData));
+        }
+
+        if (!worksError && worksData && worksData.length > 0) {
+          const mappedWorks: VideoBlock[] = worksData.map(mapWork);
           setPortfolioWorks(mappedWorks);
           localStorage.setItem("bhakty_portfolio_works", JSON.stringify(mappedWorks));
         }
@@ -428,13 +437,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (!tabsError && tabsData && tabsData.length > 0) {
-          const mappedTabs: PortfolioTab[] = tabsData.map((t) => ({
-            id: t.id,
-            tab_title: t.tab_title,
-            tab_type: t.tab_type as "video" | "image",
-            page: t.page || "ai",
-            display_order: t.display_order || 0
-          }));
+          const mappedTabs: PortfolioTab[] = tabsData.map(mapTab);
           setPortfolioTabs(mappedTabs);
           localStorage.setItem("bhakty_portfolio_tabs", JSON.stringify(mappedTabs));
         } else if (!tabsData || tabsData.length === 0) {
@@ -452,7 +455,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   useEffect(() => {
-    loadData();
+    if (!page) loadData();
   }, []);
 
   // Quiet: what is on screen stays there while fresh data loads.

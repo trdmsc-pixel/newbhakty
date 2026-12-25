@@ -76,6 +76,7 @@ export function captureAttribution(): Attribution {
     ...current,
     landing_url: w.location.href.slice(0, 500),
     referrer: (document.referrer || "").slice(0, 500),
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
     at: now,
   };
   if (!safeGet("local", "tcs_first_touch")) safeSet("local", "tcs_first_touch", JSON.stringify(touch));

@@ -513,7 +513,7 @@ export const Triptych: React.FC<{ h: Home }> = ({ h }) => (
 // ───────────────────────────────────────────── services
 
 export const Services: React.FC<{ h: Home }> = ({ h }) => {
-  const items = (h.items("hp_services") as { title: string; outcome: string; tags: string }[]).filter((s) => s.title);
+  const items = (h.items("hp_services") as { title: string; outcome: string; tags: string; url?: string }[]).filter((s) => s.title);
   if (!items.length) return null;
   return (
     <section id="services" className="hp-section" aria-labelledby="hp-services-title">
@@ -531,7 +531,7 @@ export const Services: React.FC<{ h: Home }> = ({ h }) => {
                 <span>{String(i + 1).padStart(2, "0")}</span>
                 <span className="hp-dot" aria-hidden="true" />
               </div>
-              <h3 className="hp-service__title">{s.title}</h3>
+              <h3 className="hp-service__title">{s.url ? <a href={s.url}>{s.title}</a> : s.title}</h3>
               {s.outcome && <p className="hp-service__text">{s.outcome}</p>}
               {s.tags && (
                 <div className="hp-tags">
@@ -736,8 +736,8 @@ export const About: React.FC<{ h: Home; heading?: "h1" | "h2" }> = ({ h, heading
 
 export const faqItems = (h: Home) => (h.items("hp_faq") as { q: string; a: string }[]).filter((x) => x.q && x.a);
 
-export const Faq: React.FC<{ h: Home }> = ({ h }) => {
-  const items = faqItems(h);
+export const Faq: React.FC<{ h: Home; first?: { q: string; a: string }[] }> = ({ h, first = [] }) => {
+  const items = [...first, ...faqItems(h)];
   if (!items.length) return null;
   return (
     <section id="faq" className="hp-section" aria-labelledby="hp-faq-title">

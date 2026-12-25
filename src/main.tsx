@@ -35,7 +35,7 @@ const boot = async () => {
   } else if (path === '/portal' || path.startsWith('/portal/')) {
     const { default: PortalApp } = await import('./portal/PortalApp');
     root.render(<StrictMode><PortalApp onNavigateHome={goHome} /></StrictMode>);
-  } else if (["/", "/brand-films", "/epic-cinema", "/about", "/contact", "/thank-you"].includes(path.replace(/(.)\/+$/, "$1"))) {
+  } else if (["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/about", "/contact", "/thank-you"].includes(path.replace(/(.)\/+$/, "$1"))) {
     // Homepage + ad landings: the lightweight entry (no admin, toast or animation bundles).
     const { default: HomeApp } = await import('./home/HomeApp');
     root.render(<StrictMode><HomeApp /></StrictMode>);

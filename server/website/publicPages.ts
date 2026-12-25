@@ -14,24 +14,37 @@ const PAGES = ["/", "/brand-films", "/ai-commercials", "/product-videos", "/trai
 const APP = /^\/(?:admin|portal|studio-os|i)(?:\/|$)|^\/(?:client|mobile-app|cinematic-websites|terms|privacy|refunds)$/;
 const clean = (p: string) => p.replace(/(.)\/+$/, "$1");
 
-/* The website's public settings (anyone can already read them), kept for a minute. */
-let settings: Record<string, string> | null = null;
+/* What the public website shows (anyone can already read it), kept for a minute. */
+export interface SiteData { settings: Record<string, string>; [table: string]: any }
+let settings: SiteData | null = null;
+const LISTS: Record<string, string> = {
+  navigation_menu: "is_visible=not.is.false",
+  portfolio_works: "published=is.true&confidential=not.is.true",
+  portfolio_tabs: "",
+  brand_logos: "is_visible=not.is.false",
+  testimonials: "approved=is.true",
+};
 let readAt = 0;
 let reading: Promise<void> | null = null;
 async function readSettings() {
   const url = getSupabaseUrl(), key = getEnv("VITE_SUPABASE_ANON_KEY") || getEnv("SUPABASE_ANON_KEY");
   if (!url || !key) return;
-  const r = await fetch(`${url}/rest/v1/site_settings?select=key,value`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) });
-  if (!r.ok) throw new Error(`site settings ${r.status}`);
-  const rows = (await r.json()) as { key: string; value: unknown }[];
-  if (rows.length) settings = Object.fromEntries(rows.map((x) => [x.key, x.value as string]));
+  const get = async (query: string) => {
+    const r = await fetch(`${url}/rest/v1/${query}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`${query.split("?")[0]} ${r.status}`);
+    return (await r.json()) as any[];
+  };
+  const [rows, ...lists] = await Promise.all([get("site_settings?select=key,value"), ...Object.entries(LISTS).map(([t, only]) => get(`${t}?select=*&order=display_order.asc${only ? `&${only}` : ""}`))]);
+  if (!rows.length) return;
+  settings = { settings: Object.fromEntries(rows.map((x) => [x.key, x.value as string])), ...Object.fromEntries(Object.keys(LISTS).map((t, i) => [t, lists[i]])) };
 }
 async function currentSettings() {
-  if (Date.now() - readAt > 60_000 && !reading) {
+  const old = Date.now() - readAt;
+  if (old > 20_000 && !reading) {
     reading = readSettings().catch((e) => console.warn(`[site] ${e?.message}`)).finally(() => { readAt = Date.now(); reading = null; });
   }
-  // Only the very first visitor after a restart waits, and never long: the page also works without this.
-  if (!settings && reading) await Promise.race([reading, new Promise((r) => setTimeout(r, 1200))]);
+  // Content older than a minute is worth a short wait; the page also works without it.
+  if ((!settings || old > 60_000) && reading) await Promise.race([reading, new Promise((r) => setTimeout(r, 1200))]);
   return settings;
 }
 
@@ -40,12 +53,11 @@ const inScript = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c").repl
 /** Tells the pages when the studio's own database answers instead of Supabase. */
 const withDatabase = (html: string) => (ownDatabase() ? html.replace("<head>", "<head><script>window.__studioDb=1</script>") : html);
 
-export function withSettings(html: string, s: Record<string, string> | null): string {
-  if (!s) return html;
-  // First visit only: start from the saved website, not the built-in one, so the old hero is never downloaded.
-  // Later visits: only the top video or image is brought up to date, as it starts loading before the app does.
-  const top = `/^hp_(hero_(media|video|poster)|v_(brand|epic)_(video|poster))/`;
-  const seed = `<script>try{(function(k,s){var o=JSON.parse(localStorage.getItem(k)||"null");if(!o)o=s;else for(var i in s)if(${top}.test(i))o[i]=s[i];localStorage.setItem(k,JSON.stringify(o))})("bhakty_site_settings",${inScript(s)})}catch(e){}</script>`;
+export function withSettings(html: string, site: SiteData | null): string {
+  if (!site) return html;
+  const s = site.settings;
+  // The page starts from today's website: nothing old shows first, nothing arrives late.
+  const seed = `<script>window.__site=${inScript(site)};try{localStorage.setItem("bhakty_site_settings",JSON.stringify(window.__site.settings))}catch(e){}</script>`;
   let out = html.replace("<!-- site-settings -->", () => seed);
   const phone = String(s.whatsapp_number || "").replace(/[^\d+]/g, "");
   if (/^\+\d{8,15}$/.test(phone)) out = out.replace(/("@type": "(?:Organization|LocalBusiness)",)/g, (m) => `${m}\n          "telephone": "${phone}",`);

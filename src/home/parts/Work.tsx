@@ -31,7 +31,8 @@ export const previewOf = (w: VideoBlock) => w.previewUrl || (isVideoFile(w.video
 interface WorkProps {
   h: Home;
   works: VideoBlock[];
-  initialFilter: string;
+  /** These films come first; the rest still follow. */
+  firstFilter: string;
   filterRequest: { value: string; n: number } | null;
   onBrief: (projectType: string) => void;
   /** Extra galleries: fixed layout / filter / headings, no filter chips. */
@@ -108,9 +109,9 @@ function useAuto(n: number, seconds: number) {
   return { i, setI, setPaused };
 }
 
-export const WorkSection: React.FC<WorkProps> = ({ h, works, initialFilter, filterRequest, onBrief, layout: layoutProp, fixedFilter, eyebrow, title, text, sectionId = "work" }) => {
+export const WorkSection: React.FC<WorkProps> = ({ h, works, firstFilter, filterRequest, onBrief, layout: layoutProp, fixedFilter, eyebrow, title, text, sectionId = "work" }) => {
   const filters = (h.items("hp_work_filters") as { label: string; value: string }[]).map((f) => ({ label: f.label || f.value, value: (f.value || "").trim().toLowerCase() }));
-  const [filter, setFilter] = useState(fixedFilter || initialFilter || "all");
+  const [filter, setFilter] = useState(fixedFilter || "all");
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState<VideoBlock | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -128,14 +129,17 @@ export const WorkSection: React.FC<WorkProps> = ({ h, works, initialFilter, filt
     return c;
   }, [works]);
 
-  const visibleFilters = filters.filter((f) => f.value === "all" || !h.b("hp_work_hide_empty_filters") || (counts[f.value] || 0) > 0);
+  // A filter with a film or two only makes the work look small. Once one is chosen, all that lead somewhere show, so there is a way back.
+  const enough = filter === "all" ? 3 : 1;
+  const visibleFilters = filters.filter((f) => f.value === "all" || !h.b("hp_work_hide_empty_filters") || (counts[f.value] || 0) >= enough);
   const shown = useMemo(() => {
     const f = (filter || "all").toLowerCase();
     const list = f === "all" ? works : works.filter((w) => categoriesOf(w).includes(f));
-    const sorted = [...list].sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
+    const own = (w: VideoBlock) => Number(firstFilter !== "all" && categoriesOf(w).includes(firstFilter));
+    const sorted = [...list].sort((a, b) => own(b) - own(a) || Number(!!b.featured) - Number(!!a.featured));
     const limit = h.n("hp_work_limit", 0);
     return limit > 0 ? sorted.slice(0, limit) : sorted;
-  }, [works, filter, h]);
+  }, [works, filter, h, firstFilter]);
   const catLabel = (w: VideoBlock) => filters.find((f) => f.value !== "all" && categoriesOf(w).includes(f.value))?.label || "";
   const auto = useAuto(shown.length, layout === "carousel" || layout === "showcase" ? autoSec : 0);
 

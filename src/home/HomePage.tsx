@@ -226,9 +226,13 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
   }, [h, lane, variant]);
   const campaignCopy: HeroCopy = useMemo(() => (kwHeadline ? { ...heroCopyBase, ...kwHeadline } : heroCopyBase), [heroCopyBase, kwHeadline]);
 
+  // Each service page opens on its own film, on phones too.
+  const ownFilm = service?.video ? h.s(service.video) : "";
+  const topOfPage = ownFilm && campaignCopy.media === "video" ? { ...campaignCopy, mp4: ownFilm, webm: "", mMp4: "", mWebm: "" } : campaignCopy;
+
   const heroCopy = service && !kwHeadline && !isPaidVisit()
-    ? { ...campaignCopy, line1: service.heading, line2: "", statement: service.statement }
-    : campaignCopy;
+    ? { ...topOfPage, line1: service.heading, line2: "", statement: service.statement }
+    : topOfPage;
 
   // ── SEO: title, description, canonical, structured data
   useEffect(() => {
@@ -257,7 +261,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
   }, [h, lane, thanks, service, studioPage]);
 
   useEffect(() => {
-    const faq = faqItems(h);
+    const faq = [...(service?.faq || []), ...faqItems(h)];
     setJsonLd(
       "hp-ld-faq",
       faq.length && h.b("hp_show_faq") && !studioPage
@@ -294,7 +298,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
       setJsonLd("hp-ld-faq", null);
       setJsonLd("hp-ld-videos", null);
     };
-  }, [h, works, studioPage]);
+  }, [h, works, studioPage, service]);
 
   // Smooth inertial scrolling (follows the screen refresh rate, 120 fps on 120 Hz displays).
   useEffect(() => startSmoothScroll(), []);
@@ -402,7 +406,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
   } as React.CSSProperties;
 
   const show = (id: string) => h.b(`hp_show_${id}`);
-  const fallbackReel = heroCopy.mp4 || heroCopy.webm || h.s("hp_hero_video_webm");
+  const fallbackReel = h.s("hp_hero_video_mp4") || h.s("hp_hero_video_webm");
   const order = (() => {
     const saved = h.list("hp_section_order").filter((id) => PAGE_SECTIONS.some((s) => s.id === id));
     const missing = PAGE_SECTIONS.map((s) => s.id).filter((id) => !saved.includes(id));
@@ -440,7 +444,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
         key="work"
         h={h}
         works={works}
-        initialFilter={service && !isPaidVisit() ? service.filter : lane ? h.s(`hp_v_${lane}_filter`) || "all" : "all"}
+        firstFilter={service ? service.filter : lane ? h.s(`hp_v_${lane}_filter`) || "all" : "all"}
         filterRequest={filterRequest}
         onBrief={briefLike}
       />
@@ -452,7 +456,7 @@ export default function HomePage({ navigate }: { navigate: (to: string) => void;
     testimonials: <Testimonials key="testimonials" h={h} list={testimonials} />,
     about: <About key="about" h={h} heading={studioPage ? "h1" : "h2"} />,
     contact,
-    faq: <Faq key="faq" h={h} />,
+    faq: <Faq key="faq" h={h} first={service?.faq} />,
   };
 
   return (

@@ -18,6 +18,7 @@ import { z } from "zod";
 import { getEnv, getServiceSupabase } from "../studioOsRoutes.js";
 import { drainOutbox } from "../pushOutbox.js";
 import { isWebsiteAdmin } from "./adminAccess.js";
+import { countryCode } from "./country.js";
 import { handleWebsiteLead, signWebsitePayload } from "../phase3/routes.js";
 
 const leadSchema = z.object({
@@ -163,7 +164,7 @@ export function registerLeadRoutes(app: Express) {
     const { count } = await sb.from("bookings").select("id", { count: "exact", head: true }).eq("email", lead.email).gte("created_at", since);
     if ((count || 0) >= 3) return res.status(429).json({ error: "We already have your brief — we'll be in touch." });
 
-    const attribution = { ...lead.attribution, ip_country: String(req.headers["x-vercel-ip-country"] || "") || undefined, page_url: lead.page_url };
+    const attribution = { ...lead.attribution, ip_country: String(req.headers["x-vercel-ip-country"] || "") || countryCode((lead.attribution?.last as any)?.tz) || undefined, page_url: lead.page_url };
     const fullBrief = [lead.brief, lead.reference_url ? `\nReference: ${lead.reference_url}` : ""].join("");
     const { error } = await sb.from("bookings").insert([
       {

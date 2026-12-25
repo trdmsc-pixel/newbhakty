@@ -42,7 +42,7 @@ function writeForAi(outDir: string) {
   fs.writeFileSync(path.join(outDir, 'llms.txt'), index);
   fs.writeFileSync(path.join(outDir, 'index.md'), index);
   for (const s of services) fs.writeFileSync(path.join(outDir, s.path.slice(1) + '.md'),
-    `# ${s.heading}\n\n> ${s.statement}\n\n## ${s.topic}\n\n${s.example}\n\n## What to send us\n\n${s.brief}\n\n${contact}\n[All services](${SITE}/)\n`);
+    `# ${s.heading}\n\n> ${s.statement}\n\n## ${s.topic}\n\n${s.example}\n\n${s.faq.map(x => `## ${x.q}\n\n${x.a}\n\n`).join('')}## What to send us\n\n${s.brief}\n\n${contact}\n[All services](${SITE}/)\n`);
   fs.writeFileSync(path.join(outDir, 'about.md'), `# About The Chanting Studio\n\n${HOME_DEFAULTS.hp_about_text}\n\n- ${HOME_DEFAULTS.hp_founder_name}, ${HOME_DEFAULTS.hp_founder_role}\n- ${HOME_DEFAULTS.hp_company_line}\n\n## Services\n\n${list}\n\n${contact}`);
   fs.writeFileSync(path.join(outDir, 'contact.md'), `# Contact The Chanting Studio\n\nWe read every brief personally.\n\n${contact}`);
 }
@@ -83,7 +83,8 @@ function landingPages(): Plugin {
         .join('\n');
       const org = { '@id': 'https://www.thechantingstudio.in/#studio' };
       const offered = { '@context': 'https://schema.org', '@graph': services.map(s => ({ '@type': 'Service', name: s.heading, url: SITE + s.path, description: s.statement, provider: org })) };
-      const code = base.replace('/*home-code*/[]', JSON.stringify(homeCode));
+      const code = base.replace('/*home-code*/[]', JSON.stringify(homeCode))
+        .replace('/*service-films*/{}', JSON.stringify(Object.fromEntries(services.filter(s => s.video).map(s => [s.path, [s.video, HOME_DEFAULTS[s.video]]]))));
       if (code === base || !homeCode.length) throw new Error('The homepage file list could not be added.');
       const home = code.replace('<!-- service-links -->', directory('/'));
       writeForAi(outDir);
@@ -116,6 +117,7 @@ function landingPages(): Plugin {
             <p>${esc(service.statement)}</p>
             <h2>${esc(service.topic)}</h2>
             <p>${esc(service.example)}</p>
+            ${service.faq.map(x => `<h2>${esc(x.q)}</h2><p>${esc(x.a)}</p>`).join('')}
             <h2>Request a quote</h2>
             <p>${esc(service.brief)}</p>
             <a href="mailto:studio@thechantingstudio.in">Email your brief</a>

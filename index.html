@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>The Chanting Studio — AI-Native Cinematic Studio, Delhi</title>
+    <title>AI Video Production Studio in India | The Chanting Studio</title>
     <meta name="description" content="Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed, from an AI-native film studio in Delhi working worldwide." />
     <link rel="canonical" href="https://www.thechantingstudio.in/" />
     
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.thechantingstudio.in/" />
-    <meta property="og:title" content="The Chanting Studio — AI-Native Cinematic Studio, Delhi" />
+    <meta property="og:title" content="AI Video Production Studio in India | The Chanting Studio" />
     <meta property="og:description" content="Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed. Delhi → Worldwide." />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -20,7 +20,7 @@
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://www.thechantingstudio.in/" />
-    <meta name="twitter:title" content="The Chanting Studio — AI-Native Cinematic Studio, Delhi" />
+    <meta name="twitter:title" content="AI Video Production Studio in India | The Chanting Studio" />
     <meta name="twitter:description" content="Brand films, AI commercials, trailers, music videos and India's epics — cinema-grade craft at AI speed. Delhi → Worldwide." />
     <meta name="twitter:image" content="https://www.thechantingstudio.in/og.jpg" />
 
@@ -118,6 +118,8 @@
         var get = function (k, def) { return typeof s[k] === "string" ? s[k] : def || ""; };
         var file = function (u) { var m = u.match(/^\/api\/media\/([A-Za-z0-9][A-Za-z0-9._-]{0,250})$/); return m ? "https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/media/" + encodeURIComponent(m[1]) : u; };
         var lane = p === "/brand-films" ? "hp_v_brand_" : p === "/epic-cinema" ? "hp_v_epic_" : "";
+        // Filled in by the build: the opening film of each service page.
+        var own = (/*service-films*/{})[p], ownFilm = own ? get(own[0], own[1]) : "";
         var ready; window.__heroReady = new Promise(function (r) { ready = r; });
         if (get("hp_hero_media") === "image") {
           var img = get("hp_hero_poster", "/api/media/1795973872218-hp03desk_hero_poster.jpg");
@@ -135,7 +137,9 @@
         if (net.saveData || /2g/.test(net.effectiveType || "") || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return ready();
         var mp4 = get("hp_hero_video_mp4", "/api/media/1795973872218-hp01desk_hero_loop_16x9.mp4"), webm = get("hp_hero_video_webm");
         var pMp4 = get("hp_hero_video_mobile_mp4", "/api/media/1795973872218-hp02mobl_hero_loop_9x16.mp4"), pWebm = get("hp_hero_video_mobile_webm");
-        if (lane && (get(lane + "video_mp4") || get(lane + "video_webm"))) { mp4 = get(lane + "video_mp4"); webm = get(lane + "video_webm"); }
+        var laneMp4 = lane && get(lane + "video_mp4", lane === "hp_v_brand_" ? "/media/film/page-brand.mp4" : "/media/film/page-epic.mp4");
+        if (ownFilm) { mp4 = ownFilm; webm = ""; }
+        else if (lane && (laneMp4 || get(lane + "video_webm"))) { mp4 = laneMp4; webm = get(lane + "video_webm"); }
         else if (phone && (pMp4 || pWebm)) { mp4 = pMp4; webm = pWebm; }
         var v = document.createElement("video");
         var src = webm && v.canPlayType("video/webm") ? webm : mp4;

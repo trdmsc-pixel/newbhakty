@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import HomePage from "./HomePage";
 
 /** Paths served by the lightweight homepage entry (no admin / toast / motion bundles). */
-export const HOME_PATHS = ["/", "/brand-films", "/epic-cinema", "/about", "/contact", "/thank-you"];
+export const HOME_PATHS = ["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/about", "/contact", "/thank-you"];
 export const isHomePath = (p: string) => HOME_PATHS.includes(p.replace(/(.)\/+$/, "$1"));
 
 /** Visitor city/device log (same as before) — first-party, once per session. */
@@ -13,7 +13,7 @@ function useVisitorLog() {
     const run = async () => {
       try {
         if (sessionStorage.getItem("session_geo_logged") === "true") return;
-        const res = await fetch("/api/edge-sync");
+        const res = await fetch("/api/edge-sync?tz=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || ""));
         if (!res.ok) return;
         const data = await res.json();
         const deviceType = window.innerWidth < 768 ? "mobile" : window.innerWidth < 1024 ? "tablet" : "desktop";
@@ -49,7 +49,7 @@ function Root() {
 
 export default function HomeApp() {
   return (
-    <SiteDataProvider>
+    <SiteDataProvider fromPage>
       <Root />
     </SiteDataProvider>
   );

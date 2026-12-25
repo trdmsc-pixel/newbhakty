@@ -1,3 +1,4 @@
+import { countryCode, countryName } from "./server/website/country.js";
 import express from "express";
 import path from "path";
 import dotenv from "dotenv";
@@ -160,7 +161,7 @@ app.use((req, res, next) => {
       res.json({
         city: decodeHeader(rawCity, "Unknown City"),
         region: decodeHeader(rawRegion, "Unknown Region"),
-        country: decodeHeader(rawCountry, "Unknown Country")
+        country: decodeHeader(rawCountry, countryName(countryCode(req.query.tz)) || "Unknown Country")
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || "Failed to determine geolocation parameters" });

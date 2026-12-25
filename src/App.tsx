@@ -49,7 +49,7 @@ function AppContent() {
       try {
         if (sessionStorage.getItem("session_geo_logged") === "true" || /^\/admin(?:\/|$)/.test(window.location.pathname) || window.location.hash === "#admin") return;
 
-        const res = await fetch("/api/edge-sync");
+        const res = await fetch("/api/edge-sync?tz=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || ""));
         if (!res.ok) return;
 
         const data = await res.json();
