@@ -105,26 +105,48 @@
     </script>
     <!-- End Meta Pixel Code -->
     <!-- site-settings -->
-    <!-- Homepage: start downloading the hero poster (the LCP image) before the app loads. -->
+    <!-- Homepage: start the top video (or load the top image, whichever the studio picked) before the app loads. -->
     <script>
       (function () {
         var p = location.pathname.replace(/(.)\/+$/, "$1");
-        if (["/", "/brand-films", "/epic-cinema", "/thank-you"].indexOf(p) < 0) return;
+        if (["/", "/brand-films", "/ai-commercials", "/product-videos", "/trailers", "/epic-cinema", "/for-agencies", "/thank-you"].indexOf(p) < 0) return;
         // The homepage code, all at once instead of one file after another (filled in by the build).
         var code = /*home-code*/[];
         code.forEach(function (u) { var c = document.createElement("link"); if (/\.css$/.test(u)) { c.rel = "preload"; c.as = "style"; } else c.rel = "modulepreload"; c.crossOrigin = ""; c.href = u; document.head.appendChild(c); });
-        var url = window.matchMedia && window.matchMedia("(max-width: 760px)").matches ? "/media/hero/hero-poster-mobile.jpg" : "/api/media/1795973872218-hp03desk_hero_poster.jpg";
-        try {
-          var s = JSON.parse(localStorage.getItem("bhakty_site_settings") || "{}");
-          if (typeof s.hp_hero_poster === "string") url = s.hp_hero_poster;
-          if (window.matchMedia && window.matchMedia("(max-width: 760px)").matches && s.hp_hero_poster_mobile) url = s.hp_hero_poster_mobile;
-        } catch (e) {}
-        if (!url) return;
-        var m = url.match(/^\/api\/media\/([A-Za-z0-9][A-Za-z0-9._-]{0,250})$/);
-        if (m) url = "https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/media/" + encodeURIComponent(m[1]);
-        var l = document.createElement("link");
-        l.rel = "preload"; l.as = "image"; l.href = url; l.setAttribute("fetchpriority", "high");
-        document.head.appendChild(l);
+        var s = {}, phone = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
+        try { s = JSON.parse(localStorage.getItem("bhakty_site_settings") || "{}") || {}; } catch (e) {}
+        var get = function (k, def) { return typeof s[k] === "string" ? s[k] : def || ""; };
+        var file = function (u) { var m = u.match(/^\/api\/media\/([A-Za-z0-9][A-Za-z0-9._-]{0,250})$/); return m ? "https://raw.githubusercontent.com/trdmsc-pixel/newbhakty/media/" + encodeURIComponent(m[1]) : u; };
+        var lane = p === "/brand-films" ? "hp_v_brand_" : p === "/epic-cinema" ? "hp_v_epic_" : "";
+        var ready; window.__heroReady = new Promise(function (r) { ready = r; });
+        if (get("hp_hero_media") === "image") {
+          var img = get("hp_hero_poster", "/api/media/1795973872218-hp03desk_hero_poster.jpg");
+          if (phone) img = get("hp_hero_poster_mobile", "/media/hero/hero-poster-mobile.jpg") || img;
+          img = file((lane && get(lane + "poster")) || img);
+          if (!img) return ready();
+          var l = document.createElement("link");
+          l.rel = "preload"; l.as = "image"; l.href = img; l.setAttribute("fetchpriority", "high");
+          l.onload = l.onerror = ready;
+          document.head.appendChild(l);
+          return;
+        }
+        // Less motion or less data asked for: the page itself shows the video's first frame, still.
+        var net = navigator.connection || {};
+        if (net.saveData || /2g/.test(net.effectiveType || "") || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return ready();
+        var mp4 = get("hp_hero_video_mp4", "/api/media/1795973872218-hp01desk_hero_loop_16x9.mp4"), webm = get("hp_hero_video_webm");
+        var pMp4 = get("hp_hero_video_mobile_mp4", "/api/media/1795973872218-hp02mobl_hero_loop_9x16.mp4"), pWebm = get("hp_hero_video_mobile_webm");
+        if (lane && (get(lane + "video_mp4") || get(lane + "video_webm"))) { mp4 = get(lane + "video_mp4"); webm = get(lane + "video_webm"); }
+        else if (phone && (pMp4 || pWebm)) { mp4 = pMp4; webm = pWebm; }
+        var v = document.createElement("video");
+        var src = webm && v.canPlayType("video/webm") ? webm : mp4;
+        if (!src || /drive\.google|docs\.google/.test(src)) return ready();
+        src = file(src);
+        v.muted = v.defaultMuted = v.loop = v.playsInline = true;
+        v.setAttribute("playsinline", ""); v.preload = "auto"; v.setAttribute("data-src", src);
+        v.addEventListener("loadeddata", ready); v.addEventListener("error", ready);
+        v.src = src;
+        window.__heroVideo = v;
+        var started = v.play(); if (started && started.catch) started.catch(function () {});
       })();
     </script>
     <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin />

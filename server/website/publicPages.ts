@@ -43,7 +43,9 @@ const withDatabase = (html: string) => (ownDatabase() ? html.replace("<head>", "
 export function withSettings(html: string, s: Record<string, string> | null): string {
   if (!s) return html;
   // First visit only: start from the saved website, not the built-in one, so the old hero is never downloaded.
-  const seed = `<script>try{if(!localStorage.getItem("bhakty_site_settings"))localStorage.setItem("bhakty_site_settings",JSON.stringify(${inScript(s)}))}catch(e){}</script>`;
+  // Later visits: only the top video or image is brought up to date, as it starts loading before the app does.
+  const top = `/^hp_(hero_(media|video|poster)|v_(brand|epic)_(video|poster))/`;
+  const seed = `<script>try{(function(k,s){var o=JSON.parse(localStorage.getItem(k)||"null");if(!o)o=s;else for(var i in s)if(${top}.test(i))o[i]=s[i];localStorage.setItem(k,JSON.stringify(o))})("bhakty_site_settings",${inScript(s)})}catch(e){}</script>`;
   let out = html.replace("<!-- site-settings -->", () => seed);
   const phone = String(s.whatsapp_number || "").replace(/[^\d+]/g, "");
   if (/^\+\d{8,15}$/.test(phone)) out = out.replace(/("@type": "(?:Organization|LocalBusiness)",)/g, (m) => `${m}\n          "telephone": "${phone}",`);

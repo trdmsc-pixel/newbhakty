@@ -45,7 +45,11 @@ export interface HField {
   media?: "image" | "video";
   /** Admin tab override (otherwise derived from section + field type). */
   group?: AdminGroup;
+  /** Shown in the admin only while another field has this value. */
+  showIf?: { key: string; is: string };
 }
+
+const HERO_VIDEO = { key: "hp_hero_media", is: "video" }, HERO_IMAGE = { key: "hp_hero_media", is: "image" };
 
 export type AdminGroup = "design" | "text" | "media" | "gallery" | "brands" | "testimonials" | "form" | "faq" | "footer" | "ads";
 
@@ -361,7 +365,7 @@ export const HOME_SCHEMA: HSection[] = [
   {
     id: "hero",
     title: "Hero — the cinema frame",
-    summary: "Eyebrow, the giant headline, hero loop, poster, frame details, statement and the two buttons",
+    summary: "Eyebrow, the giant headline, image or video, frame details, statement and the two buttons",
     fields: [
       {
         key: "hp_hero_layout",
@@ -420,42 +424,47 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_hero_b_line1", label: "Headline B line 1", type: "text", def: "WE MAKE FILMS" },
       { key: "hp_hero_b_line2", label: "Headline B line 2", type: "text", def: "THAT SHOULDN'T BE POSSIBLE." },
       {
+        key: "hp_hero_media",
+        label: "Behind the headline",
+        type: "select",
+        def: "video",
+        group: "media",
+        options: [
+          { value: "video", label: "Video" },
+          { value: "image", label: "Image" },
+        ],
+        help: "Only the one you pick is shown on the website. The other stays saved for later.",
+      },
+      {
         key: "hp_hero_video_mp4",
-        label: "Hero loop — MP4 (H.264)",
+        label: "Video (MP4)",
         type: "media",
         media: "video",
         def: "/api/media/1795973872218-hp01desk_hero_loop_16x9.mp4",
-       
-        help: "12–15 s showreel cut, muted, no burned-in text, under 4 MB. Plays on iPhone.",
-      },
-      {
-        key: "hp_hero_video_webm",
-        label: "Hero loop — WebM",
-        type: "media",
-        media: "video",
-        def: "",
-        help: "Stand-in until the reel cut is ready.",
-      },
-      {
-        key: "hp_hero_poster",
-        label: "Hero poster image (shows first, and on slow connections)",
-        type: "media",
-        media: "image",
-        def: "/api/media/1795973872218-hp03desk_hero_poster.jpg",
-       
-        help: "1920×1080 AVIF/WebP/JPG, ideally a frame from the hero loop.",
+        showIf: HERO_VIDEO,
+        help: "Wide, 12–15 s, no text burned in, under 4 MB so it starts at once. Plays without sound.",
       },
       {
         key: "hp_hero_video_mobile_mp4",
-        label: "Phone hero loop — vertical MP4 (9:16)",
+        label: "Video for phones (tall MP4)",
         type: "media",
         media: "video",
         def: "/api/media/1795973872218-hp02mobl_hero_loop_9x16.mp4",
-       
-        help: "Shown on phones only (screens up to 760 px wide). 1080×1920, 12–15 s, under 4 MB. Empty = phones use the desktop loop.",
+        showIf: HERO_VIDEO,
+        help: "1080×1920, 12–15 s, under 4 MB. Empty = phones use the wide video.",
       },
-      { key: "hp_hero_video_mobile_webm", label: "Phone hero loop — vertical WebM (optional)", type: "media", media: "video", def: "" },
-      { key: "hp_hero_poster_mobile", label: "Phone hero poster (vertical)", type: "media", media: "image", def: "/media/hero/hero-poster-mobile.jpg", help: "A frame from the vertical loop, 1080×1920. Empty = desktop poster." },
+      { key: "hp_hero_video_webm", label: "Video (WebM, optional)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
+      { key: "hp_hero_video_mobile_webm", label: "Video for phones (WebM, optional)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
+      {
+        key: "hp_hero_poster",
+        label: "Image",
+        type: "media",
+        media: "image",
+        def: "/api/media/1795973872218-hp03desk_hero_poster.jpg",
+        showIf: HERO_IMAGE,
+        help: "Wide, 1920×1080 or larger.",
+      },
+      { key: "hp_hero_poster_mobile", label: "Image for phones (tall)", type: "media", media: "image", def: "/media/hero/hero-poster-mobile.jpg", showIf: HERO_IMAGE, help: "1080×1920. Empty = phones use the wide image." },
       { key: "hp_hero_overlay", label: "Darkening over the footage", type: "number", def: "42", min: 0, max: 85, step: 1, unit: "%" },
       {
         key: "hp_hero_ratio_desktop",
@@ -1176,9 +1185,9 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_v_brand_line1", label: "Brand — headline line 1", type: "text", def: "BRAND FILMS." },
       { key: "hp_v_brand_line2", label: "Brand — headline line 2", type: "text", def: "AT AI SPEED." },
       { key: "hp_v_brand_statement", label: "Brand — statement", type: "textarea", def: "Product films, explainers and launch spots for fintech, tech and consumer brands — directed like cinema, delivered to teams from New York to Delhi." },
-      { key: "hp_v_brand_video_mp4", label: "Brand — hero loop MP4 (empty = main hero)", type: "media", media: "video", def: "" },
-      { key: "hp_v_brand_video_webm", label: "Brand — hero loop WebM (empty = main hero)", type: "media", media: "video", def: "" },
-      { key: "hp_v_brand_poster", label: "Brand — hero poster (empty = main poster)", type: "media", media: "image", def: "" },
+      { key: "hp_v_brand_video_mp4", label: "Brand — top video MP4 (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
+      { key: "hp_v_brand_video_webm", label: "Brand — top video WebM (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
+      { key: "hp_v_brand_poster", label: "Brand — top image (empty = main image)", type: "media", media: "image", def: "", showIf: HERO_IMAGE },
       { key: "hp_v_brand_type", label: "Brand — pre-selected project type", type: "text", def: "AI commercial" },
       { key: "hp_v_brand_filter", label: "Brand — work filter shown first", type: "text", def: "brand" },
       { key: "hp_v_brand_title", label: "Brand — page title", type: "text", def: "Brand Films & AI Commercials — The Chanting Studio" },
@@ -1186,9 +1195,9 @@ export const HOME_SCHEMA: HSection[] = [
       { key: "hp_v_epic_line1", label: "Epic — headline line 1", type: "text", def: "INDIA'S EPICS." },
       { key: "hp_v_epic_line2", label: "Epic — headline line 2", type: "text", def: "FILMED AT LAST." },
       { key: "hp_v_epic_statement", label: "Epic — statement", type: "textarea", def: "Photoreal epic and devotional cinema — trailers, series, shorts and music videos — for storytellers, foundations and platforms." },
-      { key: "hp_v_epic_video_mp4", label: "Epic — hero loop MP4 (empty = main hero)", type: "media", media: "video", def: "" },
-      { key: "hp_v_epic_video_webm", label: "Epic — hero loop WebM (empty = main hero)", type: "media", media: "video", def: "" },
-      { key: "hp_v_epic_poster", label: "Epic — hero poster (empty = main poster)", type: "media", media: "image", def: "" },
+      { key: "hp_v_epic_video_mp4", label: "Epic — top video MP4 (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
+      { key: "hp_v_epic_video_webm", label: "Epic — top video WebM (empty = main video)", type: "media", media: "video", def: "", showIf: HERO_VIDEO },
+      { key: "hp_v_epic_poster", label: "Epic — top image (empty = main image)", type: "media", media: "image", def: "", showIf: HERO_IMAGE },
       { key: "hp_v_epic_type", label: "Epic — pre-selected project type", type: "text", def: "Epic / devotional" },
       { key: "hp_v_epic_filter", label: "Epic — work filter shown first", type: "text", def: "epics" },
       { key: "hp_v_epic_title", label: "Epic — page title", type: "text", def: "Epic & Devotional Cinema — The Chanting Studio" },

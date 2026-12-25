@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { drivePoster, driveId, mediaUrl } from "../useHome";
 
 // ───────────────────────────────────────────── environment helpers
@@ -160,6 +160,85 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ sources: rawSources, poste
       </video>
     </>
   );
+};
+
+/**
+ * The film at the top of the page. No image stands in for it: index.html starts loading this very element before
+ * the app exists, and it is placed here as it is, so nothing is loaded twice or swapped. Visitors who ask for less
+ * motion or less data see the film's own first frame, still.
+ */
+export const HeroVideo: React.FC<{ sources: string[]; label: string; paused?: boolean }> = ({ sources, label, paused = false }) => {
+  const box = useRef<HTMLDivElement | null>(null);
+  const video = useRef<HTMLVideoElement | null>(null);
+  const wantsPlay = useRef(!paused);
+  const list = sources.filter(Boolean).map((u) => mediaUrl(u));
+  const key = list.join("|");
+  const still = prefersReducedMotion() || isConstrained();
+
+  useLayoutEffect(() => {
+    const host = box.current;
+    if (!host || !list.length) return;
+    const doc = host.ownerDocument;
+    const early = (window as any).__heroVideo as HTMLVideoElement | undefined;
+    const files = list.filter((u) => !/\.webm(\?|#|$)/i.test(u) || doc.createElement("video").canPlayType("video/webm"));
+    const mine = !still && doc === document && early && !early.error && files.includes(early.dataset.src || "") ? early : null;
+    const v = mine || doc.createElement("video");
+    let at = mine ? files.indexOf(mine.dataset.src || "") : 0;
+    let seen = true;
+    const load = () => { v.src = still ? firstFrame(files[at]) : files[at]; };
+    const play = () => { if (!still && seen && wantsPlay.current && !doc.hidden) v.play()?.catch(() => {}); };
+    const show = () => v.classList.add("is-playing");
+    const failed = () => { if (++at < files.length) { load(); play(); } };
+    if (!mine) {
+      v.muted = v.defaultMuted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.preload = still ? "metadata" : "auto";
+      load();
+    }
+    v.setAttribute("aria-label", label);
+    v.setAttribute("controlslist", "nodownload noremoteplayback");
+    v.disablePictureInPicture = true;
+    (v as any).disableRemotePlayback = true;
+    v.oncontextmenu = (e) => e.preventDefault();
+    // Already loaded: there from the first paint. Otherwise it fades in from the dark background.
+    v.style.transition = v.readyState >= 2 ? "none" : "";
+    if (v.readyState >= 2) show();
+    v.addEventListener("loadeddata", show);
+    v.addEventListener("playing", show);
+    v.addEventListener("error", failed);
+    host.appendChild(v);
+    video.current = v;
+    play();
+    // Phones in low-power mode refuse to start by themselves: the first touch starts it. Same after a tab switch.
+    doc.addEventListener("pointerdown", play, { passive: true });
+    doc.addEventListener("visibilitychange", play);
+    const io = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) play(); else v.pause(); }, { rootMargin: "200px 0px" });
+    io?.observe(host);
+    return () => {
+      io?.disconnect();
+      doc.removeEventListener("pointerdown", play);
+      doc.removeEventListener("visibilitychange", play);
+      v.removeEventListener("loadeddata", show);
+      v.removeEventListener("playing", show);
+      v.removeEventListener("error", failed);
+      v.pause();
+      v.remove();
+      video.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, still]);
+
+  useEffect(() => {
+    wantsPlay.current = !paused;
+    const v = video.current;
+    if (!v || still) return;
+    if (paused) v.pause();
+    else v.play()?.catch(() => {});
+  }, [paused, still]);
+
+  return <div ref={box} className="hp-hero-video" />;
 };
 
 /** Poster that plays a muted preview on hover (desktop only). */

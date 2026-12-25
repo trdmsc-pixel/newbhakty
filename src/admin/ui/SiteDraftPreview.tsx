@@ -58,7 +58,9 @@ export const SiteDraftPreview: React.FC<Props> = ({ settings, navigation = [], b
   const copy: HeroCopy = {
     line1: h.s(variant ? "hp_hero_b_line1" : "hp_hero_line1"),
     line2: h.s(variant ? "hp_hero_b_line2" : "hp_hero_line2"),
-    statement: h.s("hp_statement"), mp4: "", webm: "",
+    statement: h.s("hp_statement"), media: h.s("hp_hero_media") === "image" ? "image" : "video",
+    mp4: phone ? h.s("hp_hero_video_mobile_mp4") || h.s("hp_hero_video_mp4") : h.s("hp_hero_video_mp4"),
+    webm: phone && (h.s("hp_hero_video_mobile_mp4") || h.s("hp_hero_video_mobile_webm")) ? h.s("hp_hero_video_mobile_webm") : h.s("hp_hero_video_webm"),
     poster: phone ? h.s("hp_hero_poster_mobile") || h.s("hp_hero_poster") : h.s("hp_hero_poster"),
   };
   const displayHome = { ...h, s: (key: string) => /_video(?:_|$)/.test(key) ? "" : h.s(key) };

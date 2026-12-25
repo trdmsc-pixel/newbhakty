@@ -286,7 +286,7 @@ const FieldEditor: React.FC<{ f: HField; value: string; set: (v: string) => void
 
 // Homepage launch edits stay in the first view. Secondary hero copy and tuning
 // remain available in More options and can still be opened by global search.
-const HERO_PRIMARY = new Set(["hp_hero_eyebrow", "hp_hero_line1", "hp_hero_line2", "hp_statement", "hp_hero_poster", "hp_hero_video_mp4", "hp_hero_layout", "hp_hero_text_pos", "hp_hero_cta_pos"]);
+const HERO_PRIMARY = new Set(["hp_hero_eyebrow", "hp_hero_line1", "hp_hero_line2", "hp_statement", "hp_hero_media", "hp_hero_poster", "hp_hero_poster_mobile", "hp_hero_video_mp4", "hp_hero_video_mobile_mp4", "hp_hero_layout", "hp_hero_text_pos", "hp_hero_cta_pos"]);
 const inAdvancedPanel = (f: HField, sectionTitle: string) =>
   ADVANCED_KEYS.has(f.key) || (sectionTitle.startsWith("Hero") && !HERO_PRIMARY.has(f.key));
 
@@ -400,7 +400,9 @@ export const HomepageTab: React.FC<HomepageTabProps> = ({ group, embedded, editS
     ...mediaAssets.filter((a) => a.url).map((a) => ({ value: a.url, label: a.name, meta: a.type === "video" ? "video" : "image", previewUrl: a.type === "image" ? a.url : undefined })),
   ], [mediaAssets, workVideos]);
 
+  const pick = (key: string) => { const f = HOME_SCHEMA.flatMap((s) => s.fields).find((x) => x.key === key); return f ? val(f) : ""; };
   const supports = (id: string, f: HField) => {
+    if (f.showIf && pick(f.showIf.key) !== f.showIf.is) return false;
     const fieldGroup = groupOf(id, f);
     return unified ? fieldGroup === "text" || fieldGroup === "design" || fieldGroup === "media" : fieldGroup === group;
   };

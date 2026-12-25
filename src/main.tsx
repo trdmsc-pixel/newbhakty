@@ -44,6 +44,10 @@ const hideBootLoader = () => {
 };
 boot()
   .catch((err) => console.error(err))
-  .finally(() => setTimeout(hideBootLoader, 60));
+  .finally(() => {
+    // Open straight onto the top video or image: wait for its first frame, but never long.
+    const hero = (window as { __heroReady?: Promise<unknown> }).__heroReady;
+    Promise.race([hero, new Promise((r) => setTimeout(r, hero ? 1800 : 0))]).then(() => setTimeout(hideBootLoader, 60));
+  });
 // Safety net: never leave the loader up.
 setTimeout(hideBootLoader, 8000);

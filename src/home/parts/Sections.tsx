@@ -3,7 +3,8 @@ import type { Home } from "../useHome";
 import { drivePoster, mediaUrl, whatsappLink } from "../useHome";
 import type { BrandLogo, NavigationMenuItem, Testimonial } from "../../context/SiteDataContext";
 import { track } from "../tracking";
-import { AutoVideo, noSave, IconArrow, IconClose, IconMenu, IconPause, IconPlay, IconWhatsApp, LogoMark, Reveal, isConstrained, prefersReducedMotion, useInView, type LogoArrangement } from "./Media";
+import { useStrip } from "./useStrip";
+import { AutoVideo, HeroVideo, noSave, IconArrow, IconClose, IconMenu, IconPause, IconPlay, IconWhatsApp, LogoMark, Reveal, isConstrained, prefersReducedMotion, useInView, type LogoArrangement } from "./Media";
 
 export type Go = (target: string) => void;
 
@@ -131,6 +132,8 @@ export interface HeroCopy {
   line1: string;
   line2: string;
   statement: string;
+  /** Only this one is ever shown. */
+  media: "video" | "image";
   mp4: string;
   webm: string;
   poster: string;
@@ -154,24 +157,14 @@ function usePhone() {
   return !!phone;
 }
 
-function useHeroMedia() {
-  const [ready, setReady] = useState(false);
+/** Lets the frame settle into place just after the first paint. */
+function useHeroLoaded() {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    const start = () => setReady(true);
-    let t2: ReturnType<typeof setTimeout>;
-    if (document.readyState === "complete") t2 = setTimeout(start, 250);
-    else window.addEventListener("load", start, { once: true });
-    const t = setTimeout(start, 3500);
-    const t3 = setTimeout(() => setLoaded(true), 60);
-    return () => {
-      window.removeEventListener("load", start);
-      clearTimeout(t);
-      clearTimeout(t2);
-      clearTimeout(t3);
-    };
+    const t = setTimeout(() => setLoaded(true), 60);
+    return () => clearTimeout(t);
   }, []);
-  return { ready, loaded };
+  return loaded;
 }
 
 const HeroCtas: React.FC<{ h: Home; go: Go }> = ({ h, go }) => (
@@ -198,7 +191,7 @@ const Headline: React.FC<{ copy: HeroCopy }> = ({ copy }) => (
 );
 
 export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => void; heroEndRef: React.Ref<HTMLDivElement> }> = ({ h, copy, go, onReel, heroEndRef }) => {
-  const { ready, loaded } = useHeroMedia();
+  const loaded = useHeroLoaded();
   const [paused, setPaused] = useState(false);
   const motionOk = !prefersReducedMotion() && !isConstrained();
   const layout = h.s("hp_hero_layout") || "fullbleed";
@@ -206,17 +199,17 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
   const hasPhoneVideo = !!(copy.mMp4 || copy.mWebm);
   const vMp4 = phone && hasPhoneVideo ? copy.mMp4 || "" : copy.mp4;
   const vWebm = phone && hasPhoneVideo ? copy.mWebm || "" : copy.webm;
-  const poster = phone && copy.mPoster ? copy.mPoster : copy.poster;
-  const hasVideo = !!(vMp4 || vWebm);
+  const image = copy.media === "image";
+  const hasVideo = !image && !!(vMp4 || vWebm);
   const media = (
     <div className="hp-frame__media" key={phone ? "phone" : "wide"}>
-      {(copy.poster || copy.mPoster) && (
+      {image && (copy.poster || copy.mPoster) && (
         <picture>
           {copy.mPoster && <source media="(max-width: 760px)" srcSet={mediaUrl(copy.mPoster)} />}
           <img src={mediaUrl(copy.poster || copy.mPoster || "")} alt="" fetchPriority="high" decoding="async" />
         </picture>
       )}
-      {ready && hasVideo && <AutoVideo sources={[vWebm, vMp4]} poster={poster} label="Showreel loop" lazy={false} paused={paused} />}
+      {hasVideo && <HeroVideo sources={[vWebm, vMp4]} label="Showreel loop" paused={paused} />}
     </div>
   );
   const pauseBtn = hasVideo && motionOk && (
@@ -330,49 +323,8 @@ export const Hero: React.FC<{ h: Home; copy: HeroCopy; go: Go; onReel: () => voi
 
 // ───────────────────────────────────────────── marquee
 
-/**
- * Seamless loop: measures one set of items against the strip width and repeats
- * it enough times that the strip is always full (no blank edge), then moves the
- * track by exactly one half. Re-measures on resize and when logos finish loading.
- */
-function useLoop(count: number) {
-  const wrapRef = React.useRef<HTMLDivElement | null>(null);
-  const groupRef = React.useRef<HTMLDivElement | null>(null);
-  const [reps, setReps] = useState(2);
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    const group = groupRef.current;
-    if (!wrap || !group || !count) return;
-    const measure = () => {
-      const gw = group.getBoundingClientRect().width;
-      const cw = wrap.getBoundingClientRect().width;
-      if (gw > 4) setReps(Math.min(40, Math.max(1, Math.ceil(cw / gw) + 1)));
-    };
-    measure();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    ro?.observe(wrap);
-    ro?.observe(group);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [count]);
-  return { wrapRef, groupRef, reps };
-}
-
-const Marquee: React.FC<{ items: string[]; speed: number; label: string; reverse?: boolean; itemClass?: string; spotlight?: boolean }> = ({ items, speed, label, reverse, itemClass = "", spotlight }) => {
-  const { wrapRef, groupRef, reps } = useLoop(items.length);
-  // Spotlight: light up the names crossing the middle third of the strip.
-  useEffect(() => {
-    if (!spotlight || !wrapRef.current || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.target.classList.toggle("is-lit", e.isIntersecting)),
-      { root: wrapRef.current, rootMargin: "0px -36% 0px -36%", threshold: 0.5 }
-    );
-    wrapRef.current.querySelectorAll(".hp-marquee__item").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [spotlight, items.join("|"), reps]);
+const Marquee: React.FC<{ items: string[]; speed: number; label: string; reverse?: boolean; itemClass?: string }> = ({ items, speed, label, reverse, itemClass = "" }) => {
+  const { wrapRef, trackRef, groupRef, copies } = useStrip(items.length, speed / 2, reverse);
   if (!items.length) return null;
   const group = (k: number) => (
     <div className="hp-marquee__group" aria-hidden={k > 0 || undefined} key={k} ref={k === 0 ? groupRef : undefined}>
@@ -385,9 +337,9 @@ const Marquee: React.FC<{ items: string[]; speed: number; label: string; reverse
     </div>
   );
   return (
-    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={label} ref={wrapRef}>
-      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${(speed * reps) / 2}s` }}>
-        {Array.from({ length: reps * 2 }, (_, k) => group(k))}
+    <div className="hp-marquee hp-marquee--names" role="marquee" aria-label={label} ref={wrapRef}>
+      <div className="hp-marquee__track" ref={trackRef}>
+        {Array.from({ length: copies }, (_, k) => group(k))}
       </div>
     </div>
   );
@@ -450,11 +402,11 @@ const BrandLogoImg: React.FC<{ logo: BrandLogo; mono: boolean }> = ({ logo, mono
     else if (look.bgLight) style = { filter: "grayscale(1) invert(1) contrast(1.6) brightness(1.1)", mixBlendMode: "screen" };
     else style = { filter: "grayscale(1) brightness(4) contrast(1.8)", mixBlendMode: "screen" };
   }
-  return <img className="hp-brandlogo" src={src} alt={logo.name} crossOrigin="anonymous" decoding="async" draggable={false} style={style} />;
+  return <img className="hp-brandlogo" src={src} alt={logo.name} crossOrigin="anonymous" decoding="sync" draggable={false} style={style} />;
 };
 
 const LogoMarquee: React.FC<{ logos: BrandLogo[]; speed: number; reverse?: boolean; mono: boolean }> = ({ logos, speed, reverse, mono }) => {
-  const { wrapRef, groupRef, reps } = useLoop(logos.length);
+  const { wrapRef, trackRef, groupRef, copies } = useStrip(logos.length, speed, reverse);
   if (!logos.length) return null;
   const group = (k: number) => (
     <div className="hp-marquee__group" aria-hidden={k > 0 || undefined} key={k} ref={k === 0 ? groupRef : undefined}>
@@ -466,9 +418,9 @@ const LogoMarquee: React.FC<{ logos: BrandLogo[]; speed: number; reverse?: boole
     </div>
   );
   return (
-    <div className={`hp-marquee ${reverse ? "hp-marquee--reverse" : ""}`} role="marquee" aria-label={`Brands: ${logos.map((l) => l.name).join(", ")}`} ref={wrapRef}>
-      <div className="hp-marquee__track" style={{ ["--speed" as any]: `${speed * reps}s` }}>
-        {Array.from({ length: reps * 2 }, (_, k) => group(k))}
+    <div className="hp-marquee" role="marquee" aria-label={`Brands: ${logos.map((l) => l.name).join(", ")}`} ref={wrapRef}>
+      <div className="hp-marquee__track" ref={trackRef}>
+        {Array.from({ length: copies }, (_, k) => group(k))}
       </div>
     </div>
   );
@@ -497,14 +449,14 @@ export const Proof: React.FC<{ h: Home; logos?: BrandLogo[] }> = ({ h, logos = [
         </div>
       </div>
       <div data-size={h.s("hp_proof_size") || "lg"}>
-        {clients.length > 0 && <Marquee items={clients} speed={speed} label={`Clients: ${clients.join(", ")}`} itemClass={outline("a") ? "hp-name--outline" : ""} spotlight={style === "spotlight"} />}
+        {clients.length > 0 && <Marquee items={clients} speed={speed} label={`Clients: ${clients.join(", ")}`} itemClass={outline("a") ? "hp-name--outline" : ""} />}
         {showLegacy &&
           (useLogos ? (
             <div style={{ ["--logo-row" as any]: `${h.n("hp_proof_logo_height", 30)}px` }}>
               <LogoMarquee logos={visibleLogos} speed={speed * 1.15} reverse={style !== "solid"} mono={h.b("hp_proof_logo_mono")} />
             </div>
           ) : (
-            <Marquee items={legacy} speed={speed * 1.15} reverse={style === "duo" || style === "spotlight"} label={`Brands: ${legacy.join(", ")}`} itemClass={outline("b") ? "hp-name--outline" : ""} spotlight={style === "spotlight"} />
+            <Marquee items={legacy} speed={speed * 1.15} reverse={style === "duo" || style === "spotlight"} label={`Brands: ${legacy.join(", ")}`} itemClass={outline("b") ? "hp-name--outline" : ""} />
           ))}
       </div>
     </section>
