@@ -87,15 +87,15 @@ export function feedbackTimecode(seconds: number | null | undefined): string | n
 export const FEEDBACK_PAGE_SIZE = 7;
 export const FEEDBACK_SELECTION_LIMIT = 250;
 
-export function feedbackPage<T>(items: readonly T[], page: number, hasMore: boolean) {
-  const lastLoaded = Math.max(1, Math.ceil(items.length / FEEDBACK_PAGE_SIZE));
+export function feedbackPage<T>(items: readonly T[], page: number, hasMore: boolean, size = FEEDBACK_PAGE_SIZE) {
+  const lastLoaded = Math.max(1, Math.ceil(items.length / size));
   const current = Math.min(Math.max(1, Math.trunc(page) || 1), lastLoaded);
-  const start = (current - 1) * FEEDBACK_PAGE_SIZE;
+  const start = (current - 1) * size;
   return {
-    items: items.slice(start, start + FEEDBACK_PAGE_SIZE),
+    items: items.slice(start, start + size),
     current,
     first: items.length ? start + 1 : 0,
-    last: Math.min(start + FEEDBACK_PAGE_SIZE, items.length),
+    last: Math.min(start + size, items.length),
     canNext: current < lastLoaded || hasMore,
     lastLoaded,
   };

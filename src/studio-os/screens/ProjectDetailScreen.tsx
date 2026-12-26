@@ -14,7 +14,8 @@ import { DeliveryTimelineCard } from "../components/DeliveryTimelineCard";
 import { ActivePill } from "../motion";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Sparkles, UserPlus } from "lucide-react";
-import { FeedbackBadge, useClientFeedback } from "../components/ClientFeedbackContext";
+import { FeedbackBadge, useClientFeedback, useProjectFeedback } from "../components/ClientFeedbackContext";
+import { ProjectFeedbackPanel } from "../components/FeedbackBoard";
 import { useStudioOS } from "../StudioOSContext";
 import { GateStatusChip, HealthPill, StackedAvatars } from "../components/StatusChip";
 import { BoardScreen } from "./BoardScreen";
@@ -66,7 +67,7 @@ const MilestoneRow: React.FC<{ gate: StudioGate; revisions: StudioTask[]; onTogg
   const open = revisions.filter((t) => t.status !== "done").length;
   const done = g.status === "approved";
   return (
-    <div data-focus={`gate:${g.id}`} className="sos-tile sos-row flex flex-wrap md:flex-nowrap items-center gap-3 px-4 py-3" style={{ boxShadow: g.status === "waiting_on_client" ? "inset 3px 0 0 #F59E0B" : open ? "inset 3px 0 0 #DC2626" : undefined }}>
+    <div data-focus={`gate:${g.id}`} className="sos-tile sos-row flex flex-wrap md:flex-nowrap items-center gap-3 px-4 py-3">
       <button
         type="button"
         onClick={onToggle}
@@ -201,7 +202,7 @@ const RevisionChecklist: React.FC<{ project: StudioProject; gate: StudioGate; ta
   const done = current.filter((t) => t.status === "done").length;
   const approved = gate.status === "approved";
   return (
-    <div className="ml-4 sm:ml-10 -mt-1 mb-1 p-3 rounded-[16px] border-l-2 space-y-1.5" style={{ background: "var(--sos-surface-2)", borderColor: approved ? "var(--sos-green)" : done === current.length ? "var(--sos-green)" : "#F59E0B" }}>
+    <div className="ml-4 sm:ml-10 -mt-1 mb-1 p-3 rounded-[20px] space-y-1.5" style={{ background: "var(--sos-surface-2)" }}>
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
           Client changes · round {maxRound}
@@ -374,11 +375,11 @@ export const ProjectDetailScreen: React.FC = () => {
       .then(({ data }) => setProjectTeamIds((data || []).map((r: any) => r.member_id)));
   }, [selectedProjectId, supabaseSyncStatus, assignOpen]);
 
-  const [tab, setTab] = useState<"approvals" | "changes" | "overview" | "generation" | "list" | "board" | "emails" | "deliverables" | "money" | "production" | "assets">("approvals");
+  const [tab, setTab] = useState<"approvals" | "changes" | "overview" | "generation" | "list" | "board" | "emails" | "deliverables" | "money" | "production" | "assets" | "feedback">("approvals");
   // Deep links (Today feed, bell, notification URLs) land on the exact tab + item.
   useEffect(() => {
     if (!projectFocus?.tab && !projectFocus?.focus) return;
-    const map: Record<string, typeof tab> = { files: "deliverables", deliverables: "deliverables", changes: "changes", tasks: "list", emails: "emails", messages: "emails", production: "production", assets: "assets", overview: "overview", milestones: "approvals", approvals: "approvals", money: "money" };
+    const map: Record<string, typeof tab> = { feedback: "feedback", files: "deliverables", deliverables: "deliverables", changes: "changes", tasks: "list", emails: "emails", messages: "emails", production: "production", assets: "assets", overview: "overview", milestones: "approvals", approvals: "approvals", money: "money" };
     const t = projectFocus.tab ? map[projectFocus.tab] : projectFocus.focus?.startsWith("gate:") ? "approvals" : undefined;
     if (t) setTab(t);
     if (projectFocus.focus?.startsWith("gate:")) {
@@ -392,6 +393,7 @@ export const ProjectDetailScreen: React.FC = () => {
   const [sendGateId, setSendGateId] = useState<string | null>(null);
   const project = selectedProjectId ? projects.find((p) => p.id === selectedProjectId) : projects[0];
   const client = clients.find((c) => c.id === project?.client_id);
+  const projectFeed = useProjectFeedback(project, tab === "feedback" || tab === "deliverables");
   const feedbackHere = project ? feedback.unreadByProject[project.id] : undefined;
   const feedbackFor = (id: string) => (feedbackHere?.tabs[id] || 0) + (id === "emails" ? feedbackHere?.tabs.messages || 0 : id === "approvals" ? feedbackHere?.tabs.milestones || 0 : id === "deliverables" ? feedbackHere?.tabs.files || 0 : 0);
   const projectGates = useMemo(
@@ -666,10 +668,9 @@ export const ProjectDetailScreen: React.FC = () => {
         {isOwner && feedbackHere?.total ? (
           <div className="relative z-[1] mt-4 inline-flex flex-wrap items-center gap-2 text-[12px]" style={{ color: "var(--sos-text-2)" }}>
             <button type="button" className="sos-jelly sos-jelly-ghost px-3 h-8 text-[12px] font-semibold" onClick={() => {
-              try { sessionStorage.setItem("sos_feedback_project_filter", project.id); } catch { /* optional */ }
-              setRoute("client_feedback");
+              setTab("feedback");
             }}>Open this project’s feedback</button>
-            <span>{feedbackHere.total} unread across the sections below</span>
+            <span>{feedbackHere.total} new</span>
           </div>
         ) : null}
 
@@ -680,6 +681,7 @@ export const ProjectDetailScreen: React.FC = () => {
             {(
               [
                 { id: "approvals", label: "Milestones" },
+                ...(isOwner ? ([{ id: "feedback", label: "Client feedback" }] as const) : []),
                 { id: "changes", label: "Client changes", badge: tasks.filter((t) => t.project_id === project.id && t.source === "portal" && t.status !== "done" && !t.archived_at).length },
                 { id: "overview", label: "Overview" },
                 { id: "production", label: "Production" },
@@ -714,7 +716,7 @@ export const ProjectDetailScreen: React.FC = () => {
 
       {/* Main Content + Right Rail */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className={tab==="deliverables" ? "lg:col-span-12 min-w-0 space-y-5" : "lg:col-span-8 min-w-0 space-y-5"}>
+        <div className={tab==="deliverables" || tab==="feedback" ? "lg:col-span-12 min-w-0 space-y-5" : "lg:col-span-8 min-w-0 space-y-5"}>
           {tab === "approvals" && (
             <div className="sos-card p-5 md:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -972,18 +974,19 @@ export const ProjectDetailScreen: React.FC = () => {
               <ProjectEmailsTab projectId={project.id} />
             </>
           )}
+          {tab === "feedback" && isOwner && <ProjectFeedbackPanel project={project} feed={projectFeed} focus={focusKey} />}
           {tab === "deliverables" && (
             <>
               {isOwner && <Handoffs key={project.id} db={supabase} studio projectId={project.id} clientId={project.client_id || ""}/>}
-              <ReviewCommentsAdmin projectId={project.id} focus={focusKey} />
-              <ProjectDeliverablesTab project={project} gates={projectGates} focus={focusKey} />
+              {!isOwner && <ReviewCommentsAdmin projectId={project.id} focus={focusKey} />}
+              <ProjectDeliverablesTab project={project} gates={projectGates} focus={focusKey} feed={projectFeed} />
             </>
           )}
           {tab === "money" && isOwner && <ProjectMoneyTab project={project} />}
         </div>
 
         {/* Right Rail: Forecast + Next Milestone + Recent Activity */}
-        <aside className={tab==="deliverables" ? "hidden" : "lg:col-span-4 space-y-5"}>
+        <aside className={tab==="deliverables" || tab==="feedback" ? "hidden" : "lg:col-span-4 space-y-5"}>
           {forecast && <DeliveryTimelineCard project={project} forecast={forecast} />}
           {nextGate && (
             <div className="sos-card px-5 py-3.5 text-[13px]" style={{ color: "var(--sos-text-2)" }}>

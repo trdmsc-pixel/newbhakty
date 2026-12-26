@@ -7,7 +7,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
 import { Bell, BellOff, CheckCircle2, FileUp, GitPullRequestArrow, ListChecks, MessageSquare, MessagesSquare, RotateCcw } from "lucide-react";
-import { useClientPulse, useOpenUpdate } from "./ClientPulse";
+import { useClientPulse } from "./ClientPulse";
+import { useOpenUpdate } from "./useOpenUpdate";
 
 const META: Record<string, { icon: React.ReactNode; color: string }> = {
   portal_approval: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, color: "#16A34A" },

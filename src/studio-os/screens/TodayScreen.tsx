@@ -19,7 +19,8 @@ import { TaskStatusSelect } from "../components/TaskStatusSelect";
 import { TeamLoadCard } from "../components/Team";
 import { AIBriefCard } from "../components/AIBriefCard";
 import { TodayActivity } from "../components/TodayActivity";
-import { CLIENT_FOCUS_KEY, useClientPulse, useOpenUpdate } from "../components/ClientPulse";
+import { CLIENT_FOCUS_KEY, useClientPulse } from "../components/ClientPulse";
+import { useOpenUpdate } from "../components/useOpenUpdate";
 import { BreathingRing, CompleteCheck, EASE, SwipeRow, TickDigits } from "../motion";
 import type { StudioTask } from "../types";
 
@@ -507,7 +508,7 @@ export const TodayScreen: React.FC = () => {
                             pushToast(`${task.key} moved out of Now`, "info");
                           }}
                           className="sos-tile p-3.5 md:p-4 flex items-center gap-3"
-                          style={fromClient ? { boxShadow: "inset 3px 0 0 #B42318" } : undefined}
+                          
                         >
                           <CompleteCheck label={`Complete ${task.title}`} onComplete={() => toggleTaskDone(task.id)} />
                           <div className="min-w-0 flex-1">

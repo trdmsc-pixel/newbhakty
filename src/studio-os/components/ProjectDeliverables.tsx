@@ -10,6 +10,12 @@ import { downloadZip } from "../../review/zipDownload";
 import { StudioGate, StudioProject } from "../types";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
+import { useClientFeedback, type useProjectFeedback } from "./ClientFeedbackContext";
+import { ApprovalImages, FeedbackNotes, FeedbackThumb } from "./FeedbackBoard";
+import { ReviewCommentsAdmin } from "./ProductionAdmin";
+import { sectionOfFile, SECTION_LABEL, type FeedbackPlace, type FeedbackSection } from "../lib/feedbackPlacement";
+import type { ClientFeedbackItem } from "../lib/clientFeedback";
+import { useFocusFlash } from "../lib/focusFlash";
 import { DrivePickerModal, makeDrivePublic, type DrivePick } from "./GoogleDrive";
 
 export interface Deliverable {
@@ -23,6 +29,7 @@ export interface Deliverable {
   created_at: string;
   is_final?: boolean;
   download_url?: string | null;
+  category?: string | null;
 }
 
 export function useProjectDeliverables(projectId: string) {
@@ -38,7 +45,7 @@ export function useProjectDeliverables(projectId: string) {
     }
     const { data } = await supabase
       .from("studio_deliverables")
-      .select("id, project_id, gate_id, title, url, version, shared_with_client, created_at, is_final, download_url")
+      .select("id, project_id, gate_id, title, url, version, shared_with_client, created_at, is_final, download_url, category")
       .eq("project_id", projectId)
       .is("archived_at", null)
       .order("created_at", { ascending: false });
@@ -78,17 +85,27 @@ export async function uploadReviewImage(projectId: string, file: File): Promise<
 const KIND_LABEL: Record<string, string> = { youtube: "YouTube", vimeo: "Vimeo", video: "Video", image: "Image", iframe: "Embed", link: "Link" };
 
 /** Player + the client's timestamped / pinned notes for one deliverable. */
-const DeliverableReview: React.FC<{ d: Deliverable }> = ({ d }) => {
-  const { tasks, updateTask, toggleTaskDone } = useStudioOS();
+type Feed = ReturnType<typeof useProjectFeedback>;
+const DeliverableReview: React.FC<{ d: Deliverable; place: FeedbackPlace; said: ClientFeedbackItem[]; feed?: Feed; note?: string }> = ({ d, place, said, feed, note: noteFocus }) => {
+  const { tasks, updateTask, toggleTaskDone, pushToast } = useStudioOS();
+  const { open } = useClientFeedback();
+  const written = said.filter((e) => e.kind !== "review_comment");
+  const stages = new Set([d.gate_id, ...said.map((e) => (e.target?.kind === "gate" ? e.target.id : null))].filter(Boolean));
+  useFocusFlash(noteFocus?.startsWith("note:") ? noteFocus : undefined, written.length > 0);
+  const seek = (s: number) => {
+    if (!player.current?.supportsTime) return pushToast(`This player can't jump by itself. Go to ${fmtTime(s)} in the video.`, "info");
+    player.current.seek(s);
+  };
   const player = useRef<ReviewMediaHandle>(null);
   const [active, setActive] = useState<string | null>(null);
   const notes = tasks
-    .filter((t) => d.gate_id && t.gate_id === d.gate_id && t.source === "portal")
+    .filter((t) => t.gate_id && stages.has(t.gate_id) && t.source === "portal")
     .map((t) => ({ task: t, note: parseNote(t.title) }))
     .filter((x) => x.note)
     .sort((a, b) => (a.note!.time ?? a.note!.pin?.n ?? 0) - (b.note!.time ?? b.note!.pin?.n ?? 0));
   return (
-    <div className="space-y-3 pt-1">
+    <div className={`pt-3 grid gap-4 items-start${said.length ? " xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]" : ""}`}>
+    <div className="space-y-3 min-w-0">
       <ReviewMedia
         ref={player}
         url={d.url}
@@ -127,7 +144,7 @@ const DeliverableReview: React.FC<{ d: Deliverable }> = ({ d }) => {
           ))}
         </div>
       ) : (
-        d.gate_id && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Client notes with timestamps or pins appear here, live.</p>
+        !said.length && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Client notes with timestamps or pins appear here, live.</p>
       )}
       <DeliverableAI
         deliverableId={d.id}
@@ -135,6 +152,14 @@ const DeliverableReview: React.FC<{ d: Deliverable }> = ({ d }) => {
         onSeek={(s) => player.current?.seek(s)}
         onMarkFixed={(ids) => ids.forEach((id) => tasks.find((t) => t.id === id && t.status !== "done") && toggleTaskDone(id))}
       />
+    </div>
+    {said.length > 0 && feed && (
+      <div className="fb-file-notes">
+        <p className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Client feedback on this version</p>
+        {written.length > 0 && <FeedbackNotes here entries={written} place={place} onStatus={feed.setStatus} onRead={feed.setRead} onOpen={open} onSeek={seek} />}
+        {said.length > written.length && <ReviewCommentsAdmin projectId={d.project_id} only={d.id} focus={noteFocus} onSeek={(_, s) => seek(s)} />}
+      </div>
+    )}
     </div>
   );
 };
@@ -269,8 +294,10 @@ const ClientUploadsPanel: React.FC<{ projectId: string; focus?: string }> = ({ p
   );
 };
 
-export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: StudioGate[]; focus?: string }> = ({ project, gates, focus }) => {
-  const { pushToast, updateProject } = useStudioOS();
+export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: StudioGate[]; focus?: string; feed?: Feed }> = ({ project, gates, focus: target, feed }) => {
+  const { pushToast, updateProject, openProject } = useStudioOS();
+  const { placeOf } = useClientFeedback();
+  const [focus, noteFocus] = (target || "").split("|", 2);
   const [isFinal, setIsFinal] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState("");
   const { items, loading, reload } = useProjectDeliverables(project.id);
@@ -304,7 +331,17 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
   };
   useEffect(() => {
     if (focus?.startsWith("deliverable:")) setOpenId(focus.slice(12));
-  }, [focus]);
+  }, [focus, noteFocus]);
+  useFocusFlash(focus?.startsWith("deliverable:") && !noteFocus ? focus : undefined, !loading);
+  const said = React.useMemo(() => {
+    const by = new Map<string, ClientFeedbackItem[]>();
+    for (const e of feed?.items || []) { const k = placeOf(e).key; by.set(k, [...(by.get(k) || []), e]); }
+    return by;
+  }, [feed?.items, placeOf]);
+  const images = (feed?.catalog.assets || []).filter((a) => a.project_id === project.id);
+  const sections = (["final", "draft", "creative", "working"] as FeedbackSection[])
+    .map((id) => ({ id, files: items.filter((d) => sectionOfFile(d, gates.find((g) => g.id === d.gate_id)?.name) === id) }))
+    .filter((s) => s.files.length || (s.id === "creative" && images.length));
 
   const uploadImage = async (file: File) => {
     setBusy(true);
@@ -455,17 +492,23 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
       {drivePick && <DrivePickerModal title={`Google Drive → ${project.code || project.title} deliverables`} onPick={pickFromDrive} onClose={() => setDrivePick(false)} />}
       {loading ? (
         <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Loading…</p>
-      ) : items.length === 0 ? (
+      ) : sections.length === 0 ? (
         <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No deliverables yet.</p>
       ) : (
-        <div className="space-y-1.5">
-          {items.map((d) => {
+        <div className="fb-board">
+        {sections.map((s) => (
+        <section key={s.id} className="fb-section" data-section={s.id}>
+          <h3>{SECTION_LABEL[s.id]}<i>{s.files.length + (s.id === "creative" ? images.length : 0)}</i></h3>
+          {s.files.map((d) => {
             const gate = gates.find((g) => g.id === d.gate_id);
+            const notes = said.get(`file:${d.id}`) || [];
+            const waiting = notes.filter((e) => e.status !== "resolved").length;
+            const place: FeedbackPlace = { kind: "file", section: s.id, key: `file:${d.id}`, id: d.id, title: d.title, url: d.url, version: d.version, episode: null, projectId: project.id, how: "exact" };
             return (
-              <div key={d.id} data-focus={`deliverable:${d.id}`} className="px-3.5 py-3 rounded-[14px] sos-tile">
+              <div key={d.id} data-focus={`deliverable:${d.id}`} className="px-3.5 py-3 rounded-[22px] sos-tile">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                {parseMedia(d.url)?.kind === "image" ? <ImageIcon className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} /> : ["youtube", "vimeo", "video"].includes(parseMedia(d.url)?.kind || "") ? <Play className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} /> : <Link2 className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />}
-                <div className="min-w-[55%] flex-1">
+                <button type="button" onClick={() => setOpenId(openId === d.id ? null : d.id)} aria-label={`Review ${d.title}`}><FeedbackThumb place={place} /></button>
+                <div className="min-w-[45%] flex-1">
                   <button type="button" onClick={() => setOpenId(openId === d.id ? null : d.id)} className="text-[14px] font-semibold truncate block hover:underline text-left max-w-full" style={{ color: "var(--sos-text-1)" }} aria-expanded={openId === d.id}>
                     {d.is_final && <span className="inline-flex items-center gap-1 mr-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold align-middle" style={{ background: "#E7F7EE", color: "#17663F" }}><Award className="w-3 h-3" /> FINAL</span>}
                     {d.title} {d.version && <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{d.version}</span>}
@@ -516,10 +559,20 @@ export const ProjectDeliverablesTab: React.FC<{ project: StudioProject; gates: S
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-              {openId === d.id && <DeliverableReview d={d} />}
+              {openId !== d.id && notes.length > 0 && (
+                <button type="button" className="fb-peek" onClick={() => setOpenId(d.id)}>
+                  <MessageSquare size={15} aria-hidden="true" />
+                  <span>{notes[0].body || "Approved with no notes."}</span>
+                  <span className="fb-chip" data-tone={waiting ? "ask" : "ok"}>{notes.length} note{notes.length > 1 ? "s" : ""}{waiting ? `, ${waiting} open` : ", done"}</span>
+                </button>
+              )}
+              {openId === d.id && <DeliverableReview d={d} place={place} said={notes} feed={feed} note={focus === `deliverable:${d.id}` ? noteFocus : undefined} />}
               </div>
             );
           })}
+          {s.id === "creative" && images.length > 0 && <ApprovalImages assets={images} notes={(k) => said.get(k) || []} onOpen={(id) => openProject(project.id, { tab: "assets", focus: `asset:${id}` })} />}
+        </section>
+        ))}
         </div>
       )}
     </div>

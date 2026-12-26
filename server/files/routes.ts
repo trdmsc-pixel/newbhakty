@@ -3,7 +3,7 @@ import crypto from "crypto";
 import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { BUCKETS, dropLocal, dropOld, linkOk, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
+import { BUCKETS, dropLocal, dropOld, linkOk, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
 const known = new Map<string, { at: number; who: Promise<Access | null> }>();
@@ -85,6 +85,8 @@ export function registerFileRoutes(app: Express) {
   };
   const target = (req: Request) => ({ bucket: String(req.params.bucket), p: String((req.params as any)[0] || "") });
 
+  const whole = (req: Request) => { const { p } = target(req); return p.endsWith("/view") ? p.slice(0, -5) : ""; };
+
   app.get("/api/files/public/:bucket/*", async (req, res) => {
     const { bucket, p } = target(req);
     if (!safe(bucket, p) || !BUCKETS[bucket].public) return res.status(404).json({ error: "This file is not in storage." });
@@ -93,13 +95,24 @@ export function registerFileRoutes(app: Express) {
       await send(res, bucket, p, { width: Math.max(0, Math.min(2400, Number(req.query.w) || 0)), download, cache: "public, max-age=86400" });
     } catch (e) { fail(res, e); }
   });
-  app.get("/api/files/private/:bucket/*", async (req, res) => {
-    const { bucket, p } = target(req);
-    const link = safe(bucket, p) ? linkOk(bucket, p, req.query) : null;
+  /** A public picture's small copy (`w320`) or a named download (`d<name>`), asked for in the address itself. */
+  app.get("/api/files/as/:how/:bucket/*", async (req, res) => {
+    const { bucket } = target(req), p = whole(req), how = String(req.params.how);
+    if (!p || !safe(bucket, p) || !BUCKETS[bucket].public) return res.status(404).json({ error: "This file is not in storage." });
+    try {
+      const width = /^w\d{2,4}$/.test(how) ? Math.min(2400, Number(how.slice(1))) : 0;
+      const download = how[0] === "d" ? Buffer.from(how.slice(1), "base64url").toString("utf8").slice(0, 150) || p.split("/").pop()! : undefined;
+      await send(res, bucket, p, { width, download, cache: width ? "public, max-age=2592000" : "public, max-age=86400" });
+    } catch (e) { fail(res, e); }
+  });
+  const open = async (res: Response, bucket: string, p: string, parts: Record<string, unknown>) => {
+    const link = safe(bucket, p) ? linkOk(bucket, p, parts) : null;
     res.setHeader("Cache-Control", "private, no-store");
     if (!link) return res.status(403).json({ error: "This private link has expired. Open the file again from the app." });
-    try { await send(res, bucket, p, { width: link.w, download: link.d || undefined, cache: "private, max-age=3000" }); } catch (e) { fail(res, e); }
-  });
+    try { await send(res, bucket, p, { width: link.w, download: link.d || undefined, cache: link.w ? "private, max-age=86400" : "private, max-age=3000" }); } catch (e) { fail(res, e); }
+  };
+  app.get("/api/files/open/:key/:bucket/*", (req, res) => open(res, target(req).bucket, whole(req), linkParts(String(req.params.key))));
+  app.get("/api/files/private/:bucket/*", (req, res) => { const { bucket, p } = target(req); return open(res, bucket, p, req.query); }); // links given out earlier
 
   app.post("/api/files/sign", async (req, res) => {
     const { bucket, path: p, expires, width, download } = req.body || {};
@@ -109,6 +122,19 @@ export function registerFileRoutes(app: Express) {
       if (!a) return res.status(401).json({ error: "Please sign in again." });
       if (!await mayRead(a, bucket, p)) return res.status(403).json({ error: "You don't have access to this file." });
       res.json({ url: signPath(bucket, p, Number(expires), { width, download }) });
+    } catch (e) { fail(res, e); }
+  });
+
+  /** Links to many small copies in one call. A picture this person may not see gets null. */
+  app.post("/api/files/sign-previews", async (req, res) => {
+    const { bucket, items } = req.body || {};
+    if (!Array.isArray(items) || !items.length || items.length > 100 || items.some((i) => !safe(bucket, i?.path) || !(Number(i.width) > 0))) return res.status(400).json({ error: "Choose the pictures to show." });
+    try {
+      const a = await access(req);
+      if (!a) return res.status(401).json({ error: "Please sign in again." });
+      const may = new Map<string, Promise<boolean>>();
+      for (const i of items) if (!may.has(i.path)) may.set(i.path, mayRead(a, bucket, i.path));
+      res.json({ urls: await Promise.all(items.map(async (i) => (await may.get(i.path) ? signPath(bucket, i.path, 3600, { width: i.width }) : null))) });
     } catch (e) { fail(res, e); }
   });
 

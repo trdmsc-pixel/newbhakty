@@ -7,9 +7,10 @@ import { fetchClientFeedback, type ClientFeedbackCursor, type ClientFeedbackItem
 import {
   feedbackCounts, feedbackNoProject, feedbackProjectKey, feedbackProjectLabel, feedbackSections, feedbackStatusLabel,
   feedbackServerQuery, feedbackStatuses, feedbackTimecode, filterFeedback, type FeedbackView,
-  collectFeedbackMatches, feedbackPage, FEEDBACK_PAGE_SIZE, FEEDBACK_SELECTION_LIMIT, mergeFeedbackSelection,
+  collectFeedbackMatches, feedbackPage, FEEDBACK_SELECTION_LIMIT, mergeFeedbackSelection,
 } from "./clientFeedbackPresentation";
-import { feedbackProjectStyle, feedbackEpisodeStyle } from "./ClientFeedbackPills";
+import { FeedbackBoard } from "../components/FeedbackBoard";
+import type { FeedbackPlace } from "../lib/feedbackPlacement";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import "./client-feedback.css";
 
@@ -18,7 +19,7 @@ export interface ClientFeedbackScreenProps {
   loading?: boolean;
   serverQueryEnabled?: boolean;
   feedRevision?: string;
-  projectOptions?: readonly { id: string; title: string; code?: string | null }[];
+  projectOptions?: readonly { id: string; title: string; code?: string | null; clientId?: string | null }[];
   clientOptions?: readonly { id: string; name: string }[];
   unreadCount?: number;
   error?: string | null;
@@ -26,41 +27,36 @@ export interface ClientFeedbackScreenProps {
   hasOlder?: boolean;
   loadingOlder?: boolean;
   onLoadOlder?: () => void | Promise<void>;
-  onOpen: (entry: ClientFeedbackItem) => void | Promise<void>;
+  onOpen: (entry: ClientFeedbackItem, how?: { source?: boolean }) => void | Promise<void>;
+  /** What each item is about; the panel groups by it. */
+  placeOf: (entry: ClientFeedbackItem) => FeedbackPlace;
+  onProject?: (id: string) => void;
   onStatusChange: (entry: ClientFeedbackItem, status: ClientFeedbackStatus) => void | Promise<void>;
   onBulkStatusChange?: (items: ClientFeedbackItem[], status: ClientFeedbackStatus) => Promise<void>;
   onReadChange?: (entry: ClientFeedbackItem, read: boolean) => void | Promise<void>;
 }
 
 const views: { id: FeedbackView; label: string; icon: typeof Inbox }[] = [
+  { id: "all", label: "All feedback", icon: Inbox },
   { id: "action", label: "Needs action", icon: Clock3 },
   { id: "unread", label: "Unread", icon: Bell },
   { id: "resolved", label: "Resolved", icon: CircleCheck },
-  { id: "all", label: "All feedback", icon: Inbox },
 ];
-const sourceIcons: Record<ClientFeedbackItem["kind"], typeof Inbox> = {
-  change_request: GitPullRequest, asset_comment: Image, review_comment: FileVideo,
-  approval: CircleCheck, message: MessageSquareText, upload: Upload,
-};
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-function FeedbackDate({ value }: { value: string }) {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? <time dateTime={value}>{dateFormat.format(date)}</time> : null;
-}
 const projectFilterKey = "sos_feedback_project_filter";
 function getInitialProjectFilter(): string {
   try { return globalThis.sessionStorage?.getItem(projectFilterKey) ?? ""; }
   catch { return ""; }
 }
 
-const serverPageSize = FEEDBACK_PAGE_SIZE * 3;
+const PAGE = 40;
+const serverPageSize = PAGE * 2;
 const noOptions = [];
 
 export function ClientFeedbackScreen({
   entries, loading, serverQueryEnabled = true, feedRevision, projectOptions = noOptions, clientOptions = noOptions,
-  unreadCount, error, onRefresh, hasOlder, loadingOlder, onLoadOlder, onOpen, onStatusChange, onReadChange, onBulkStatusChange,
+  unreadCount, error, onRefresh, hasOlder, loadingOlder, onLoadOlder, onOpen, placeOf, onProject, onStatusChange, onReadChange, onBulkStatusChange,
 }: ClientFeedbackScreenProps) {
-  const [view, setView] = useState<FeedbackView>("action");
+  const [view, setView] = useState<FeedbackView>("all");
   const [query, setQuery] = useState("");
   const [project, setProject] = useState(getInitialProjectFilter);
   useEffect(() => {
@@ -174,11 +170,22 @@ export function ClientFeedbackScreen({
     return [...names].sort((a, b) => a[1].localeCompare(b[1]));
   }, [entries, clientOptions]);
   const counts = useMemo(() => feedbackCounts(entries), [entries]);
-  const filtered = useMemo(
+  const named = useMemo(() => {
+    const byId = new Map(projectOptions.map((p) => [p.id, p])), names = new Map(clientOptions.map((c) => [c.id, c.name]));
+    return (id: string) => { const p = byId.get(id); return p && { title: p.title, code: p.code, client: p.clientId ? names.get(p.clientId) : undefined }; };
+  }, [projectOptions, clientOptions]);
+  const base = useMemo(
     () => filterFeedback(remote ? currentPage?.items || [] : entries, { view, query: remote ? "" : query, project, client, section, status }),
     [entries, remote, currentPage, view, query, project, client, section, status],
   );
-  const pagination = feedbackPage<ClientFeedbackItem>(filtered, pageNumber, Boolean(displayedHasOlder && (remote || onLoadOlder)));
+  // A chat message about this project's video carries no project of its own; it still belongs here.
+  const filtered = useMemo(() => {
+    if (!remote || !project || project === feedbackNoProject || !currentPage) return base;
+    const ids = new Set(base.map((x) => x.id));
+    const chat = filterFeedback(entries.filter((x) => !x.projectId && !ids.has(x.id) && placeOf(x).projectId === project), { view, query, project: "", client, section, status });
+    return chat.length ? filterFeedback([...base, ...chat], { view: "all", query: "", project: "", section: "", status: "" }) : base;
+  }, [base, remote, project, currentPage, entries, placeOf, view, query, client, section, status]);
+  const pagination = feedbackPage<ClientFeedbackItem>(filtered, pageNumber, Boolean(displayedHasOlder && (remote || onLoadOlder)), PAGE);
   const selectedOnPage = pagination.items.filter((item) => selection.has(item.id)).length;
   const entirePageSelected = pagination.items.length > 0 && selectedOnPage === pagination.items.length;
   const selectionWorking = busy.has("bulk") || busy.has("select-all");
@@ -284,8 +291,8 @@ export function ClientFeedbackScreen({
       <header className="scf-heading">
         <div>
           <p className="scf-eyebrow"><MessageSquareText size={14} aria-hidden="true" /> Client portal</p>
-          <h1 id="sos-client-feedback-title" className="sos-display">Client Feedback</h1>
-          <p>Review client comments, changes and approvals across projects. Track what needs attention without changing the original feedback.</p>
+          <h1 id="sos-client-feedback-title" className="sos-display">Client feedback</h1>
+          <p>What clients said, project by project, next to the video or image it is about.</p>
         </div>
         {(onRefresh || remote) && (
           <button type="button" className="scf-button" disabled={displayedLoading || busy.has("refresh")} onClick={() => void run("refresh", refreshAll, "Could not refresh feedback. Try again.")}>
@@ -330,9 +337,9 @@ export function ClientFeedbackScreen({
           </ThemedSelect>
         </label>
         <label className="scf-filter-field">
-          <span>Section</span>
-          <ThemedSelect aria-label="Filter by section" className="scf-select-trigger" value={section} onChange={(e) => { setSection(e.target.value); resetFilterContext(); }}>
-            <option value="">All sections</option>
+          <span>Type</span>
+          <ThemedSelect aria-label="Filter by type" className="scf-select-trigger" value={section} onChange={(e) => { setSection(e.target.value); resetFilterContext(); }}>
+            <option value="">All types</option>
             {Object.entries(feedbackSections).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </ThemedSelect>
         </label>
@@ -350,7 +357,7 @@ export function ClientFeedbackScreen({
       {(displayedError || actionError) && <p className="scf-error" role="alert">{displayedError || actionError}</p>}
       {actionNotice && <p className="scf-notice" role="status">{actionNotice}</p>}
       <div className="scf-results" ref={resultsAnchor} tabIndex={-1}>
-        <span role="status">{displayedLoading && !filtered.length ? (filtersActive ? "Searching all feedback…" : "Loading feedback…") : `${pagination.first ? `${pagination.first}–${pagination.last}` : "0"} of ${filtered.length}${displayedHasOlder ? "+" : ""} · Newest first`}</span>
+        <span role="status">{displayedLoading && !filtered.length ? (filtersActive ? "Searching all feedback…" : "Loading feedback…") : `${pagination.first ? `${pagination.first}–${pagination.last}` : "0"} of ${filtered.length}${displayedHasOlder ? "+" : ""}`}</span>
         {filtersActive && <button type="button" className="scf-link" onClick={clearFilters}>Clear filters</button>}
         {onBulkStatusChange && !selectionMode && pagination.items.length > 0 && <button type="button" className="scf-button" onClick={toggleSelectionMode}>Select feedback</button>}
       </div>
@@ -385,64 +392,14 @@ export function ClientFeedbackScreen({
             {filtersActive ? <button type="button" className="scf-button" onClick={clearFilters}>Clear filters</button> : view !== "all" && counts.all > 0 ? <button type="button" className="scf-button" onClick={() => { setView("all"); resetFilterContext(); }}>View all feedback</button> : null}
           </div>
         )}
-        <ul className={`scf-list scf-page-motion scf-page-motion--${pageDirection}`} key={JSON.stringify([pagination.current,view,project,client,section,status,query])}>
-          {pagination.items.map((entry) => {
-            const Icon = sourceIcons[entry.kind];
-            const unread = !entry.readAt;
-            const saving = busy.has(entry.id);
-            const timecode = feedbackTimecode(entry.target?.timecode);
-            const source = feedbackSections[entry.kind];
-            const openText = entry.target
-              ? entry.target.kind === "thread" ? "Open thread" : (entry.target.kind === "asset" || entry.target.kind === "bible") ? "Open asset" : entry.target.kind === "deliverable" ? "Open review" : entry.target.kind === "upload" ? "Open upload" : "Open source"
-              : entry.projectId ? "Open project" : null;
-            return (
-              <li key={entry.id} className="scf-item" style={feedbackProjectStyle(entry.projectId)} data-unread={unread} data-status={entry.status} data-selected={selection.has(entry.id)}>
-                <span className="scf-row-select">
-                  {selectionMode && <input type="checkbox" aria-label={`Select ${entry.title}`} checked={selection.has(entry.id)} disabled={selectionWorking} onChange={(event) => selectItems([entry], event.target.checked)} />}
-                  <span className="scf-source-icon" title={source}><Icon size={18} aria-hidden="true" /></span>
-                </span>
-                <div className="scf-content">
-                  <div className="scf-meta">
-                    <span className="scf-project">{feedbackProjectLabel(entry)}</span>
-                    <span>{source}</span>
-                    {entry.target?.episode != null && <span className="scf-episode" style={feedbackEpisodeStyle(entry.target.episode)}>Episode {entry.target.episode}</span>}
-                    {timecode && <span className="scf-timecode"><Clock3 size={12} aria-hidden="true" /> {timecode}</span>}
-                    {entry.decision === "changes_requested" && <span className="scf-decision">Changes requested</span>}
-                    {unread && <span className="scf-unread"><span aria-hidden="true" /> Unread</span>}
-                  </div>
-                  <h2><span className="scf-title-pill">{entry.title}</span></h2>
-                  <div className="scf-byline">
-                    {entry.authorName && <span>{entry.authorName}</span>}
-                    {entry.clientName && entry.clientName !== entry.authorName && <span>{entry.clientName}</span>}
-                    <FeedbackDate value={entry.createdAt} />
-                  </div>
-                  {entry.body && (
-                    entry.body.length > 150 || (entry.body.match(/\n/g)?.length ?? 0) > 1 ? (
-                      <details className="scf-details">
-                        <summary><span className="scf-details-preview">{entry.body}</span><span className="scf-details-toggle"><ChevronDown size={14} aria-hidden="true" /> <span className="scf-show">Full feedback</span><span className="scf-hide">Hide feedback</span></span></summary>
-                        <p className="scf-body">{entry.body}</p>
-                      </details>
-                    ) : <p className="scf-body">{entry.body}</p>
-                  )}
-                </div>
-                <div className="scf-actions">
-                  <label className="scf-status" data-status={entry.status}>
-                    <span className="scf-sr-only">Status for {entry.title}</span>
-                    <ThemedSelect className="scf-select-trigger" aria-label={`Status for ${entry.title}`} value={entry.status} disabled={saving || busy.has("bulk")} onChange={(event) => {
-                      const next = event.target.value as ClientFeedbackStatus;
-                      if (!feedbackStatuses.includes(next) || entry.status === next) return;
-                      void run(entry.id, async () => { await onStatusChange(entry, next); updateRemoteEntries(new Set([entry.id]), { status: next }); }, "Could not update status. Try again.", `Feedback marked ${feedbackStatusLabel[next].toLocaleLowerCase()}.`);
-                    }}>
-                      {feedbackStatuses.map((key) => <option key={key} value={key}>{feedbackStatusLabel[key]}</option>)}
-                    </ThemedSelect>
-                  </label>
-                  {openText && entry.href && <button type="button" className="scf-button scf-open" disabled={saving || busy.has("bulk")} onClick={() => void run(entry.id, () => onOpen(entry), "Could not open the source. Try again.")}>{openText} <ArrowUpRight size={15} aria-hidden="true" /></button>}
-                  {onReadChange && <button type="button" className="scf-link scf-read" disabled={saving || busy.has("bulk")} onClick={() => void run(entry.id, async () => { await onReadChange(entry, unread); updateRemoteEntries(new Set([entry.id]), { readAt: unread ? new Date().toISOString() : null }); }, "Could not update read state. Try again.", unread ? "Feedback marked read." : "Feedback marked unread.")}>{unread ? <Check size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}{unread ? "Mark read" : "Mark unread"}</button>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className={`scf-page-motion scf-page-motion--${pageDirection}`} key={JSON.stringify([pagination.current,view,project,client,section,status,query])}>
+          <FeedbackBoard entries={pagination.items} placeOf={placeOf} project={named} onProject={onProject}
+            onOpen={onOpen}
+            onStatus={async (entry, next) => { await onStatusChange(entry, next); updateRemoteEntries(new Set([entry.id]), { status: next }); }}
+            onRead={onReadChange && (async (entry, read) => { await onReadChange(entry, read); updateRemoteEntries(new Set([entry.id]), { readAt: read ? new Date().toISOString() : null }); })}
+            onAllDone={onBulkStatusChange && (async (all) => { await onBulkStatusChange(all, "resolved"); updateRemoteEntries(new Set(all.map((x) => x.id)), { status: "resolved" }); })}
+            select={{ on: selectionMode, has: (id) => selection.has(id), toggle: (entry, on) => selectItems([entry], on), disabled: selectionWorking }} />
+        </div>
       </div>
       {(pagination.canNext || pagination.current > 1) && (
         <nav className="scf-pagination" aria-label="Feedback pages">

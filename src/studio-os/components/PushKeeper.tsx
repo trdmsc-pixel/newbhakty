@@ -2,7 +2,8 @@
 import { useEffect, useRef } from "react";
 import { useStudioOS } from "../StudioOSContext";
 import { keepPush, tellPresence } from "../push";
-import { useOpenUpdate } from "./ClientPulse";
+import { useClientFeedback } from "./ClientFeedbackContext";
+import { takeStartedUpdate, useOpenUpdate } from "./useOpenUpdate";
 
 export function PushKeeper() {
   const { members, setRoute } = useStudioOS();
@@ -36,5 +37,11 @@ export function PushKeeper() {
     document.addEventListener("visibilitychange", change); window.addEventListener("pagehide", leave); navigator.serviceWorker?.addEventListener("message", told);
     return () => { alive = false; clearInterval(iv); leave(); document.removeEventListener("visibilitychange", change); window.removeEventListener("pagehide", leave); navigator.serviceWorker?.removeEventListener("message", told); };
   }, [ready]);
+  // Studio OS was closed when the alert was pressed: its link named the update.
+  const { live: signedIn } = useClientFeedback();
+  useEffect(() => {
+    const id = signedIn ? takeStartedUpdate() : "";
+    if (id) void live.current.openUpdate({ id, kind: "", title: "", body: null, url: null, created_at: "", read_at: "seen" });
+  }, [signedIn]);
   return null;
 }

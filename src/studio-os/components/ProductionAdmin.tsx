@@ -18,13 +18,16 @@ import {
   Paperclip, Plus, Reply, RotateCcw, Send, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { useFocusFlash } from "../lib/focusFlash";
 import { useStudioOS } from "../StudioOSContext";
 import type { StudioGate, StudioProject } from "../types";
 import { resolveStudioReviewUrl, uploadReviewImage, useProjectDeliverables } from "./ProjectDeliverables";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { PreviewImg } from "../../components/PreviewImg";
-import { fullUrl } from "../../lib/imagePreview";
+import { ImagePeek } from "./ImagePeek";
+import "./feedback-board.css";
+import { fullUrl, isImageUrl } from "../../lib/imagePreview";
 import { Receipt } from "../../review/Receipt";
 import { usePortalChatSignal, useVisibleChatReads } from "../../review/portalChat";
 
@@ -58,11 +61,13 @@ const TONES = {
 function useLive<T>(table: string, projectId: string, select = "*", order = "created_at", extra?: (q: any) => any) {
   const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
+  const self = useRef(Math.random().toString(36).slice(2)); // two lists of one table can be open at once
   const extraRef = useRef(extra);
   extraRef.current = extra;
   const load = useCallback(async () => {
     if (!supabase) return;
-    let q = supabase.from(table).select(select).eq("project_id", projectId).is("archived_at", null);
+    let q: any = supabase.from(table).select(select).eq("project_id", projectId);
+    if (table !== "studio_approvals") q = q.is("archived_at", null); // decisions are never archived
     if (extraRef.current) q = extraRef.current(q);
     const { data } = await q.order(order, { ascending: true });
     setRows((data || []) as T[]);
@@ -72,7 +77,7 @@ function useLive<T>(table: string, projectId: string, select = "*", order = "cre
     load();
     if (!supabase) return;
     const ch = supabase
-      .channel(`live-${table}-${projectId}`)
+      .channel(`live-${table}-${projectId}-${self.current}`)
       .on("postgres_changes", { event: "*", schema: "public", table, filter: `project_id=eq.${projectId}` }, () => load())
       .subscribe();
     return () => {
@@ -83,19 +88,7 @@ function useLive<T>(table: string, projectId: string, select = "*", order = "cre
 }
 
 /** Scroll to + flash an element marked data-focus="<kind:id>" once data is on screen. */
-export function useFocusFlash(focus: string | undefined, ready: boolean) {
-  useEffect(() => {
-    if (!focus || !ready) return;
-    const t = window.setTimeout(() => {
-      const el = document.querySelector(`[data-focus="${CSS.escape(focus)}"]`) as HTMLElement | null;
-      if (!el) return;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.classList.add("sos-focus-flash");
-      window.setTimeout(() => el.classList.remove("sos-focus-flash"), 2600);
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [focus, ready]);
-}
+export { useFocusFlash };
 
 // ───────────────────────────────────────────────────────────── shots
 export interface Shot {
@@ -516,7 +509,6 @@ interface AssetVersion {
 }
 
 const isImage = (u?: string | null) => Boolean(u && (/^storage:\/\/studio-review\//.test(u) || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u)));
-const Thumb: React.FC<{ url: string | null; className?: string; width?: number }> = ({ url, className, width = 120 }) => <PreviewImg url={url} width={width} className={className} />;
 
 export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> = ({ project, focus }) => {
   const { pushToast } = useStudioOS();
@@ -524,7 +516,11 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
   const [versions, setVersions] = useState<AssetVersion[]>([]);
   const [assetFocus, nestedFocus] = (focus || "").split("|", 2);
   const [section, setSection] = useState<"creative" | "bible" | "register">("bible");
-  const [kind, setKind] = useState<string>("character");
+  const [kind, setKind] = useState<string>("all");
+  const [newKind, setNewKind] = useState<string>("");
+  const [peek, setPeek] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const show = (id: string | null) => { setOpenId(id); setPeek(false); if (id) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); };
   const [openId, setOpenId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -553,7 +549,7 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
     const a = assets.find((x) => `asset:${x.id}` === assetFocus);
     if (a) {
       setSection(CREATIVE_KINDS.some((k) => k.id === a.kind) ? "creative" : "bible");
-      setKind(a.kind);
+      setKind("all");
       setOpenId(a.id);
       setEpF("all");
     }
@@ -570,13 +566,14 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
 
   const kinds = section === "creative" ? CREATIVE_KINDS : BIBLE_KINDS;
   useEffect(() => {
-    if (section !== "register" && !kinds.some((k) => k.id === kind)) setKind(kinds[0].id);
+    if (section !== "register" && kind !== "all" && !kinds.some((k) => k.id === kind)) setKind("all");
   }, [section, kinds, kind]);
 
+  const addKind = kind !== "all" ? kind : kinds.some((k) => k.id === newKind) ? newKind : kinds[0].id;
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || !newName.trim()) return;
-    const { data, error } = await supabase.from("studio_assets").insert({ project_id: project.id, kind, name: newName.trim(), sort: assets.length }).select("id").single();
+    const { data, error } = await supabase.from("studio_assets").insert({ project_id: project.id, kind: addKind, name: newName.trim(), sort: assets.length }).select("id").single();
     if (error) return pushToast(error.message, "warn");
     setNewName("");
     setOpenId(data.id);
@@ -619,7 +616,8 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
     pushToast(quiet ? `${a.name} shared quietly for review` : `${a.name} sent for client review`, "success");
   };
 
-  const filtered = assets.filter((a) => a.kind === kind && inEp(a));
+  const filtered = assets.filter((a) => (kind === "all" ? kinds.some((k) => k.id === a.kind) : a.kind === kind) && inEp(a));
+  const versionOf = (a: Asset) => { const vs = versions.filter((v) => v.asset_id === a.id); return vs.find((v) => v.id === a.current_version_id) || vs[0]; };
   const registerRows = assets.filter((a) => a.status !== "draft");
 
   return (
@@ -689,55 +687,47 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
             </div>
           )}
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
-            {kinds.map((k) => {
-              const n = assets.filter((a) => a.kind === k.id && inEp(a)).length;
+            {[{ id: "all", label: "All" }, ...kinds].map((k) => {
+              const n = assets.filter((a) => (k.id === "all" ? kinds.some((x) => x.id === a.kind) : a.kind === k.id) && inEp(a)).length;
+              if (!n && k.id !== "all" && kind !== k.id) return null;
               return (
-                <button key={k.id} type="button" onClick={() => setKind(k.id)} className="shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold border" style={kind === k.id ? { borderColor: "var(--sos-primary)", color: "var(--sos-primary)", background: "var(--sos-violet-soft)" } : { borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
-                  {k.label}{n ? ` · ${n}` : ""}
+                <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)} className="shrink-0 h-9 px-3.5 rounded-full text-[12.5px] font-semibold" style={kind === k.id ? { color: "var(--sos-ink-text)", background: "var(--sos-ink)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
+                  {k.label} <span className="opacity-70 tabular-nums">{n}</span>
                 </button>
               );
             })}
           </div>
-          <form onSubmit={create} className="flex gap-2">
-            <input className={`${input} flex-1`} style={fieldStyle} placeholder={`New ${ASSET_KIND_LABEL[kind]?.toLowerCase() || "item"} name`} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <form onSubmit={create} className="flex flex-wrap gap-2">
+            {kind === "all" && <ThemedSelect aria-label="Kind of item to add" className={`${input} w-full sm:w-44`} style={fieldStyle} value={addKind} onChange={(e) => setNewKind(e.target.value)}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</ThemedSelect>}
+            <input className={`${input} flex-1 min-w-0`} style={fieldStyle} placeholder={`New ${ASSET_KIND_LABEL[addKind]?.toLowerCase() || "item"} name`} value={newName} onChange={(e) => setNewName(e.target.value)} />
             <button type="submit" className="sos-jelly inline-flex items-center gap-1.5 h-10 px-4 text-[13px]"><Plus className="w-4 h-4" /> Add</button>
           </form>
 
           {loading ? null : !filtered.length ? (
             <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>None yet.</p>
           ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-              {filtered.map((a) => {
-                const st = ASSET_STATUS[a.status] || ASSET_STATUS.draft;
-                const vs = versions.filter((v) => v.asset_id === a.id);
-                const cur = vs.find((v) => v.id === a.current_version_id) || vs[0];
-                const open = openId === a.id;
+            <div className="fb-tiles fb-gallery">
+              {(() => {
+                const at = filtered.findIndex((x) => x.id === openId), a = filtered[at];
+                if (!a) return null;
+                const st = ASSET_STATUS[a.status] || ASSET_STATUS.draft, vs = versions.filter((v) => v.asset_id === a.id), cur = versionOf(a);
+                const step = (n: number) => { const next = filtered[(at + n + filtered.length) % filtered.length]; setOpenId(next.id); };
                 return (
-                  <div key={a.id} data-focus={`asset:${a.id}`} className={`rounded-[18px] border overflow-hidden transition-shadow ${open ? "xl:col-span-2 shadow-[0_8px_30px_rgba(20,20,40,0.08)]" : ""}`} style={{ borderColor: open ? "var(--sos-primary)" : "var(--sos-border)", background: "var(--sos-surface)" }}>
-                    <button type="button" onClick={() => setOpenId(open ? null : a.id)} className="w-full text-left flex items-center gap-3 p-3">
-                      {!open && <Thumb url={cur?.url || null} className="w-14 h-14 rounded-[12px] shrink-0" />}
+                  <div key="open" ref={panel} data-focus={`asset:${a.id}`} className="fb-open">
+                    <header>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[15px] font-bold truncate" style={{ color: "var(--sos-text-1)" }}>{a.name}</span>
-                          <span className="inline-flex items-center h-6 px-2.5 rounded-full text-[12px] font-semibold whitespace-nowrap" style={{ background: TONES[st.tone][0], color: TONES[st.tone][1] }}>{st.label}</span>
-                        </span>
-                        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
-                          {vs.length > 0 && <span>{vs.length} version{vs.length > 1 ? "s" : ""}</span>}
-                          {!a.portal_visible && a.status !== "draft" && <span>· hidden from client</span>}
-                          {(a.episodes || []).length > 0 && <span className="font-semibold" style={{ color: "var(--sos-primary)" }}>· {(a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : a.episodes!.map((e) => `Ep ${e}`).join(", ")}</span>}
-                          {a.gate_id && gates.find((g) => g.id === a.gate_id) && <span>· {gates.find((g) => g.id === a.gate_id)!.name}</span>}
-                          {a.source_prompt_id && srcCodes[a.source_prompt_id] && <span style={{ color: "#0F9F8F" }}>· from {srcCodes[a.source_prompt_id]}</span>}
-                        </span>
+                        <strong>{a.name}</strong>
+                        <small>{[ASSET_KIND_LABEL[a.kind], (a.episodes || []).length > 3 ? `${a.episodes!.length} episodes` : (a.episodes || []).map((e) => `Ep ${e}`).join(", "), gates.find((g) => g.id === a.gate_id)?.name, a.source_prompt_id && srcCodes[a.source_prompt_id] ? `from ${srcCodes[a.source_prompt_id]}` : "", !a.portal_visible && a.status !== "draft" ? "hidden from client" : ""].filter(Boolean).join(", ")}</small>
                       </span>
-                      {open ? <ChevronDown className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />}
-                    </button>
-                    {open && (
-                      <div className="px-3 pb-3 grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-                        {/* one preview — compressed, larger; click for the original */}
-                        <div className="space-y-2">
-                          <button type="button" onClick={async () => { const u = cur?.url && (await fullUrl(cur.url)); if (u) window.open(u, "_blank", "noopener"); }} className="block w-full rounded-[14px] overflow-hidden" title="Open the original">
-                            <Thumb url={cur?.url || null} width={560} className="w-full aspect-[4/3] rounded-[14px]" />
-                          </button>
+                      <span className="fb-chip" data-tone={st.tone === "green" ? "ok" : st.tone === "red" || st.tone === "amber" ? "ask" : undefined}>{st.label}</span>
+                      {filtered.length > 1 && <><button type="button" className="fb-round" aria-label="Previous item" onClick={() => step(-1)}><ChevronRight className="w-4 h-4 rotate-180" /></button><button type="button" className="fb-round" aria-label="Next item" onClick={() => step(1)}><ChevronRight className="w-4 h-4" /></button></>}
+                      <button type="button" className="fb-round" aria-label="Close" onClick={() => show(null)}><X className="w-4 h-4" /></button>
+                    </header>
+                    <div className="fb-open-body">
+                      <div className="space-y-2 min-w-0">
+                        <button type="button" className="fb-open-img" onClick={async () => { if (!cur?.url) return; if (isImageUrl(cur.url)) setPeek(true); else window.open((await fullUrl(cur.url)) || cur.url, "_blank", "noopener"); }} aria-label={`Look closer at ${a.name}`}>
+                          <PreviewImg url={cur?.url || null} width={320} first={200} fit="contain" className="w-full h-full" alt={a.name} />
+                        </button>
                           <div className="flex flex-wrap items-center gap-1.5">
                             {vs.map((v) => (
                               <button key={v.id} type="button" onClick={() => a.current_version_id !== v.id && patch(a.id, { current_version_id: v.id })} title={a.current_version_id === v.id ? "Current version" : "Make current"} className="h-7 px-2.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1" style={a.current_version_id === v.id || (!a.current_version_id && v === cur) ? { background: "var(--sos-ink)", color: "var(--sos-ink-text)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
@@ -752,38 +742,11 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                               <Paperclip className="w-3 h-3" /> Link
                             </button>
                           </div>
-                        </div>
-                        <div className="space-y-3 min-w-0">
-                          <input key={`n-${a.id}-${a.name}`} className={`${input} w-full h-10 font-bold text-[15px]`} style={fieldStyle} placeholder="Name (shown in bold to the client)" defaultValue={a.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== a.name && patch(a.id, { name: e.target.value.trim().slice(0, 120) })} />
-                          <textarea key={`d-${a.id}-${a.description || ""}`} rows={2} className={area} style={fieldStyle} placeholder="What it is — the client sees this under the name" defaultValue={a.description && !/^From Workspace\b/.test(a.description) ? a.description : ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
-                          <div className="grid grid-cols-2 gap-2">
-                            <label className="space-y-0.5 min-w-0" title="Characters & assets show in the portal's Characters section; briefs, storyboards and concepts in its Creative Hub">
-                              <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Section</span>
-                              <select className={`${input} w-full h-9`} style={fieldStyle} value={a.kind} onChange={(e) => { patch(a.id, { kind: e.target.value }); setKind(e.target.value); }}>
-                                <optgroup label="Characters & assets">{BIBLE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
-                                <optgroup label="Creative Hub">{CREATIVE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
-                              </select>
-                            </label>
-                            <label className="space-y-0.5 min-w-0">
-                              <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Milestone</span>
-                              <select className={`${input} w-full h-9`} style={fieldStyle} value={a.gate_id || ""} onChange={(e) => patch(a.id, { gate_id: e.target.value || null })}>
-                                <option value="">No milestone</option>
-                                {gates.map((g) => <option key={g.id} value={g.id}>{g.episode ? `Ep ${g.episode} · ` : ""}{g.name}</option>)}
-                              </select>
-                            </label>
-                          </div>
-                          {epTotal > 1 && (
-                            <div>
-                              <p className="text-[11px] font-semibold mb-1" style={{ color: "var(--sos-text-3)" }}>Episodes</p>
-                              <div className="flex flex-wrap gap-1">
-                                {Array.from({ length: epTotal }, (_, i) => i + 1).map((n) => {
-                                  const on = (a.episodes || []).includes(n);
-                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-7 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-colors" style={on ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
-                                })}
-                              </div>
-                            </div>
-                          )}
-                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t" style={{ borderColor: "var(--sos-border)" }}>
+                      </div>
+                      <div className="space-y-3 min-w-0">
+                        <AssetThread projectId={project.id} assetId={a.id} focus={assetFocus === `asset:${a.id}` ? nestedFocus : undefined} />
+                        <ApprovalHistory projectId={project.id} entityId={a.id} compact focus={assetFocus === `asset:${a.id}` ? nestedFocus : undefined} />
+                          <div className="flex flex-wrap items-center gap-2">
                             {a.status !== "in_review" && a.status !== "locked" && (
                               <>
                                 <button type="button" onClick={() => sendForReview(a)} className="sos-jelly sos-jelly-amber inline-flex items-center gap-1.5 h-8 px-3 text-[12px]"><Send className="w-3.5 h-3.5" /> Send for client review</button>
@@ -808,14 +771,56 @@ export const AssetsAdmin: React.FC<{ project: StudioProject; focus?: string }> =
                               <Trash2 className="w-3.5 h-3.5" /> Remove
                             </button>
                           </div>
-                        </div>
-                        <div className="md:col-span-2 space-y-3">
-                        <AssetThread projectId={project.id} assetId={a.id} focus={assetFocus === `asset:${a.id}` ? nestedFocus : undefined} />
-                        <ApprovalHistory projectId={project.id} entityId={a.id} compact focus={assetFocus === `asset:${a.id}` ? nestedFocus : undefined} />
-                        </div>
+                        <details className="fb-details" open={!vs.length || undefined}>
+                          <summary>Edit name, section and episodes</summary>
+                          <div className="space-y-3 pt-3">
+                          <input key={`n-${a.id}-${a.name}`} className={`${input} w-full h-10 font-bold text-[15px]`} style={fieldStyle} placeholder="Name (shown in bold to the client)" defaultValue={a.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== a.name && patch(a.id, { name: e.target.value.trim().slice(0, 120) })} />
+                          <textarea key={`d-${a.id}-${a.description || ""}`} rows={2} className={area} style={fieldStyle} placeholder="What it is — the client sees this under the name" defaultValue={a.description && !/^From Workspace\b/.test(a.description) ? a.description : ""} onBlur={(e) => e.target.value !== (a.description || "") && patch(a.id, { description: e.target.value || null })} />
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="space-y-0.5 min-w-0" title="Characters & assets show in the portal's Characters section; briefs, storyboards and concepts in its Creative Hub">
+                              <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Section</span>
+                              <select className={`${input} w-full h-9`} style={fieldStyle} value={a.kind} onChange={(e) => { patch(a.id, { kind: e.target.value }); setKind("all"); }}>
+                                <optgroup label="Characters & assets">{BIBLE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
+                                <optgroup label="Creative Hub">{CREATIVE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</optgroup>
+                              </select>
+                            </label>
+                            <label className="space-y-0.5 min-w-0">
+                              <span className="text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>Milestone</span>
+                              <select className={`${input} w-full h-9`} style={fieldStyle} value={a.gate_id || ""} onChange={(e) => patch(a.id, { gate_id: e.target.value || null })}>
+                                <option value="">No milestone</option>
+                                {gates.map((g) => <option key={g.id} value={g.id}>{g.episode ? `Ep ${g.episode} · ` : ""}{g.name}</option>)}
+                              </select>
+                            </label>
+                          </div>
+                          {epTotal > 1 && (
+                            <div>
+                              <p className="text-[11px] font-semibold mb-1" style={{ color: "var(--sos-text-3)" }}>Episodes</p>
+                              <div className="flex flex-wrap gap-1">
+                                {Array.from({ length: epTotal }, (_, i) => i + 1).map((n) => {
+                                  const on = (a.episodes || []).includes(n);
+                                  return <button key={n} type="button" onClick={() => patch(a.id, { episodes: on ? (a.episodes || []).filter((x) => x !== n) : [...(a.episodes || []), n].sort((x, y) => x - y) })} className="w-7 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-colors" style={on ? { background: "var(--sos-primary-fill)", color: "#fff" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{n}</button>;
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          </div>
+                        </details>
                       </div>
-                    )}
+                    </div>
+                    {peek && cur?.url && <ImagePeek url={cur.url} name={a.name} onClose={() => setPeek(false)} onStep={filtered.length > 1 ? step : undefined} />}
                   </div>
+                );
+              })()}
+              {filtered.map((a) => {
+                const st = ASSET_STATUS[a.status] || ASSET_STATUS.draft, cur = versionOf(a), on = openId === a.id;
+                return (
+                  <button key={a.id} type="button" data-focus={on ? undefined : `asset:${a.id}`} className="fb-tile" aria-pressed={on} onClick={() => show(on ? null : a.id)}>
+                    <PreviewImg url={cur?.url || null} width={200} className="fb-tile-img" />
+                    <span className="fb-tile-text">
+                      <strong>{a.name}</strong>
+                      <span className="fb-who"><span className="fb-chip" data-tone={st.tone === "green" ? "ok" : st.tone === "red" || st.tone === "amber" ? "ask" : undefined}>{st.label}</span></span>
+                    </span>
+                  </button>
                 );
               })}
             </div>
@@ -1032,9 +1037,10 @@ interface ReviewComment {
 }
 export const fmtTC = (s: number | null | undefined) => (s == null ? "" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
 
-export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; onSeek?: (deliverableId: string, s: number) => void }> = ({ projectId, focus, onSeek }) => {
+export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; /** Only this file's comments, without the outer panel. */ only?: string; onSeek?: (deliverableId: string, s: number) => void }> = ({ projectId, focus, only, onSeek }) => {
   const { pushToast } = useStudioOS();
-  const { rows, loading, reload } = useLive<ReviewComment>("studio_review_comments", projectId);
+  const { rows: all, loading, reload } = useLive<ReviewComment>("studio_review_comments", projectId);
+  const rows = useMemo(() => (only ? all.filter((r) => r.deliverable_id === only) : all), [all, only]);
   const { items: deliverables } = useProjectDeliverables(projectId);
   const [reply, setReply] = useState<Record<string, string>>({});
   const [showResolved, setShowResolved] = useState(false);
@@ -1071,8 +1077,12 @@ export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; 
   };
 
   return (
-    <div className={card}>
-      <H2
+    <div className={only ? "space-y-3" : card}>
+      {only ? <div className="flex justify-between gap-2 text-[12px]" style={{ color: "var(--sos-text-2)" }}><span>On the video, {open.length} open</span>
+          <label className="inline-flex items-center gap-1.5 text-[12px]" style={{ color: "var(--sos-text-2)" }}>
+            <input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> Show resolved
+          </label>
+      </div> : <H2
         sub="Frame-accurate notes clients leave on a version. Reply, then resolve when it's fixed."
         right={
           <label className="inline-flex items-center gap-1.5 text-[12px]" style={{ color: "var(--sos-text-2)" }}>
@@ -1081,13 +1091,13 @@ export const ReviewCommentsAdmin: React.FC<{ projectId: string; focus?: string; 
         }
       >
         Review comments · {open.length} open
-      </H2>
+      </H2>}
       {!byDeliv.size && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>All comments resolved.</p>}
       {[...byDeliv.entries()].map(([did, list]) => {
         const d = deliverables.find((x) => x.id === did);
         return (
-          <div key={did} data-focus={`deliverable:${did}`} className="space-y-2 rounded-[16px] p-2 -m-2">
-            <p className="text-[13px] font-bold" style={{ color: "var(--sos-text-1)" }}>{d ? `${d.title} ${d.version || ""}` : "Version"}</p>
+          <div key={did} data-focus={only ? undefined : `deliverable:${did}`} className="space-y-2 rounded-[16px] p-2 -m-2">
+            {!only && <p className="text-[13px] font-bold" style={{ color: "var(--sos-text-1)" }}>{d ? `${d.title} ${d.version || ""}` : "Version"}</p>}
             {list.map((c) => {
               const replies = rows.filter((r) => r.parent_id === c.id);
               return (

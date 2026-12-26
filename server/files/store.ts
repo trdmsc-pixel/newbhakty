@@ -267,18 +267,22 @@ let spare = "";
 const linkKey = () => crypto.createHmac("sha256", process.env.INGEST_HMAC_SECRET || (spare ||= crypto.randomBytes(32).toString("hex"))).update("studio-files").digest();
 export type Link = { e: number; w: number; d: string };
 const mark = (bucket: string, p: string, l: Link) => crypto.createHmac("sha256", linkKey()).update(JSON.stringify([bucket, p, l.e, l.w, l.d])).digest("base64url");
+const STEADY = 6 * 3600;
 export function signPath(bucket: string, p: string, seconds: number, o: { width?: number; download?: string | boolean } = {}): string {
   need(bucket, p);
+  const w = Math.max(0, Math.min(2400, Math.floor(Number(o.width)) || 0));
+  const until = Math.floor(Date.now() / 1000) + Math.max(30, Math.min(7 * 86400, Math.floor(seconds) || 600));
   const l: Link = {
-    e: Math.floor(Date.now() / 1000) + Math.max(30, Math.min(7 * 86400, Math.floor(seconds) || 600)),
-    w: Math.max(0, Math.min(2400, Math.floor(Number(o.width)) || 0)),
+    // A small copy keeps the same link for a few hours, so the browser shows it again without asking for it.
+    e: w && !o.download ? Math.ceil(until / STEADY) * STEADY : until,
+    w,
     d: o.download === true ? p.split("/").pop()! : typeof o.download === "string" ? o.download.slice(0, 150) : "",
   };
-  const q = new URLSearchParams({ e: String(l.e), t: mark(bucket, p, l) });
-  if (l.w) q.set("w", String(l.w));
-  if (l.d) q.set("d", l.d);
-  return `/api/files/private/${bucket}/${encodePath(p)}?${q}`;
+  // Everything stands in the address itself: the delivery network drops what follows a "?" on .jpg and .png links.
+  return `/api/files/open/${[l.e, l.w, mark(bucket, p, l), ...(l.d ? [Buffer.from(l.d).toString("base64url")] : [])].join(".")}/${bucket}/${encodePath(p)}/view`;
 }
+/** The parts of a link's key, in the names `linkOk` reads. */
+export const linkParts = (key: string) => { const [e, w, t, d] = key.split("."); return { e, w, t, d: d ? Buffer.from(d, "base64url").toString("utf8") : "" }; };
 export function linkOk(bucket: string, p: string, q: Record<string, unknown>): Link | null {
   const l: Link = { e: Number(q.e) || 0, w: Number(q.w) || 0, d: typeof q.d === "string" ? q.d : "" };
   const a = Buffer.from(typeof q.t === "string" ? q.t : ""), b = Buffer.from(mark(bucket, p, l));

@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase as studioClient } from "./supabase";
-import { ownFile, publicFileUrl } from "./fileUrls";
+import { ownFile, publicFileAs } from "./fileUrls";
 
 type Client = SupabaseClient | null | undefined;
 
@@ -38,6 +38,38 @@ async function sign(path: string, opts?: { width?: number; download?: string | b
   return p;
 }
 
+type Wanted = { path: string; width: number; done: (u: string | null) => void };
+const waiting = new Map<object, Wanted[]>();
+/** Every small copy asked for in the same moment goes to the server as one call. */
+function signSmall(path: string, width: number, client: Client): Promise<string | null> {
+  if (!client) return Promise.resolve(null);
+  const store: any = client.storage.from(BUCKET);
+  if (!store.createPreviewUrls) return sign(path, { width }, client);
+  const key = `${path}|${width}|`, hit = cache.get(key);
+  if (hit && Date.now() - hit.at < (TTL - 600) * 1000) return Promise.resolve(hit.url);
+  const busy = inflight.get(key);
+  if (busy) return busy;
+  const p = new Promise<string | null>((done) => {
+    const list = waiting.get(client);
+    if (list) { list.push({ path, width, done }); return; }
+    waiting.set(client, [{ path, width, done }]);
+    setTimeout(async () => {
+      const all = waiting.get(client) || [];
+      waiting.delete(client);
+      for (let i = 0; i < all.length; i += 60) {
+        const part = all.slice(i, i + 60), { data } = await store.createPreviewUrls(part.map(({ path, width }) => ({ path, width })));
+        part.forEach((w, n) => {
+          const url = data?.[n] || null, k = `${w.path}|${w.width}|`;
+          if (url) cache.set(k, { url, at: Date.now() });
+          inflight.delete(k); w.done(url);
+        });
+      }
+    }, 12);
+  });
+  inflight.set(key, p);
+  return p;
+}
+
 /** Original file URL (signed for private files). */
 export async function fullUrl(url: string, client?: Client): Promise<string | null> {
   return isStoragePath(url) ? sign(url.slice(PREFIX.length), undefined, client ?? studioClient) : url;
@@ -45,9 +77,9 @@ export async function fullUrl(url: string, client?: Client): Promise<string | nu
 
 /** Resized preview URL, or null if the URL can't be resized (use fullUrl then). */
 export async function previewUrl(url: string, width: number, client?: Client): Promise<string | null> {
-  if (isStoragePath(url)) return sign(url.slice(PREFIX.length), { width }, client ?? studioClient);
+  if (isStoragePath(url)) return signSmall(url.slice(PREFIX.length), width, client ?? studioClient);
   const own = ownFile(url);
-  if (own) return `${publicFileUrl(own.bucket, own.path)}?w=${width}`;
+  if (own) return publicFileAs(own.bucket, own.path, { width });
   return null;
 }
 
@@ -57,7 +89,7 @@ export async function downloadUrl(url: string, name?: string, client?: Client): 
   const file = name ? `${name.replace(/[^\p{L}\p{N} _.-]+/gu, "").trim().slice(0, 80) || "file"}${ext ? `.${ext}` : ""}` : true;
   if (isStoragePath(url)) return sign(url.slice(PREFIX.length), { download: file }, client ?? studioClient);
   const own = ownFile(url);
-  if (own) return `${publicFileUrl(own.bucket, own.path)}?download=${encodeURIComponent(typeof file === "string" ? file : "")}`;
+  if (own) return publicFileAs(own.bucket, own.path, { download: typeof file === "string" ? file : "" });
   return url;
 }
 

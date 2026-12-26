@@ -14,11 +14,14 @@ export const isPushEndpoint = (e: string) => isAppleEndpoint(e) || /^(fcm\.googl
 interface Row { id: string; kind: string; title: string; body: string | null; url: string | null }
 export interface OutboxMessage { title: string; body: string; url: string; tag: string; kind?: string }
 
+/** A client update's link also names the update, so pressing the alert opens exactly what it is about. */
+const named = (n: Row) => { const url = n.url || "/studio-os"; return n.kind.startsWith("portal_") && url.startsWith("/studio-os") ? `${url}${url.includes("?") ? "&" : "?"}update=${n.id}` : url; };
+
 /** Up to three go out one by one; more become one summary, so a phone never buzzes ten times in a row. */
 export function outboxMessages(rows: Row[], confidentialCodes: Set<string>): OutboxMessage[] {
   const all = rows.map((n) => {
     const secret = confidentialCodes.has(String(n.title).split(" — ")[0].trim());
-    return { title: secret ? "Confidential project: new update" : n.title, body: secret ? "Open Studio OS to see it." : n.body || "", url: n.url || "/studio-os", tag: `note-${n.id}`, kind: n.kind };
+    return { title: secret ? "Confidential project: new update" : n.title, body: secret ? "Open Studio OS to see it." : n.body || "", url: named(n), tag: `note-${n.id}`, kind: n.kind };
   });
   if (all.length <= 3) return all;
   return [{ title: `${all.length} updates in Studio OS`, body: [...all.slice(0, 3).map((m) => m.title), `+${all.length - 3} more`].join("\n"), url: "/studio-os", tag: `notes-${rows[0].id}` }];

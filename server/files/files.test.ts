@@ -87,10 +87,16 @@ test("private files open only through a valid link given to the right person", a
   const l = await sign("client", "client-uploads", `${CLIENT}/ok.pdf`);
   const r = await fetch(l.url); assert.equal(r.status, 200); assert.match(r.headers.get("cache-control")!, /private/);
   assert.equal((await fetch(l.url.replace("ok.pdf", "other.pdf"))).status, 403);
-  assert.equal((await fetch(l.url.replace(/e=\d+/, "e=9999999999"))).status, 403);
+  assert.equal((await fetch(l.url.replace(/open\/\d+/, "open/9999999999"))).status, 403);
   assert.equal((await sign("client", "studio-review", "p1/r.png")).status, 200);
   assert.equal((await sign("stranger", "studio-review", "p1/r.png")).status, 403);
   assert.equal((await sign("owner", "studio-os-backups", "b.json")).status, 403);
+});
+test("many small copies are linked in one call, only for people who may see them, and keep the same link", async () => {
+  const ask = async (who: string) => (await (await post("sign-previews", who, { bucket: "studio-review", items: [{ path: "p1/r.png", width: 160 }, { path: "p1/other.png", width: 160 }] })).json()).urls;
+  const mine = await ask("client"); assert.match(mine[0], /open\/\d+\.160\./); assert.equal(mine[1], null); assert.deepEqual(await ask("client"), mine);
+  assert.deepEqual(await ask("stranger"), [null, null]);
+  assert.equal((await post("sign-previews", "nobody", { bucket: "studio-review", items: [{ path: "p1/r.png", width: 160 }] })).status, 401);
 });
 test("a page uploaded by someone is downloaded, never opened on our site", async () => {
   await S.save("client-uploads", `${CLIENT}/page.html`, Buffer.from("<script>1</script>"));
@@ -102,6 +108,9 @@ test("previews are small copies", async () => {
   await S.save("images", "pic.png", await sharp({ create: { width: 1200, height: 600, channels: 3, background: "#844" } }).png().toBuffer());
   const r = await fetch(`${base}/api/files/public/images/pic.png?w=300`), m = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
   assert.equal(r.headers.get("content-type"), "image/webp"); assert.equal(m.width, 320);
+  const small = await fetch(`${base}/api/files/as/w160/images/pic.png/view`); assert.equal((await sharp(Buffer.from(await small.arrayBuffer())).metadata()).width, 160);
+  const save = await fetch(`${base}/api/files/as/d${Buffer.from("My pic.png").toString("base64url")}/images/pic.png/view`); assert.match(save.headers.get("content-disposition")!, /My pic\.png/);
+  assert.equal((await fetch(`${base}/api/files/as/w160/studio-review/p1/r.png/view`)).status, 404);
 });
 test("an old file is fetched once, then served from here", async () => {
   const u = `${base}/api/files/public/images/studio-results/p1/old%20one.png`;

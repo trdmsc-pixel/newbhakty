@@ -68,6 +68,9 @@ export function createFileStorage(client: SupabaseClient) {
       upload: (path: string, file: Blob, o: { contentType?: string; upsert?: boolean; onProgress?: (p: number) => void } = {}) =>
         wrap(async () => { await send(bucket, path, file, o.contentType || file.type || "application/octet-stream", o.onProgress); return { path }; }),
       createSignedUrl: (path: string, expiresIn: number, o?: SignOpts) => wrap(async () => ({ signedUrl: await signed(bucket, path, expiresIn, o) })),
+      /** Links to many small copies in one call (null: not allowed). */
+      createPreviewUrls: (items: { path: string; width: number }[]) => wrap(async () =>
+        ((await call("sign-previews", { bucket, items })).urls as (string | null)[]).map((u) => u && apiBase() + u)),
       download: (path: string) => wrap(async () => {
         const r = await fetch(await signed(bucket, path, 120));
         if (!r.ok) throw new Error(r.status === 404 ? "This file is no longer in storage." : "The file could not be opened.");
