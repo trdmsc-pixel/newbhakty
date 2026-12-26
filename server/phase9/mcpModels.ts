@@ -19,7 +19,7 @@ import { isRunway, runwayCatalog, runwayRefWarnings } from "./runway.js";
 import { fuserBalance, fuserCatalog, fuserSpent, isFuser } from "./fuser.js";
 
 type Found = {
-  model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean;
+  model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean; roles?: string[];
   duration_min?: number; duration_max?: number; duration_options?: number[]; resolutions?: string[]; aspect_ratios?: string[];
   credits_per_second?: Record<string, number>; notes?: string; via: string;
   /** Runs without credits on this MCP: Higgsfield "Unlimited" (supports_unlim), PixVerse "Relax" (off_peak). null = known not to. */
@@ -584,9 +584,11 @@ export async function syncModels(serverId: string) {
     if (f.duration_max) fields.duration_max = f.duration_max;
     if (f.resolutions?.length) fields.resolutions = f.resolutions;
     if (f.aspect_ratios?.length) fields.aspect_ratios = f.aspect_ratios;
-    if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
+    if (fz && f.model_id !== "FalMuseVideoNode") fields.credits_per_second = {};
+    else if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
     if (f.notes) fields.notes = f.notes;
     if (f.limits) fields.limits = f.limits;
+    if (f.roles) fields.roles = f.roles;
     if (f.frames != null) fields.frames = f.frames;
     if (f.free_mode !== undefined) fields.free_mode = f.free_mode;
     if (f.aspect_unverified) fields.aspect_unverified = f.aspect_unverified;
@@ -792,7 +794,7 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
 
   // Fuser: the node's catalog price (per second, per resolution, or a flat "from" price per run).
   if (isFuser(srv, tools)) {
-    if (s.model !== "FalMuseVideoNode") return out(null, undefined, "This Fuser node is listed live, but direct Studio OS execution is not yet validated.");
+    if (s.model !== "FalMuseVideoNode") return out(null, undefined, "The selected Fuser variant, options and media are priced by an exact graph quote before generation.");
     const r = row?.credits_per_second || {};
     const key = res || "";
     const per = num(r[key] ?? r[key.toLowerCase()] ?? r.default);

@@ -13,6 +13,7 @@ import { DurationSlider, modelsFor, toolFor, useMcpCatalog, type McpServerLite, 
 import { fmtCredits, useMcpBalances } from "./mcpBalance";
 import { useRunQuote } from "./useRunQuote";
 import { studioApi } from "../api";
+import { fuserControls, fuserSocketLabel } from "../prompts/fuserSchema";
 import { creditsFor, refUsage, type PromptRef } from "../prompts/models";
 import { aspectsOf, findModel, fitRun, fitSeconds, movedNote, resolutionsOf, secondsOf, type RunChoice, type RunSpec } from "../prompts/runSettings";
 
@@ -131,6 +132,7 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
   const pickModel = (m: RunSpec) => {
     if (m.id === model?.id) return;
     const next = fitRun(m, now, kind);
+    if(model?.fuserSchema||m.fuserSchema){void onSave({kind,tool:row.tool,settings:{...s,...next,fuser_params:{},free:false}});return;}
     save("model", { ...next, free: !!s.free && !!m.freeMode }, movedNote(m.label, now, next, kind));
   };
   const pickKind = (to: Kind) => {
@@ -147,6 +149,7 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
     const same = findModel(list, s.model), m = same || list[0];
     if (!m) { save("engine", {mcp:id,tool:toolFor(to.name),model:"any",free:false}, `Sync ${to.name} models first.`); return; }
     const next = fitRun(m, now, kind);
+    if(model?.fuserSchema||m.fuserSchema){void onSave({kind,tool:toolFor(to.name),settings:{...s,...next,mcp:id,fuser_params:{},free:false}});return;}
     const moved = movedNote(m.label, now, next, kind);
     save("engine", { ...next, mcp: id, tool: toolFor(to.name), free: !!s.free && !!m.freeMode }, same ? moved : `${to.name} runs this with ${m.label}.${moved ? " " + moved : ""}`);
   };
@@ -200,12 +203,12 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
     { id: "type", text: video ? "Video" : "Image", bare: true, pre: video ? <Film className="sos-run-kind" aria-hidden /> : <ImageIcon className="sos-run-kind" aria-hidden />, opts: [{ v: "video", t: "Video" }, { v: "image", t: "Image" }], value: kind, pick: (v) => pickKind(v as Kind) },
     { id: "engine", text: server?.name || "Choose", opts: servers.map((x) => ({ v: x.id, t: x.name })), value: server?.id || "", pick: pickEngine },
     { id: "model", text: model?.label || (s.model && s.model !== "any" ? modelName(String(s.model)) : "Choose model"), opts: models.map((m) => ({ v: m.id, t: m.label })), value: model?.id || "", pick: (v) => { const m = models.find((x) => x.id === v); if (m) pickModel(m); } },
-    { id: "aspect", text: now.aspect, pre: <Shape a={now.aspect} />, opts: aspectsOf(model).map((a) => ({ v: a, t: a })), value: now.aspect, pick: (v) => v !== now.aspect && save("aspect", { aspect: v }) },
-    ...(video ? [{ id: "length" as Part, text: `${secs}s`, opts: range(model).map((n) => ({ v: `${n}s`, t: `${n}s` })), value: `${secs}s`, pick: (v: string) => v !== `${secs}s` && save("length", { duration: v }) }] : []),
+    ...(!model?.fuserSchema||model.fuserSchema.inputs.some(i=>/^(aspect_ratio|aspectRatio|image_size)$/.test(i.id)) ? [{ id: "aspect" as Part, text: now.aspect, pre: <Shape a={now.aspect} />, opts: aspectsOf(model).map((a) => ({ v: a, t: a })), value: now.aspect, pick: (v: string) => v !== now.aspect && save("aspect", { aspect: v }) }] : []),
+    ...(video && (!model?.fuserSchema||model.fuserSchema.inputs.some(i=>i.id==="duration"||i.id==="num_frames")) ? [{ id: "length" as Part, text: `${secs}s`, opts: range(model).map((n) => ({ v: `${n}s`, t: `${n}s` })), value: `${secs}s`, pick: (v: string) => v !== `${secs}s` && save("length", { duration: v }) }] : []),
     ...(sizes.length ? [{ id: "quality" as Part, text: now.resolution ? tier(now.resolution) : "Quality", opts: sizes.map((r) => ({ v: r, t: tier(r) })), value: now.resolution, pick: (v: string) => v !== now.resolution && save("quality", { resolution: v }) }] : []),
   ];
   const cur = parts.find((p) => p.id === open);
-  const found = models.filter((m) => !q.trim() || `${m.label} ${m.id}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const found = models.filter((m) => !q.trim() || `${m.label} ${m.id} ${m.note||""} ${m.fuserSchema?.inputs.filter(i=>i.id==="model"||i.id==="model_type").flatMap(i=>i.values||[]).join(" ")||""}`.toLowerCase().includes(q.trim().toLowerCase()));
   const over = (m: RunSpec) => { const u = refUsage(refs, m); return u.over.length > 0 || u.overTotal; };
 
   const body = !cur ? null : cur.id === "type" ? (
@@ -218,7 +221,7 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
         {found.map((m) => (
           <button key={m.id} type="button" aria-pressed={m.id === model?.id} className="sos-run-opt" onClick={() => { pickModel(m); if (!phone && !m.freeMode) close(); }}>
             <span className="min-w-0 flex-1"><b>{m.label}</b>
-              <small data-warn={over(m) ? "" : undefined}>{/Not yet executable/.test(m.note || "") ? "Listed in Fuser · direct run not yet supported" : over(m) ? `Takes fewer than your ${refs.length} references` : [video && (m.duration || m.options?.length) ? `${range(m)[0]} to ${range(m).slice(-1)[0]}s` : "", m.resolutions?.length ? `up to ${tier(m.resolutions[m.resolutions.length - 1])}` : ""].filter(Boolean).join(", ") || (m.freeMode ? "" : "Default settings")}</small></span>
+              <small data-warn={over(m) ? "" : undefined}>{m.fuserSchema ? (m.note?.includes("Required:") ? m.note.split("Required:")[1] + " required" : "Live Fuser model · exact quote") : over(m) ? `Takes fewer than your ${refs.length} references` : [video && (m.duration || m.options?.length) ? `${range(m)[0]} to ${range(m).slice(-1)[0]}s` : "", m.resolutions?.length ? `up to ${tier(m.resolutions[m.resolutions.length - 1])}` : ""].filter(Boolean).join(", ") || (m.freeMode ? "" : "Default settings")}</small></span>
             {m.freeMode && <span className="sos-run-free" title={m.freeMode === "unlimited" ? "Works with Unlimited" : "Works with Relax mode"}>{m.freeMode === "unlimited" ? <InfinityIcon aria-hidden /> : <Moon aria-hidden />}</span>}
             {price(total(m, m.resolutions && !m.resolutions.includes(now.resolution) ? m.resolutions[Math.min(1, m.resolutions.length - 1)] : now.resolution, fitSeconds(m, secs)))}
             <Check className="sos-run-tick" aria-hidden />
@@ -273,6 +276,22 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
           </React.Fragment>))}
         {children}
       </div>
+      {model?.fuserSchema && fuserControls(model.fuserSchema).length>0 && <details className="px-3 py-2 text-xs" style={{borderTop:"1px solid var(--sos-border)"}}>
+        <summary className="cursor-pointer">Fuser model options · {model.label}</summary>
+        <div className="grid grid-cols-2 gap-2 py-2">
+        {fuserControls(model.fuserSchema).map(i=>{
+          const value=s.fuser_params?.[i.id]??i.defaultValue??"";
+          const setValue=(v:any)=>void onSave({kind,tool:row.tool,settings:{...s,fuser_params:{...(s.fuser_params||{}),[i.id]:v}}});
+          const cls="rounded-md p-1.5 w-full block";
+          return <label key={i.id} className="min-w-0" title={i.description}>{fuserSocketLabel(i)}
+            {i.kind==="enum"?<select className={cls} disabled={locked} value={String(value)} onChange={e=>setValue(e.target.value)}>{i.defaultValue===undefined&&<option value="">Choose</option>}{i.values?.map(v=><option key={v} value={v}>{v}</option>)}</select>:
+            i.kind==="boolean"?<input type="checkbox" disabled={locked} checked={!!value} onChange={e=>setValue(e.target.checked)}/>:
+            i.kind==="number"?<input className={cls} disabled={locked} type="number" min={i.min} max={i.max} step="any" value={String(value)} onChange={e=>{if(e.target.value!=="")setValue(Number(e.target.value));}}/>:
+            <input className={cls} disabled={locked} value={String(value)} onChange={e=>setValue(e.target.value)} />}
+          </label>;
+        })}
+        </div>
+      </details>}
       {server && <CostLine server={server} model={model} row={row} busy={running} table={total(model, now.resolution, secs)} />}
       </div>
       <span className="sr-only" role="status">{saved ? `${PART[saved].name} saved` : ""}</span>

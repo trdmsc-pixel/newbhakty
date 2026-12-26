@@ -39,7 +39,7 @@ test("live Fuser catalog shapes preserve Muse's exact node id, references and se
   const bs = fuserModelsFrom(brief,"video","Fuser");
   assert.equal(bs.length,2);
   assert.equal(bs[0].label,"Muse Video 2.0");
-  assert.match(bs[1].notes || "",/Not yet executable/);
+  assert.equal(bs[1].model_id,"FalSeedance2Node");
   const ds = fuserModelsFrom(wrap({nodeTypes:[{type:"FalMuseVideoNode",category:"video",purpose:"Muse Video",inputs:[
     {id:"prompt",kind:"text",required:true},{id:"referenceImages",kind:"image",multiple:true,max:20},
     {id:"referenceAudio",kind:"media",multiple:true,max:5},{id:"videos",kind:"video",multiple:true,max:5},

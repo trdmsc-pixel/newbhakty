@@ -1948,7 +1948,9 @@ const PromptCard: React.FC<{
     return () => { gone = true; timers.forEach(clearTimeout); };
   }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const genShow = genLive || hold || (sawLive.current && gen?.status === "completed");
-  const model = modelById(p.settings?.model);
+  const {servers:refServers,rows:refModels}=useMcpCatalog();
+  const refServer=refServers.find(s=>s.id===p.settings?.mcp);
+  const model = (refServer && /fuser/i.test(refServer.name+" "+refServer.url) ? modelsFor(refServer,refModels,p.kind).find(m=>m.id===p.settings?.model) : undefined)||modelById(p.settings?.model);
   const refs = p.references || [];
   const canAddFromMedia = refs.length === 0 && library.length > 0;
   const openReferenceMedia = () => startTransition(() => setPicker({ mode: "add" }));
@@ -2213,12 +2215,14 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: 
   const go = async () => {
     if (!server || !verified || !canGenerate() || fuserPlanning) return;
     if (isFuser) {
-      if (p.kind !== "video" || p.settings?.model !== "FalMuseVideoNode") { await askConfirm({ title:"Fuser model not yet executable", confirmLabel:"OK", message:"This model is available in Fuser's live catalog, but Studio OS's currently validated direct run adapter is Muse Video 2.0 only." }); return; }
-      if (!await askConfirm({title:`Prepare ${p.code} on Fuser?`,confirmLabel:"Get exact quote",message:"Fuser will receive your prompt and ordered image references and prepare a canvas. Nothing renders and no credits are spent until you confirm the exact quote."})) return;
+      if (!m?.fuserSchema) { await askConfirm({ title:"Sync Fuser models", confirmLabel:"OK", message:"This model needs its live socket metadata. Sync Fuser models first." }); return; }
+      if (!await askConfirm({title:`Prepare ${p.code} on Fuser?`,confirmLabel:"Get exact quote",message:"Fuser will receive your prompt and ordered compatible media references and prepare a canvas. Nothing renders and no credits are spent until you confirm the exact quote."})) return;
       setFuserPlanning(true);
       try {
-        const plan = await studioApi<{plan_token:string;credits:number}>("/api/studio-os/prompts/fuser-plan",{body:{prompt_id:p.id}});
-        if (!await askConfirm({title:`Generate ${p.code} on Fuser?`,confirmLabel:`Generate · ${plan.credits} credits`,icon:"sparkles",tone:"primary",message:`Fuser quoted exactly ${plan.credits} credits for this prepared Muse video. It will refuse a higher price or a changed node list.`})) return;
+        const plan = await studioApi<{plan_token:string;credits:number;warnings?:string[];mapping?:Array<{key:string;socket:string}>}>("/api/studio-os/prompts/fuser-plan",{body:{prompt_id:p.id}});
+        if (!await askConfirm({title:`Generate ${p.code} on Fuser?`,confirmLabel:`Generate · ${plan.credits} credits`,icon:"sparkles",tone:"primary",message:`Fuser quoted exactly ${plan.credits} credits for this prepared ${m.label} generation. It will refuse a higher price or a changed node list.
+
+${(plan.mapping||[]).map(a=>"@"+a.key+" → "+a.socket).join("\n")}${plan.warnings?.length?"\n\n"+plan.warnings.join("\n"):""}`})) return;
         if (canGenerate()) onStart({fuser_plan:plan.plan_token,max_credits:plan.credits});
       } catch(e:any) { await askConfirm({title:"Fuser couldn't prepare this",confirmLabel:"OK",message:e.message || "Quote failed. No credits were spent."}); }
       finally {setFuserPlanning(false);}

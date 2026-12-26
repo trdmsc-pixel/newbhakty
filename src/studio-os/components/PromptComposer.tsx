@@ -13,6 +13,7 @@ import { AlertTriangle, AtSign, Check, ChevronDown, Coins, Copy, FolderOpen, Inf
 import { ActivePill, EASE } from "../motion";
 import { ReferenceShelf, StudioPreviewLink, VideoPoster, isVideoUrl, mediaName, type LibItem } from "./MediaLibrary";
 import { studioVideoPreview } from "./studioVideoPreview";
+import { fuserMediaKind, fuserMediaSockets, fuserSocketLabel } from "../prompts/fuserSchema";
 import { MENTION_RE, MODELS, creditsFor, mentionKey, modelById, nextKey, refUsage, reorderRefs, remapMentions, roleOf, specFromRow, type McpModelRow, type ModelSpec, type PromptRef, type RefType } from "../prompts/models";
 import { fitRun } from "../prompts/runSettings";
 import { supabase } from "../../lib/supabase";
@@ -473,6 +474,12 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
   const setRole = (key: string, role: (typeof roles)[number][0]) => onChange?.(refs.map((x) =>
     x.key === key ? { ...x, role } : role !== "image_references" && roleOf(x) === role ? { ...x, role: "image_references" } : x));
   const detailRef = detail && refs.find((r) => r.key === detail.ref.key);
+  const fuserRole = (r: PromptRef) => model.fuserSchema && <label className="block text-xs mt-2">Fuser input socket
+    <select aria-label={`Fuser socket for @${r.key}`} value={r.fuser_socket||""} disabled={!editable} className="block w-full rounded-lg p-1.5" style={{background:"var(--sos-surface-2)",color:"var(--sos-text-1)"}} onChange={e=>onChange?.(refs.map(x=>x.key===r.key?{...x,fuser_socket:e.target.value||undefined}:x))}>
+      <option value="">Auto (only if unambiguous)</option>
+      {fuserMediaSockets(model.fuserSchema).filter(i=>fuserMediaKind(i)===r.type).map(i=><option key={i.id} value={i.id} title={i.description}>{fuserSocketLabel(i)}</option>)}
+      {r.fuser_socket&&!fuserMediaSockets(model.fuserSchema).some(i=>i.id===r.fuser_socket&&fuserMediaKind(i)===r.type)&&<option value={r.fuser_socket}>Invalid · reassign {r.fuser_socket}</option>}
+    </select></label>;
   const frameOptions = (r: PromptRef) => r.type === "image" && (editable || roleOf(r) !== "image_references") && model.frames !== false;
   const roleKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const dir = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
@@ -570,6 +577,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
             {roles.map(([role, , title]) => <button key={role} type="button" role="radio" aria-checked={roleOf(detailRef) === role}
               tabIndex={roleOf(detailRef) === role ? 0 : -1} disabled={!editable} onClick={() => setRole(detailRef.key, role)}>{title}</button>)}
           </div>}
+          {fuserRole(detailRef)}
           {!detail.rolesOnly && <footer>
             {detailRef.url && <StudioPreviewLink original={detailRef.url} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open original</StudioPreviewLink>}
             {onSwap && <button type="button" onClick={() => { refDialog.current?.close(); onSwap(detailRef.key); }}><RefreshCw size={15} /> Swap</button>}
@@ -640,6 +648,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                     })}
                   </div>
                 )}
+                {!compact && fuserRole(r)}
                 {!compact && onSwap && <button type="button" onClick={() => onSwap(r.key)} className="sos-touch-show sos-ws-ref-swap absolute left-1.5 top-1.5 h-5 px-1.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold bg-black/60 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity" aria-label={`Swap ${r.key} for other media`} title="Swap for other media"><RefreshCw className="w-2.5 h-2.5" />Swap</button>}
                 {!compact && editable && <button type="button" onClick={() => onChange?.(refs.filter((x) => x.key !== r.key))} className={`sos-touch-show absolute right-2.5 top-2.5 w-5 h-5 rounded-full grid place-items-center bg-black/55 text-white opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 transition-opacity ${compact ? "sos-ws-ref-remove" : ""}`} aria-label={`Remove ${r.key}`}><X className="w-3 h-3" /></button>}
               </motion.div>;

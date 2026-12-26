@@ -12,7 +12,7 @@ export const secondsOf = (d: unknown) => parseInt(String(d ?? ""), 10) || 5;
 
 export const aspectsOf = (m: RunSpec | undefined) => [...(m?.aspects || ANY_ASPECTS), ...(m?.aspectsUnverified || [])];
 /** Resolutions to offer. Empty when an image model only makes its own default size. */
-export const resolutionsOf = (m: RunSpec | undefined, kind: "image" | "video") => m?.resolutions || (kind === "image" ? [] : ["480p", "720p", "1080p", "4k"]);
+export const resolutionsOf = (m: RunSpec | undefined, kind: "image" | "video") => m?.resolutions || (m?.fuserSchema || kind === "image" ? [] : ["480p", "720p", "1080p", "4k"]);
 
 /** The nearest length this model can make. */
 export function fitSeconds(m: RunSpec | undefined, secs: number) {
@@ -24,7 +24,7 @@ export function fitSeconds(m: RunSpec | undefined, secs: number) {
 export function fitRun(m: RunSpec, x: RunChoice, kind: "image" | "video"): RunChoice {
   return {
     model: m.id,
-    resolution: m.resolutions ? (m.resolutions.includes(x.resolution) ? x.resolution : m.resolutions[Math.min(1, m.resolutions.length - 1)]) : kind === "image" ? "" : x.resolution || "720p",
+    resolution: m.resolutions ? (m.resolutions.includes(x.resolution) ? x.resolution : m.resolutions[Math.min(1, m.resolutions.length - 1)]) : m.fuserSchema || kind === "image" ? "" : x.resolution || "720p",
     aspect: m.aspects && !m.aspects.includes(x.aspect) && !m.aspectsUnverified?.includes(x.aspect) ? (m.aspects.includes("16:9") ? "16:9" : m.aspects[0]) : x.aspect,
     duration: m.duration || m.options?.length ? `${fitSeconds(m, secondsOf(x.duration))}s` : x.duration,
   };

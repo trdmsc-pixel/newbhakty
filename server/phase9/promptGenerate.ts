@@ -383,7 +383,7 @@ export function registerPromptGenerateRoutes(app: Express) {
         const url = r.mirror_url || r.url!;
         return isOwnFile(url) ? url : mirrorRef(sb,url,p.project_id,r.type).catch(()=>url);
       });
-      return res.json({ plan_token:plan.token, credits:plan.credits, canvas_url:plan.url });
+      return res.json({ plan_token:plan.token, credits:plan.credits, canvas_url:plan.url, warnings:plan.warnings, mapping:plan.mapping });
     } catch(e:any) { return res.status(400).json({error:e.message || "Fuser could not prepare this run."}); }
   });
   app.post("/api/studio-os/prompts/generate", async (req: Request, res: Response) => {
