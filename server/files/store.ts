@@ -178,29 +178,61 @@ const turn = async () => { if (working >= 2) await new Promise<void>((r) => queu
 const done = () => { working--; queue.shift()?.(); };
 const making = new Map<string, Promise<string>>();
 
+const PICTURE = /\.(jpe?g|png|webp|avif)$/i;
+/** Shrinks one picture. The plain way first; then with one thread and the file already in memory, for a server that is short of either. */
+async function shrink(src: string, out: string, w: number) {
+  const sharp = (await import("sharp")).default, limitInputPixels = 120_000_000;
+  const tmp = tmpFile();
+  await mkdirFor(tmp); await mkdirFor(out);
+  try {
+    let why = "";
+    for (const gentle of [false, true]) {
+      try {
+        if (gentle) { sharp.concurrency(1); sharp.cache(false); }
+        const small = await sharp(gentle ? await fsp.readFile(src) : src, { limitInputPixels, failOn: gentle ? "none" : "warning", sequentialRead: !gentle })
+          .rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 76, effort: gentle ? 2 : 4 }).toBuffer();
+        await fsp.writeFile(tmp, small, { mode: 0o600 });
+        await fsp.rename(tmp, out);
+        return;
+      } catch (e: any) { why += ` ${String(e?.message || e).slice(0, 160)};`; }
+    }
+    throw new Error(why.trim());
+  } finally { await fsp.rm(tmp, { force: true }); }
+}
+
 /** A smaller copy of a picture, or the picture itself when it can't be made. */
 export async function preview(bucket: string, p: string, width: number): Promise<string | null> {
   const src = await locate(bucket, p);
-  if (!src || !/\.(jpe?g|png|webp|avif)$/i.test(p)) return src;
+  if (!src || !PICTURE.test(p)) return src;
   const w = WIDTHS.find((x) => x >= width) || 2400;
-  const out = root("previews", bucket, ...p.split("/"), `${w}.webp`);
+  const at = (x: number) => root("previews", bucket, ...p.split("/"), `${x}.webp`), out = at(w);
   if (await sizeOf(out) != null) return out;
   let job = making.get(out);
   if (!job) {
     job = (async () => {
       await turn();
-      const tmp = tmpFile();
       try {
-        const sharp = (await import("sharp")).default;
-        await mkdirFor(tmp); await mkdirFor(out);
-        await sharp(src, { limitInputPixels: 120_000_000 }).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 76 }).toFile(tmp);
-        await fsp.rename(tmp, out);
+        // A copy that is already smaller is much quicker to open than a 20 MB original.
+        let from = src;
+        for (const x of WIDTHS) if (x >= w * 2 && await sizeOf(at(x)) != null) { from = at(x); break; }
+        await shrink(from, out, w);
         return out;
-      } catch { return src; } finally { done(); await fsp.rm(tmp, { force: true }); }
+      } catch (e: any) { console.error(`[files] no small copy (${p.split(".").pop()}, ${w}): ${e?.message}`.slice(0, 500)); return src; } finally { done(); }
     })().finally(() => making.delete(out));
     making.set(out, job);
   }
   return job;
+}
+
+/** Makes the copies the screens use, so the first person to open a picture doesn't wait. */
+const READY = [1280, 480, 160], SHOWN = new Set(["studio-review", "images"]);
+export async function prepare(bucket: string, p: string) {
+  if (SHOWN.has(bucket) && PICTURE.test(p)) for (const w of READY) await preview(bucket, p, w).catch(() => null);
+}
+/** The same for pictures that arrived earlier, for as long as given. */
+export async function prepareAll(ms: number) {
+  const stop = Date.now() + ms;
+  for (const b of SHOWN) for (const f of await listFiles(b)) { if (Date.now() > stop) return; await prepare(b, f.path); }
 }
 
 // ---- uploads that arrive in parts ----

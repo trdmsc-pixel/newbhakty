@@ -5,7 +5,7 @@
 import { promisify } from "util";
 import { gzip } from "zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { clearStaleUploads, listFiles, remove, save } from "../files/store.js";
+import { clearStaleUploads, listFiles, prepareAll, remove, save } from "../files/store.js";
 
 const BUCKET = "studio-os-backups";
 const KEEP_DAYS = 30;
@@ -45,6 +45,7 @@ export async function runBackup(sb: SupabaseClient) {
     .filter((n) => /^studio-os-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/.test(n) && new Date(n.slice(10, 20)).getTime() < cutoff);
   if (stale.length) await remove(BUCKET, stale);
   await clearStaleUploads();
+  await prepareAll(20_000).catch(() => null);
 
   await sb.from("studio_gmail_processed").delete().lt("processed_at", new Date(Date.now() - 45 * 86400000).toISOString());
 

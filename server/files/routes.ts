@@ -3,7 +3,7 @@ import crypto from "crypto";
 import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { BUCKETS, dropLocal, dropOld, linkOk, listFiles, locate, md5, mimeOf, preview, pull, receive, remove, safe, signPath } from "./store.js";
+import { BUCKETS, dropLocal, dropOld, linkOk, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
 const known = new Map<string, { at: number; who: Promise<Access | null> }>();
@@ -50,9 +50,12 @@ function mayWrite(a: Access, bucket: string, p: string): boolean {
   return bucket === "client-uploads" && a.clients.has(p.split("/")[0]);
 }
 
+const PICTURE_FULL = /[\\/]files[\\/][^\\/]+[\\/].*\.(jpe?g|png|webp|avif)$/i;
 async function send(res: Response, bucket: string, p: string, o: { width?: number; download?: string; cache: string }) {
   const file = o.width ? await preview(bucket, p, o.width) : await locate(bucket, p);
   if (!file) { res.setHeader("Cache-Control", "no-store"); return res.status(404).json({ error: "This file is not in storage." }); }
+  // The full picture sent because no small copy could be made: don't let anyone keep it as the small one.
+  if (o.width && PICTURE_FULL.test(file)) o.cache = "private, max-age=60";
   const type = mimeOf(file);
   // Pages, drawings with scripts and unknown types are never opened as part of this site.
   const plain = /^(image\/(?!svg)|video\/|audio\/|application\/pdf)/.test(type);
@@ -127,6 +130,7 @@ export function registerFileRoutes(app: Express) {
     try {
       if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: "The upload was empty." });
       const r = await receive(res.locals.who, { bucket: q.bucket, path: q.path, id: q.id, offset: Number(q.offset), total: Number(q.total) }, req.body);
+      if (r.done) void prepare(q.bucket, q.path).catch(() => null);
       res.status(r.mismatch ? 409 : 200).json(r.mismatch ? { error: "Continue from the last part.", received: r.received } : r);
     } catch (e) { fail(res, e); }
   });
