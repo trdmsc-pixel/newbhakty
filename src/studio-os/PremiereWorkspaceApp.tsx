@@ -8,6 +8,7 @@ import { FX_PREFS, STUDIO_THEME_IDS, ThemeCtx, ThemeSwitch, useFxQuality, useSto
 import { MotionConfig } from "motion/react";
 import "./studio-os.css";
 import "./themes.css";
+import "./cutroom.css";
 import "./liquid-glass.css";
 import "./theme-fx.css";
 import "./prism.css";

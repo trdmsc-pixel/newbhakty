@@ -99,6 +99,7 @@ import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 import "./themes.css";
+import "./cutroom.css";
 import "./touch-scroll.css";
 import "./liquid-glass.css";
 import "./theme-fx.css";
@@ -469,7 +470,7 @@ const StudioOSShell: React.FC<{
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
       }}>Skip to main content</a>
-      <AuraBackdrop on={aura && !prism} />
+      <AuraBackdrop on={aura && !prism && theme !== "cutroom"} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
         {/* Desktop sidebar */}

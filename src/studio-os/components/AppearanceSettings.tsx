@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { FX_PREFS, THEMES, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
+import { FX_PREFS, STUDIO_THEMES, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
 
 type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces };
 
@@ -72,7 +72,7 @@ export const AppearanceSettings: React.FC = () => {
 
       {t.setTheme && (
         <div role="radiogroup" aria-label="Colour theme" className="grid gap-2.5 grid-cols-2 @md/settings:grid-cols-3 @3xl/settings:grid-cols-6">
-          {THEMES.map((th) => {
+          {STUDIO_THEMES.map((th) => {
             const pv = t.dark || th.id === "signal" ? th.prev.d : th.prev.l;
             const on = t.theme === th.id;
             return (
@@ -100,7 +100,7 @@ export const AppearanceSettings: React.FC = () => {
         {row("Mode", deck ? "Signal Deck is always a dark console." : "Light or dark, per device.",
           seg("Mode", t.dark || deck ? "dark" : "light", [{ v: "light", label: <><Sun className="w-4 h-4" />Light</> }, { v: "dark", label: <><Moon className="w-4 h-4" />Dark</> }] as const,
             (v) => (v === "dark") !== t.dark && themeChange(t.toggleDark, root()), deck))}
-        {row("Aura background", "Soft glow behind glass panels.",
+        {row("Aura background", t.theme === "cutroom" ? "Cutroom stays matte; your aura setting returns in other themes." : "Soft glow behind glass panels.",
           seg("Aura background", t.aura ? "on" : "off", [{ v: "off", label: "Off" }, { v: "on", label: "On" }] as const, (v) => (v === "on") !== t.aura && themeChange(t.toggleAura, root())))}
         {t.setFx && row("Effects", t.fx === "auto" ? `Auto picks ${t.fxLevel === "full" ? "Full" : "Light"}${t.fxReason ? ` (${t.fxReason})` : ""} for this device.` : "Glass blur, cursor light and glow.",
           seg("Effects", t.fx, FX_PREFS.map((v) => ({ v, label: v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off" })), t.setFx))}

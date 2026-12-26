@@ -62,9 +62,14 @@ export const THEMES = [
   { id: "yamuna", name: "Yamuna", note: "Midnight river · cyan", dots: ["#08131F", "#0E8FBF", "#3B5BDB"],
     prev: { l: { bg: "#EEF3F7", card: "#FFFFFF", fill: "#0E7EA8", acc: "#3B5BDB", line: "#DDE6EE" }, d: { bg: "#050B12", card: "#0e1924", fill: "#0B78A3", acc: "#22D3EE", line: "#1b2a38" } } },
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
-export type ThemeId = (typeof THEMES)[number]["id"];
-export const STUDIO_THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
-export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "signal");
+/** Cutroom is a Studio OS-only palette and media-first Workspace layout. The shared
+ *  admin and client-portal palette catalog stays unchanged. */
+export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Edit suite · media first", dots: ["#151615", "#c9aa71", "#777b75"],
+  prev: { l: { bg: "#F1F2F0", card: "#FCFCFB", fill: "#76582E", acc: "#B7ACA0", line: "#D4D7D2" }, d: { bg: "#141615", card: "#202321", fill: "#D7B87E", acc: "#737A73", line: "#343A35" } } } as const;
+export const STUDIO_THEMES = [CUTROOM_THEME, ...THEMES] as const;
+export type ThemeId = (typeof STUDIO_THEMES)[number]["id"];
+export const STUDIO_THEME_IDS = STUDIO_THEMES.map((t) => t.id) as ThemeId[];
+export const THEME_IDS = THEMES.map(t => t.id).filter(id => id !== "signal");
 /** The theme that also swaps the Studio OS layout (rail, dock, console workspace). It replaced Prism. */
 export const LAYOUT_THEME = "signal" as const;
 // Anyone who had Prism picked moves to Signal Deck.
@@ -246,7 +251,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           </div>
           {setTheme && !lockTheme && (
             <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
-              {THEMES.filter(t => allowPrism || t.id !== "signal").map((t) => {
+              {STUDIO_THEMES.filter(t => allowPrism || t.id !== "signal").map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
                 return (
                   <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" ? " is-feature" : ""}`} data-theme-id={t.id}

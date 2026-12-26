@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { Tabs } from "../ui/Tabs";
-import { FX_PREFS, STUDIO_THEME_IDS, THEMES, useFxQuality } from "../../studio-os/aura";
+import { FX_PREFS, THEMES, useFxQuality } from "../../studio-os/aura";
 import "../../studio-os/studio-os.css";
 import "../../studio-os/themes.css";
 import "../../studio-os/liquid-glass.css";
@@ -27,7 +27,7 @@ function readPreferences() {
     return options.find(option => option === value) ?? fallback;
   }
   return {
-    theme: pick("theme", STUDIO_THEME_IDS, "volt"),
+    theme: pick("theme", THEMES.map(t => t.id), "volt"),
     mode: pick("mode", modes, get("tcs_admin_volt_dark") === "false" ? "light" : "dark"),
     aura: typeof record.aura === "boolean" ? record.aura : (get("tcs_admin_studio_aura") ?? get("tcs_admin_volt_glass")) === "true",
     fx: pick("fx", FX_PREFS, "auto"),
