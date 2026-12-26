@@ -87,6 +87,8 @@ export const toolFor = (name?: string): Tool => (/higgsfield/i.test(name || "") 
 /** Models a given MCP offers for a kind — its synced catalog, else the built-in fallback list. */
 export function modelsFor(server: McpServerLite | undefined, rows: McpModelRow[], kind: Kind): Spec[] {
   if (server) {
+    // Fuser exposes canvas tools separately from model nodes. Never display generic tools or built-in fallbacks.
+    if (/fuser\.studio/i.test(server.url || "") || /^fuser$/i.test(server.name)) return rows.filter(r=>r.server_id===server.id&&r.kind===kind&&/^[A-Z][A-Za-z0-9_]*Node$/.test(r.model_id)&&! /^(Text|Image|Video|Audio|Mesh|Utility|Recipe|Group|Note|Number|Boolean|Chat|Prompt|List|Join|Split|Concat|Output|Input|Primitive|Sticky|Comment)Node$/.test(r.model_id)).map(r=>specFromRow(r,server.name));
     const own = rows.filter((r) => r.server_id === server.id && r.kind === kind).map((r) => specFromRow(r, server.name));
     if (own.length) return own;
     // Agent MCPs (Descript): the AI model that drives its editor makes either kind.
@@ -758,7 +760,7 @@ export const PromptComposer: React.FC<{ initial?: Partial<ComposerValue>; kindDe
     const s = servers.find((y) => y.id === id);
     const list = modelsFor(s, rows, x.kind);
     const keep = list.find((m) => m.id === x.model || m.hf === x.model);
-    return { ...x, mcp: id, tool: toolFor(s?.name), ...fit((keep || list[0]) as Spec, x) };
+    return { ...x, mcp: id, tool: toolFor(s?.name), ...(list.length ? fit((keep || list[0]) as Spec, x) : { model:"any" }) };
   });
   // Keep the model valid when its catalog loads or the kind changes.
   useEffect(() => {

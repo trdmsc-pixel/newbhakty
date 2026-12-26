@@ -30,3 +30,26 @@ test("Fuser balance prefers personal credits; spent reads charge totals", () => 
   assert.equal(fuserSpent(wrap({ chargeTotals: { total: 340 } })), 340);
   assert.ok(isFuser({ url: "https://mcp.fuser.studio/mcp" }));
 });
+
+test("live Fuser catalog shapes preserve Muse's exact node id, references and settings", () => {
+  const brief = wrap({ available: [
+    {type:"FalMuseVideoNode",category:"video",purpose:"Muse Video: Muse Video 2 is Meta's video model",fromCredits:881.7},
+    {type:"FalSeedance2Node",category:"video",purpose:"Seedance 2 — cinematic clips",fromCredits:774.9},
+  ], nodeTypes:[] });
+  const bs = fuserModelsFrom(brief,"video","Fuser");
+  assert.equal(bs.length,2);
+  assert.equal(bs[0].label,"Muse Video 2.0");
+  assert.match(bs[1].notes || "",/Not yet executable/);
+  const ds = fuserModelsFrom(wrap({nodeTypes:[{type:"FalMuseVideoNode",category:"video",purpose:"Muse Video",inputs:[
+    {id:"prompt",kind:"text",required:true},{id:"referenceImages",kind:"image",multiple:true,max:20},
+    {id:"referenceAudio",kind:"media",multiple:true,max:5},{id:"videos",kind:"video",multiple:true,max:5},
+    {id:"image",kind:"image"},{id:"duration",kind:"number",min:4,max:30},
+    {id:"aspect_ratio",kind:"enum",values:["auto","21:9","16:9"]}],
+    prices:[{variant:"generate",credits:881.7,settings:"4s"},{variant:"edit",credits:1983.8,settings:"4s"}]
+  }]}),null,"Fuser");
+  assert.deepEqual(ds[0].limits,{image:20,video:5,audio:5});
+  assert.deepEqual(ds[0].resolutions,["720p"]);
+  assert.deepEqual(ds[0].aspect_ratios,["auto","21:9","16:9"]);
+  assert.equal(ds[0].duration_min,4); assert.equal(ds[0].duration_max,30);
+  assert.equal(ds[0].credits_per_second?.default,220.425);
+});

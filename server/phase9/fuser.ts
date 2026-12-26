@@ -7,7 +7,7 @@ import { payloads, textOf, walk } from "./promptGenerate.js";
 
 export type FuserModel = {
   model_id: string; label?: string; kind: "video" | "image"; notes?: string; via: string;
-  duration_options?: number[]; duration_min?: number; duration_max?: number; resolutions?: string[]; aspect_ratios?: string[];
+  duration_options?: number[]; duration_min?: number; duration_max?: number; resolutions?: string[]; aspect_ratios?: string[]; limits?: Record<string, number>; frames?: boolean;
   /** credits per second ("default" or per resolution), or per run under "run" for a flat price */
   credits_per_second?: Record<string, number>;
 };
@@ -20,7 +20,7 @@ const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : typeo
 /** Inputs, sources and plumbing — never offered as a generation model. */
 const NOT_MODELS = /^(Text|Image|Video|Audio|Mesh|Utility|Recipe|Group|Note|Number|Boolean|Chat|Prompt|List|Join|Split|Concat|Output|Input|Primitive|Sticky|Comment)Node$/;
 const TYPE_RE = /^[A-Z][A-Za-z0-9_]*Node$/;
-const nice = (t: string) => t.replace(/Node$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").trim();
+const nice = (t: string) => t.replace(/^Fal/, "").replace(/Node$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").trim();
 
 function opts(i: any): any[] {
   const o = i?.options ?? i?.enum ?? i?.values ?? i?.choices ?? i?.allowed;
@@ -64,7 +64,26 @@ export function fuserModelsFrom(result: any, kind: "video" | "image" | null, via
     f.label ||= [v.label, v.name, v.title, v.displayName, v.model, head].find((x) => typeof x === "string" && x.length < 70) || nice(type);
     const note = [v.goodAt, v.bestFor, v.purpose, v.description, v.summary].find((x) => typeof x === "string");
     if (note && !f.notes) f.notes = note.slice(0, 220);
+    if (type === "FalMuseVideoNode") f.label = "Muse Video 2.0";
+    if (type !== "FalMuseVideoNode" && f.notes && !f.notes.includes("Not yet executable")) f.notes = f.notes.slice(0, 170) + " · Not yet executable in Studio OS";
     const inputs: any[] = Array.isArray(v.inputs) ? v.inputs : v.inputs && typeof v.inputs === "object" ? Object.entries(v.inputs).map(([id, x]: any) => ({ id, ...(x || {}) })) : [];
+    if (inputs.length) {
+      const count = (input: any) => input.multiple ? num(input.max) : 1;
+      const limits: Record<string, number> = { image: 0, video: 0, audio: 0 };
+      for (const input of inputs) {
+        const id = String(input.id || "").toLowerCase();
+        if (input.kind === "image" && !/^(image|startframe|start_frame|firstframe|first_frame|endframe|end_frame)$/.test(id)) limits.image = Math.max(limits.image, count(input) ?? 0);
+        if (input.kind === "image" && id === "image") limits.image = Math.max(limits.image, count(input) ?? 0);
+        if (input.kind === "video") limits.video = Math.max(limits.video, count(input) ?? 0);
+        if (input.kind === "media" && /audio/.test(id)) limits.audio = Math.max(limits.audio, count(input) ?? 0);
+      }
+      f.limits = limits;
+      f.frames = inputs.some(i => i.kind === "image" && !i.multiple && /^(image|startframe|start_frame|firstframe|first_frame)$/.test(i.id));
+    }
+    if (type === "FalMuseVideoNode") {
+      f.resolutions = ["720p"];
+      f.limits = { image: 20, video: 5, audio: 5 };
+    }
     for (const i of inputs) {
       const id = String(i?.id ?? i?.name ?? "").toLowerCase();
       const o = opts(i);
@@ -76,7 +95,9 @@ export function fuserModelsFrom(result: any, kind: "video" | "image" | null, via
       } else if (/^(resolution|quality|image_size)$/.test(id) && o.length && !f.resolutions?.length) f.resolutions = o.map(String).slice(0, 10);
       else if (/^(aspect_?ratio|aspectratio)$/.test(id) && o.length) f.aspect_ratios = o.map(String).slice(0, 12);
     }
-    const pr = priceOf(v);
+    const live = Array.isArray(v.prices) ? v.prices.find((q: any) => q.variant === "generate" && num(q.credits) != null) : undefined;
+    const minSeconds = num(live?.settings?.match(/^(\d+)s$/)?.[1]);
+    const pr = type === "FalMuseVideoNode" && minSeconds ? { default: num(live.credits)! / minSeconds } : priceOf(v);
     if (pr) f.credits_per_second = { ...(f.credits_per_second || {}), ...pr };
     out.set(type, f);
   });
@@ -108,10 +129,12 @@ export async function fuserCatalog(call: (tool: string, args: Record<string, unk
   report.fuser_raw = [] as string[];
   const ctx = { context: "Studio OS lists the image and video models available for prompts." };
   for (const category of ["video", "image"] as const) {
-    for (const args of [{ category }, { category, cheapestFirst: true }]) {
+    for (const args of [{ category }]) {
       try {
         const out = await call("catalog_search", { ...args, ...ctx });
+        if (out?.isError) throw new Error(textOf(out).slice(0, 250) || "Catalog request refused");
         const ms = fuserModelsFrom(out, category, via);
+        if (!ms.length) throw new Error("Provider returned no recognized model nodes; catalog will not replace existing rows.");
         ms.forEach(merge);
         report.catalog_tools.push(`catalog_search${JSON.stringify(args)} → ${ms.length}`);
         if (report.fuser_raw.length < 3) report.fuser_raw.push((textOf(out) || JSON.stringify(out?.structuredContent || out || {})).slice(0, 3000));
@@ -120,9 +143,10 @@ export async function fuserCatalog(call: (tool: string, args: Record<string, unk
   }
   // full inputs and prices, ten node types per call
   const ids = [...found.keys()];
-  for (let i = 0; i < ids.length && i < 80; i += 10) {
+  for (let i = 0; i < ids.length; i += 10) {
     try {
       const out = await call("catalog_search", { types: ids.slice(i, i + 10), ...ctx });
+      if (out?.isError) throw new Error(textOf(out).slice(0, 250) || "Node detail request refused");
       fuserModelsFrom(out, null, via).filter((m) => found.has(m.model_id)).forEach((m) => merge({ ...m, kind: found.get(m.model_id)!.kind }));
       if (i === 0 && report.fuser_raw.length < 4) report.fuser_raw.push((textOf(out) || JSON.stringify(out?.structuredContent || out || {})).slice(0, 3000));
     } catch (e: any) { report.errors.push(`catalog_search(types): ${e.message}`); }

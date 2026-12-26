@@ -145,6 +145,7 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
     if (!to || (id === server?.id && s.mcp === id)) return;
     const list = modelsFor(to, rows, kind) as RunSpec[];
     const same = findModel(list, s.model), m = same || list[0];
+    if (!m) { save("engine", {mcp:id,tool:toolFor(to.name),model:"any",free:false}, `Sync ${to.name} models first.`); return; }
     const next = fitRun(m, now, kind);
     const moved = movedNote(m.label, now, next, kind);
     save("engine", { ...next, mcp: id, tool: toolFor(to.name), free: !!s.free && !!m.freeMode }, same ? moved : `${to.name} runs this with ${m.label}.${moved ? " " + moved : ""}`);
@@ -217,12 +218,12 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
         {found.map((m) => (
           <button key={m.id} type="button" aria-pressed={m.id === model?.id} className="sos-run-opt" onClick={() => { pickModel(m); if (!phone && !m.freeMode) close(); }}>
             <span className="min-w-0 flex-1"><b>{m.label}</b>
-              <small data-warn={over(m) ? "" : undefined}>{over(m) ? `Takes fewer than your ${refs.length} references` : [video && (m.duration || m.options?.length) ? `${range(m)[0]} to ${range(m).slice(-1)[0]}s` : "", m.resolutions?.length ? `up to ${tier(m.resolutions[m.resolutions.length - 1])}` : ""].filter(Boolean).join(", ") || (m.freeMode ? "" : "Default settings")}</small></span>
+              <small data-warn={over(m) ? "" : undefined}>{/Not yet executable/.test(m.note || "") ? "Listed in Fuser · direct run not yet supported" : over(m) ? `Takes fewer than your ${refs.length} references` : [video && (m.duration || m.options?.length) ? `${range(m)[0]} to ${range(m).slice(-1)[0]}s` : "", m.resolutions?.length ? `up to ${tier(m.resolutions[m.resolutions.length - 1])}` : ""].filter(Boolean).join(", ") || (m.freeMode ? "" : "Default settings")}</small></span>
             {m.freeMode && <span className="sos-run-free" title={m.freeMode === "unlimited" ? "Works with Unlimited" : "Works with Relax mode"}>{m.freeMode === "unlimited" ? <InfinityIcon aria-hidden /> : <Moon aria-hidden />}</span>}
             {price(total(m, m.resolutions && !m.resolutions.includes(now.resolution) ? m.resolutions[Math.min(1, m.resolutions.length - 1)] : now.resolution, fitSeconds(m, secs)))}
             <Check className="sos-run-tick" aria-hidden />
           </button>))}
-        {!found.length && <p className="sos-run-empty">No model matches “{q}”.</p>}
+        {!found.length && <p className="sos-run-empty">{!models.length ? "No model catalog synced yet. Use Sync models in the engine menu." : `No model matches “${q}”.`}</p>}
       </div>
       {model?.freeMode && (
         <button type="button" role="switch" aria-checked={!!s.free} className="sos-run-switch" onClick={() => save("model", { free: !s.free })}>
