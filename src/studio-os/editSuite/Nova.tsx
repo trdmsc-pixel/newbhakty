@@ -23,13 +23,13 @@ export const PlaceChoice: React.FC<{ macs: Mac[]; bytes: number; on: Place; onCh
 };
 
 export const NovaBox: React.FC<{ nova: NovaLink; onConnect: () => void }> = ({ nova, onConnect }) => (
-  <section className="es-mac" id="es-nova">
-    <div className="es-head-row"><h2>Nova</h2>{nova.connected && <button type="button" className="es-quiet es-flush" onClick={onConnect}>Show steps</button>}</div>
+  <section className="es-mac es-nova" id="es-nova">
+    <div className="es-head-row"><h2>Nova</h2></div>
     <dl>
-      <div><dt><i className="es-dot" data-on={nova.connected || undefined} data-none={!nova.connected || undefined} />Edit requests</dt><dd>{nova.connected ? "Connected" : "Not connected yet"}</dd></div>
-      {nova.connected && <div><dt><i className="es-dot" data-on={nova.decisions || undefined} data-none={!nova.decisions || undefined} />Your decisions</dt><dd>{nova.decisions ? "Connected" : "Not watched yet"}</dd></div>}
+      <div><dt><i className="es-dot" data-on={nova.connected || undefined} data-none={!nova.connected || undefined} /><span>Edit requests</span></dt><dd>{nova.connected ? "Connected" : "Not connected yet"}</dd></div>
+      {nova.connected && <div><dt><i className="es-dot" data-on={nova.decisions || undefined} data-none={!nova.decisions || undefined} /><span>Your decisions</span></dt><dd>{nova.decisions ? "Connected" : "Not watched yet"}</dd></div>}
     </dl>
-    {!nova.connected && <button type="button" className="es-btn es-wide" onClick={onConnect}>Connect Nova</button>}
+    <button type="button" className={nova.connected ? "es-quiet" : "es-btn"} onClick={onConnect}>{nova.connected ? "Show steps" : "Connect Nova"}</button>
   </section>
 );
 

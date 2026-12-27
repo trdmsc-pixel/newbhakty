@@ -50,6 +50,8 @@
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-card:not(article, .sos-ws-filters), .sos-panel:not(.sos-panel-full)) { border: 0 !important; border-radius: 14px !important; background: var(--sos-surface) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; backdrop-filter: none !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-orb, .sos-aurora::before, .sos-aurora::after, .sos-card::before, .sos-card::after) { display: none !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full { background: var(--sos-canvas); }
+/* A solid header: with the blur off, a see-through one shows the page behind the buttons (the dark rule is stronger, so it is named here). */
+.studio-os-root.studio-os-dark.studio-os-aura[data-sos-theme="cutting"] .sos-topbar { background: var(--sos-canvas) !important; } .studio-os-root.studio-os-dark.studio-os-aura[data-sos-theme="callboard"]:not(:has(aside.sos-shell-rail)) .sos-topbar { background: var(--cb-desk) !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-topbar { background: var(--sos-canvas) !important; box-shadow: none !important; backdrop-filter: none !important; border-color: var(--cut-line) !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full > aside { background: var(--rail-bg) !important; border-color: var(--cut-line) !important; box-shadow: none !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full > aside button[aria-current="page"] { box-shadow: none !important; }

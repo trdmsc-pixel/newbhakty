@@ -179,20 +179,30 @@ export const Ready: React.FC<{ macs: Mac[]; nova: NovaLink; job: Job; files: Ver
 
 /* ---------- the Mac ---------- */
 export const MacBox: React.FC<{ macs: Mac[]; onPair: () => void; act: (name: string, f: () => Promise<unknown>) => Promise<boolean> }> = ({ macs, onPair, act }) => (
-  <section className="es-mac" id="es-mac">
-    <div className="es-head-row"><h2>Editing Mac</h2><button type="button" className="es-icon" aria-label="Connect a Mac" onClick={onPair}><Plus /></button></div>
-    {!macs.length && <><p className="es-lead">No Mac is connected. Edits wait in the queue until one is.</p><button type="button" className="es-btn es-wide" onClick={onPair}>Connect a Mac</button></>}
-    {macs.map((m) => {
+  <>
+    {!macs.length && <section className="es-mac es-none" id="es-mac">
+      <div className="es-head-row"><h2>Editing Mac</h2></div>
+      <p className="es-lead">No Mac is connected. Edits wait in the queue until one is.</p><button type="button" className="es-btn" onClick={onPair}>Connect a Mac</button>
+    </section>}
+    {macs.map((m, i) => {
       const power = !m.online || !m.power ? "Not known" : m.power === "plugged_in" ? "Plugged in" : `On battery${/\d+/.test(m.power) ? `, ${/\d+/.exec(m.power)![0]}%` : ""}`;
-      return <dl key={m.id}>
-        <div><dt><i className="es-dot" data-on={m.online || undefined} />{m.name}</dt><dd>{m.online ? "Online" : seenAt(m.last_seen)}</dd></div>
-        <div><dt><HardDrive aria-hidden />Free space</dt><dd>{m.free_bytes == null ? "Not known" : size(m.free_bytes)}</dd></div>
-        <div><dt><Power aria-hidden />Power</dt><dd>{power}</dd></div>
-        {["codex", "claude", "muse"].map((k) => <div key={k}><dt><i className="es-dot" data-on={(m.online && m.ais[k] === "ready") || undefined} data-none={m.ais[k] !== "ready" || !m.online || undefined} />{NAMES[k]}</dt><dd>{m.ais[k] ? AI_STATE[m.ais[k]] || "Not ready" : "Not known"}</dd></div>)}
-        <button type="button" className="es-quiet" onClick={async () => { if (await askConfirm(`Remove ${m.name} from Edit Suite? It can no longer take edits until you connect it again. Nothing on the Mac or in Drive is deleted.`)) void act("mac", () => send("unpair", { id: m.id })); }}>Remove this Mac</button>
-      </dl>;
+      return <React.Fragment key={m.id}>
+        <section className="es-mac" id={i ? undefined : "es-mac"}>
+          <div className="es-head-row"><h2>Editing Mac</h2>{!i && <button type="button" className="es-icon" aria-label="Connect another Mac" title="Connect another Mac" onClick={onPair}><Plus /></button>}</div>
+          <dl>
+            <div><dt><i className="es-dot" data-on={m.online || undefined} /><span>{m.name}</span></dt><dd>{m.online ? "Online" : seenAt(m.last_seen)}</dd></div>
+            <div><dt><HardDrive aria-hidden /><span>Free space</span></dt><dd>{m.free_bytes == null ? "Not known" : size(m.free_bytes)}</dd></div>
+            <div><dt><Power aria-hidden /><span>Power</span></dt><dd>{power}</dd></div>
+          </dl>
+          <button type="button" className="es-quiet" onClick={async () => { if (await askConfirm(`Remove ${m.name} from Edit Suite? It can no longer take edits until you connect it again. Nothing on the Mac or in Drive is deleted.`)) void act("mac", () => send("unpair", { id: m.id })); }}>Remove this Mac</button>
+        </section>
+        <section className="es-mac es-ais">
+          <div className="es-head-row"><h2>{macs.length > 1 ? `Editors on ${m.name}` : "Editors on this Mac"}</h2></div>
+          <dl>{["codex", "claude", "muse"].map((k) => <div key={k}><dt><i className="es-dot" data-on={(m.online && m.ais[k] === "ready") || undefined} data-none={m.ais[k] !== "ready" || !m.online || undefined} /><span>{NAMES[k]}</span></dt><dd>{m.ais[k] ? AI_STATE[m.ais[k]] || "Not ready" : "Not known"}</dd></div>)}</dl>
+        </section>
+      </React.Fragment>;
     })}
-  </section>
+  </>
 );
 export const PairDialog: React.FC<{ macs: Mac[]; load: () => Promise<unknown>; say: Say; onClose: () => void }> = ({ macs, load, say, onClose }) => {
   const [code, setCode] = useState<{ code: string; until: string } | null>(null), [error, setError] = useState("");

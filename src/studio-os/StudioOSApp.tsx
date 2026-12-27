@@ -727,11 +727,11 @@ const StudioOSShell: React.FC<{
       {isOwner && <PushKeeper />}
       {isOwner && <GenWatcher toast={pushToast} openWorkspace={() => setRoute("workspace")} />}
       {dock && <PrismDock open={mobileMenuOpen} setOpen={setMobileMenuOpen} shortcuts={prismShortcuts} groups={dockGroups}
-        dot={mailCount > 0 || newInquiries > 0 || feedback.unreadCount > 0 ? "New items" : undefined} search={() => searchRef.current?.focus()} top={isOwner ? <RenderDeck place="dock" /> : null} />}
+        dot={mailCount > 0 || newInquiries > 0 || feedback.unreadCount > 0 ? "New items" : undefined} search={() => searchRef.current?.focus()} top={<><UpdateBanner place="dock" />{isOwner && <RenderDeck place="dock" />}</>} />}
 
       {/* Modals & Evening Shutdown Ritual */}
       <QuickAddModal />
-      <UpdateBanner />
+      {!dock && <UpdateBanner />}
       <NewProjectModal />
       <EveningShutdownModal />
       <StudioClosedOverlay />

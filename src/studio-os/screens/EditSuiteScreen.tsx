@@ -125,7 +125,7 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
           {span > 0 && <Strip plain={Boolean(planning)} length={span} frames={planning ? [] : frames} plan={plan} built={built} captions={planning ? [] : captions} peaks={planning ? null : peaks} notes={planning ? [] : notes} time={time} seek={planning ? tell : watching ? seek : undefined} follow={follow} />}
         </section>
         <section className="es-side" aria-label="Edit" aria-live="off"><div className="es-panel">{side || (!error && <p className="es-lead"><Loader2 className="animate-spin" aria-label="Loading" /></p>)}</div></section>
-        <aside className="es-macs" aria-label="Editing Mac and Nova">{state && <><MacBox macs={macs} onPair={() => setPairing(true)} act={act} /><NovaBox nova={nova} onConnect={() => setJoining(true)} /></>}</aside>
+        <aside className="es-where" aria-label="Editing Mac and Nova">{state && <div className="es-macs"><MacBox macs={macs} onPair={() => setPairing(true)} act={act} /><NovaBox nova={nova} onConnect={() => setJoining(true)} /></div>}</aside>
       </div>
       {joining && <NovaDialog nova={nova} load={load} say={say as any} onClose={() => setJoining(false)} />}
       {pairing && <PairDialog macs={macs} load={load} say={say as any} onClose={() => setPairing(false)} />}
