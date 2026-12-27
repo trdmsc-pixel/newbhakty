@@ -8,7 +8,7 @@
  */
 import type { Express, Request, Response } from "express";
 import { extractBearerToken, getEnv, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
-import { accounts, buildMime, canSend, gmailFor } from "../phase6/mail.js";
+import { sendStudioMail } from "../studioMail.js";
 import { baseUrlFromRequest } from "../phase3/gmail.js";
 
 const esc = (s: string) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -82,21 +82,7 @@ ${inv.due_date ? `<p style="margin:2px 0 0;color:#5B5F6B;font-size:13px">${esc(b
 </div>`;
 
     try {
-      const senders = (await accounts(sb)).filter(canSend);
-      const sender = senders.find((a) => /^(accounts|studio)@/i.test(a.email)) || senders[0];
-      if (sender) {
-        const gmail = await gmailFor(sb, sender);
-        await gmail.sendRaw(buildMime({ from: `The Chanting Studio <${sender.email}>`, to, cc: [], subject, text, html }));
-      } else {
-        const key = getEnv("RESEND_API_KEY");
-        if (!key) return res.json({ ok: true, rung, emailed: [], warning: "No sending email is set up (connect Gmail in Studio OS or add RESEND_API_KEY) — shared and rung in the portal." });
-        const r = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ from: getEnv("RESEND_FROM") || "The Chanting Studio <onboarding@resend.dev>", to, subject, text, html, reply_to: getEnv("STUDIO_BRIEF_TO") || undefined }),
-        });
-        if (!r.ok) throw new Error(`Email failed (${r.status}).`);
-      }
+      await sendStudioMail(sb, { to, subject, text, html, prefer: /^(accounts|studio)@/i });
     } catch (e: any) {
       return res.json({ ok: true, rung, emailed: [], warning: `Shared and rung in the portal, but the email failed: ${e?.message || "unknown error"}` });
     }

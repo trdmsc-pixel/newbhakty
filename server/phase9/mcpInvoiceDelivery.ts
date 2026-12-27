@@ -1,7 +1,7 @@
 // Exact Studio OS invoice email/portal preview and revision-claimed MCP delivery.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getEnv } from "../studioOsRoutes.js";
-import { accounts, buildMime, canSend, gmailFor } from "../phase6/mail.js";
+import { sendStudioMail } from "../studioMail.js";
 
 const esc = (s: string) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const money = (n: number, c: string) => {
@@ -90,21 +90,7 @@ export async function deliverInvoiceShare(sb: SupabaseClient, draft: Awaited<Ret
     }
     if (!to.length) return { ok: true, rung, emailed: [], warning: "No email on file for this client — shared in the portal only." };
     try {
-      const senders = (await accounts(sb)).filter(canSend);
-      const sender = senders.find((a) => /^(accounts|studio)@/i.test(a.email)) || senders[0];
-      if (sender) {
-        const gmail = await gmailFor(sb, sender);
-        await gmail.sendRaw(buildMime({ from: `The Chanting Studio <${sender.email}>`, to, cc: [], subject, text, html }));
-      } else {
-        const key = getEnv("RESEND_API_KEY");
-        if (!key) return ({ ok: true, rung, emailed: [], warning: "No sending email is set up (connect Gmail in Studio OS or add RESEND_API_KEY) — shared and rung in the portal." });
-        const r = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ from: getEnv("RESEND_FROM") || "The Chanting Studio <onboarding@resend.dev>", to, subject, text, html, reply_to: getEnv("STUDIO_BRIEF_TO") || undefined }),
-        });
-        if (!r.ok) throw new Error(`Email failed (${r.status}).`);
-      }
+      await sendStudioMail(sb, { to, subject, text, html, prefer: /^(accounts|studio)@/i });
     } catch (e: any) {
       return ({ ok: true, rung, emailed: [], warning: `Shared and rung in the portal, but the email failed: ${e?.message || "unknown error"}` });
     }

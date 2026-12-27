@@ -63,7 +63,7 @@ export function onClientEmailStatus(n: any, _prev?: string) {
   awaitingEmail.delete(n.id);
   if (n.email_status === "sent") toast?.(`✉️ Email delivered to the client — ${label(n)}`, "success");
   else if (n.email_status === "failed") toast?.(`✉️ Email to the client failed — they still got the portal ring. ${label(n)}`, "warn");
-  else if (n.email_status === "skipped") toast?.(`✉️ Email not sent — the change was undone in time. ${label(n)}`, "info");
+  else if (n.email_status === "skipped") toast?.(`✉️ No email went out: the review was withdrawn, or this client is set to portal only. ${label(n)}`, "info");
 }
 
 const watches = new Map<string, number>();

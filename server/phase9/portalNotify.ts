@@ -5,12 +5,12 @@
  *   POST /api/studio-os/portal-notify/flush   (owner or cron) — sends up to 20 pending emails
  *
  * Sends from the studio's connected Gmail (prefers studio@…), falling back to Resend
- * (RESEND_API_KEY) when no Gmail account can send. Each notification is emailed once.
+ * (RESEND_API_KEY) when no Gmail account can send or its sign-in has ended. Each notification is emailed once.
  */
 import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getEnv, getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { accounts, buildMime, canSend, gmailFor } from "../phase6/mail.js";
+import { sendStudioMail } from "../studioMail.js";
 import { baseUrlFromRequest } from "../phase3/gmail.js";
 import { canEmailPortalNotification } from "./portalEmailPolicy.js";
 
@@ -20,7 +20,12 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const GRACE_MS = 60_000;
 
 /** Re-check that a review is still pending or a file is still shared. */
-async function stillValid(sb: SupabaseClient, n: any): Promise<boolean> {
+export async function stillValid(sb: SupabaseClient, n: any): Promise<boolean> {
+  if (n.kind === "review_ready" && n.ref_id) {
+    // A single image or video sent for review: it counts by itself, whatever its stage says.
+    const { data } = await sb.from("studio_assets").select("status, portal_visible").eq("id", n.ref_id).maybeSingle();
+    if (data) return data.status === "in_review" && Boolean(data.portal_visible);
+  }
   if (n.kind === "review_ready" && n.gate_id) {
     const { data } = await sb.from("studio_gates").select("status, portal_visible").eq("id", n.gate_id).maybeSingle();
     return Boolean(data && data.status === "waiting_on_client" && data.portal_visible);
@@ -43,10 +48,6 @@ export async function flushPortalEmails(sb: SupabaseClient, baseUrl: string, opt
     .limit(60);
   if (!pending?.length) return { sent: 0, failed: 0, skipped: 0 };
 
-  const senders = (await accounts(sb)).filter(canSend);
-  const sender = senders.find((a) => /^studio@/i.test(a.email)) || senders[0];
-  const resendKey = getEnv("RESEND_API_KEY");
-  const resendFrom = getEnv("RESEND_FROM") || "The Chanting Studio <onboarding@resend.dev>";
   let sent = 0;
   let failed = 0;
   let skipped = 0;
@@ -98,7 +99,7 @@ export async function flushPortalEmails(sb: SupabaseClient, baseUrl: string, opt
       sb.from("studio_projects").select("id, title").in("id", [...new Set(list.map((n) => n.project_id).filter(Boolean))]),
     ]);
     const to = (contacts || []).map((c: any) => String(c.email || "").trim()).filter((e: string) => /@/.test(e));
-    if (!to.length || (!sender && !resendKey)) {
+    if (!to.length) {
       await mark(ids, "skipped");
       skipped += ids.length;
       continue;
@@ -125,17 +126,7 @@ ${n.kind === "message" && n.body ? `<p style="margin:8px 0 0;padding:10px 12px;b
 <p style="color:#8A8F9C;font-size:12px">You're receiving this because you have access to The Chanting Studio client portal.</p>
 </div>`;
     try {
-      if (sender) {
-        const gmail = await gmailFor(sb, sender);
-        await gmail.sendRaw(buildMime({ from: `The Chanting Studio <${sender.email}>`, to, cc: [], subject, text, html }));
-      } else {
-        const r = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ from: resendFrom, to, subject, text, html }),
-        });
-        if (!r.ok) throw new Error(`Resend HTTP ${r.status}`);
-      }
+      await sendStudioMail(sb, { to, subject, text, html, prefer: /^studio@/i });
       await mark(ids, "sent");
       sent += ids.length;
     } catch (err: any) {
