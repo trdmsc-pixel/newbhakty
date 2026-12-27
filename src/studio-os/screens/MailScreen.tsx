@@ -109,6 +109,15 @@ const ease = [0.22, 1, 0.36, 1] as const;
 const REFRESH_MS = 10 * 60 * 1000;
 /** An open email counts as read after this long. */
 const READ_AFTER = 3000;
+/** Tells the menu badge at once; the exact number from Gmail follows. */
+const tellBadge = (change: number) => window.dispatchEvent(new CustomEvent("sos:mail-changed", { detail: change }));
+/** Unread is a sealed envelope. While the email is open a ring fills around it, then the envelope opens. */
+const Seal: React.FC<{ state: "sealed" | "reading" | "open" }> = ({ state }) => (
+  <svg className="ml-seal" data-state={state} viewBox="0 0 32 32" aria-hidden>
+    {state === "reading" && <circle cx="16" cy="16" r="14.5" pathLength={1} />}
+    <rect x="8" y="11" width="16" height="11" rx="2" /><path d="m8.6 12 7.4 5.6 7.4-5.6" />
+  </svg>
+);
 /** Read here moments ago: a list that was asked for earlier may still call these unread. */
 const justRead = new Map<string, number>();
 const stillRead = (t: ThreadRow) => (justRead.get(dkeyOf(t)) || 0) > Date.now() - 60_000;
@@ -239,7 +248,8 @@ export const MailScreen: React.FC = () => {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [labelsFor, setLabelsFor] = useState<"open" | "picked" | null>(null);
   const [snoozeFor, setSnoozeFor] = useState<"open" | "picked" | null>(null);
-  const keepUnread = useRef("");
+  const keepUnread = useRef(""), openedAt = useRef(0);
+  const [nowRead, setNowRead] = useState<{ key: string; saved: boolean } | null>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   const reader = useRef<HTMLElement>(null);
   const showing = useRef("");
@@ -311,7 +321,7 @@ export const MailScreen: React.FC = () => {
   };
   const openThread = async (t: ThreadRow) => {
     if (filter === "scheduled" || (filter === "drafts" && t.message_count === 1)) return void openDraft(t);
-    setSelected(t); setLabelsFor(null); setSnoozeFor(null); keepUnread.current = "";
+    setSelected(t); setLabelsFor(null); setSnoozeFor(null); keepUnread.current = ""; openedAt.current = Date.now(); setNowRead(null);
     requestAnimationFrame(() => reader.current?.scrollTo?.({ top: 0 }));
     const kept = detailCache.get(dkeyOf(t));
     setDetail(kept || null); setDetailLoading(!kept);
@@ -329,18 +339,19 @@ export const MailScreen: React.FC = () => {
     for (const [k, e] of listCache) if (e.threads.some((t) => keys.has(rowKey(t)))) listCache.set(k, { ...e, threads: e.threads.map(f) });
   };
 
-  // An unread email becomes read, here and in Gmail, once it has been open for a few seconds.
+  // An unread email becomes read, here and in Gmail, three seconds after it was opened (and never before its text is there).
   const readKey = selected?.unread && detail && rowKey(detail) === rowKey(selected) ? dkeyOf(selected) : "";
   useEffect(() => {
     const t = selected, acct = accounts.find((a) => a.email === t?.account);
     if (!readKey || !t || !acct || keepUnread.current === rowKey(t)) return;
     const timer = window.setTimeout(() => {
       if (!acct.can_modify) return pushToast(`Reconnect ${acct.email} in Settings so mail you read here is also read in Gmail`, "warn");
-      justRead.set(dkeyOf(t), Date.now()); patchRows([t], { unread: false });
-      studioApi("/api/studio-os/mail/modify", { body: { account: t.account, thread_id: t.thread_id, action: "read" } }).then(loadFolders, (e: any) => {
+      justRead.set(dkeyOf(t), Date.now()); patchRows([t], { unread: false }); setNowRead({ key: rowKey(t), saved: false });
+      studioApi("/api/studio-os/mail/modify", { body: { account: t.account, thread_id: t.thread_id, action: "read" } }).then(() => { setNowRead((n) => (n?.key === rowKey(t) ? { ...n, saved: true } : n)); tellBadge(t.important ? -1 : 0); loadFolders(); }, (e: any) => {
+        setNowRead(null);
         justRead.delete(dkeyOf(t)); keepUnread.current = rowKey(t); patchRows([t], { unread: true }); pushToast(e?.message || "Gmail did not mark this as read", "warn");
       });
-    }, READ_AFTER);
+    }, Math.max(300, READ_AFTER - (Date.now() - openedAt.current)));
     return () => window.clearTimeout(timer);
   }, [readKey, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -356,7 +367,7 @@ export const MailScreen: React.FC = () => {
       setThreads(rest);
       if (selected && keys.has(rowKey(selected))) { const after = window.matchMedia("(min-width: 1024px)").matches && rows.length === 1 ? rest[Math.min(at, rest.length - 1)] : undefined; if (after && filter !== "drafts") void openThread(after); else { setSelected(null); setDetail(null); } }
     } else patchRows(rows, change);
-    setPicked(new Set());
+    setPicked(new Set()); setNowRead(null);
     if (action === "unread" || action === "read") for (const t of rows) { if (action === "read") justRead.set(dkeyOf(t), Date.now()); else { justRead.delete(dkeyOf(t)); keepUnread.current = rowKey(t); } }
     for (const t of rows) detailCache.delete(dkeyOf(t));
     if (!leaves && selected && keys.has(rowKey(selected))) setDetail((d) => (d ? { ...d, ...change(selected) } as ThreadDetail : d));
@@ -366,6 +377,7 @@ export const MailScreen: React.FC = () => {
       if (r.failed) { pushToast(`${r.failed} could not be changed`, "warn"); void load(true); }
       else if (said) pushToast(said[0] + n, "info", { label: "Undo", onClick: () => { setThreads(before); studioApi("/api/studio-os/mail/modify", { body: { threads: rows.map((t) => ({ account: t.account, thread_id: t.thread_id })), action: said[1] } }).then(() => load(true)).catch((e) => pushToast(e?.message || "Could not undo", "warn")); } });
       for (const k of listCache.keys()) if (k !== listKey(filter, account, q)) listCache.delete(k);
+      tellBadge(action === "read" || action === "unread" ? rows.filter((t) => t.important && t.unread === (action === "read")).length * (action === "read" ? -1 : 1) : 0);
       loadFolders();
     } catch (err: any) { setThreads(before); pushToast(err?.message || "Gmail update failed", "warn"); }
   };
@@ -430,12 +442,18 @@ export const MailScreen: React.FC = () => {
 
   const labels = folders?.labels || [];
   const go = (id: Filter) => { setFilter(id); close(); };
-  const count = (id: Filter) => (id === "all" ? folders?.unread.all : id === "spam" ? folders?.unread.spam : ["drafts", "snoozed", "scheduled"].includes(id) ? folders?.unread[id] : 0) || 0;
+  const count = (id: Filter) => (id === "all" || id === "unread" ? folders?.unread.all : id === "spam" ? folders?.unread.spam : ["drafts", "snoozed", "scheduled"].includes(id) ? folders?.unread[id] : 0) || 0;
   const inTrash = filter === "trash" || Boolean(detail?.in_trash), inSpam = filter === "spam" || Boolean(detail?.in_spam);
   const newLabel = async () => {
     const acct = account || accounts[0]?.email, name = (await askPrompt("Name the label"))?.trim();
     if (!name || !acct) return;
     try { await studioApi("/api/studio-os/mail/label", { body: { account: acct, name } }); pushToast("Label created", "success"); loadFolders(); } catch (e: any) { pushToast(e?.message || "Could not create the label", "warn"); }
+  };
+  /** Where an email stands: sealed, being read (the ring), just opened, or simply read. */
+  const sealOf = (t: ThreadRow) => {
+    const on = selected && rowKey(selected) === rowKey(t);
+    if (t.unread) return on && keepUnread.current !== rowKey(t) && accounts.find((a) => a.email === t.account)?.can_modify ? "reading" as const : "sealed" as const;
+    return nowRead?.key === rowKey(t) ? "open" as const : null;
   };
   const moves = (rows: ThreadRow[], words = false) => {
     const star = rows.length > 0 && rows.every((t) => t.starred), unread = rows.some((t) => t.unread), imp = rows.length > 0 && rows.every((t) => t.important);
@@ -499,6 +517,7 @@ export const MailScreen: React.FC = () => {
             <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "picked" ? null : "picked")} />{labelsFor === "picked" && labelMenu(pickedRows)}</span>
           </>) : (<>
             <b>{submittedQuery ? `Results for “${submittedQuery}”` : folderName(filter)}</b>
+            {filter !== "unread" && !submittedQuery && threads.some((t) => t.unread) && <button type="button" className="ml-unread-count" onClick={() => go("unread")}>{threads.filter((t) => t.unread).length} unread</button>}
             <span className="ml-space" />
             <Tool icon={Paperclip} label="Only with files" on={withFiles} onClick={() => setWithFiles(!withFiles)} />
             {threads.length > 0 && <Tool icon={CheckCheck} label="Select all shown" onClick={() => setPicked(new Set(threads.map(rowKey)))} />}
@@ -512,13 +531,13 @@ export const MailScreen: React.FC = () => {
             <li className="ml-empty"><Mail aria-hidden /><b>{accounts.length ? (q ? "Nothing matches" : filter === "snoozed" ? "Nothing snoozed" : filter === "scheduled" ? "Nothing scheduled" : `Nothing in ${folderName(filter)}`) : "No Gmail account connected"}</b><span>{accounts.length ? (q ? "Try fewer words, or a name or address" : filter === "snoozed" ? "Snooze an email and it comes back to the inbox at the time you choose" : filter === "scheduled" ? "Write an email and choose Send later" : "New mail appears here by itself") : "Connect one in Settings"}</span></li>
           )}
           {threads.map((t) => {
-            const on = selected && rowKey(selected) === rowKey(t), who = t.to_name && ["sent", "drafts", "scheduled"].includes(filter) ? `To ${t.to_name}` : t.from_name;
+            const on = selected && rowKey(selected) === rowKey(t), seal = sealOf(t), who = t.to_name && ["sent", "drafts", "scheduled"].includes(filter) ? `To ${t.to_name}` : t.from_name;
             return (
               <li key={rowKey(t)} className="ml-row" data-on={on || undefined} data-unread={t.unread || undefined} data-picked={picked.has(rowKey(t)) || undefined}>
-                <button type="button" className="ml-tick" data-on={picked.has(rowKey(t)) || undefined} role="checkbox" aria-checked={picked.has(rowKey(t))} aria-label={`Select ${t.subject}`} onClick={() => toggle(t)}><span aria-hidden>{(who.replace(/^To /, "")[0] || "?").toUpperCase()}</span></button>
+                <button type="button" className="ml-tick" data-on={picked.has(rowKey(t)) || undefined} role="checkbox" aria-checked={picked.has(rowKey(t))} aria-label={`Select ${t.subject}`} onClick={() => toggle(t)}><span aria-hidden data-seal={seal || undefined}>{seal && !picked.has(rowKey(t)) ? <Seal state={seal} /> : (who.replace(/^To /, "")[0] || "?").toUpperCase()}</span></button>
                 <button type="button" className="ml-open" aria-current={on ? "true" : undefined} onClick={() => void openThread(t)}>
                   <span className="ml-who">{who}{t.message_count > 1 && <i>{t.message_count}</i>}</span>
-                  <time dateTime={t.date || undefined}>{shortDate(t.date)}</time>
+                  <time dateTime={t.date || undefined}>{t.unread && <em>Unread</em>}{shortDate(t.date)}</time>
                   <span className="ml-subject">{t.important && <Bookmark aria-label="Important" />}{t.subject}</span>
                   <span className="ml-snippet">{t.snippet}</span>
                   {(t.later || t.came_back || t.project || t.tasks.length > 0 || t.needs_reply || Boolean(t.labels?.length)) && (
@@ -558,6 +577,7 @@ export const MailScreen: React.FC = () => {
           <div className="ml-subject-line">
             <h2 className="sos-display">{selected.subject}</h2>
             <p>{[selected.account, selected.project?.code, ...(selected.labels || [])].filter(Boolean).join(", ")}</p>
+            {sealOf(selected) && <p className="ml-state" role="status"><Seal state={sealOf(selected)!} />{selected.unread ? (sealOf(selected) === "reading" ? "Unread, marked as read after 3 seconds" : "Unread") : nowRead?.saved ? "Read, also in Gmail" : "Read, telling Gmail"}</p>}
           </div>
           {detailLoading && !detail && <div className="ml-empty"><Loader2 className="animate-spin" aria-label="Loading conversation" /></div>}
           {detail?.messages.filter((m) => !m.draft).map((m, i, all) => <MessageCard key={m.id} m={m} account={detail.account} defaultOpen={i >= all.length - 2} />)}

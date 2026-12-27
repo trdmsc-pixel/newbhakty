@@ -58,6 +58,15 @@
 .ml-row[data-unread] .ml-snippet { color: var(--sos-text-1); }
 .ml-row[data-unread] time { color: var(--ml-new); font-weight: 600; }
 .ml-row[data-unread] .ml-tick:not([data-on]) > span { color: var(--sos-on-primary); background: var(--sos-primary-fill); font-weight: 600; }
+.ml-open time em { font-style: normal; font-weight: 500; margin-right: 8px; padding: 2px 8px; border-radius: 6px; color: var(--sos-text-1); background: color-mix(in srgb, var(--ml-new) 20%, transparent); }
+.studio-os-root .ml-seal { width: 28px; height: 28px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ml-seal circle { stroke: var(--ml-new); stroke-width: 2.5; stroke-dasharray: 1; transform: rotate(-90deg) scale(1.14); transform-origin: 16px 16px; animation: ml-ring 3s linear both; } @keyframes ml-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.ml-seal path { transform-origin: 16px 11.6px; transition: transform .36s cubic-bezier(.22, 1, .36, 1); } .ml-seal[data-state="open"] path { transform: scaleY(-1); animation: ml-flap .42s cubic-bezier(.22, 1, .36, 1); } @keyframes ml-flap { from { transform: none; } }
+.studio-os-root .ml-row .ml-tick:not([data-on]) > span[data-seal="reading"] { color: var(--ml-new); background: none; }
+.ml-row .ml-tick > span[data-seal="open"] { color: var(--sos-ok-text); background: var(--sos-ok-bg, var(--sos-surface-2)); }
+.ml-unread-count { position: relative; margin-left: 8px; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--sos-text-1); background: color-mix(in srgb, var(--ml-new) 20%, transparent); white-space: nowrap; } .ml-unread-count::after { content: ""; position: absolute; inset: -10px -4px; }
+.ml-subject-line .ml-state { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--sos-text-2); } .ml-state .ml-seal { flex: none; color: var(--ml-new); } .ml-state .ml-seal[data-state="open"] { color: var(--sos-ok-text); }
+@media (prefers-reduced-motion: reduce) { .ml-seal :is(circle, path) { animation: none !important; transition: none !important; } }
 .ml-tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .ml-tags i { font-style: normal; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 6px; background: var(--sos-surface-2); color: var(--sos-text-2); }
 .ml-tags i[data-tone="when"] { color: var(--sos-text-1); }
@@ -131,7 +140,7 @@
 [data-sos-theme="cutting"] .ml-row[data-on] { background: var(--sos-surface-2); }
 [data-sos-theme="cutting"] .ml-tick:not([data-on]) > span { background: none; font-size: 0; }
 [data-sos-theme="cutting"] .ml-row[data-unread] .ml-tick:not([data-on]) > span { background: none; }
-[data-sos-theme="cutting"] .ml-row[data-unread] .ml-tick:not([data-on]) > span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--cut-pencil); }
+[data-sos-theme="cutting"] .ml-row .ml-tick:not([data-on]) > span[data-seal] { background: none; color: var(--cut-pencil); } [data-sos-theme="cutting"] .ml-row .ml-tick:not([data-on]) > span[data-seal="open"] { color: var(--sos-ok-text); }
 [data-sos-theme="cutting"] .ml-tags i { padding: 0; background: none; margin-right: 8px; }
 [data-sos-theme="cutting"] .ml-tags i[data-tone="ask"] { background: none; color: var(--cut-pencil); }
 [data-sos-theme="cutting"] .ml-row[data-unread] :is(time, .ml-tags i[data-tone="ask"]) { color: color-mix(in srgb, var(--cut-pencil) 78%, var(--sos-text-1)); }
@@ -146,7 +155,7 @@
   [data-sos-theme="cutroom"] .ml { grid-template: "top top" auto "rail list" minmax(0, 1fr) / 188px minmax(0, 1fr); }
   [data-sos-theme="cutroom"] .ml:not([data-open]) .ml-read { display: none; }
   [data-sos-theme="cutroom"] .ml[data-open] { grid-template: "top top" auto "rail read" minmax(0, 1.7fr) "rail list" minmax(180px, 1fr) / 188px minmax(0, 1fr); }
-  [data-sos-theme="cutroom"] .ml-open { grid-template-columns: 180px minmax(0, 1fr) auto 72px; align-items: center; padding-block: 6px; }
+  [data-sos-theme="cutroom"] .ml-open { grid-template-columns: 180px minmax(0, 1fr) auto minmax(72px, auto); align-items: center; padding-block: 6px; }
   [data-sos-theme="cutroom"] .ml-tick { padding-top: 2px; }
   [data-sos-theme="cutroom"] .ml-tick > span { border-radius: 6px; }
   [data-sos-theme="cutroom"] .ml-open > :is(.ml-who, .ml-subject, time, .ml-tags) { grid-row: 1; }

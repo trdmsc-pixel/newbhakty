@@ -218,9 +218,17 @@ const StudioOSShell: React.FC<{
         .catch(() => {});
     tick();
     const t = setInterval(() => { if (document.visibilityState === "visible") tick(); }, 180_000);
+    // Read or unread in Mail: the badge moves now, and Gmail's own number follows once its search has caught up.
+    let soon = 0;
+    const changed = (e: Event) => {
+      const by = Number((e as CustomEvent).detail) || 0;
+      if (by) setMailSnapshot((s) => { if (!s) return s; const count = Math.max(0, s.count + by); writeDisplayCache("mail-badge", s.uid, count); return { ...s, count }; });
+      window.clearTimeout(soon); soon = window.setTimeout(tick, 6000);
+    };
+    window.addEventListener("sos:mail-changed", changed);
     return () => {
       alive = false;
-      clearInterval(t);
+      clearInterval(t); window.clearTimeout(soon); window.removeEventListener("sos:mail-changed", changed);
       if (flushTimer) window.clearTimeout(flushTimer);
       if (notifyCh) supabase?.removeChannel(notifyCh);
     };
