@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Loader2, Send, X } from "lucide-react";
+import { HardDrive, Loader2, Paperclip, Send, Trash2, X } from "lucide-react";
+import { fileSize, postMail, sendSoon, splitEmails, type ComposeStart } from "./mailCompose";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -36,27 +37,33 @@ export async function loadMailAccounts(force = false): Promise<MailAccountInfo[]
   return res.accounts;
 }
 
-const splitEmails = (s: string) =>
-  s
-    .split(/[,;\s]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-
+const DrivePicker = React.lazy(() => import("./GoogleDrive").then((m) => ({ default: m.DrivePickerModal })));
 const inputCls = "w-full h-11 px-3.5 rounded-[14px] border text-[14px]";
 const inputStyle = { background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 export const ComposeModal: React.FC<{
   onClose: () => void;
-  initial?: { to?: string; subject?: string; body?: string; account?: string; projectId?: string };
-}> = ({ onClose, initial }) => {
+  initial?: ComposeStart;
+  /** Puts this email back on screen after Undo; without it the email is sent at once. */
+  onReopen?: (start: ComposeStart) => void;
+  onDone?: () => void;
+  /** Addresses to suggest. */
+  people?: { name: string; email: string }[];
+}> = ({ onClose, initial, onReopen, onDone, people = [] }) => {
   const { pushToast } = useStudioOS();
   const [accounts, setAccounts] = useState<MailAccountInfo[]>([]);
   const [from, setFrom] = useState(initial?.account || "");
   const [to, setTo] = useState(initial?.to || "");
-  const [cc, setCc] = useState("");
+  const [cc, setCc] = useState(initial?.cc || "");
+  const [bcc, setBcc] = useState(initial?.bcc || "");
+  const [showBcc, setShowBcc] = useState(Boolean(initial?.bcc));
+  const [files, setFiles] = useState<File[]>(initial?.files || []);
+  const [carry, setCarry] = useState(initial?.carry || []);
+  const [drive, setDrive] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const [subject, setSubject] = useState(initial?.subject || "");
   const [body, setBody] = useState(initial?.body || "");
-  const [signature, setSignature] = useState("account");
+  const [signature, setSignature] = useState(initial?.signature || "account");
   const [busy, setBusy] = useState<"send" | "draft" | null>(null);
 
   useEffect(() => {
@@ -65,7 +72,7 @@ export const ComposeModal: React.FC<{
         setAccounts(list);
         const pick = initial?.account || list.find((a) => a.email.startsWith("studio@"))?.email || list[0]?.email || "";
         setFrom(pick);
-        setSignature(list.find((a) => a.email === pick)?.has_signature ? pick : "default");
+        if (!initial?.signature) setSignature(list.find((a) => a.email === pick)?.has_signature ? pick : "default");
       })
       .catch((err) => pushToast(err?.message || "Connect a Gmail account in Settings first", "warn"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -73,20 +80,28 @@ export const ComposeModal: React.FC<{
 
   const submit = async (mode: "send" | "draft") => {
     const toList = splitEmails(to);
-    if (!from || !toList.length) return pushToast("Choose a From account and at least one recipient", "warn");
+    if (!from || (mode === "send" && !toList.length)) return pushToast("Choose a From account and at least one recipient", "warn");
     if (mode === "send" && !body.trim()) return pushToast("Write a message first", "warn");
+    const message = { account: from, to: toList, cc: splitEmails(cc), bcc: splitEmails(bcc), subject, body, signature, mode, project_id: initial?.projectId, draft_id: initial?.draftId, thread_id: initial?.threadId, in_reply_to: initial?.inReplyTo || undefined, references: initial?.references || undefined };
+    if (mode === "send" && onReopen) {
+      const now: ComposeStart = { ...initial, to, cc, bcc, subject, body, account: from, signature, files, carry };
+      sendSoon(() => postMail(message, files, carry), pushToast, { undo: () => onReopen(now), sent: onDone });
+      return onClose();
+    }
     setBusy(mode);
     try {
-      await studioApi("/api/studio-os/mail/send", {
-        body: { account: from, to: toList, cc: splitEmails(cc), subject, body, signature, mode, project_id: initial?.projectId },
-      });
-      pushToast(mode === "send" ? "Sent" : "Saved to Gmail Drafts", "success");
-      onClose();
+      await postMail(message, files, carry);
+      pushToast(mode === "send" ? "Email sent" : "Saved to Gmail drafts", "success");
+      onDone?.(); onClose();
     } catch (err: any) {
       pushToast(err?.message || "Couldn't send", "warn");
     } finally {
       setBusy(null);
     }
+  };
+  const discard = async () => {
+    try { await studioApi("/api/studio-os/mail/draft-delete", { body: { account: from, draft_id: initial!.draftId } }); pushToast("Draft discarded", "info"); onDone?.(); onClose(); }
+    catch (err: any) { pushToast(err?.message || "Could not discard the draft", "warn"); }
   };
 
   const fromAcct = accounts.find((a) => a.email === from);
@@ -114,7 +129,7 @@ export const ComposeModal: React.FC<{
       >
         <div className="flex items-center justify-between">
           <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
-            New email
+            {initial?.title || "New email"}
           </h3>
           <button type="button" onClick={onClose} className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close">
             <X className="w-4 h-4" />
@@ -137,8 +152,11 @@ export const ComposeModal: React.FC<{
               ))}
             </ThemedSelect>
           </label>
-          <input aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} placeholder="To — name@company.com" className={`${inputCls} sm:col-span-2`} style={inputStyle} />
-          <input aria-label="Cc" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Cc (optional)" className={`${inputCls} sm:col-span-2`} style={inputStyle} />
+          <input aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} placeholder="To" list="sos-mail-people" className={`${inputCls} sm:col-span-2`} style={inputStyle} />
+          <input aria-label="Cc" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Cc" list="sos-mail-people" className={inputCls} style={inputStyle} />
+          {showBcc ? <input aria-label="Bcc" value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="Bcc" list="sos-mail-people" className={inputCls} style={inputStyle} />
+            : <button type="button" onClick={() => setShowBcc(true)} className="h-11 px-3 text-left text-[13px] font-medium" style={{ color: "var(--sos-text-2)" }}>Add Bcc</button>}
+          <datalist id="sos-mail-people">{people.map((p) => <option key={p.email} value={p.email}>{p.name}</option>)}</datalist>
           <input aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={`${inputCls} sm:col-span-2`} style={inputStyle} />
           <textarea
             aria-label="Message"
@@ -150,16 +168,29 @@ export const ComposeModal: React.FC<{
             style={inputStyle}
           />
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = Array.from(e.target.files || []); e.target.value = ""; setFiles((f) => [...f, ...list]); }} />
+          <button type="button" onClick={() => picker.current?.click()} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}><Paperclip className="w-4 h-4" /> Attach files</button>
+          <button type="button" onClick={() => setDrive(true)} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}><HardDrive className="w-4 h-4" /> Link from Drive</button>
+          {[...carry.map((c) => ({ key: c.attachment_id, name: c.filename, size: c.size, drop: () => setCarry((l) => l.filter((x) => x !== c)) })), ...files.map((f, i) => ({ key: f.name + i, name: f.name, size: f.size, drop: () => setFiles((l) => l.filter((x) => x !== f)) }))].map((f) => (
+            <span key={f.key} className="inline-flex items-center gap-2 h-11 pl-3 pr-1 rounded-[12px] text-[13px] max-w-full" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
+              <span className="truncate max-w-[200px]">{f.name}</span><span style={{ color: "var(--sos-text-3)" }}>{fileSize(f.size)}</span>
+              <button type="button" onClick={f.drop} className="w-9 h-9 grid place-items-center" aria-label={`Remove ${f.name}`}><X className="w-4 h-4" /></button>
+            </span>
+          ))}
+        </div>
+        {drive && <React.Suspense fallback={null}><DrivePicker onClose={() => setDrive(false)} onPick={(p) => { setDrive(false); if (p.file.webViewLink) setBody((b) => `${b}${b && !b.endsWith("\n") ? "\n" : ""}${p.file.name}: ${p.file.webViewLink}\n`); }} /></React.Suspense>}
         {fromAcct && !fromAcct.can_send && (
-          <p className="text-[12px] px-3 py-2 rounded-[12px]" style={{ background: "#FFF1E6", color: "#9A3412" }}>
+          <p className="text-[12px] px-3 py-2 rounded-[12px]" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }}>
             Reconnect {fromAcct.email} in Settings to allow sending — you can still save a draft.
           </p>
         )}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
+          {initial?.draftId && <button type="button" disabled={Boolean(busy)} onClick={() => void discard()} className="mr-auto h-11 px-3 text-[13px] font-medium inline-flex items-center gap-2" style={{ color: "var(--sos-danger-text)" }}><Trash2 className="w-4 h-4" /> Discard draft</button>}
           <button type="button" disabled={Boolean(busy)} onClick={() => submit("draft")} className="sos-pill-btn h-11 px-5 text-[14px] font-medium border disabled:opacity-50 inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
             {busy === "draft" && <Loader2 className="w-4 h-4 animate-spin" />} Save Draft
           </button>
-          <button type="button" disabled={Boolean(busy) || (fromAcct && !fromAcct.can_send)} onClick={() => submit("send")} className="sos-pill-btn h-11 px-6 text-[14px] font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
+          <button type="button" disabled={Boolean(busy) || (fromAcct && !fromAcct.can_send)} onClick={() => submit("send")} className="sos-pill-btn h-11 px-6 text-[14px] font-semibold text-[var(--sos-on-primary)] disabled:opacity-50 inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
             {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send
           </button>
         </div>

@@ -1,0 +1,150 @@
+/* Call Board — the backstage board where the day's sheets are pinned. No side menu: the sections are index tabs along the top, the open one
+   belongs to the sheet below it, and inside the sheet things stand side by side instead of running down the page.
+   Craft rules follow "unslop" by Damir Sokolovsky (@heydamir), CC BY 4.0. Neutral greys, one accent: stage curtain mulberry.
+   The quiet basics (type, buttons, surfaces) are shared with Light Table in cutting.css. */
+.studio-os-root[data-sos-theme="callboard"] {
+  --cb-desk: #E4E4E3; --cut-pencil: #96275A; --cut-ease: cubic-bezier(0.22, 1, 0.36, 1); --cut-line: rgba(24, 24, 26, 0.1);
+  --cut-font: "Hanken Grotesk", "Noto Sans Devanagari", system-ui, sans-serif; --cb-title: "Bricolage Grotesque", "Hanken Grotesk", "Noto Sans Devanagari", system-ui, sans-serif;
+  --sos-bg: #FCFCFB; --sos-canvas: #FCFCFB; --sos-canvas-gradient: #FCFCFB;
+  --sos-surface: #FCFCFB; --sos-surface-solid: #FCFCFB; --sos-surface-2: #F0F0EF; --sos-border: #DDDDDB;
+  --sos-text-1: #1C1C1E; --sos-text-2: #4D4D50; --sos-text-3: #68686C; --sos-text-hc: #1C1C1E;
+  --sos-ink: #96275A; --sos-ink-text: #FFFFFF;
+  --sos-primary: #96275A; --sos-primary-fill: #96275A; --sos-on-primary: #FFFFFF; --sos-brand: #96275A;
+  --sos-violet-soft: #F3E8ED; --sos-grad: linear-gradient(#96275A, #96275A); --sos-grad-x: linear-gradient(#96275A, #96275A); --sos-soft-grad: linear-gradient(#F3E8ED, #F3E8ED);
+  --sos-accent-1: #96275A; --sos-accent-2: #A06A12; --sos-accent-3: #7C7C80;
+  --sos-ok-bg: #E4F1E9; --sos-ok-text: #1F6B43; --sos-warn-bg: #F6ECD9; --sos-warn-text: #7D5210;
+  --sos-danger-bg: #F9E5E3; --sos-danger-text: #A3271B; --sos-info-bg: #EBEBEA; --sos-info-text: #4D4D50;
+  --sos-aura-opacity: 0; --sos-glow: transparent; --sos-card-spot: transparent; --sos-card-edge: transparent; --sos-select: rgba(150, 39, 90, 0.18);
+  --rail-bg: #E4E4E3; --rail-surface: #EDEDEC; --rail-surface-2: #D8D8D6; --rail-border: #D3D3D1;
+  --rail-text-1: #1C1C1E; --rail-text-2: #4D4D50; --rail-text-3: #5F5F63; --rail-primary: #96275A; --rail-ink: #FCFCFB; --rail-ink-text: #1C1C1E;
+  font-family: var(--cut-font); background: var(--cb-desk);
+}
+.studio-os-root.studio-os-dark[data-sos-theme="callboard"] {
+  --cb-desk: #0D0D0E; --cut-pencil: #F09CBF; --cut-line: rgba(240, 238, 236, 0.1);
+  --sos-bg: #1A1A1C; --sos-canvas: #1A1A1C; --sos-canvas-gradient: #1A1A1C;
+  --sos-surface: #1A1A1C; --sos-surface-solid: #1A1A1C; --sos-surface-2: #272729; --sos-border: #353538;
+  --sos-text-1: #EEEDEB; --sos-text-2: #B2B1B0; --sos-text-3: #96969A; --sos-text-hc: #EEEDEB;
+  --sos-ink: #B93D75; --sos-ink-text: #FFFFFF;
+  --sos-primary: #F09CBF; --sos-primary-fill: #B93D75; --sos-on-primary: #FFFFFF; --sos-brand: #F09CBF;
+  --sos-violet-soft: #35232C; --sos-grad: linear-gradient(#B93D75, #B93D75); --sos-grad-x: linear-gradient(#B93D75, #B93D75); --sos-soft-grad: linear-gradient(#35232C, #35232C);
+  --sos-accent-1: #F09CBF; --sos-accent-2: #D9A85B; --sos-accent-3: #96969A;
+  --sos-ok-bg: #1D2F26; --sos-ok-text: #7CC79C; --sos-warn-bg: #33291A; --sos-warn-text: #DDB06A;
+  --sos-danger-bg: #3A1F1C; --sos-danger-text: #F2988B; --sos-info-bg: #2B2B2D; --sos-info-text: #B2B1B0;
+  --sos-select: rgba(240, 156, 191, 0.28);
+  --rail-bg: #0D0D0E; --rail-surface: #1A1A1C; --rail-surface-2: #272729; --rail-border: #232325;
+  --rail-text-1: #EEEDEB; --rail-text-2: #B2B1B0; --rail-text-3: #96969A; --rail-primary: #F09CBF; --rail-ink: #1A1A1C; --rail-ink-text: #EEEDEB;
+}
+[data-sos-theme="callboard"] :is(h1, h2.sos-display, .cut-project h1) { font-family: var(--cb-title) !important; }
+[data-sos-theme="callboard"] h1.sos-display { font-size: 28px !important; line-height: 36px !important; letter-spacing: -0.01em !important; }
+[data-sos-theme="callboard"] :is(.sos-card:not(article, .sos-ws-filters), .sos-panel:not(.sos-panel-full)) { box-shadow: inset 0 0 0 1px var(--cut-line) !important; border-radius: 12px !important; }
+
+/* ---------- the board: top bar, index tabs, one sheet ---------- */
+[data-sos-theme="callboard"] .sos-panel-full { background: var(--cb-desk); }
+[data-sos-theme="callboard"] .sos-topbar { background: var(--cb-desk) !important; border: 0 !important; }
+@media (min-width: 1024px) {
+  [data-sos-theme="callboard"] .sos-topbar { height: 60px; min-height: 0; padding-inline: 24px; }
+  /* The logo belongs to the tab row but stands in the top bar; the bar lies over it, clear, so its menus open above the tabs. */
+  [data-sos-theme="callboard"]:has(aside.sos-shell-rail) .sos-topbar { z-index: 45; padding-left: 212px; background: none !important; pointer-events: none; } [data-sos-theme="callboard"]:has(aside.sos-shell-rail) .sos-topbar > * { pointer-events: auto; }
+  [data-sos-theme="callboard"] .sos-panel-full > aside.sos-shell-rail { inset: 0 0 auto 0 !important; width: 100% !important; height: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; transition: none; z-index: 40; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div { display: flex; align-items: flex-end; gap: 0; height: 44px; flex: none; margin: 60px 0 0 !important; padding: 0 24px !important; overflow: auto hidden; background: var(--cb-desk); scrollbar-width: none; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > * { margin: 0 !important; flex: none; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:first-child { position: fixed; top: 0; left: 0; width: 100%; height: 60px; justify-content: flex-start; padding-left: 24px; background: var(--cb-desk); } [data-sos-theme="callboard"] .sos-shell-rail > div > div:first-child > div { flex: 0 0 140px; } [data-sos-theme="callboard"] .sos-shell-rail > div > div:first-child p { margin: 0; font-size: 12px !important; line-height: 16px; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:first-child button { width: 32px; height: 32px; background: none !important; } [data-sos-theme="callboard"] .sos-shell-rail > div > div:first-child button svg { rotate: 90deg; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) { display: flex; gap: 20px; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) > div { display: flex; gap: 2px; padding: 0; margin: 0 !important; } [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) > div > p { display: none; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button { width: auto; height: 40px; min-height: 0; gap: 6px; padding: 0 12px; margin: 0 !important; border-radius: 10px 10px 0 0 !important; font-size: 14px; color: var(--rail-text-2) !important; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button svg { display: none; } [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button:not(:has(.sos-shell-link-label)) svg { display: block; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button > span[style*="hidden"] { display: none; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button > span.min-w-8 { min-width: 0; padding: 0; font-size: 12px; background: none !important; box-shadow: none !important; color: var(--cut-pencil) !important; }
+  [data-sos-theme="callboard"] .sos-shell-rail nav button > span[aria-hidden] { box-shadow: none !important; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button[aria-current="page"] { background: var(--sos-surface) !important; color: var(--sos-text-1) !important; font-weight: 600; } [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button[aria-current="page"] > span:first-child:not(.z-\[1\]) { display: none; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(3) { display: flex; align-items: center; gap: 2px; height: 40px; margin-left: auto !important; padding-left: 20px; } [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(3) p { display: none; }
+  [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(3) > button { width: auto; max-width: 150px; height: 32px; margin: 0 !important; padding: 0 8px; border-radius: 8px; }
+  [data-sos-theme="callboard"]:has(aside.sos-shell-rail) .sos-shell-content { margin-left: 0 !important; }
+  [data-sos-theme="callboard"]:has(aside.sos-shell-rail) .sos-shell-main { margin-top: 44px; }
+  [data-sos-theme="callboard"] .sos-shell-main { width: calc(100% - 48px) !important; margin-inline: 24px; padding: 24px !important; min-height: calc(100dvh - 104px); background: var(--sos-surface); }
+}
+@media (max-width: 1023px) { [data-sos-theme="callboard"] .sos-shell-main { background: var(--sos-surface); border-radius: 20px 20px 0 0; } }
+@media (hover: hover) { [data-sos-theme="callboard"] .sos-shell-rail > div > div:nth-child(2) button:not([aria-current="page"]):hover { background: var(--rail-surface-2) !important; } }
+
+/* ---------- Workspace: shots, frame, words and run, standing side by side ---------- */
+[data-sos-theme="callboard"] .cut-reel { display: none; }
+[data-sos-theme="callboard"] .cut-head { padding-bottom: 12px; border-bottom: 1px solid var(--cut-line); }
+@media (min-width: 1100px) {
+  .studio-os-root[data-sos-theme="callboard"] .cut-panes[data-cut-view="pages"] { grid-template-columns: 232px minmax(0, 1fr); gap: 0; }
+  .studio-os-root[data-sos-theme="callboard"] .cut-panes[data-cut-view="pages"] .cut-shots { padding-right: 16px; border-right: 1px solid var(--cut-line); }
+  .studio-os-root[data-sos-theme="callboard"] .cut-panes[data-cut-view="pages"] .sos-ws-center-pane { padding-left: 24px !important; }
+  [data-sos-theme="callboard"] .cut-row-frame { width: 48px; height: 48px; } [data-sos-theme="callboard"] .cut-row { height: 60px; }
+}
+@media (min-width: 1360px) {
+  .studio-os-root[data-sos-theme="callboard"] .sos-workspace-wide[data-cut] article.sos-ws-seq:has(> .cut-under) { display: grid; grid-template-columns: minmax(0, 1fr) 392px; gap: 0 24px; align-items: start; }
+  .studio-os-root[data-sos-theme="callboard"] .sos-workspace-wide[data-cut] article.sos-ws-seq:has(> .cut-under) > * { grid-column: 1; }
+  .studio-os-root[data-sos-theme="callboard"] .sos-workspace-wide[data-cut] article.sos-ws-seq > .cut-under { grid-column: 2; grid-row: 1 / span 40; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--cut-line); }
+}
+[data-sos-theme="callboard"] .cut-pencil { display: none; } [data-sos-theme="callboard"] :is(.cut-row, .cut-cell)[data-group="approved"] .cut-frame { box-shadow: 0 0 0 2px var(--sos-surface), 0 0 0 4px var(--sos-ok-text); }
+
+/* ---------- Mail: folders, list, letter, reply ---------- */
+[data-sos-theme="callboard"] :is(.ml, .dv) { --ml-line: var(--cut-line); --dv-line: var(--cut-line); --ml-new: var(--cut-pencil); --dv-pick: var(--cut-pencil); --ml-r: 0px; --dv-r: 0px; --ml-c: 10px; --dv-c: 10px; gap: 0; }
+.studio-os-root[data-sos-theme="callboard"] :is(.ml-list, .ml-read, .dv-table) { background: none; box-shadow: none; }
+@media (min-width: 1024px) { .studio-os-root[data-sos-theme="callboard"] .dv-side { background: none; box-shadow: none; } }
+[data-sos-theme="callboard"] :is(.ml-top, .dv-top) { padding-bottom: 16px; } [data-sos-theme="callboard"] :is(.ml-search, .dv-search) { background: var(--sos-surface-2); box-shadow: none; }
+@media (min-width: 1024px) {
+  [data-sos-theme="callboard"] :is(.ml, .dv) { height: calc(100dvh / var(--sos-zoom, 1) - 136px); }
+  [data-sos-theme="callboard"] .ml { grid-template-columns: 172px 336px minmax(0, 1fr); border-bottom: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .ml > :not(.ml-top) { border-top: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .ml-rail { padding: 12px 12px 12px 0; }
+  [data-sos-theme="callboard"] .ml-list { border-inline: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .ml-rows { padding: 0; } [data-sos-theme="callboard"] .ml-row { border-radius: 0; border-top: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .ml-read { position: relative; padding: 0 24px; }
+  [data-sos-theme="callboard"] .ml-read-bar { background: var(--sos-surface); box-shadow: none; margin-inline: -24px; padding-inline: 16px; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) { [data-sos-theme="callboard"] .ml { grid-template-columns: 60px 316px minmax(0, 1fr); } }
+@media (min-width: 1360px) {
+  [data-sos-theme="callboard"] .ml[data-open] .ml-read { display: grid; grid-template-columns: minmax(0, 1fr) 316px; align-content: start; gap: 0 24px; }
+  [data-sos-theme="callboard"] .ml[data-open] .ml-read > * { grid-column: 1; } [data-sos-theme="callboard"] .ml[data-open] .ml-read > .ml-read-bar { grid-column: 1 / -1; }
+  [data-sos-theme="callboard"] .ml[data-open] .ml-read > .ml-reply { grid-column: 2; grid-row: 2 / span 60; position: sticky; top: 68px; align-self: start; margin: 8px 0 24px; padding: 0 0 0 20px; border-radius: 0; background: none; border-left: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .ml-read > .ml-reply textarea { min-height: 280px; background: var(--sos-surface-2); } [data-sos-theme="callboard"] .ml-reply-how button { padding: 0 8px; } [data-sos-theme="callboard"] .ml-reply-how button[aria-pressed="true"] { background: var(--sos-surface-2); }
+}
+
+/* ---------- Drive: places, folders, files, the open one ---------- */
+@media (min-width: 1024px) {
+  [data-sos-theme="callboard"] .dv { grid-template-columns: 188px minmax(0, 1fr) auto; border-bottom: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .dv > :not(.dv-top) { border-top: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .dv-rail { padding: 12px 12px 0 0; } [data-sos-theme="callboard"] .dv-table { border-left: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .dv-side { width: 340px; padding: 16px 0 16px 16px; border-left: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .dv-scroll:has(.dv-folders):has(.dv-files) { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-content: start; gap: 0 16px; } [data-sos-theme="callboard"] .dv-scroll > :not(.dv-folders, .dv-files) { grid-column: 1 / -1; }
+  [data-sos-theme="callboard"] .dv-scroll > .dv-folders { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-right: 16px; border-right: 1px solid var(--cut-line); align-content: start; }
+}
+[data-sos-theme="callboard"] .dv-file[data-folder] { background: none; border-radius: 10px; } [data-sos-theme="callboard"] .dv-file[data-folder][aria-pressed="true"] { background: var(--sos-violet-soft); box-shadow: none; }
+[data-sos-theme="callboard"] .dv-pic { border-radius: 8px; }
+
+/* ---------- Projects: every turn is a shelf of sheets ---------- */
+[data-sos-theme="callboard"] .pd2 { gap: 0; }
+[data-sos-theme="callboard"] .pd2-card { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--cut-line); background: none; } [data-sos-theme="callboard"] .pd2-name b { font-family: var(--cb-title); font-weight: 600 !important; }
+@media (min-width: 900px) {
+  [data-sos-theme="callboard"] .pd2-group { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 0 24px; padding: 20px 0; border-top: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .pd2-group > h2 { font-family: var(--cb-title) !important; font-size: 18px; line-height: 24px; margin: 0; } [data-sos-theme="callboard"] .pd2-group > h2 span { display: block; margin: 0; font-family: var(--cut-font); font-size: 13px; }
+  [data-sos-theme="callboard"] .pd2-group > ul { display: flex; gap: 12px; overflow-x: auto; margin: -4px; padding: 4px; scrollbar-width: thin; scroll-snap-type: x proximity; }
+  [data-sos-theme="callboard"] .pd2-card { flex: 0 0 236px; scroll-snap-align: start; } [data-sos-theme="callboard"] .pd2-pic { height: 124px; }
+}
+
+/* ---------- Client feedback: sheets, and an opened project as columns ---------- */
+[data-sos-theme="callboard"] .sos-client-feedback { max-width: none; }
+[data-sos-theme="callboard"] .fp-card { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--cut-line); } [data-sos-theme="callboard"] .fp-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr)); gap: 12px; } [data-sos-theme="callboard"] .fp-badge { border-radius: 8px; }
+[data-sos-theme="callboard"] .fb-project { padding: 0; background: none; box-shadow: none; border-radius: 0; } [data-sos-theme="callboard"] .fb-section-icon { display: none; }
+[data-sos-theme="callboard"] :is(.fb-item, .fb-quiet) { border-radius: 12px; background: none; box-shadow: inset 0 0 0 1px var(--cut-line); }
+@media (min-width: 900px) {
+  [data-sos-theme="callboard"] .fb-project-body { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(380px, 1fr); gap: 0; overflow-x: auto; scrollbar-width: thin; border-top: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .fb-project-body > .fb-section { align-content: start; max-height: calc(100dvh - 330px); min-height: 320px; overflow-y: auto; margin: 0; padding: 12px 16px 24px; border-right: 1px solid var(--cut-line); scrollbar-width: thin; } [data-sos-theme="callboard"] .fb-project-body > .fb-section:first-child { padding-left: 0; } [data-sos-theme="callboard"] .fb-project-body > .fb-section:last-child { border: 0; }
+}
+
+/* ---------- Clients, Invoices, Money: one line of figures, lists beside the open sheet ---------- */
+.studio-os-root[data-sos-theme="callboard"] .sos-figures { gap: 0; border-block: 1px solid var(--cut-line); }
+.studio-os-root[data-sos-theme="callboard"] .sos-figures > .sos-card { padding: 16px 20px !important; border-radius: 0 !important; box-shadow: none !important; background: none !important; }
+@media (min-width: 1024px) { .studio-os-root[data-sos-theme="callboard"] .sos-figures > .sos-card + .sos-card { box-shadow: inset 1px 0 0 var(--cut-line) !important; } .studio-os-root[data-sos-theme="callboard"] .sos-figures > .sos-card:first-child { padding-left: 0 !important; } }
+[data-sos-theme="callboard"] .sos-figures .sos-tabular { font-family: var(--cb-title); font-size: 26px; line-height: 36px; }
+@media (min-width: 1024px) {
+  [data-sos-theme="callboard"] .prism-client-grid { gap: 0; border-top: 1px solid var(--cut-line); } .studio-os-root[data-sos-theme="callboard"] .prism-client-grid > .sos-card { box-shadow: none !important; border-radius: 0 !important; padding: 12px 12px 12px 0; }
+  [data-sos-theme="callboard"] .prism-client-grid > :last-child { min-height: calc(100dvh - 360px); padding: 16px 0 16px 24px; border-left: 1px solid var(--cut-line); }
+}
+
+/* ---------- Settings: the index is the first sheet ---------- */
+@media (min-width: 900px) { [data-sos-theme="callboard"] .set { grid-template-columns: 280px minmax(0, 1fr); gap: 0; border-top: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .set-index { top: 104px; padding: 16px 16px 0 0; } [data-sos-theme="callboard"] .set-open { max-width: none; min-height: calc(100dvh - 230px); padding: 16px 0 16px 24px; border-left: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .set-open > div > .sos-card { padding: 0 !important; box-shadow: none !important; max-width: 920px; } }

@@ -208,6 +208,39 @@ export class GmailClient {
     return this.post(`/threads/${id}/modify`, { addLabelIds, removeLabelIds });
   }
 
+  labels(): Promise<{ labels?: Array<{ id: string; name: string; type: string }> }> {
+    return this.get("/labels");
+  }
+
+  label(id: string): Promise<{ id: string; name: string; type: string; threadsUnread?: number; threadsTotal?: number }> {
+    return this.get(`/labels/${encodeURIComponent(id)}`);
+  }
+
+  createLabel(name: string) {
+    return this.post("/labels", { name, labelListVisibility: "labelShow", messageListVisibility: "show" });
+  }
+
+  trashThread(id: string) {
+    return this.post(`/threads/${id}/trash`, {});
+  }
+
+  untrashThread(id: string) {
+    return this.post(`/threads/${id}/untrash`, {});
+  }
+
+  /** The draft that belongs to a conversation, if there is one. */
+  async draftOf(threadId: string): Promise<any | null> {
+    let pageToken: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const r = await this.get("/drafts", { maxResults: "100", pageToken });
+      const hit = (r.drafts || []).filter((d: any) => d?.message?.threadId === threadId)[0];
+      if (hit) return this.get(`/drafts/${hit.id}`, { format: "full" });
+      pageToken = r.nextPageToken;
+      if (!pageToken) break;
+    }
+    return null;
+  }
+
   sendRaw(raw: string, threadId?: string) {
     return this.post(`/messages/send`, { raw, ...(threadId ? { threadId } : {}) });
   }

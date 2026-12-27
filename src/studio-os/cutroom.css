@@ -52,6 +52,8 @@
 .studio-os-root[data-sos-theme="cutroom"] :is(.sos-pill-btn,.sos-jelly)::after { display:none; }
 .studio-os-root[data-sos-theme="cutroom"] .sos-panel-full { background: var(--sos-canvas); border-radius: 0; }
 .studio-os-root[data-sos-theme="cutroom"] .sos-theme-menu { background: var(--sos-surface); }
+/* The rail is pale in light mode, so the wordmark is dark there. */
+.studio-os-root[data-sos-theme="cutroom"]:not(.studio-os-dark) .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) !important; }
 /* Picker can scroll on short displays with the added palette, only when present. */
 .sos-theme-menu:has([data-theme-id="cutroom"]) { max-height: calc(100dvh - 24px); overflow-y: auto; }
 

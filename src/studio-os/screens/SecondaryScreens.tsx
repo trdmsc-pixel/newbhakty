@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { AutomationSettings } from "../components/AutomationSettings";
 import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
 import { AppearanceSettings } from "../components/AppearanceSettings";
+import { SettingsIndex, SettingsSection } from "../components/SettingsIndex";
 import { getMcpConsentId } from "../mcpConsent";
 import { StorageSettings } from "../components/StorageSettings";
 import { DataExport, MoneySettings, TeamSettings } from "../components/OwnerSettings";
@@ -33,9 +34,9 @@ import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 
 export { ClientsScreen } from "./ClientsScreen";
 
-/** Settings → AI control: what ChatGPT, Claude and Gemini may do in Studio OS (collapsed by default). */
+/** Settings → AI control: what ChatGPT, Claude and Gemini may do in Studio OS (its own section, so it starts open). */
 const AiControlCard: React.FC = () => {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(true);
   return (
     <section className="sos-card p-5 md:p-6">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between gap-3 text-left">
@@ -237,19 +238,17 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
         <h1 className="sos-display text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
           Settings
         </h1>
-        <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-          Appearance, forecast calibration, AI connections, Gmail inputs, regional holidays, Web Push, and PWA installation.
-        </p>
       </div>
 
-      <AppearanceSettings />
+      <SettingsIndex owner={isOwner}>
+      <SettingsSection id="appearance"><AppearanceSettings /></SettingsSection>
 
       {isOwner && (
         <>
-      <StudioMcpSettings />
-      <AiControlCard />
+      <SettingsSection id="connectors"><StudioMcpSettings /></SettingsSection>
+      <SettingsSection id="ai"><AiControlCard /></SettingsSection>
       {/* Forecast & Calibration Form */}
-      <form onSubmit={handleSave} className="sos-card p-6 space-y-5">
+      <SettingsSection id="forecast"><form onSubmit={handleSave} className="sos-card p-6 space-y-5">
         <div
           className="p-4 rounded-[18px] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           style={{ background: "var(--sos-violet-soft)" }}
@@ -408,17 +407,17 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             Save Settings
           </button>
         </div>
-      </form>
+      </form></SettingsSection>
 
       {/* Phase 5 — Team & Money */}
-      <TeamSettings />
-      <MoneySettings />
+      <SettingsSection id="team"><TeamSettings /></SettingsSection>
+      <SettingsSection id="money"><MoneySettings /></SettingsSection>
 
       {/* Phase 3 — Automatic inputs */}
-      <AutomationSettings />
+      <SettingsSection id="inputs"><AutomationSettings /></SettingsSection>
 
       {/* Studio Holidays Manager (IN + US + AR + GLOBAL) */}
-      <section className="sos-card p-6 space-y-4">
+      <SettingsSection id="holidays"><section className="sos-card p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="sos-display text-[18px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
@@ -426,7 +425,7 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
               Regional Holidays ({holidays.length})
             </h3>
             <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
-              Included in `computeProjectForecast()` based on studio (IN) and each client&apos;s timezone (US / AR).
+              Delivery dates skip these days: the studio&apos;s (IN) and each client&apos;s own region (US, AR)
             </p>
           </div>
         </div>
@@ -489,16 +488,15 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             </div>
           ))}
         </div>
-      </section>
+      </section></SettingsSection>
 
-          <StorageSettings />
-          <DataExport />
+          <SettingsSection id="storage"><StorageSettings /></SettingsSection>
+          <SettingsSection id="export"><DataExport /></SettingsSection>
         </>
       )}
 
-      <div className="grid grid-cols-1 gap-6 @min-[64rem]/settings:grid-cols-2">
       {/* Web Push Notifications (VAPID) */}
-      <section className="sos-card min-w-0 p-6 flex flex-col justify-between gap-4">
+      <SettingsSection id="notifications"><section className="sos-card min-w-0 p-6 flex flex-col justify-between gap-4">
         <div className="space-y-1">
           <h3 className="sos-display text-[18px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
             <Bell className="w-4 h-4" style={{ color: "var(--sos-primary)" }} />
@@ -553,13 +551,13 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             </button>
           )}
         </div>
-      </section>
+      </section></SettingsSection>
 
       {/* PWA Install & Reset Seed Data */}
-      <div className="sos-card min-w-0 p-6 flex flex-col justify-between gap-4">
+      <SettingsSection id="app"><div className="sos-card min-w-0 p-6 flex flex-col justify-between gap-4">
         <div>
           <h3 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
-            Install Studio OS (PWA) &amp; Seed Data
+            Install Studio OS
           </h3>
           <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>
             Add Studio OS to your phone or desktop dock for native one-tap launch.
@@ -584,8 +582,8 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             ]} />
           )}
         </div>
-      </div>
-      </div>
+      </div></SettingsSection>
+      </SettingsIndex>
     </div>
   );
 };

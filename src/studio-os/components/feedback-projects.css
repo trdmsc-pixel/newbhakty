@@ -1,0 +1,76 @@
+/* Client feedback, project cards. Base = the Studio workspace; Light Table, Cutroom and Signal Deck lay the same card out their own way. */
+.sos-client-feedback { max-width: 1440px; }
+.scf-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-inline-end: 12px; font-size: 13px; font-weight: 600; color: var(--sos-text-1); }
+.fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.fp-grid > li { min-width: 0; display: grid; }
+.fp-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; text-align: start; border-radius: 24px; color: var(--sos-text-1); background: var(--sos-surface); box-shadow: var(--sos-shadow); touch-action: manipulation; transition: box-shadow 180ms ease, background-color 180ms ease; }
+.fp-card:active { transform: scale(.99); }
+.fp-frames { display: grid; gap: 2px; grid-template-columns: 2fr 1fr; grid-auto-rows: 1fr; aspect-ratio: 16 / 8; background: var(--sos-surface-2); }
+.fp-frames[data-n="1"] { grid-template-columns: 1fr; }
+.fp-frames[data-n="2"] { grid-template-columns: 1fr 1fr; }
+.fp-frames[data-n="3"] > :first-child { grid-row: span 2; }
+.fp-frames[data-n="4"] > :first-child { grid-row: span 3; }
+.fp-frames .fb-thumb.is-large { width: 100%; height: 100%; min-height: 0; border-radius: 0; background: var(--sos-surface-2); color: var(--sos-text-2); }
+.fp-frames .fb-thumb-play { display: none; }
+.fp-badge { position: absolute; top: 12px; right: 12px; min-height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 650; color: var(--sos-on-primary); background: var(--sos-primary-fill); }
+.fp-text { display: grid; gap: 2px; flex: 1; align-content: start; padding: 16px 16px 12px; min-width: 0; }
+.fp-text strong { font-size: 16px; line-height: 22px; font-weight: 650; overflow-wrap: anywhere; }
+.fp-text small { font-size: 13px; color: var(--sos-text-2); }
+.fp-text q { margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--sos-text-2); quotes: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.fp-count { display: flex; align-items: center; gap: 12px; padding: 0 16px 16px; font-size: 13px; color: var(--sos-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fp-count span b { font-weight: 650; color: var(--sos-text-1); }
+.fp-count i { flex: 1; height: 4px; min-width: 24px; border-radius: 99px; overflow: hidden; background: var(--sos-surface-2); }
+.fp-count i b { display: block; height: 100%; border-radius: inherit; background: var(--sos-primary-fill); transform-origin: left; }
+
+/* Light Table: a contact sheet. Whole frames in a strip, the words under them, the pencil only on what is new. */
+[data-sos-theme="cutting"] .fp-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; }
+[data-sos-theme="cutting"] .fp-card { border-radius: 14px; padding: 8px; box-shadow: inset 0 0 0 1px var(--cut-line); }
+[data-sos-theme="cutting"] .fp-frames { grid-template-columns: repeat(4, 1fr) !important; aspect-ratio: auto; gap: 4px; background: none; }
+[data-sos-theme="cutting"] .fp-frames > .fb-thumb.is-large { grid-row: auto !important; aspect-ratio: 4 / 3; height: auto; border-radius: 6px; }
+[data-sos-theme="cutting"] .fp-frames[data-n="1"] > * { grid-column: span 2; aspect-ratio: 8 / 3 !important; }
+[data-sos-theme="cutting"] .fp-badge { position: static; order: 2; align-self: flex-start; margin: 0 8px; min-height: 0; padding: 0; background: none; color: var(--cut-pencil); font-weight: 500; }
+[data-sos-theme="cutting"] .fp-text { order: 1; padding: 12px 8px 8px; }
+[data-sos-theme="cutting"] .fp-count { order: 3; padding: 8px; }
+[data-sos-theme="cutting"] .fp-text strong { font-size: 15px; }
+[data-sos-theme="cutting"] .fp-count i b { background: var(--sos-text-3); }
+
+/* Cutroom: bins. One project per row, frames on the left, like clips waiting in a bin. */
+[data-sos-theme="cutroom"] .fp-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; border-radius: 12px; overflow: hidden; }
+[data-sos-theme="cutroom"] .fp-card { display: grid; grid-template-columns: 236px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 20px; padding: 10px 16px 10px 10px; border-radius: 4px; box-shadow: none; }
+[data-sos-theme="cutroom"] .fp-frames { grid-template-columns: repeat(4, 1fr) !important; aspect-ratio: auto; height: 56px; background: none; }
+[data-sos-theme="cutroom"] .fp-frames > .fb-thumb.is-large { grid-row: auto !important; border-radius: 4px; }
+[data-sos-theme="cutroom"] .fp-badge { position: static; border-radius: 6px; order: 1; }
+[data-sos-theme="cutroom"] .fp-text { padding: 0; }
+[data-sos-theme="cutroom"] .fp-text q { margin: 0; -webkit-line-clamp: 1; font-size: 13px; }
+[data-sos-theme="cutroom"] .fp-count { order: 2; padding: 0; width: 210px; }
+
+/* Signal Deck: a channel board. Dense, numbers first, one bright line per project that has something new. */
+[data-sos-theme="signal"] .fp-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 8px; }
+[data-sos-theme="signal"] .fp-card { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 0 14px; padding: 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--sos-border); }
+[data-sos-theme="signal"] .fp-card[data-unread] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sos-primary) 55%, transparent); }
+[data-sos-theme="signal"] .fp-frames { grid-template-columns: 1fr 1fr !important; aspect-ratio: 1; border-radius: 8px; overflow: hidden; grid-row: span 2; }
+[data-sos-theme="signal"] .fp-frames > * { grid-row: auto !important; }
+[data-sos-theme="signal"] .fp-frames[data-n="1"] { grid-template-columns: 1fr !important; }
+[data-sos-theme="signal"] .fp-badge { position: static; order: 2; align-self: start; }
+[data-sos-theme="signal"] .fp-text { order: 1; padding: 0; }
+[data-sos-theme="signal"] .fp-text q { -webkit-line-clamp: 1; margin-top: 4px; font-size: 13px; }
+[data-sos-theme="signal"] .fp-count { order: 3; grid-column: 2 / -1; padding: 8px 0 0; }
+
+@media (hover: hover) { .fp-card:hover { background: color-mix(in srgb, var(--sos-surface) 90%, var(--sos-text-1)); } }
+@media (max-width: 760px) {
+  [data-sos-theme="cutroom"] .fp-card { grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px 12px; padding: 10px; }
+  [data-sos-theme="cutroom"] .fp-frames { grid-template-columns: 1fr 1fr !important; height: 72px; grid-row: span 2; }
+  [data-sos-theme="cutroom"] .fp-count { grid-column: 2 / -1; width: auto; }
+  .fp-frames { aspect-ratio: 16 / 7; }
+}
+
+/* An opened project in Light Table: notes sit on the table, side by side when there is room. */
+[data-sos-theme="cutting"] .fb-project { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+[data-sos-theme="cutting"] .fb-section { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 12px; align-items: start; }
+[data-sos-theme="cutting"] .fb-section > :is(h3, .fb-quiet) { grid-column: 1 / -1; }
+[data-sos-theme="cutting"] .fb-section-icon { display: none; }
+[data-sos-theme="cutting"] :is(.fb-item, .fb-quiet) { border-radius: 14px; padding: 12px; background: var(--sos-surface); box-shadow: inset 0 0 0 1px var(--cut-line); }
+[data-sos-theme="cutting"] .fb-note { border-radius: 0; margin: 0; padding: 12px 0; background: none; border-top: 1px solid var(--cut-line); }
+[data-sos-theme="cutting"] .fb-new { background: none; padding: 0; color: var(--cut-pencil); }
+[data-sos-theme="cutting"] :is(.fb-done, .fb-stage, .fb-pills button) { border-radius: 9px; }
+[data-sos-theme="cutting"] .fb-thumb:not([data-kind="talk"], [data-kind="request"], [data-kind="stage"], [data-kind="upload"]) { border-radius: 6px; }

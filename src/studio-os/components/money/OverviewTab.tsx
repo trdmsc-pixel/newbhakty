@@ -50,7 +50,7 @@ export const OverviewTab: React.FC<{ data: MoneyData; fyStart: number; version: 
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      <div className="sos-figures grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <Stat label={`Received · ${s.fy}`} value={inr(rec.total_inr)} sub={`${rec.count} bank credit${rec.count === 1 ? "" : "s"}`} icon={<Banknote className="w-4 h-4" />} />
         <Stat label="Matched to invoices" value={inr(rec.matched_inr)} sub={rec.unmatched_count ? `${inr(rec.unmatched_inr)} still to match` : "Everything matched"} onClick={() => goto("reconcile")} />
         <Stat

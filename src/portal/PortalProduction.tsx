@@ -10,6 +10,7 @@ import {
   Inbox, ListChecks, Loader2, Lock, Mail, MessageSquare, Paperclip, PenLine, Plus, Printer, Reply, RotateCcw, Send, Sparkles, Upload, X,
 } from "lucide-react";
 import { supabase } from "./portalSupabase";
+import { STEP_LABEL, type ChangeStep } from "./desk";
 import { uploadResumable } from "./resumableUpload";
 import { ReviewMedia, type ReviewMediaHandle, fmtTime, parseTime } from "../review/ReviewMedia";
 import { Receipt } from "../review/Receipt";
@@ -31,10 +32,10 @@ const fieldStyle: React.CSSProperties = { background: "var(--sos-surface-2)", bo
 const Tone = {
   grey: ["var(--sos-surface-2)", "var(--sos-text-2)"],
   violet: ["var(--sos-violet-soft)", "var(--sos-primary)"],
-  amber: ["#FFF3E0", "#9A4A00"],
-  green: ["#E7F7EE", "#17663F"],
-  red: ["#FDECEC", "#B42318"],
-  blue: ["#E6F0FF", "#1E4FB8"],
+  amber: ["var(--sos-warn-bg)", "var(--sos-warn-text)"],
+  green: ["var(--sos-ok-bg)", "var(--sos-ok-text)"],
+  red: ["var(--sos-danger-bg)", "var(--sos-danger-text)"],
+  blue: ["var(--sos-info-bg)", "var(--sos-info-text)"],
 } as const;
 const Chip: React.FC<{ t: keyof typeof Tone; children: React.ReactNode }> = ({ t, children }) => (
   <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: Tone[t][0], color: Tone[t][1] }}>{children}</span>
@@ -92,7 +93,7 @@ export interface PAsset {
   episodes?: number[] | null;
   milestone?: string | null;
 }
-interface PVersion {
+export interface PVersion {
   id: string;
   asset_id: string;
   version: number;
@@ -118,7 +119,7 @@ interface PShot {
   final_url: string | null;
   sort: number;
 }
-interface PChange {
+export interface PChange {
   id: string;
   project_id: string;
   title: string;
@@ -195,8 +196,11 @@ function useRows<T>(table: string, filter: (q: any) => any, deps: unknown[], ord
 }
 
 // ───────────────────────────────────────────────────────────── sections
-export type ProjectSection = "overview" | "creative" | "production" | "assets" | "reviews" | "activity";
+export type ProjectSection = "desk" | "changes" | "messages" | "overview" | "creative" | "production" | "assets" | "reviews" | "activity";
 export const SECTIONS: Array<{ id: ProjectSection; label: string }> = [
+  { id: "desk", label: "Workspace" },
+  { id: "changes", label: "Your changes" },
+  { id: "messages", label: "Messages" },
   { id: "overview", label: "Overview" },
   { id: "creative", label: "Creative Hub" },
   { id: "assets", label: "Characters & Assets" },
@@ -225,6 +229,13 @@ export const SectionBar: React.FC<{ value: ProjectSection; onChange: (s: Project
     })}
   </div>
 );
+
+/** How far the studio is with each note the client sent, by feedback id. */
+export const StepsCtx = React.createContext<Map<string, ChangeStep>>(new Map());
+const NoteStep: React.FC<{ id: string }> = ({ id }) => {
+  const step = React.useContext(StepsCtx).get(id);
+  return step && step !== "sent" ? <span className="block mt-0.5 text-[12px]" style={{ color: step === "done" ? "var(--sos-ok-text)" : "var(--sos-text-3)" }}>{STEP_LABEL[step]}</span> : null;
+};
 
 /** Counts for section badges (things waiting on the client). */
 export function useSectionBadges(projectId: string, refreshKey = 0) {
@@ -266,10 +277,12 @@ export const AttentionRequired: React.FC<{
   tasks: AttnTask[];
   unreadMessages: number;
   refreshKey?: number;
-  onOpen: (projectId: string, section?: ProjectSection) => void;
+  onOpen: (projectId: string, section?: ProjectSection, item?: string) => void;
+  /** The picture of one shared piece, when it has one. */
+  frameOf?: (item: string) => React.ReactNode;
   onOpenMessages: () => void;
   onChanged: () => void;
-}> = ({ projects, gates, tasks, unreadMessages, refreshKey = 0, onOpen, onOpenMessages, onChanged }) => {
+}> = ({ projects, gates, tasks, unreadMessages, refreshKey = 0, onOpen, frameOf, onOpenMessages, onChanged }) => {
   const { canApprove } = usePortalRole();
   const [extra, setExtra] = useState<{ assets: PAsset[]; shots: PShot[]; crs: PChange[] }>({ assets: [], shots: [], crs: [] });
   const [busy, setBusy] = useState<string | null>(null);
@@ -318,9 +331,9 @@ export const AttentionRequired: React.FC<{
     onChanged();
   };
 
-  const Row: React.FC<{ icon: React.ReactNode; color: string; title: string; sub: string; children?: React.ReactNode }> = ({ icon, color, title: t, sub, children }) => (
+  const Row: React.FC<{ icon: React.ReactNode; color: string; title: string; sub: string; frame?: React.ReactNode; children?: React.ReactNode }> = ({ icon, color, title: t, sub, frame, children }) => (
     <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 p-3 rounded-[16px]" style={{ background: "var(--sos-surface)", boxShadow: "0 0 0 1px var(--sos-border)" }}>
-      <span className="w-8 h-8 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: color }}>{icon}</span>
+      {frame ? <span className="w-[72px] shrink-0">{frame}</span> : <span className="pd-attn-icon w-8 h-8 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: color }}>{icon}</span>}
       <div className="min-w-0 flex-1">
         <p className="text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{t}</p>
         <p className="text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{sub}</p>
@@ -333,17 +346,17 @@ export const AttentionRequired: React.FC<{
     <div className="sos-card sos-aurora sos-aurora-amber sos-aurora-glow p-5 space-y-3 overflow-hidden">
       <span className="sos-orb" style={{ width: 240, height: 240, top: -120, right: -60, background: "radial-gradient(circle, rgba(245,158,11,0.28), transparent 70%)" }} />
       <div className="flex items-center gap-2.5">
-        <span className="w-9 h-9 rounded-full flex items-center justify-center text-white" style={{ background: "linear-gradient(135deg, #FBBF24, #F59E0B)" }}><Sparkles className="w-4 h-4" /></span>
+        
         <div>
-          <h2 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Your attention required · {total}</h2>
-          <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>Reviews, approvals and to-dos the studio is waiting on.</p>
+          <h2 className="sos-display text-[18px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Waiting for you <span style={{ color: "var(--pd-mark)", fontWeight: 400 }}>{total}</span></h2>
+          <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>The studio continues as soon as you answer these</p>
         </div>
       </div>
-      {err && <p className="text-[13px] px-3 py-2 rounded-[12px]" style={{ background: "#FDECEC", color: "#B42318" }}>{err}</p>}
+      {err && <p className="text-[13px] px-3 py-2 rounded-[12px]" style={{ background: "var(--sos-danger-bg)", color: "var(--sos-danger-text)" }}>{err}</p>}
       <div className="grid gap-2 xl:grid-cols-2">
         {waiting.map((g) => (
-          <Row key={g.id} icon={<Clapperboard className="w-4 h-4" />} color="#F59E0B" title={`Review ${g.name.replace(/^Ep (\d+) · /, "Episode $1 · ")}`} sub={`${title(g.project_id)}${g.sent_for_approval_at ? ` · sent ${fmtDate(g.sent_for_approval_at)}` : ""}`}>
-            <button type="button" onClick={() => onOpen(g.project_id, "overview")} className="sos-jelly sos-jelly-ghost h-9 px-4 text-[13px]">Review</button>
+          <Row key={g.id} frame={frameOf?.(`gate:${g.id}`)} icon={<Clapperboard className="w-4 h-4" />} color="#F59E0B" title={`Review ${g.name.replace(/^Ep (\d+) · /, "Episode $1 · ")}`} sub={`${title(g.project_id)}${g.sent_for_approval_at ? ` · sent ${fmtDate(g.sent_for_approval_at)}` : ""}`}>
+            <button type="button" onClick={() => onOpen(g.project_id, "desk", `gate:${g.id}`)} className="sos-jelly sos-jelly-ghost h-9 px-4 text-[13px]">Review</button>
             {canApprove && (
               <button type="button" disabled={busy === g.id} onClick={() => approveGate(g)} className="sos-jelly sos-jelly-green h-9 px-4 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-60">
                 {busy === g.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Approve
@@ -354,8 +367,8 @@ export const AttentionRequired: React.FC<{
         {extra.assets.map((a) => {
           const creative = CREATIVE.some((k) => k.id === a.kind);
           return (
-            <Row key={a.id} icon={creative ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />} color="#7C3AED" title={`Approve ${KIND_LABEL[a.kind] ? `${KIND_LABEL[a.kind].toLowerCase()}: ` : ""}${a.name}`} sub={title(a.project_id)}>
-              <button type="button" onClick={() => onOpen(a.project_id, creative ? "creative" : "assets")} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5">Open <ArrowRight className="w-3.5 h-3.5" /></button>
+            <Row key={a.id} frame={frameOf?.(`asset:${a.id}`)} icon={creative ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />} color="#7C3AED" title={`Approve ${KIND_LABEL[a.kind] ? `${KIND_LABEL[a.kind].toLowerCase()}: ` : ""}${a.name}`} sub={title(a.project_id)}>
+              <button type="button" onClick={() => onOpen(a.project_id, "desk", `asset:${a.id}`)} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5">Open <ArrowRight className="w-3.5 h-3.5" /></button>
             </Row>
           );
         })}
@@ -367,12 +380,12 @@ export const AttentionRequired: React.FC<{
         ))}
         {extra.crs.map((c) => (
           <Row key={c.id} icon={<GitPullRequestArrow className="w-4 h-4" />} color="#D97706" title={`Respond to change proposal: ${c.title}`} sub={`${title(c.project_id)} · ${c.proposed_amount ? `${c.currency} ${Number(c.proposed_amount).toLocaleString()}` : "no extra cost"}${c.proposed_days ? ` · +${c.proposed_days} days` : ""}`}>
-            <button type="button" onClick={() => onOpen(c.project_id, "reviews")} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5">Respond <ArrowRight className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => onOpen(c.project_id, "desk", `scope:${c.id}`)} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5">Respond <ArrowRight className="w-3.5 h-3.5" /></button>
           </Row>
         ))}
         {todos.map((t) => (
           <Row key={t.id} icon={<ListChecks className="w-4 h-4" />} color="#16A34A" title={t.title} sub={`${title(t.project_id)}${t.due_date ? ` · due ${fmtDate(t.due_date)}` : ""}`}>
-            <button type="button" onClick={() => onOpen(t.project_id, "overview")} className="sos-jelly sos-jelly-ghost h-9 px-4 text-[13px]">Open</button>
+            <button type="button" onClick={() => onOpen(t.project_id, "desk", `task:${t.id}`)} className="sos-jelly sos-jelly-ghost h-9 px-4 text-[13px]">Open</button>
             <button type="button" disabled={busy === t.id} onClick={() => doneTask(t)} className="sos-jelly sos-jelly-green h-9 px-4 text-[13px] inline-flex items-center gap-1.5">
               {busy === t.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Done
             </button>
@@ -414,20 +427,20 @@ export const BIBLE = [
   { id: "cinematography", label: "Cinematography" },
 ];
 export const KIND_LABEL: Record<string, string> = Object.fromEntries([...CREATIVE, ...BIBLE].map((k) => [k.id, k.label.replace(/s$/, "")]));
-const ASSET_STATUS: Record<string, { label: string; t: keyof typeof Tone }> = {
+export const ASSET_STATUS: Record<string, { label: string; t: keyof typeof Tone }> = {
   in_review: { label: "Awaiting your approval", t: "amber" },
   approved: { label: "Approved", t: "green" },
   changes_requested: { label: "Changes requested", t: "red" },
   locked: { label: "Approved · locked", t: "violet" },
 };
 
-const isImg = (u?: string | null) => Boolean(u && (u.startsWith("storage://studio-review/") || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u)));
-const Img: React.FC<{ url: string | null; className?: string; alt?: string; width?: number; fit?: "cover" | "contain" }> = ({ url, className, alt = "", width = 720, fit }) => (
+export const isImg = (u?: string | null) => Boolean(u && (u.startsWith("storage://studio-review/") || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u)));
+export const Img: React.FC<{ url: string | null; className?: string; alt?: string; width?: number; fit?: "cover" | "contain" }> = ({ url, className, alt = "", width = 720, fit }) => (
   <PreviewImg url={url} width={width} className={className} alt={alt} fit={fit} client={supabase} iconSize="w-6 h-6" />
 );
 
 /** Save a file without leaving the portal (signed download URL keeps the asset's name). */
-const saveFile = async (url: string, name: string) => {
+export const saveFile = async (url: string, name: string) => {
   const u = await downloadUrl(url, name, supabase);
   if (!u) return;
   const el = document.createElement("a");
@@ -435,7 +448,7 @@ const saveFile = async (url: string, name: string) => {
   document.body.appendChild(el); el.click(); el.remove();
 };
 
-const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => void; vId?: string | null; setVId?: (id: string) => void; inViewer?: boolean }> = ({ a, versions, onDone, vId: vIdP, setVId: setVIdP, inViewer }) => {
+export const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => void; vId?: string | null; setVId?: (id: string) => void; inViewer?: boolean }> = ({ a, versions, onDone, vId: vIdP, setVId: setVIdP, inViewer }) => {
   const { canApprove } = usePortalRole();
   const [vIdS, setVIdS] = useState(a.current_version_id || versions[0]?.id || null);
   const vId = vIdP !== undefined ? vIdP : vIdS;
@@ -508,14 +521,14 @@ const AssetReview: React.FC<{ a: PAsset; versions: PVersion[]; onDone: () => voi
       )}
       {a.status === "in_review" && !canApprove && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>Your team's approver can approve this.</p>}
       {a.status === "locked" && <p className="text-[12px] inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-3)" }}><Lock className="w-3.5 h-3.5" /> Locked as the official reference — the studio keeps every shot consistent with it.</p>}
-      {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+      {err && <p className="text-[13px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
       <AssetComments assetId={a.id} versionId={v?.id || null} />
     </div>
   );
 };
 
 /** Full-screen viewer: big image, versions, download, approve / request changes and notes — without leaving the portal. */
-const AssetViewer: React.FC<{ list: PAsset[]; versions: PVersion[]; id: string | null; onClose: () => void; onMove: (id: string) => void; onDone: () => void }> = ({ list, versions, id, onClose, onMove, onDone }) => {
+export const AssetViewer: React.FC<{ list: PAsset[]; versions: PVersion[]; id: string | null; onClose: () => void; onMove: (id: string) => void; onDone: () => void }> = ({ list, versions, id, onClose, onMove, onDone }) => {
   const a = list.find((x) => x.id === id) || null;
   const vs = a ? versions.filter((v) => v.asset_id === a.id) : [];
   const [vId, setVId] = useState<string | null>(null);
@@ -660,6 +673,7 @@ const AssetComments: React.FC<{ assetId: string; versionId: string | null }> = (
           <div className="max-w-[85%] rounded-2xl px-3 py-2 text-[13px]" style={c.from_client ? { background: "var(--sos-violet-soft)", color: "var(--sos-text-1)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
             <p className="text-[10.5px] font-semibold mb-0.5" style={{ color: "var(--sos-text-3)" }}>{c.from_client ? c.author_name || "You" : "Studio"} · {new Date(c.created_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
             <p className="whitespace-pre-wrap break-words">{c.body}</p>
+            {c.from_client && <NoteStep id={`asset_comment:${c.id}`} />}
           </div>
         </div>
       ))}
@@ -669,7 +683,7 @@ const AssetComments: React.FC<{ assetId: string; versionId: string | null }> = (
           <button type="button" disabled={busy || !text.trim()} onClick={post} className="sos-jelly h-10 px-4 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send</button>
         </div>
       )}
-      {err && <p className="text-[12px]" style={{ color: "#B42318" }}>{err}</p>}
+      {err && <p className="text-[12px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
     </div>
   );
 };
@@ -846,7 +860,7 @@ export const ProductionPanel: React.FC<{ projectId: string; onChanged?: () => vo
               ))}
             </div>
           )}
-          {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+          {err && <p className="text-[13px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
           <div className="space-y-4">
             {groups.map(([label, items]) => (
               <div key={label} className="space-y-1.5">
@@ -856,7 +870,7 @@ export const ProductionPanel: React.FC<{ projectId: string; onChanged?: () => vo
                     const st = SHOT_CLIENT[s.client_status] || SHOT_CLIENT.not_started;
                     const open = openId === s.id;
                     return (
-                      <div key={s.id} className={`rounded-[14px] ${open ? "lg:col-span-2" : ""}`} style={{ background: "var(--sos-surface-2)", boxShadow: s.client_status === "in_review" ? "inset 3px 0 0 #F59E0B" : undefined }}>
+                      <div key={s.id} className={`rounded-[14px] ${open ? "lg:col-span-2" : ""}`} style={{ background: "var(--sos-surface-2)" }}>
                         <button type="button" onClick={() => setOpenId(open ? null : s.id)} className="w-full text-left flex items-center gap-2.5 px-3.5 py-2.5">
                           <span className="sos-num text-[12px] font-bold shrink-0" style={{ color: "var(--sos-primary)" }}>{s.shot_code}</span>
                           <span className="text-[14px] flex-1 min-w-0 truncate" style={{ color: "var(--sos-text-1)" }}>{s.title || "Shot"}</span>
@@ -905,10 +919,10 @@ interface RComment {
   resolved_at: string | null;
   created_at: string;
 }
-export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliverables: PDeliverable[] }> = ({ projectId, clientId, deliverables }) => {
+export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliverables: PDeliverable[]; /** Which file to open first. */ initialId?: string }> = ({ projectId, clientId, deliverables, initialId }) => {
   const { canComment } = usePortalRole();
   const versions = useMemo(() => [...deliverables].sort((a, b) => b.created_at.localeCompare(a.created_at)), [deliverables]);
-  const [aId, setAId] = useState<string | null>(versions[0]?.id || null);
+  const [aId, setAId] = useState<string | null>(initialId || versions[0]?.id || null);
   const [bId, setBId] = useState<string | null>(null);
   const a = versions.find((d) => d.id === aId) || versions[0];
   const b = versions.find((d) => d.id === bId) || null;
@@ -1051,7 +1065,7 @@ export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliv
                 <button type="button" disabled={busy || !text.trim()} onClick={post} className="sos-jelly h-9 px-4 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Comment</button>
               </div>
             )}
-            {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+            {err && <p className="text-[13px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
             <div className="space-y-2 max-h-[520px] overflow-y-auto overscroll-contain pr-1">
               {!roots.length && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No comments on this version yet.</p>}
               {roots.map((c) => {
@@ -1064,11 +1078,12 @@ export const ReviewStudio: React.FC<{ projectId: string; clientId: string; deliv
                       )}
                       <p className="text-[13px] flex-1 min-w-0 whitespace-pre-wrap" style={{ color: "var(--sos-text-1)" }}><b>{c.from_studio ? "Studio" : c.author_name || "You"}:</b> <StampedText text={c.body} onSeek={(t) => playerA.current?.seek(t)} /></p>
                       {canComment && (
-                        <button type="button" onClick={() => resolve(c, !c.resolved_at)} className="shrink-0" style={{ color: c.resolved_at ? "var(--sos-text-3)" : "#17663F" }} title={c.resolved_at ? "Reopen" : "Mark resolved"} aria-label={c.resolved_at ? "Reopen" : "Mark resolved"}>
+                        <button type="button" onClick={() => resolve(c, !c.resolved_at)} className="shrink-0" style={{ color: c.resolved_at ? "var(--sos-text-3)" : "var(--sos-ok-text)" }} title={c.resolved_at ? "Reopen" : "Mark resolved"} aria-label={c.resolved_at ? "Reopen" : "Mark resolved"}>
                           {c.resolved_at ? <RotateCcw className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
                         </button>
                       )}
                     </div>
+                    {!c.from_studio && !c.resolved_at && <NoteStep id={`review_comment:${c.id}`} />}
                     {c.frame_path && <FrameThumb path={c.frame_path} />}
                     {replies.map((r) => (
                       <p key={r.id} className="ml-4 text-[13px] whitespace-pre-wrap" style={{ color: "var(--sos-text-2)" }}><Reply className="inline w-3 h-3 mr-1" /><b>{r.from_studio ? "Studio" : r.author_name || "You"}:</b> {r.body}</p>
@@ -1173,13 +1188,13 @@ export const ChangeRequestsCard: React.FC<{ projectId: string; onChanged?: () =>
           </div>
         </div>
       )}
-      {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+      {err && <p className="text-[13px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
       {!list.length && !open && <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>No change requests.</p>}
       <div className="space-y-2">
         {list.map((c) => {
           const st = CR_STATUS[c.status] || CR_STATUS.submitted;
           return (
-            <div key={c.id} className="p-3.5 rounded-[16px] space-y-2" style={{ background: "var(--sos-surface-2)", boxShadow: c.status === "proposed" ? "inset 3px 0 0 #F59E0B" : undefined }}>
+            <div key={c.id} className="p-3.5 rounded-[16px] space-y-2" style={{ background: "var(--sos-surface-2)" }}>
               <div className="flex flex-wrap items-start gap-2">
                 <p className="text-[14px] font-semibold flex-1 min-w-0" style={{ color: "var(--sos-text-1)" }}>{c.title}</p>
                 <Chip t={st.t}>{st.label}</Chip>
@@ -1453,7 +1468,7 @@ export const MailInbox: React.FC<{ messages: PMsg[]; reload: () => void; project
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { setFiles((x) => [...x, ...Array.from(e.target.files || [])].slice(0, 10)); e.target.value = ""; }} />
         {composing && <button type="button" onClick={() => void switchConversation(null, false)} className="ml-auto text-[13px]" style={{ color: "var(--sos-text-3)" }}>Discard</button>}
       </div>
-      {err && <p className="text-[13px]" style={{ color: "#B42318" }}>{err}</p>}
+      {err && <p className="text-[13px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
     </div>
   );
   const subjectOf = (m: PMsg) => m.subject || (m.kind === "meeting_note" ? "Meeting notes" : m.kind === "announcement" ? "Announcement" : m.from_studio ? "From the studio" : "Your message");

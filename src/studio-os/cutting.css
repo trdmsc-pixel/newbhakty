@@ -36,46 +36,47 @@
   --rail-text-1: #EDECE9; --rail-text-2: #ACABA8; --rail-text-3: #8F8E8B; --rail-primary: #EDECE9; --rail-ink: #252527; --rail-ink-text: #EDECE9;
 }
 
+/* From here on the basics are shared with Call Board (callboard.css), which brings its own colours, type and layout. */
 /* ---------- type: one family, 400 to 600, sentence case ---------- */
-[data-sos-theme="cutting"] :is(button, input, select, textarea, h1, h2, h3, h4, .sos-display) { font-family: var(--cut-font); }
-[data-sos-theme="cutting"] :is(.uppercase, .sos-eyebrow, .sos-label, th) { text-transform: none !important; letter-spacing: 0 !important; }
-[data-sos-theme="cutting"] :is(.font-bold, .font-extrabold, .font-black, .font-semibold, strong, b, h1, h2, h3) { font-weight: 500 !important; }
-[data-sos-theme="cutting"] :is(.text-\[10px\], .text-\[10\.5px\], .text-\[11px\]) { font-size: 12px; }
-[data-sos-theme="cutting"] :is(.uppercase, .sos-eyebrow) { font-size: 13px; }
-[data-sos-theme="cutting"] .sos-gradient-text { background: none !important; color: var(--sos-text-1) !important; -webkit-text-fill-color: currentColor !important; animation: none !important; }
-[data-sos-theme="cutting"] :is(.sos-tabular, td, time) { font-variant-numeric: tabular-nums; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(button, input, select, textarea, h1, h2, h3, h4, .sos-display) { font-family: var(--cut-font); }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.uppercase, .sos-eyebrow, .sos-label, th) { text-transform: none !important; letter-spacing: 0 !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.font-bold, .font-extrabold, .font-black, .font-semibold, strong, b, h1, h2, h3) { font-weight: 500 !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.text-\[10px\], .text-\[10\.5px\], .text-\[11px\]) { font-size: 12px; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.uppercase, .sos-eyebrow) { font-size: 13px; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-gradient-text { background: none !important; color: var(--sos-text-1) !important; -webkit-text-fill-color: currentColor !important; animation: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-tabular, td, time) { font-variant-numeric: tabular-nums; }
 
 /* ---------- surfaces: steps and hairlines, never glow ---------- */
-[data-sos-theme="cutting"] :is(.sos-card:not(article, .sos-ws-filters), .sos-panel:not(.sos-panel-full)) { border: 0 !important; border-radius: 14px !important; background: var(--sos-surface) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; backdrop-filter: none !important; }
-[data-sos-theme="cutting"] :is(.sos-orb, .sos-aurora-glow, .sos-aurora::before, .sos-aurora::after, .sos-card::before, .sos-card::after) { display: none !important; }
-[data-sos-theme="cutting"] .sos-panel-full { background: var(--sos-canvas); }
-[data-sos-theme="cutting"] .sos-topbar { background: var(--sos-canvas) !important; box-shadow: none !important; backdrop-filter: none !important; border-color: var(--cut-line) !important; }
-[data-sos-theme="cutting"] .sos-panel-full > aside { background: var(--rail-bg) !important; border-color: var(--cut-line) !important; box-shadow: none !important; }
-[data-sos-theme="cutting"] .sos-panel-full > aside button[aria-current="page"] { box-shadow: none !important; }
-[data-sos-theme="cutting"] .sos-shell-rail nav button { min-height: 36px; padding-block: 6px; border-radius: 8px; }
-[data-sos-theme="cutting"] .sos-shell-rail nav button > span[aria-hidden] { border-radius: 8px !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-card:not(article, .sos-ws-filters), .sos-panel:not(.sos-panel-full)) { border: 0 !important; border-radius: 14px !important; background: var(--sos-surface) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; backdrop-filter: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-orb, .sos-aurora::before, .sos-aurora::after, .sos-card::before, .sos-card::after) { display: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full { background: var(--sos-canvas); }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-topbar { background: var(--sos-canvas) !important; box-shadow: none !important; backdrop-filter: none !important; border-color: var(--cut-line) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full > aside { background: var(--rail-bg) !important; border-color: var(--cut-line) !important; box-shadow: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full > aside button[aria-current="page"] { box-shadow: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-shell-rail nav button { min-height: 36px; padding-block: 6px; border-radius: 8px; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-shell-rail nav button > span[aria-hidden] { border-radius: 8px !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
 
 /* ---------- buttons ---------- */
-[data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn, .sos-ws-stage-approve) { border: 0 !important; border-radius: 9px !important; background-image: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; font-weight: 500 !important; transition: background-color 150ms var(--cut-ease), color 150ms var(--cut-ease), transform 120ms var(--cut-ease) !important; }
-[data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn)::before, [data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn)::after { display: none !important; }
-[data-sos-theme="cutting"] .sos-jelly:not(.sos-jelly-ghost) { background-color: var(--sos-primary-fill) !important; color: var(--sos-on-primary) !important; }
-[data-sos-theme="cutting"] .sos-jelly-ghost { background-color: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; }
-[data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn):active:not(:disabled) { transform: scale(0.98); }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-jelly, .sos-pill-btn, .sos-btn, .sos-ws-stage-approve) { border: 0 !important; border-radius: 9px !important; background-image: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; font-weight: 500 !important; transition: background-color 150ms var(--cut-ease), color 150ms var(--cut-ease), transform 120ms var(--cut-ease) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-jelly, .sos-pill-btn, .sos-btn)::before, :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-jelly, .sos-pill-btn, .sos-btn)::after { display: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-jelly:not(.sos-jelly-ghost) { background-color: var(--sos-primary-fill) !important; color: var(--sos-on-primary) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-jelly-ghost { background-color: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.sos-jelly, .sos-pill-btn, .sos-btn):active:not(:disabled) { transform: scale(0.98); }
 @media (hover: hover) {
-  [data-sos-theme="cutting"] .sos-jelly:not(.sos-jelly-ghost):hover:not(:disabled) { background-color: color-mix(in srgb, var(--sos-primary-fill) 88%, var(--sos-canvas)) !important; transform: none; }
-  [data-sos-theme="cutting"] .sos-jelly-ghost:hover:not(:disabled) { background-color: color-mix(in srgb, var(--sos-surface-2) 86%, var(--sos-text-1)) !important; transform: none; }
+  :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-jelly:not(.sos-jelly-ghost):hover:not(:disabled) { background-color: color-mix(in srgb, var(--sos-primary-fill) 88%, var(--sos-canvas)) !important; transform: none; }
+  :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-jelly-ghost:hover:not(:disabled) { background-color: color-mix(in srgb, var(--sos-surface-2) 86%, var(--sos-text-1)) !important; transform: none; }
 }
-[data-sos-theme="cutting"] :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--sos-text-1) !important; outline-offset: 2px; box-shadow: none; }
-[data-sos-theme="cutting"] .sos-shimmer::after, [data-sos-theme="cutting"] .sos-bar::after, [data-sos-theme="cutting"] .sos-bar > span::after { display: none; }
-[data-sos-theme="cutting"] .sos-workspace-wide .animate-pulse { animation: none; }
-@media (prefers-reduced-motion: reduce) { [data-sos-theme="cutting"] :is(.cut-pencil path, .cut-row, .cut-cell) { animation: none !important; transition: none !important; } }
-[data-sos-theme="cutting"]:not(.studio-os-dark) .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) !important; }
-.studio-os-root[data-sos-theme="cutting"] .sos-panel-full > aside.sos-shell-rail nav button[aria-current="page"], .studio-os-root[data-sos-theme="cutting"] .sos-panel-full > aside nav button[aria-current="page"] { border-radius: 8px !important; background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--sos-text-1) !important; outline-offset: 2px; box-shadow: none; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-shimmer::after, :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-bar::after, :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-bar > span::after { display: none; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-workspace-wide .animate-pulse { animation: none; }
+@media (prefers-reduced-motion: reduce) { :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.cut-pencil path, .cut-row, .cut-cell) { animation: none !important; transition: none !important; } }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]):not(.studio-os-dark) .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) !important; }
+.studio-os-root:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full > aside.sos-shell-rail nav button[aria-current="page"], .studio-os-root:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .sos-panel-full > aside nav button[aria-current="page"] { border-radius: 8px !important; background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
 
 /* ---------- Files, Analytics, Settings: the same quiet surfaces ---------- */
-[data-sos-theme="cutting"] :is(.deck-card, .deck-stat, .deck-asset, .deck-toggle, .deck-bar, .deck-badge, .deck-chip, .deck-btn) { box-shadow: inset 0 0 0 1px var(--cut-line) !important; text-shadow: none !important; }
-[data-sos-theme="cutting"] :is(.deck-card, .deck-stat) { border-radius: 14px; background: var(--sos-surface) !important; }
-[data-sos-theme="cutting"] :is(.deck-btn, .deck-input) { border-radius: 9px !important; font-weight: 500; }
-[data-sos-theme="cutting"] :is(.deck-cap, .deck-badge, .deck-chip, .deck-mono) { font-family: var(--cut-font) !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; font-variant-numeric: tabular-nums; }
-[data-sos-theme="cutting"] .deck-cap { font-size: 13px; }
-[data-sos-theme="cutting"] :is(.deck-badge, .deck-chip) { font-size: 12px; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.deck-card, .deck-stat, .deck-asset, .deck-toggle, .deck-bar, .deck-badge, .deck-chip, .deck-btn) { box-shadow: inset 0 0 0 1px var(--cut-line) !important; text-shadow: none !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.deck-card, .deck-stat) { border-radius: 14px; background: var(--sos-surface) !important; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.deck-btn, .deck-input) { border-radius: 9px !important; font-weight: 500; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.deck-cap, .deck-badge, .deck-chip, .deck-mono) { font-family: var(--cut-font) !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; font-variant-numeric: tabular-nums; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) .deck-cap { font-size: 13px; }
+:is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(.deck-badge, .deck-chip) { font-size: 12px; }

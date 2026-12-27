@@ -4,6 +4,7 @@ import { z } from "zod";
 import { cleanEmailBody, draft as aiDraft } from "../../lib/ai/index.js";
 import { extractBearerToken, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
 import { GmailAuthError, GmailClient, parseAddress, refreshAccessToken } from "../phase3/gmail.js";
+import { labelNames, mailQuery, registerMailMore, wrapWithFiles, type MailFile } from "./mailMore.js";
 import { feeNumbersFor, isConfidential, loadStudioCtx } from "../phase3/studioData.js";
 
 // ---------------------------------------------------------------------------
@@ -117,18 +118,21 @@ export function buildMime(opts: {
   html: string;
   inReplyTo?: string;
   references?: string;
+  bcc?: string[];
+  files?: MailFile[];
 }): string {
   const boundary = `sos_${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
   const headers = [
     `From: ${cleanAddr(opts.from)}`,
     `To: ${opts.to.map(cleanAddr).join(", ")}`,
     ...(opts.cc.length ? [`Cc: ${opts.cc.map(cleanAddr).join(", ")}`] : []),
+    ...(opts.bcc?.length ? [`Bcc: ${opts.bcc.map(cleanAddr).join(", ")}`] : []),
     `Subject: ${encodeHeader(opts.subject.replace(/[\r\n]/g, " "))}`,
     ...(opts.inReplyTo ? [`In-Reply-To: ${cleanAddr(opts.inReplyTo)}`] : []),
     ...(opts.references || opts.inReplyTo ? [`References: ${cleanAddr(opts.references || opts.inReplyTo || "")}`] : []),
     "MIME-Version: 1.0",
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ];
+  const type = `Content-Type: multipart/alternative; boundary="${boundary}"`;
   const body = [
     `--${boundary}`,
     'Content-Type: text/plain; charset="UTF-8"',
@@ -142,7 +146,8 @@ export function buildMime(opts: {
     Buffer.from(`<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">${opts.html}</div>`, "utf8").toString("base64"),
     `--${boundary}--`,
   ];
-  return Buffer.from([...headers, "", ...body].join("\r\n"), "utf8").toString("base64url");
+  const whole = opts.files?.length ? wrapWithFiles(type, body, opts.files) : [type, "", ...body];
+  return Buffer.from([...headers, ...whole].join("\r\n"), "utf8").toString("base64url");
 }
 
 /** Resolve the signature to append: an account's signature, the studio default, or none. */
@@ -158,16 +163,11 @@ async function signatureFor(sb: SupabaseClient, all: Account[], choice: string, 
   return { text: acct.signature_text, html: acct.signature_html || textToHtml(acct.signature_text) };
 }
 
-const FILTER_QUERY: Record<string, string> = {
-  important: "in:inbox is:important",
-  unread: "in:inbox is:unread",
-  all: "in:inbox",
-};
-
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
 export function registerMailRoutes(app: Express) {
+  registerMailMore(app, { owner, accounts, gmailFor, canModify });
   app.get("/api/studio-os/mail/accounts", async (req, res) => {
     const sb = await owner(req, res);
     if (!sb) return;
@@ -202,8 +202,12 @@ export function registerMailRoutes(app: Express) {
     const filter = String(req.query.filter || "important");
     const account = typeof req.query.account === "string" ? req.query.account : "";
     const search = typeof req.query.q === "string" ? req.query.q.slice(0, 200) : "";
+    // Where to go on from, per account, when "Load more" is pressed.
+    let from: Record<string, string> | null = null;
+    try { const p = JSON.parse(String(req.query.next || "null")); if (p && typeof p === "object") from = Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === "string" && /^[\w-]{1,200}$/.test(v as string))) as Record<string, string>; } catch { /* first page */ }
+    const next: Record<string, string> = {};
     const all = await accounts(sb);
-    const targets = account ? all.filter((a) => a.email === account) : all;
+    const targets = (from ? all.filter((a) => from![a.email]) : all).filter((a) => !account || a.email === account);
 
     // Studio OS enrichment: project/client matches, reply-owed and linked tasks.
     const { data: known } = await sb
@@ -237,8 +241,12 @@ export function registerMailRoutes(app: Express) {
               .map((k: any) => k.thread_id)
               .slice(0, 30);
           } else {
-            const q = [FILTER_QUERY[filter] || FILTER_QUERY.all, search].filter(Boolean).join(" ");
-            ids = ((await gmail.listThreads(q, 25)).threads || []).map((t) => t.id);
+            const names = await labelNames(a.id, gmail);
+            const q = mailQuery(filter, search, names);
+            if (q === null) return; // a label this account does not have
+            const found = await gmail.listThreads(q, 25, from?.[a.email]);
+            ids = (found.threads || []).map((t) => t.id);
+            if (found.nextPageToken) next[a.email] = found.nextPageToken;
           }
           const metas = await Promise.all(ids.map((id) => gmail.getThreadSummary(id).catch(() => null)));
           for (const t of metas) {
@@ -260,6 +268,10 @@ export function registerMailRoutes(app: Express) {
               date: last?.internalDate ? new Date(Number(last.internalDate)).toISOString() : null,
               unread: labels.has("UNREAD"),
               important: labels.has("IMPORTANT"),
+              starred: labels.has("STARRED"),
+              draft: labels.has("DRAFT"),
+              labels: (await labelNames(a.id, gmail)).filter((l) => labels.has(l.id)).map((l) => l.name),
+              to_name: labels.has("SENT") || labels.has("DRAFT") ? parseAddress(header(last, "To").split(",")[0]).name || parseAddress(header(last, "To").split(",")[0]).email : "",
               message_count: msgs.length,
               needs_reply: Boolean(k?.needs_reply && k?.last_from === "client"),
               project: project ? { id: project.id, code: project.code, emoji: project.emoji } : null,
@@ -272,7 +284,7 @@ export function registerMailRoutes(app: Express) {
       })
     );
     out.sort((x, y) => (y.date || "").localeCompare(x.date || ""));
-    res.json({ threads: out, errors });
+    res.json({ threads: out, errors, next: Object.keys(next).length ? next : null });
   });
 
   app.get("/api/studio-os/mail/thread/:threadId", async (req, res) => {
@@ -300,10 +312,14 @@ export function registerMailRoutes(app: Express) {
           attachments: acc.attachments,
           unread: (m.labelIds || []).includes("UNREAD"),
           sent: (m.labelIds || []).includes("SENT"),
+          draft: (m.labelIds || []).includes("DRAFT"),
+          has_html: Boolean(acc.html),
+          unsubscribe: (header(m, "List-Unsubscribe").match(/<(https:\/\/[^>\s]+)>/) || [])[1] || null,
         };
       });
       const labels = new Set<string>((t.messages || []).flatMap((m: any) => m.labelIds || []));
-      res.json({ thread_id: t.id, account: acct.email, important: labels.has("IMPORTANT"), unread: labels.has("UNREAD"), messages });
+      res.json({ thread_id: t.id, account: acct.email, important: labels.has("IMPORTANT"), unread: labels.has("UNREAD"), starred: labels.has("STARRED"), in_inbox: labels.has("INBOX"), in_trash: labels.has("TRASH"), in_spam: labels.has("SPAM"),
+        labels: (await labelNames(acct.id, await gmailFor(sb, acct))).filter((l) => labels.has(l.id)).map((l) => l.name), messages });
     } catch (err: any) {
       res.status(err?.status === 404 ? 404 : 502).json({ error: err?.message || "Could not load thread." });
     }
@@ -344,39 +360,15 @@ export function registerMailRoutes(app: Express) {
     }
   });
 
-  const modifySchema = z.object({
-    account: z.string().email(),
-    thread_id: z.string().min(1).max(64),
-    action: z.enum(["read", "unread", "important", "unimportant", "archive"]),
-  });
-  app.post("/api/studio-os/mail/modify", async (req, res) => {
-    const sb = await owner(req, res);
-    if (!sb) return;
-    const body = modifySchema.safeParse(req.body || {});
-    if (!body.success) return res.status(400).json({ error: "Invalid request." });
-    const acct = (await accounts(sb)).find((a) => a.email === body.data.account);
-    if (!acct) return res.status(404).json({ error: "Account not connected." });
-    if (!canModify(acct)) return res.status(403).json({ error: "Reconnect this account to allow read/archive changes (new Gmail permission)." });
-    const map: Record<string, [string[], string[]]> = {
-      read: [[], ["UNREAD"]],
-      unread: [["UNREAD"], []],
-      important: [["IMPORTANT"], []],
-      unimportant: [[], ["IMPORTANT"]],
-      archive: [[], ["INBOX"]],
-    };
-    try {
-      const [add, remove] = map[body.data.action];
-      await (await gmailFor(sb, acct)).modifyThread(body.data.thread_id, add, remove);
-      res.json({ ok: true });
-    } catch (err: any) {
-      res.status(502).json({ error: err?.message || "Gmail update failed." });
-    }
-  });
-
   const sendSchema = z.object({
     account: z.string().email(),
-    to: z.array(z.string().trim().email()).min(1).max(20),
+    to: z.array(z.string().trim().email()).max(20),
     cc: z.array(z.string().trim().email()).max(20).default([]),
+    bcc: z.array(z.string().trim().email()).max(20).default([]),
+    /** New files from this device, and files already in Gmail to take along (forwarding, or a draft's own). */
+    files: z.array(z.object({ filename: z.string().min(1).max(200), mimeType: z.string().max(120).default("application/octet-stream"), data: z.string().max(34_000_000) })).max(20).default([]),
+    carry: z.array(z.object({ message_id: z.string().regex(/^[\w-]{6,64}$/), attachment_id: z.string().regex(/^[\w-]{6,2000}$/), filename: z.string().min(1).max(200), mimeType: z.string().max(120).default("application/octet-stream") })).max(20).default([]),
+    draft_id: z.string().regex(/^[\w-]{1,64}$/).optional(),
     subject: z.string().trim().max(300).default(""),
     body: z.string().max(50_000),
     thread_id: z.string().max(64).optional(),
@@ -392,6 +384,7 @@ export function registerMailRoutes(app: Express) {
     const parsed = sendSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: "Check the recipients and message." });
     const b = parsed.data;
+    if (b.mode === "send" && !b.to.length) return res.status(400).json({ error: "Add at least one recipient." });
     const all = await accounts(sb);
     const acct = all.find((a) => a.email === b.account);
     if (!acct) return res.status(404).json({ error: "Account not connected." });
@@ -400,12 +393,17 @@ export function registerMailRoutes(app: Express) {
     const sig = await signatureFor(sb, all, b.signature, acct);
     const text = sig ? `${b.body.trimEnd()}\n\n--\n${sig.text}` : b.body;
     const html = sig ? `${textToHtml(b.body.trimEnd())}<br><br><div style="color:#5F6672">--<br>${sig.html}</div>` : textToHtml(b.body);
-    const subject = b.thread_id && b.subject && !/^re:/i.test(b.subject) ? `Re: ${b.subject}` : b.subject;
-    const raw = buildMime({ from: acct.email, to: b.to, cc: b.cc, subject, text, html, inReplyTo: b.in_reply_to, references: b.references });
+    const subject = b.thread_id && b.in_reply_to && b.subject && !/^(re|fwd?):/i.test(b.subject) ? `Re: ${b.subject}` : b.subject;
 
     try {
       const gmail = await gmailFor(sb, acct);
+      const files: MailFile[] = b.files.map((f) => ({ filename: f.filename, mimeType: f.mimeType, data: Buffer.from(f.data, "base64") }));
+      for (const c of b.carry) files.push({ filename: c.filename, mimeType: c.mimeType, data: await gmail.getAttachment(c.message_id, c.attachment_id) });
+      if (files.reduce((n, f) => n + f.data.length, 0) > 24_000_000) return res.status(413).json({ error: "Attachments are over 24 MB. Share a Drive link instead." });
+      const raw = buildMime({ from: acct.email, to: b.to, cc: b.cc, bcc: b.bcc, subject, text, html, inReplyTo: b.in_reply_to, references: b.references, files });
       const result = b.mode === "draft" ? await gmail.draftRaw(raw, b.thread_id) : await gmail.sendRaw(raw, b.thread_id);
+      // The new copy is safe in Gmail; only now does the old draft go.
+      if (b.draft_id) await gmail.deleteDraft(b.draft_id).catch(() => {});
       if (b.mode === "send") {
         const threadId = b.thread_id || result?.threadId;
         // Studio-side bookkeeping: reply sent → no longer owed.

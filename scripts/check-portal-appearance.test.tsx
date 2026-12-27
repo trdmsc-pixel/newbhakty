@@ -23,14 +23,12 @@ function renderWith(initial: Record<string, string> = {}) {
   }
 }
 
-test("new portal starts in the real Volt Noir palette, dark with Aura and Auto effects", () => {
+test("new portal starts on Light Table, whatever Studio OS or the old portal used", () => {
   assert.equal(THEMES.find((theme) => theme.id === "volt")?.name, "Volt Noir");
   const page = renderWith({ tcs_portal_dark: "false", tcs_portal_aura: "false", tcs_studio_os_theme: "yamuna" });
-  assert.match(page, /data-sos-theme="volt"/);
-  assert.match(page, /client-workspace studio-os-dark studio-os-aura/);
-  assert.match(page, /volt:true:true:auto/);
-  assert.match(page, /aria-label="Theme &amp; aura"/);
-  assert.match(page, /class="sos-aura-bg"/);
+  assert.match(page, /data-sos-theme="cutting"/);
+  assert.match(page, /<output>cutting:/);
+  assert.doesNotMatch(page, /class="sos-aura-bg"/);
 });
 
 test("remembered client choices override initial theme and stay independent of Studio OS", () => {
@@ -48,5 +46,5 @@ test("remembered client choices override initial theme and stay independent of S
 
 test("invalid stored values fall back safely to default", () => {
   const page = renderWith({ tcs_client_portal_appearance_theme: "invalid", tcs_client_portal_appearance_dark: "invalid" });
-  assert.match(page, /volt:true:true:auto/);
+  assert.match(page, /<output>cutting:/);
 });

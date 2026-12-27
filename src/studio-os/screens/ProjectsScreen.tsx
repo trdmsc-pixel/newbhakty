@@ -35,6 +35,7 @@ export function projectStatusBadge(p: StudioProject, pGates: StudioGate[]): { la
   return { label: "In production", bg: "rgba(15,17,21,0.75)", fg: "#FFFFFF" };
 }
 import { PlanningEmpty, PlanningLink, PlanningRowsSkeleton, planningAction, planningLinkStyle } from "../components/PlanningStates";
+import { ProjectsDesk } from "../components/ProjectsDesk";
 import { ViewSwitcher } from "../components/ViewSwitcher";
 import { fmtMoneyRaw as fmtMoney } from "../components/Money";
 import { format, parseISO } from "date-fns";
@@ -53,6 +54,8 @@ const fmtProjectDate = (d?: string | null) => {
     return d || "—";
   }
 };
+
+type ProjectsMode = "desk" | "list" | "cards";
 
 export const ProjectsScreen: React.FC = () => {
   const { projects, clients, gates, tasks, openProject, setNewProjectOpen, updateProject, deleteProject, pushToast, viewer, isOwner, supabaseSyncStatus, initialStudioDataPending } = useStudioOS();
@@ -111,17 +114,18 @@ export const ProjectsScreen: React.FC = () => {
     if (f === "lost") return p.status === "lost";
     return true;
   };
-  const [mode, setModeState] = useState<"cards" | "list">(() => {
+  const [mode, setModeState] = useState<ProjectsMode>(() => {
     try {
-      return (localStorage.getItem("sos-projects-mode") as "cards" | "list") || "list";
+      const kept = localStorage.getItem("sos-projects-look");
+      return kept === "list" || kept === "cards" ? kept : "desk";
     } catch {
-      return "list";
+      return "desk";
     }
   });
-  const setMode = (m: "cards" | "list") => {
+  const setMode = (m: ProjectsMode) => {
     setModeState(m);
     try {
-      localStorage.setItem("sos-projects-mode", m);
+      localStorage.setItem("sos-projects-look", m);
     } catch {
       /* ignore */
     }
@@ -131,7 +135,7 @@ export const ProjectsScreen: React.FC = () => {
   const [focusIdx, setFocusIdx] = useState(-1);
   const shortcutsRef = useRef<HTMLDivElement>(null);
   const [sheetFor, setSheetFor] = useState<string[] | null>(null);
-  type SavedView = { id: string; name: string; filter: string; client: string; mode: "list" | "cards" };
+  type SavedView = { id: string; name: string; filter: string; client: string; mode: ProjectsMode };
   const [views, setViews] = useState<SavedView[]>(() => {
     try {
       return JSON.parse(localStorage.getItem("sos-project-views") || "[]");
@@ -218,6 +222,25 @@ export const ProjectsScreen: React.FC = () => {
   useEffect(() => {
     if (focusIdx >= 0) document.getElementById(`sos-prow-${filtered[focusIdx]?.id}`)?.scrollIntoView({ block: "nearest" });
   }, [focusIdx, filtered]);
+
+  const statusPicker = (p: StudioProject) => (
+    <ThemedSelect
+      value={p.status}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setStatus([p.id], e.target.value as StudioProject["status"])}
+      className="inline-flex h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 15%, transparent)]"
+      style={SOFT_STATUS[p.status] || SOFT_STATUS.active}
+      aria-label={`Status of ${p.code}`}
+      title="Change status"
+    >
+      {STATUS_ORDER.map((st) => (
+        <option key={st} value={st}>{STATUS_LABEL[st]}</option>
+      ))}
+    </ThemedSelect>
+  );
+  const rowMenu = (p: StudioProject) => isOwner && <StudioActionOverflow label={"More actions for " + p.code} actions={[
+                          { label: "Delete project", tone: "danger", hint: "Permanent; requires typing the project code", run: () => removeProjects([p.id]) },
+                        ]} />;
 
   return (
     <div className="space-y-6">
@@ -333,11 +356,11 @@ export const ProjectsScreen: React.FC = () => {
             ))}
         </ThemedSelect>
         <div className="ml-auto">
-          <SegToggle id="sos-projects-mode" size="sm" value={mode} onChange={setMode} options={[{ id: "list", label: "List" }, { id: "cards", label: "Cards" }]} />
+          <SegToggle id="sos-projects-mode" size="sm" value={mode} onChange={setMode} options={[{ id: "desk", label: "Overview" }, { id: "list", label: "List" }, { id: "cards", label: "Cards" }]} />
         </div>
       </div>
 
-      {initialStudioDataPending ? <PlanningRowsSkeleton label="projects" cards={mode === "cards"} /> : filtered.length === 0 && (
+      {initialStudioDataPending ? <PlanningRowsSkeleton label="projects" cards={mode !== "list"} /> : filtered.length === 0 && (
         <PlanningEmpty
           title={projects.length === 0 ? "No projects yet" : "No projects in this view"}
           hint={projects.length === 0 ? "Create a project to start tracking production, tasks, and approvals." : "Try all projects, or change the search and filters."}
@@ -345,6 +368,10 @@ export const ProjectsScreen: React.FC = () => {
             ? <button type="button" className={planningAction} style={planningLinkStyle} onClick={() => setNewProjectOpen(true)}><Plus size={16} /> Create a project</button>
             : <button type="button" className={planningAction} style={planningLinkStyle} onClick={() => resetFilters("all")}>Show all projects</button>}
         />
+      )}
+
+      {!initialStudioDataPending && mode === "desk" && filtered.length > 0 && (
+        <ProjectsDesk projects={filtered} gates={gates} tasks={tasks} deliverables={deliverables} unread={feedback.unreadByProject} tools={(p) => <>{statusPicker(p)}{rowMenu(p)}</>} />
       )}
 
       {!initialStudioDataPending && mode === "list" && filtered.length > 0 && (
@@ -405,25 +432,11 @@ export const ProjectsScreen: React.FC = () => {
                         {p.fee_amount ? fmtMoney(p.fee_amount, p.currency) : "—"}
                       </span>
                       <span className="w-[140px] text-right">
-                        <ThemedSelect
-                          value={p.status}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => setStatus([p.id], e.target.value as StudioProject["status"])}
-                          className="inline-flex h-7 pl-2.5 pr-6 rounded-full text-[11px] font-semibold cursor-pointer transition-shadow hover:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 15%, transparent)]"
-                          style={SOFT_STATUS[p.status] || SOFT_STATUS.active}
-                          aria-label={`Status of ${p.code}`}
-                          title="Change status"
-                        >
-                          {STATUS_ORDER.map((st) => (
-                            <option key={st} value={st}>{STATUS_LABEL[st]}</option>
-                          ))}
-                        </ThemedSelect>
+                        {statusPicker(p)}
                       </span>
                       <span className="w-[150px] flex items-center justify-end gap-1.5 shrink-0">
                         <span className="flex items-center gap-1.5"><FeedbackBadge count={feedback.unreadByProject[p.id]?.total} /><HealthPill health={p.health} /></span>
-                        {isOwner && <StudioActionOverflow label={"More actions for " + p.code} actions={[
-                          { label: "Delete project", tone: "danger", hint: "Permanent; requires typing the project code", run: () => removeProjects([p.id]) },
-                        ]} />}
+                        {rowMenu(p)}
                       </span>
                     </div>
                   </SwipeRow>

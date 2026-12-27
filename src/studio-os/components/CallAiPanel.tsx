@@ -1,4 +1,5 @@
 /** Workspace → "Fix a prompt with AI": ask, watch, then accept, redirect or refuse. Nothing changes before Accept. */
+import { aimSettings } from "./SettingsIndex";
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Copy, CornerDownRight, Loader2, PhoneCall, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
@@ -135,7 +136,7 @@ function useAct() {
 }
 const Err: React.FC<{ children: string }> = ({ children }) => (children ? <p className="sos-fix-box is-bad" role="alert">{children}</p> : null);
 const Spin = () => <Loader2 className="animate-spin" />;
-const goSettings = () => { window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); let n = 0; const t = setInterval(() => { const el = document.getElementById("call-this-ai"); if (el || ++n > 30) { clearInterval(t); el?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 150); };
+const goSettings = () => { aimSettings("ai"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); let n = 0; const t = setInterval(() => { const el = document.getElementById("call-this-ai"); if (el || ++n > 30) { clearInterval(t); el?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 150); };
 const copyText = async (text: string, toast: CallAiPanelProps["toast"], ok: string) => { try { await navigator.clipboard.writeText(text); toast(ok, "success"); } catch { window.prompt("Copy this text", text); } };
 
 /* ---------- A. ask ---------- */

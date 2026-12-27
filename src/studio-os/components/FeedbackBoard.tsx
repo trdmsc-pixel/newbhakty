@@ -35,7 +35,7 @@ export interface FeedbackActions {
   select?: { on: boolean; has: (id: string) => boolean; toggle: (e: ClientFeedbackItem, on: boolean) => void; disabled?: boolean };
 }
 
-export function FeedbackThumb({ place, large }: { place: FeedbackPlace; large?: boolean }) {
+export const FeedbackThumb: React.FC<{ place: FeedbackPlace; large?: boolean }> = ({ place, large }) => {
   const [broken, setBroken] = useState(false);
   const Icon = PLACE_ICON[place.kind];
   const film = place.kind === "file" && place.url && !place.url.startsWith("storage://") ? thumbFor(place.url) : null;
@@ -48,7 +48,7 @@ export function FeedbackThumb({ place, large }: { place: FeedbackPlace; large?: 
       {film && !broken && <span className="fb-thumb-play" aria-hidden="true"><Play size={12} /></span>}
     </span>
   );
-}
+};
 
 /** The client's words, with every moment they mention turned into a button. */
 function Words({ text, onMoment }: { text: string; onMoment?: (seconds: number) => void }) {

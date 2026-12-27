@@ -1,6 +1,6 @@
 /* ==========================================================================
    Studio OS themes — one set of tokens per palette, tuned for light and dark.
-   <div class="studio-os-root" data-sos-theme="volt|nebula|saffron|yamuna">
+   <div class="studio-os-root" data-sos-theme="volt|yamuna">
    Every accent in the app reads these tokens (never a hard-coded hex):
      --sos-primary      accent for text/icons on surfaces (AA on --sos-surface)
      --sos-primary-fill solid accent fill            --sos-on-primary  text on that fill
@@ -11,7 +11,7 @@
      --rail-*           the left navigation rail
    ========================================================================== */
 
-/* ---------- Nebula (default): violet · indigo · rose ---------- */
+/* ---------- Base tokens every theme starts from ---------- */
 .studio-os-root {
   --sos-on-primary: #FFFFFF;
   --sos-brand: #5B3FE4;
@@ -119,77 +119,6 @@
   --rail-surface: #121410;
 }
 
-/* ---------- Saffron Dusk: marigold · saffron · temple rose ---------- */
-.studio-os-root[data-sos-theme="saffron"] {
-  --sos-canvas: #F8F3EC;
-  --sos-canvas-gradient: #F8F3EC;
-  --sos-surface: #FFFFFF;
-  --sos-surface-2: #F6EEE4;
-  --sos-border: #EADCCB;
-  --sos-text-1: #1C130B;
-  --sos-text-2: #5F5043;
-  --sos-text-3: #5C4D40;
-  --sos-ink: #2B1508;
-  --sos-ink-text: #FFE3C2;
-  --sos-primary: #B03E08;
-  --sos-primary-fill: #FF8A1F;
-  --sos-on-primary: #1E0F04;
-  --sos-brand: #C2410C;
-  --sos-violet-soft: #FFEEDB;
-  --sos-grad: linear-gradient(135deg, #FFC24B 0%, #FF8A1F 50%, #F45C7E 100%);
-  --sos-grad-x: linear-gradient(90deg, #FFB23D, #FF8A1F 55%, #F45C7E);
-  --sos-soft-grad: linear-gradient(135deg, #FFF2E0, #FFE6EC);
-  --sos-accent-1: #FF9F1C;
-  --sos-accent-2: #F2557A;
-  --sos-accent-3: #FFC24B;
-  --sos-aura-1: #FFC46B;
-  --sos-aura-2: #FF94AD;
-  --sos-aura-3: #FFE2A6;
-  --sos-aura-opacity: 0.55;
-  --sos-glow: rgba(240, 120, 20, 0.5);
-  --sos-card-spot: rgba(255, 138, 31, 0.08);
-  --sos-card-edge: rgba(230, 110, 20, 0.4);
-  --sos-select: rgba(255, 138, 31, 0.3);
-  --rail-bg: #1C0E07;
-  --rail-surface: #2A170C;
-  --rail-surface-2: #3A2213;
-  --rail-border: #4A2E1B;
-  --rail-text-1: #FFF4E8;
-  --rail-text-2: #EBD6C1;
-  --rail-text-3: #C8AE95;
-  --rail-primary: #FFB45A;
-  --rail-ink: #FFB45A;
-  --rail-ink-text: #1E0F04;
-}
-.studio-os-root.studio-os-dark[data-sos-theme="saffron"] {
-  --sos-canvas: #0F0A07;
-  --sos-canvas-gradient: #0F0A07;
-  --sos-surface: #19120D;
-  --sos-surface-2: #241912;
-  --sos-border: #3A2A1E;
-  --sos-text-1: #FBF2E8;
-  --sos-text-2: #D6C6B5;
-  --sos-text-3: #AC9A88;
-  --sos-ink: #FFB45A;
-  --sos-ink-text: #1E0F04;
-  --sos-primary: #FFAD5C;
-  --sos-primary-fill: #FF8A1F;
-  --sos-on-primary: #1E0F04;
-  --sos-brand: var(--sos-primary);
-  --sos-violet-soft: rgba(255, 138, 31, 0.14);
-  --sos-soft-grad: linear-gradient(135deg, rgba(255, 159, 28, 0.16), rgba(242, 85, 122, 0.12));
-  --sos-aura-1: #FF7A1A;
-  --sos-aura-2: #D62D63;
-  --sos-aura-3: #A33A08;
-  --sos-aura-opacity: 0.30;
-  --sos-glow: rgba(255, 138, 31, 0.45);
-  --sos-card-spot: rgba(255, 138, 31, 0.07);
-  --sos-card-edge: rgba(255, 170, 90, 0.5);
-  --sos-select: rgba(255, 138, 31, 0.35);
-  --rail-bg: #0C0603;
-  --rail-surface: #1D120A;
-}
-
 /* ---------- Yamuna: midnight river · moonlit cyan · indigo ---------- */
 .studio-os-root[data-sos-theme="yamuna"] {
   --sos-canvas: #EEF3F7;
@@ -283,7 +212,7 @@
 
 .studio-os-root { accent-color: var(--sos-primary); caret-color: var(--sos-primary); }
 
-/* Text on accent fills always uses --sos-on-primary (black on lime/saffron, white on violet/river). */
+/* Text on accent fills always uses --sos-on-primary (black on lime, white on violet/river). */
 .studio-os-root [style*="background: var(--sos-primary-fill"],
 .studio-os-root [style*="background-color: var(--sos-primary-fill"],
 .studio-os-root [style*="background: var(--sos-grad"],
@@ -375,6 +304,15 @@
   position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 8px;
   border-radius: 12px; text-align: left; touch-action: manipulation; transition: background-color 150ms ease, transform 120ms ease;
 }
+/* Workspaces, one per line; the Studio workspace carries its own colours underneath. */
+.sos-ws-pick { display: grid; gap: 2px; }
+.sos-ws-pick[data-wide] { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
+.sos-ws-pick .sos-theme-card { width: 100%; }
+.sos-ws-colours { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 4px 8px 44px; }
+.sos-ws-colours button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 6px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--sos-text-2); touch-action: manipulation; }
+.sos-ws-colours button[aria-checked="true"] { background: var(--sos-surface); color: var(--sos-text-1); box-shadow: inset 0 0 0 1.5px var(--sos-primary); }
+.sos-ws-colours i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35); }
+@media (pointer: coarse) { .sos-ws-colours button { min-height: 44px; } }
 .sos-theme-swatch { flex: none; display: block; width: 28px; height: 28px; padding: 6px 0 0 6px; overflow: hidden; border: 1px solid; border-radius: 8px; }
 .sos-theme-swatch > span { display: flex; gap: 2px; width: 24px; height: 24px; padding: 5px 0 0 4px; border: 1px solid; border-radius: 5px; }
 .sos-theme-swatch b { width: 6px; height: 6px; border-radius: 50%; }

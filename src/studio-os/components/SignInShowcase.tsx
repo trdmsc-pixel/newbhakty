@@ -2,6 +2,7 @@
  * Sign-in page for Studio OS (team) and the client portal: a themed, animated tour of what the studio does,
  * with "Sign in" in the top bar and in the centre. Both open the same glass panel holding the real form.
  */
+import { DEFAULT_THEME, STUDIO_THEME_IDS, type ThemeId } from "../aura";
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -102,8 +103,8 @@ export function storedStudioLook(): { theme: string; dark: boolean } {
   try {
     const t = localStorage.getItem("tcs_studio_os_theme");
     const d = localStorage.getItem("tcs_studio_os_dark");
-    return { theme: t && t !== "prism" ? t : t === "prism" ? "signal" : "nebula", dark: d == null ? true : d === "true" };
-  } catch { return { theme: "nebula", dark: true }; }
+    return { theme: t === "prism" ? "signal" : STUDIO_THEME_IDS.includes(t as ThemeId) ? t! : DEFAULT_THEME, dark: d == null ? true : d === "true" };
+  } catch { return { theme: DEFAULT_THEME, dark: true }; }
 }
 
 export const SignInShowcase: React.FC<{

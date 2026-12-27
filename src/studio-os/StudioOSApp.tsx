@@ -41,7 +41,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
+import { isMatte, themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
 import { WorkspaceCount } from "./components/WorkspaceCount";
 import { readDisplayCache, writeDisplayCache } from "./components/scopedDisplayCache";
 import { useAuthUid } from "./prompts/workspaceRestore";
@@ -73,7 +73,7 @@ import { ClientPulseProvider, useClientPulse } from "./components/ClientPulse";
 import { ClientFeedbackProvider, FeedbackBadge, useClientFeedback } from "./components/ClientFeedbackContext";
 const ClientFeedbackScreen = lazy(() => import("./screens/ClientFeedbackScreen"));
 import { StudioBell } from "./components/StudioBell";
-const DriveScreen = lazy(() => import("./components/GoogleDrive").then((m) => ({ default: m.DriveScreenView })));
+const DriveScreen = lazy(() => import("./screens/DriveScreen").then((m) => ({ default: m.DriveScreen })));
 const MailScreen = lazy(() => import("./screens/MailScreen").then((m) => ({ default: m.MailScreen })));
 const StudioCopilot = lazy(() => import("./components/StudioCopilot").then((m) => ({ default: m.StudioCopilot })));
 const MoneyScreen = lazy(() => import("./screens/MoneyScreen").then((m) => ({ default: m.MoneyScreen })));
@@ -107,6 +107,7 @@ import "./theme-fx.css";
 import "./prism.css";
 import "./signal.css";
 import "./cutting.css";
+import "./callboard.css";
 import { AiPresence } from "./components/AiPresence";
 import { CommandPalette } from "./components/CommandPalette";
 
@@ -157,7 +158,7 @@ const StudioOSShell: React.FC<{
   // Page-level scroll rules (touch-scroll.css) apply only while Studio OS is open.
   React.useLayoutEffect(() => { document.documentElement.classList.add("sos-app"); return () => document.documentElement.classList.remove("sos-app"); }, []);
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
-  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
+  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", DEFAULT_THEME, STUDIO_THEME_IDS);
   useThemeFont(theme);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
@@ -473,7 +474,7 @@ const StudioOSShell: React.FC<{
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
       }}>Skip to main content</a>
-      <AuraBackdrop on={aura && !prism && theme !== "cutting" && theme !== "cutroom"} />
+      <AuraBackdrop on={aura && !prism && !isMatte(theme) && theme !== "cutroom"} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
         {/* Desktop sidebar */}
@@ -537,7 +538,7 @@ const StudioOSShell: React.FC<{
                       <span
                         className="relative z-[1] min-w-8 px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-center shrink-0"
                         aria-hidden={!item.badge || undefined}
-                        style={item.badge ? item.urgent ? theme === "cutting" ? { color: "var(--cut-pencil)" } : { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" } : { visibility: "hidden" }}
+                        style={item.badge ? item.urgent ? isMatte(theme) ? { color: "var(--cut-pencil)" } : { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" } : { visibility: "hidden" }}
                       >
                         <WorkspaceCount value={item.badge ?? null} width="2ch" />
                       </span>
@@ -627,7 +628,7 @@ const StudioOSShell: React.FC<{
                   aria-label="Open Studio Copilot (Ctrl+J)"
                   title="Studio Copilot · ⌘/Ctrl+J"
                 >
-                  {theme === "cutting" ? <MessageCircle className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" /> : <span aria-hidden>✨</span>}
+                  {isMatte(theme) ? <MessageCircle className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" /> : <span aria-hidden>✨</span>}
                   <span className="sos-top-label hidden md:inline">Studio Copilot</span>
                   <kbd className="sos-top-label hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>⌘J</kbd>
                 </button>

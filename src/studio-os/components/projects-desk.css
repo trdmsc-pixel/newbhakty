@@ -1,0 +1,69 @@
+/* Projects, the overview. 4px grid, one accent, used only for what waits on the studio. */
+.pd2 { --cell: color-mix(in srgb, var(--sos-text-1) 14%, transparent); display: grid; gap: 28px; color: var(--sos-text-1); }
+.pd2 ul { list-style: none; margin: 0; padding: 0; } .pd2 i, .pd2 u { font-style: normal; text-decoration: none; }
+.pd2-ruler, .pd2-track { display: none; }
+.pd2-group { min-width: 0; }
+.pd2-group > h2 { margin: 0 0 12px; font-size: 15px; line-height: 20px; font-weight: 600; } .pd2-group > h2 span { margin-left: 6px; font-weight: 400; color: var(--sos-text-3); font-variant-numeric: tabular-nums; }
+.pd2-group > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 296px), 1fr)); gap: 16px; }
+.pd2-card { position: relative; min-width: 0; border-radius: 24px; background: var(--sos-surface); box-shadow: var(--sos-shadow); overflow: hidden; }
+.pd2-open { display: grid; gap: 12px; width: 100%; height: 100%; align-content: start; padding: 0 16px 60px; text-align: left; touch-action: manipulation; }
+.pd2-open:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: -2px; }
+.pd2-pic { height: 148px; margin: 0 -16px; background: var(--sos-surface-2); }
+.pd2-name { display: grid; min-width: 0; } .pd2-name b { font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; } .pd2 small { font-size: 13px; line-height: 20px; color: var(--sos-text-2); } .pd2-name svg { display: inline; width: 12px; height: 12px; margin-left: 6px; vertical-align: -1px; }
+.pd2-stage { display: grid; gap: 6px; min-width: 0; } .pd2-stage small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd2-cells { display: flex; gap: 3px; height: 6px; overflow: hidden; } .pd2-cells i { flex: 1; min-width: 2px; border-radius: 2px; background: var(--cell); }
+.pd2-cells i[data-s="approved"] { background: color-mix(in srgb, var(--sos-text-1) 62%, transparent); } .pd2-cells i:is([data-s="revising"], [data-s="waiting_on_client"]) { background: var(--sos-primary); } .pd2-cells i[data-s="in_work"] { background: color-mix(in srgb, var(--sos-text-1) 34%, transparent); } .pd2-cells i[data-s="skipped"] { opacity: .5; }
+.pd2-facts { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; line-height: 20px; color: var(--sos-text-2); font-variant-numeric: tabular-nums; }
+.pd2-card[data-late] .pd2-due { color: var(--sos-danger-text); font-weight: 600; } .pd2-new { color: var(--sos-primary); font-weight: 600; }
+.pd2-tools { position: absolute; right: 8px; bottom: 8px; left: 12px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+@media (hover: hover) { .pd2-card:hover { background: color-mix(in srgb, var(--sos-surface) 94%, var(--sos-text-1)); } }
+
+/* ---------- Light Table: one strip per project, the stages as frames on a roll ---------- */
+[data-sos-theme="cutting"] .pd2 { gap: 32px; --cell: var(--cut-line); }
+[data-sos-theme="cutting"] .pd2-group > h2 { font-weight: 500; margin-bottom: 8px; }
+[data-sos-theme="cutting"] .pd2-group > ul { grid-template-columns: minmax(0, 1fr); gap: 0; border-bottom: 1px solid var(--cut-line); }
+[data-sos-theme="cutting"] .pd2-card { display: flex; align-items: center; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--cut-line); overflow: visible; }
+[data-sos-theme="cutting"] .pd2-open { flex: 1; min-width: 0; grid-template-columns: 128px minmax(160px, 1.1fr) minmax(200px, 1.6fr) 148px; align-items: center; align-content: center; gap: 0 24px; padding: 12px 0; }
+[data-sos-theme="cutting"] .pd2-pic { width: 128px; height: 80px; margin: 0; border-radius: 6px; background: var(--sos-surface); }
+[data-sos-theme="cutting"] .pd2-name b { font-weight: 500; }
+[data-sos-theme="cutting"] .pd2-cells { height: 24px; gap: 2px; } [data-sos-theme="cutting"] .pd2-cells i { max-width: 48px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px var(--cut-line-2, var(--cut-line)); }
+[data-sos-theme="cutting"] .pd2-cells i[data-s="approved"] { background: color-mix(in srgb, var(--sos-text-1) 30%, transparent); box-shadow: none; } [data-sos-theme="cutting"] .pd2-cells i:is([data-s="revising"], [data-s="waiting_on_client"]) { background: none; box-shadow: inset 0 0 0 1.5px var(--cut-pencil); } [data-sos-theme="cutting"] .pd2-cells i[data-s="in_work"] { background: color-mix(in srgb, var(--sos-text-1) 12%, transparent); }
+[data-sos-theme="cutting"] .pd2-facts { display: grid; gap: 0; } [data-sos-theme="cutting"] .pd2-due { color: var(--sos-text-1); } [data-sos-theme="cutting"] :is(.pd2-new, .pd2-card[data-late] .pd2-due) { color: var(--cut-pencil); font-weight: 500; }
+[data-sos-theme="cutting"] .pd2-tools { position: static; }
+@media (hover: hover) { [data-sos-theme="cutting"] .pd2-card:hover { background: var(--sos-surface); } }
+
+/* ---------- Cutroom: tracks on a date ruler ---------- */
+@media (min-width: 1024px) {
+  [data-sos-theme="cutroom"] .pd2 { gap: 0; padding: 12px; border-radius: 12px; background: var(--sos-surface); }
+  [data-sos-theme="cutroom"] .pd2-ruler { display: grid; grid-template-columns: 300px minmax(0, 1fr) 190px; height: 28px; } [data-sos-theme="cutroom"] .pd2-ruler > div { position: relative; }
+  [data-sos-theme="cutroom"] .pd2-ruler i { position: absolute; bottom: 6px; padding-left: 6px; font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--sos-text-3); font-variant-numeric: tabular-nums; box-shadow: inset 1px 0 0 var(--sos-border); }
+  [data-sos-theme="cutroom"] .pd2-group > h2 { margin: 0; padding: 16px 0 6px; font-size: 13px; }
+  [data-sos-theme="cutroom"] .pd2-group > ul { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  [data-sos-theme="cutroom"] .pd2-card { display: flex; align-items: center; border-radius: 6px; background: var(--sos-bg); box-shadow: none; }
+  [data-sos-theme="cutroom"] .pd2-open { flex: 1; min-width: 0; height: 60px; grid-template-columns: 72px 216px minmax(0, 1fr); align-items: center; align-content: center; gap: 0 6px; padding: 0; }
+  [data-sos-theme="cutroom"] .pd2-pic { grid-row: 1; width: 72px; height: 60px; margin: 0; } [data-sos-theme="cutroom"] .pd2-name { grid-row: 1; padding: 0 8px 0 4px; } [data-sos-theme="cutroom"] .pd2-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } [data-sos-theme="cutroom"] .pd2-name b { font-size: 14px; line-height: 20px; }
+  [data-sos-theme="cutroom"] .pd2-track { display: block; position: relative; grid-column: 3; grid-row: 1; height: 44px; background: linear-gradient(var(--sos-primary), var(--sos-primary)) var(--now) 0 / 1.5px 100% no-repeat; }
+  [data-sos-theme="cutroom"] .pd2-track > i { position: absolute; top: 2px; bottom: 2px; min-width: 12px; border-radius: 6px; background: color-mix(in srgb, var(--sos-text-1) 14%, var(--sos-surface)); } [data-sos-theme="cutroom"] .pd2-group[data-turn="you"] .pd2-track > i { background: color-mix(in srgb, var(--sos-primary) 34%, var(--sos-surface)); }
+  [data-sos-theme="cutroom"] .pd2-stage { grid-column: 3; grid-row: 1; justify-self: start; display: block; max-width: 100%; padding-left: 12px; z-index: 1; } [data-sos-theme="cutroom"] .pd2-cells { display: none; } [data-sos-theme="cutroom"] .pd2-stage small { display: block; padding: 0 8px; border-radius: 5px; color: var(--sos-text-1); background: color-mix(in srgb, var(--sos-surface) 82%, transparent); }
+  [data-sos-theme="cutroom"] .pd2-facts { grid-column: 3; grid-row: 1; justify-self: end; padding: 0 8px; margin-right: 6px; border-radius: 5px; z-index: 1; background: color-mix(in srgb, var(--sos-surface) 82%, transparent); }
+  [data-sos-theme="cutroom"] .pd2-tools { position: static; width: 190px; flex: none; padding: 0 8px; }
+}
+
+/* ---------- Signal Deck: every turn is a channel ---------- */
+[data-sos-theme="signal"] .pd2-open { padding-bottom: 52px; } [data-sos-theme="signal"] .pd2 :is(b, small, h2, .pd2-facts) { text-transform: none !important; letter-spacing: 0 !important; }
+@media (min-width: 760px) {
+  [data-sos-theme="signal"] .pd2 { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
+  [data-sos-theme="signal"] .pd2-group { flex: 1 0 264px; max-width: 380px; padding: 8px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--sos-border); } [data-sos-theme="signal"] .pd2-group > h2 { display: flex; justify-content: space-between; margin: 4px 6px 10px; font-size: 13px; }
+  [data-sos-theme="signal"] .pd2-group[data-turn="you"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sos-primary) 60%, transparent); }
+  [data-sos-theme="signal"] .pd2-group > ul { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+[data-sos-theme="signal"] .pd2-card { border-radius: 12px; background: var(--sos-surface-2); box-shadow: none; } [data-sos-theme="signal"] .pd2-open { grid-template-columns: 56px minmax(0, 1fr); gap: 8px 10px; padding: 8px 8px 48px; } [data-sos-theme="signal"] .pd2-pic { width: 56px; height: 56px; margin: 0; border-radius: 8px; } [data-sos-theme="signal"] .pd2-name { align-content: center; } [data-sos-theme="signal"] .pd2-name b { font-size: 14px; line-height: 18px; } [data-sos-theme="signal"] :is(.pd2-stage, .pd2-facts) { grid-column: 1 / -1; } [data-sos-theme="signal"] .pd2-tools { left: 8px; bottom: 4px; }
+[data-sos-theme="signal"] .pd2-cells { height: 8px; } [data-sos-theme="signal"] .pd2-facts { font-family: var(--deck-mono, ui-monospace, "JetBrains Mono", monospace); font-size: 12px; }
+
+@media (max-width: 1023px) {
+  [data-sos-theme="cutting"] .pd2-open { grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px 16px; } [data-sos-theme="cutting"] .pd2-pic { width: 96px; height: 72px; grid-row: span 2; } [data-sos-theme="cutting"] .pd2-stage { grid-column: 2 / -1; grid-row: 2; } [data-sos-theme="cutting"] .pd2-facts { grid-column: 3; grid-row: 1; text-align: right; } [data-sos-theme="cutting"] .pd2-cells { height: 14px; }
+  [data-sos-theme="cutroom"] .pd2-card { border-radius: 12px; } [data-sos-theme="cutroom"] .pd2-group > ul { gap: 8px; }
+}
+@media (max-width: 560px) {
+  [data-sos-theme="cutting"] .pd2-card { display: block; padding-bottom: 8px; } [data-sos-theme="cutting"] .pd2-tools { display: flex; } [data-sos-theme="cutting"] .pd2-open { grid-template-columns: 80px minmax(0, 1fr); gap: 4px 12px; padding: 12px 0 4px; } [data-sos-theme="cutting"] .pd2-pic { width: 80px; height: 64px; grid-row: 1; align-self: start; } [data-sos-theme="cutting"] :is(.pd2-stage, .pd2-facts) { grid-column: 1 / -1; grid-row: auto; text-align: left; } [data-sos-theme="cutting"] .pd2-facts { display: flex; gap: 0 12px; }
+}

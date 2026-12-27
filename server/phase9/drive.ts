@@ -15,6 +15,9 @@
  *   POST /api/studio-os/drive/rename              { account_id, file_id, name }
  *   POST /api/studio-os/drive/trash               { account_id, file_id }
  *
+ *   POST /api/studio-os/drive/about               { account_id }  → storage used
+ *   POST /api/studio-os/drive/change              { account_id, file_ids, action: "star"|"unstar"|"move"|"restore"|"trash"|"copy", folder_id? }
+ *
  * Uses GOOGLE_DRIVE_CLIENT_ID / GOOGLE_DRIVE_CLIENT_SECRET (falls back to the Gmail client); redirect URI
  * /api/studio-os/drive/callback must be added to that client in Google Cloud, and the Drive API enabled.
  */
@@ -24,7 +27,7 @@ import { baseUrlFromRequest, signState, verifyState } from "../phase3/gmail.js";
 
 export const DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive"];
 const API = "https://www.googleapis.com/drive/v3";
-const FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,webContentLink,shared,starred,parents,owners(displayName,emailAddress),capabilities(canShare,canEdit,canTrash,canRename)";
+const FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,webContentLink,shared,starred,description,createdTime,md5Checksum,videoMediaMetadata(width,height,durationMillis),imageMediaMetadata(width,height),parents,owners(displayName,emailAddress),capabilities(canShare,canEdit,canTrash,canRename)";
 const env = (k: string) => (process.env[k] || "").trim();
 // Drive can use its own OAuth client (GOOGLE_DRIVE_CLIENT_ID/SECRET); falls back to the Gmail one.
 const clientId = () => env("GOOGLE_DRIVE_CLIENT_ID") || env("GOOGLE_CLIENT_ID");
@@ -139,10 +142,16 @@ export function registerStudioDriveRoutes(app: Express) {
     const b = req.body || {};
     const view = String(b.view || "my");
     const q = String(b.q || "").trim();
-    const conds = ["trashed = false"];
-    let orderBy = "folder,name";
+    const conds = [`trashed = ${view === "trash" && !b.folder_id}`];
+    const TYPES: Record<string, string> = { video: "mimeType contains 'video/'", image: "mimeType contains 'image/'", audio: "mimeType contains 'audio/'", document: "(mimeType contains 'application/pdf' or mimeType contains 'text/' or mimeType contains 'application/vnd.google-apps.document' or mimeType contains 'application/vnd.google-apps.spreadsheet' or mimeType contains 'application/vnd.google-apps.presentation' or mimeType contains 'officedocument')", folder: "mimeType = 'application/vnd.google-apps.folder'" };
+    const typed = TYPES[String(b.type)] || "";
+    const SORTS: Record<string, string> = { name: "folder,name", newest: "folder,modifiedTime desc", largest: "folder,quotaBytesUsed desc" };
+    if (typed) conds.push(typed);
+    let orderBy = SORTS[String(b.sort)] || "folder,name";
     if (q) { conds.push(`(name contains '${qEsc(q)}' or fullText contains '${qEsc(q)}')`); orderBy = "modifiedTime desc"; }
     else if (b.folder_id) conds.push(`'${qEsc(String(b.folder_id))}' in parents`);
+    else if (view === "trash") orderBy = "modifiedTime desc";
+    else if (typed) orderBy = b.sort === "largest" ? "quotaBytesUsed desc" : b.sort === "name" ? "name" : "modifiedTime desc"; // one kind of file, from every folder
     else if (view === "my") conds.push("'root' in parents");
     else if (view === "shared") { conds.push("sharedWithMe = true"); orderBy = "sharedWithMeTime desc"; }
     else if (view === "starred") conds.push("starred = true");
@@ -228,5 +237,32 @@ export function registerStudioDriveRoutes(app: Express) {
     const b = req.body || {};
     await drive(String(b.account_id), `/files/${encodeURIComponent(String(b.file_id))}`, { method: "PATCH", query: { supportsAllDrives: "true" }, body: JSON.stringify({ trashed: true }) });
     res.json({ ok: true });
+  }));
+
+  app.post("/api/studio-os/drive/about", wrap(async (req, res) => {
+    const a: any = await drive(String(req.body?.account_id), "/about", { query: { fields: "storageQuota(limit,usage,usageInDriveTrash)" } });
+    const q = a?.storageQuota || {};
+    res.json({ used: Number(q.usage || 0), limit: Number(q.limit || 0), trash: Number(q.usageInDriveTrash || 0) });
+  }));
+
+  // One change for one or many files. Trash can be undone from Drive's own trash for 30 days; nothing here deletes for good.
+  app.post("/api/studio-os/drive/change", wrap(async (req, res) => {
+    const b = req.body || {}, acct = String(b.account_id), action = String(b.action);
+    const ids: string[] = (Array.isArray(b.file_ids) ? b.file_ids : []).map(String).filter((x: string) => /^[\w-]{5,200}$/.test(x)).slice(0, 100);
+    const to = b.folder_id ? String(b.folder_id) : "root";
+    if (!ids.length || !["star", "unstar", "move", "restore", "trash", "copy"].includes(action) || !/^[\w-]{4,200}$/.test(to)) return res.status(400).json({ error: "Invalid request." });
+    const files: any[] = []; let failed = 0, why = "";
+    const one = async (id: string) => {
+      const path = `/files/${encodeURIComponent(id)}`, query: Record<string, string> = { fields: FIELDS, supportsAllDrives: "true" };
+      if (action === "copy") return drive(acct, `${path}/copy`, { method: "POST", query, body: JSON.stringify({}) });
+      if (action === "move") {
+        const now: any = await drive(acct, path, { query: { fields: "parents", supportsAllDrives: "true" } });
+        return drive(acct, path, { method: "PATCH", query: { ...query, addParents: to, removeParents: (now?.parents || []).join(",") }, body: JSON.stringify({}) });
+      }
+      return drive(acct, path, { method: "PATCH", query, body: JSON.stringify(action === "star" || action === "unstar" ? { starred: action === "star" } : { trashed: action === "trash" }) });
+    };
+    for (let i = 0; i < ids.length; i += 8) for (const d of await Promise.allSettled(ids.slice(i, i + 8).map(one))) { if (d.status === "fulfilled") files.push(d.value); else { failed++; why = d.reason?.message || why; } }
+    if (failed === ids.length) return res.status(502).json({ error: why || "Google Drive did not make the change." });
+    res.json({ files, done: files.length, failed });
   }));
 }

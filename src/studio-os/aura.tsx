@@ -41,12 +41,11 @@ export function useStoredString<T extends string>(key: string, fallback: T, allo
 }
 
 /** The palettes. Names: Liquid Glass (frosted, bevelled glass over a pastel studio wall), Volt Noir (electric lime
- *  on black, after neon "volt" signage), Nebula (the original violet-indigo-rose star cloud), Saffron Dusk (marigold &
- *  temple-rose evening aarti light), Yamuna (the river at midnight — Krishna's blue, moonlit cyan, indigo).
+ *  on black, after neon "volt" signage), Yamuna (the river at midnight — Krishna's blue, moonlit cyan, indigo).
  *  `prev` paints the picker's mini preview for light (l) and dark (d). */
 type Prev = { bg: string; card: string; fill: string; acc: string; line: string };
 export const THEMES = [
-  { id: "signal", name: "Signal Deck", note: "Console layout · mono · signal glow", dots: ["#0f0f10", "#FFD23F", "#FF5A1F"],
+  { id: "signal", name: "Signal Deck", note: "Console, always dark", dots: ["#0f0f10", "#FFD23F", "#FF5A1F"],
     prev: { l: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" }, d: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" } } },
   { id: "liquid", name: "Liquid Glass", note: "Frosted glass · rainbow aura", dots: ["#16132a", "#7254f5", "#5fd4d0"],
     prev: {
@@ -55,29 +54,36 @@ export const THEMES = [
     } },
   { id: "volt", name: "Volt Noir", note: "Neon lime on black", dots: ["#0A0B09", "#CCFF2E", "#2BE38F"],
     prev: { l: { bg: "#F3F4EE", card: "#FFFFFF", fill: "#CCFF2E", acc: "#16C47F", line: "#DCE1D2" }, d: { bg: "#060706", card: "#121510", fill: "#C6FA2A", acc: "#2BE38F", line: "#262c21" } } },
-  { id: "nebula", name: "Nebula", note: "Violet · indigo · rose", dots: ["#1A1530", "#6B52E5", "#E58BD0"],
-    prev: { l: { bg: "linear-gradient(135deg,#DCE7FB,#F3F6FC 50%,#E6EEFB)", card: "#FFFFFF", fill: "#6B52E5", acc: "#E58BD0", line: "#E3E6F2" }, d: { bg: "#0C0D11", card: "#18171f", fill: "#7B61FF", acc: "#E58BD0", line: "#2a2836" } } },
-  { id: "saffron", name: "Saffron Dusk", note: "Marigold · temple rose", dots: ["#1C0E07", "#FF8A1F", "#F45C7E"],
-    prev: { l: { bg: "#F8F3EC", card: "#FFFFFF", fill: "#FF8A1F", acc: "#F45C7E", line: "#EDE2D4" }, d: { bg: "#0F0A07", card: "#1b140e", fill: "#FF8A1F", acc: "#F45C7E", line: "#33261b" } } },
   { id: "yamuna", name: "Yamuna", note: "Midnight river · cyan", dots: ["#08131F", "#0E8FBF", "#3B5BDB"],
     prev: { l: { bg: "#EEF3F7", card: "#FFFFFF", fill: "#0E7EA8", acc: "#3B5BDB", line: "#DDE6EE" }, d: { bg: "#050B12", card: "#0e1924", fill: "#0B78A3", acc: "#22D3EE", line: "#1b2a38" } } },
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
 /** Cutroom is a Studio OS-only palette and media-first Workspace layout. The shared
  *  admin and client-portal palette catalog stays unchanged. */
-export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Edit suite · media first", dots: ["#151615", "#c9aa71", "#777b75"],
+export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Edit suite, media first", dots: ["#151615", "#c9aa71", "#777b75"],
   prev: { l: { bg: "#F1F2F0", card: "#FCFCFB", fill: "#76582E", acc: "#B7ACA0", line: "#D4D7D2" }, d: { bg: "#141615", card: "#202321", fill: "#D7B87E", acc: "#737A73", line: "#343A35" } } } as const;
 /** Light Table: Studio OS only, with its own Workspace layout (components/CuttingRoom.tsx). Its id stays "cutting". */
-export const LIGHT_TABLE_THEME = { id: "cutting", name: "Light Table", note: "New Workspace layout · quiet graphite", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
+export const LIGHT_TABLE_THEME = { id: "cutting", name: "Light Table", note: "Quiet graphite, contact sheets", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
   prev: { l: { bg: "#F6F6F5", card: "#FFFFFF", fill: "#1E1E1D", acc: "#D2482A", line: "#E2E2DF" }, d: { bg: "#141415", card: "#1C1C1E", fill: "#E9E7E2", acc: "#FF7D5C", line: "#333336" } } } as const;
-export const STUDIO_THEMES = [LIGHT_TABLE_THEME, CUTROOM_THEME, ...THEMES] as const;
+/** Call Board: index tabs along the top and sheets side by side (callboard.css). It shares the Workspace parts of Light Table. */
+export const CALL_BOARD_THEME = { id: "callboard", name: "Call Board", note: "Tabs on top, sheets side by side", dots: ["#1A1A1C", "#96275A", "#F09CBF"],
+  prev: { l: { bg: "#E4E4E3", card: "#FCFCFB", fill: "#96275A", acc: "#A06A12", line: "#DDDDDB" }, d: { bg: "#0D0D0E", card: "#1A1A1C", fill: "#B93D75", acc: "#F09CBF", line: "#353538" } } } as const;
+/** These two are matte: no aura, no glow, and the Workspace built from components/CuttingRoom.tsx. */
+export const isMatte = (id?: string): boolean => id === "cutting" || id === "callboard";
+export const STUDIO_THEMES = [CALL_BOARD_THEME, LIGHT_TABLE_THEME, CUTROOM_THEME, ...THEMES] as const;
 export type ThemeId = (typeof STUDIO_THEMES)[number]["id"];
+/** What a person picks: a workspace. The Studio workspace comes in three colours; the others each have their own look and layout. */
+export const STUDIO_COLOURS = ["liquid", "volt", "yamuna"] as const satisfies readonly ThemeId[];
+export const DEFAULT_THEME: ThemeId = "volt";
+export const isStudioColour = (id?: string): boolean => (STUDIO_COLOURS as readonly string[]).includes(id || "");
 export const STUDIO_THEME_IDS = STUDIO_THEMES.map((t) => t.id) as ThemeId[];
 export const THEME_IDS = THEMES.map(t => t.id).filter(id => id !== "signal");
-/** Light Table's typeface is only fetched by people who use the theme. */
+const FONTS: Partial<Record<ThemeId, string>> = { cutting: "Instrument+Sans:wght@400;500;600", callboard: "Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&family=Hanken+Grotesk:wght@400;500;600" };
+/** A workspace's own typeface is only fetched by people who use it. */
 export function useThemeFont(theme: ThemeId) {
   useEffect(() => {
-    if (theme !== "cutting" || document.getElementById("sos-light-table-font")) return;
-    document.head.appendChild(Object.assign(document.createElement("link"), { id: "sos-light-table-font", rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" }));
+    const family = FONTS[theme], id = `sos-font-${theme}`;
+    if (!family || document.getElementById(id)) return;
+    document.head.appendChild(Object.assign(document.createElement("link"), { id, rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${family}&display=swap` }));
   }, [theme]);
 }
 /** The theme that also swaps the Studio OS layout (rail, dock, console workspace). It replaced Prism. */
@@ -163,6 +169,8 @@ export interface ThemeState {
   allowPrism?: boolean;
   /** Portal: the palette is the studio's brand, not a client choice (light/dark, aura and effects stay). */
   lockTheme?: boolean;
+  /** Portal: the layout never changes, so the picker shows plain colours instead of workspaces. */
+  sameLayout?: boolean;
   density?: Density;
   setDensity?: (v: Density) => void;
   textSize?: TextSize;
@@ -224,11 +232,44 @@ export const ThemeSwatch: React.FC<{ pv: Prev }> = ({ pv }) => (
     <span style={{ background: pv.card, borderColor: pv.line }}><b style={{ background: pv.fill }} /><b style={{ background: pv.acc }} /></span>
   </span>
 );
-/** Themes that also rearrange the Workspace, not only recolour it. */
-export const ownLayout = (id: ThemeId) => id === "signal" || id === "cutting";
+const COLOUR_KEY = "tcs_studio_os_colour";
+const lastColour = (): ThemeId => { try { const c = localStorage.getItem(COLOUR_KEY); return isStudioColour(c || "") ? (c as ThemeId) : DEFAULT_THEME; } catch { return DEFAULT_THEME; } };
+/** The workspaces, and under the Studio one its three colours. `flat` (portal, where the layout is always the same): simply every colour. */
+export const WorkspacePicker: React.FC<{ wide?: boolean; flat?: boolean; root: () => Element | null }> = ({ wide, flat, root }) => {
+  const { theme, setTheme, dark } = useTheme();
+  if (!setTheme) return null;
+  const pick = (id: ThemeId) => {
+    if (id === theme) return;
+    if (isStudioColour(id)) { try { localStorage.setItem(COLOUR_KEY, id); } catch { /* private mode */ } }
+    themeChange(() => setTheme(id), root(), id === "signal" || theme === "signal");
+  };
+  const of = (id: ThemeId) => STUDIO_THEMES.find((t) => t.id === id)!;
+  const card = (id: ThemeId, on: boolean, name: string, note: string, go: () => void) => (
+    <button key={name} type="button" role="radio" aria-checked={on} className="sos-theme-card" data-theme-id={id} onClick={go}>
+      <ThemeSwatch pv={dark || id === "signal" ? of(id).prev.d : of(id).prev.l} />
+      <span className="sos-theme-meta"><span className="sos-theme-name">{name}</span>{note && <span className="sos-theme-note">{note}</span>}</span>
+      {on && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
+    </button>
+  );
+  if (flat) return <div role="radiogroup" aria-label="Colours" className="sos-theme-grid">{STUDIO_THEMES.map((t) => card(t.id, theme === t.id, t.name, "", () => pick(t.id)))}</div>;
+  const inStudio = isStudioColour(theme), colour = inStudio ? theme! : lastColour();
+  return (
+    <div role="radiogroup" aria-label="Workspace" className="sos-ws-pick" data-wide={wide ? "" : undefined}>
+      {STUDIO_THEMES.filter((t) => !isStudioColour(t.id)).map((t) => card(t.id, theme === t.id, t.name, t.note, () => pick(t.id)))}
+      <div>
+        {card(colour, inStudio, "Studio", "The classic workspace, in three colours", () => pick(colour))}
+        {inStudio && (
+          <div role="radiogroup" aria-label="Colour of the Studio workspace" className="sos-ws-colours">
+            {STUDIO_COLOURS.map((id) => <button key={id} type="button" role="radio" aria-checked={theme === id} data-theme-id={id} onClick={() => pick(id)}><i style={{ background: of(id).dots[1] }} aria-hidden />{of(id).name}</button>)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; onClose: () => void }> = ({ anchor, open, onClose }) => {
-  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism, lockTheme } = useTheme();
+  const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, lockTheme, sameLayout } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; origin: string }>({ left: 0, bottom: 0, origin: "bottom left" });
   useLayoutEffect(() => {
@@ -265,26 +306,11 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           initial={{ opacity: 0, scale: 0.94, y: pos.top != null ? -6 : 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }}
           transition={{ type: "spring", stiffness: 520, damping: 34, mass: 0.7 }}>
           <div className="px-1.5 pt-1 pb-2 flex items-center justify-between">
-            <span className="text-[11.5px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>Theme</span>
+            <span className="text-[11.5px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>{sameLayout || lockTheme ? "Theme" : "Workspace"}</span>
             <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{dark ? "Dark" : "Light"}{aura ? " · Aura" : ""}</span>
           </div>
           {setTheme && !lockTheme && (
-            <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
-              {STUDIO_THEMES.filter(t => allowPrism || (t.id !== "signal" && t.id !== "cutting")).map((t) => {
-                const pv = dark ? t.prev.d : t.prev.l;
-                return (
-                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className="sos-theme-card" title={t.note} data-theme-id={t.id}
-                    onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root, t.id === "signal" || theme === "signal")}>
-                    <ThemeSwatch pv={pv} />
-                    <span className="sos-theme-meta">
-                      <span className="sos-theme-name">{t.name}</span>
-                      {ownLayout(t.id) && <span className="sos-theme-note">Own layout</span>}
-                    </span>
-                    {theme === t.id && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
-                  </button>
-                );
-              })}
-            </div>
+            <WorkspacePicker flat={sameLayout} root={() => root} />
           )}
           {theme === "signal" ? (
             <p className="mt-2 px-2.5 py-2 rounded-[14px] text-[11.5px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>Signal Deck is a dark console — light mode returns with the other themes.</p>
@@ -292,7 +318,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
             {seg(!dark, "Light", <Sun className="w-3.5 h-3.5" />, () => dark && themeChange(toggleDark, root))}
             {seg(dark, "Dark", <Moon className="w-3.5 h-3.5" />, () => !dark && themeChange(toggleDark, root))}
           </div>}
-          {theme !== "cutting" && <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
+          {!isMatte(theme) && <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
             className="mt-2 w-full flex items-center gap-2.5 px-2.5 h-11 rounded-[14px] text-left transition-colors" style={{ background: "var(--sos-surface-2)" }}>
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />
             <span className="flex-1 min-w-0">

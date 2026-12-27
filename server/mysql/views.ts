@@ -68,6 +68,10 @@ export function viewSql(w: Who, name: string): Sql {
       WHERE v.archived_at IS NULL AND a.portal_visible=1 AND a.archived_at IS NULL AND a.status<>'draft' AND ${inOpen("a.project_id")}`, ...open.params);
     case "portal_asset_comments": return text(`SELECT c.id, c.asset_id, c.version_id, c.body, c.from_client, c.author_name, c.created_at FROM studio_asset_comments c JOIN studio_assets a ON a.id=c.asset_id
       WHERE a.portal_visible=1 AND a.archived_at IS NULL AND a.status<>'draft' AND ${inOpen("a.project_id")}`, ...open.params);
+    // What the client themself asked for, and how far the studio is with it (the state set in Studio OS, Client feedback). Never who read it.
+    case "portal_feedback": return text(`SELECT f.feedback_id, f.source_id, f.kind, f.project_id, f.author_name, f.title, f.body, f.created_at, f.decision, f.target_kind, f.target_id, f.version_id, f.timecode, f.episode, COALESCE(w.state, f.initial_state) AS state, w.updated_at AS state_at,
+      (f.native_read_at IS NOT NULL OR EXISTS (SELECT 1 FROM studio_feedback_receipts rr WHERE rr.feedback_id=f.feedback_id AND rr.read_at IS NOT NULL)) AS seen
+      FROM (${FEEDBACK}) f LEFT JOIN studio_feedback_workflow w ON w.feedback_id=f.feedback_id WHERE f.kind IN ('asset_comment','review_comment','change_request','approval') AND ${inOpen("f.project_id")}`, ...open.params);
     case "portal_messages": { const m = mine("m.client_id"); return text(`SELECT m.id, m.project_id, m.body, m.from_studio, CASE WHEN m.from_studio=1 THEN 'The Chanting Studio' ELSE m.author_name END AS author_name, m.created_at, m.read_by_client_at, m.read_by_studio_at,
       m.delivered_to_studio_at, m.delivered_to_client_at, m.gate_id, m.parent_id, m.kind, m.subject, m.attachments FROM studio_portal_messages m WHERE m.archived_at IS NULL AND ${m.sql}`, ...m.params); }
     case "portal_personal_messages": { const m = mine("m.client_id"); return text(`SELECT m.id, m.project_id, m.body, m.from_studio, CASE WHEN m.from_studio=1 THEN 'The Chanting Studio' ELSE m.author_name END AS author_name, m.created_at,

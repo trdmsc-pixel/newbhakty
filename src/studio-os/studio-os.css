@@ -640,8 +640,9 @@
   .studio-os-root .sos-pulse-badge { animation: none; }
 }
 
-/* The Studio OS wordmark sits on the dark rail in either theme. */
-.studio-os-root .sos-panel-full > aside > div:first-child > div:first-child img {
+/* The wordmark is dark on a pale rail and white on a dark one. */
+.studio-os-root:not(.studio-os-dark) .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) !important; }
+.studio-os-root.studio-os-dark .sos-panel-full > aside > div:first-child > div:first-child img {
   filter: brightness(0) invert(1) !important;
 }
 .studio-os-root .sos-panel-full > aside button:not([aria-current="page"]):hover,

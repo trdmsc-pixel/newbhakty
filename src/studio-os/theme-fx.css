@@ -4,8 +4,8 @@
    Accent buttons (solid accent fills, gradient fills, jelly buttons, the active
    nav item) fade a soft glow in on hover / keyboard focus / press and fade it
    out more slowly when the pointer leaves. Each palette tints it:
-     Volt Noir  neon lime → mint        Nebula   violet → rose
-     Saffron    marigold → temple rose  Yamuna   moonlit cyan → indigo
+     Volt Noir  neon lime → mint
+     Yamuna     moonlit cyan → indigo
      Liquid Glass  a rainbow aura (rose · lagoon · violet · peach)
 
    Cost: only the hovered button's box-shadow changes (one small repaint); there
@@ -24,8 +24,6 @@
 .studio-os-root.studio-os-dark { --fx-c1: #9c88ff; --fx-c2: #f09ad8; --fx-c3: #7b61ff; }
 .studio-os-root[data-sos-theme="volt"] { --fx-c1: #8fdc12; --fx-c2: #16c47f; --fx-c3: #b6f22a; }
 .studio-os-root[data-sos-theme="volt"].studio-os-dark { --fx-c1: #ccff2e; --fx-c2: #2be38f; --fx-c3: #d8ff5a; }
-.studio-os-root[data-sos-theme="saffron"] { --fx-c1: #ff8a1f; --fx-c2: #f45c7e; --fx-c3: #ffb347; }
-.studio-os-root[data-sos-theme="saffron"].studio-os-dark { --fx-c1: #ff9a3a; --fx-c2: #ff6f91; --fx-c3: #ffc24b; }
 .studio-os-root[data-sos-theme="yamuna"] { --fx-c1: #0ea5d0; --fx-c2: #3b5bdb; --fx-c3: #22d3ee; }
 .studio-os-root[data-sos-theme="yamuna"].studio-os-dark { --fx-c1: #22d3ee; --fx-c2: #5b7bff; --fx-c3: #38bdf8; }
 
@@ -121,9 +119,9 @@
 ):not(:disabled):active { box-shadow: var(--fx-rest, 0 0 #0000), var(--fx-glow-on); transition-duration: 120ms; }
 
 /* Solid accent icon tiles in the neon palettes carry a faint standing glow (static, no animation). */
-.studio-os-root:is([data-sos-theme="volt"], [data-sos-theme="nebula"], [data-sos-theme="saffron"], [data-sos-theme="yamuna"]).studio-os-dark
+.studio-os-root:is([data-sos-theme="volt"], [data-sos-theme="yamuna"]).studio-os-dark
   :is(div, span)[style*="background: var(--sos-primary-fill"]:has(> svg),
-.studio-os-root:is([data-sos-theme="volt"], [data-sos-theme="nebula"], [data-sos-theme="saffron"], [data-sos-theme="yamuna"]).studio-os-dark
+.studio-os-root:is([data-sos-theme="volt"], [data-sos-theme="yamuna"]).studio-os-dark
   :is(div, span)[style*="background: var(--sos-grad"]:has(> svg) {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-c1) 35%, transparent), 0 0 18px -2px color-mix(in srgb, var(--fx-c1) 45%, transparent);
 }

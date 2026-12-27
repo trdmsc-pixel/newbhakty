@@ -372,9 +372,10 @@ export const ClientsScreen: React.FC = () => {
   const live = supabaseSyncStatus === "synced";
   const clients = useMemo(() => projectClientDirectory(sourceClients), [sourceClients]);
   const activeCount = clients.filter((c) => !c.directory_archived_at && !c.is_demo).length;
+  const [viewKey] = useState(() => { try { return localStorage.getItem("tcs_studio_os_theme") === "callboard" ? `${VIEW_KEY}-board` : VIEW_KEY; } catch { return VIEW_KEY; } });
   const [view, setView] = useState<View>(() => {
-    try {
-      return (localStorage.getItem(VIEW_KEY) as View) || "cards";
+    try { // Call Board opens on the list with the client beside it.
+      return (localStorage.getItem(viewKey) as View) || (viewKey === VIEW_KEY ? "cards" : "directory");
     } catch {
       return "cards";
     }
@@ -395,7 +396,7 @@ export const ClientsScreen: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(VIEW_KEY, view);
+      localStorage.setItem(viewKey, view);
     } catch {
       /* ignore */
     }

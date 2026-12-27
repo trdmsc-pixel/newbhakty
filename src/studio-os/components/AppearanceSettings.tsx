@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { FX_PREFS, STUDIO_THEMES, ThemeSwatch, ownLayout, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
+import { isMatte, FX_PREFS, WorkspacePicker, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
 
 type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces };
 
@@ -71,32 +71,14 @@ export const AppearanceSettings: React.FC = () => {
       </div>
 
       {t.setTheme && (
-        <div role="radiogroup" aria-label="Colour theme" className="grid gap-2 grid-cols-2 @md/settings:grid-cols-3 @3xl/settings:grid-cols-4">
-          {STUDIO_THEMES.map((th) => {
-            const pv = t.dark || th.id === "signal" ? th.prev.d : th.prev.l;
-            const on = t.theme === th.id;
-            return (
-              <button key={th.id} type="button" role="radio" aria-checked={on}
-                onClick={() => !on && themeChange(() => t.setTheme!(th.id), root(), th.id === "signal" || deck)}
-                className="sos-theme-card" title={th.note}
-                style={{ boxShadow: on ? undefined : "inset 0 0 0 1px var(--sos-border)" }}>
-                <ThemeSwatch pv={pv} />
-                <span className="sos-theme-meta">
-                  <span className="sos-theme-name">{th.name}</span>
-                  {ownLayout(th.id) && <span className="sos-theme-note">Own layout</span>}
-                </span>
-                {on && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
-              </button>
-            );
-          })}
-        </div>
+        <WorkspacePicker wide root={root} />
       )}
 
       <div className="space-y-4">
         {row("Mode", deck ? "Signal Deck is always a dark console." : "Light or dark, per device.",
           seg("Mode", t.dark || deck ? "dark" : "light", [{ v: "light", label: <><Sun className="w-4 h-4" />Light</> }, { v: "dark", label: <><Moon className="w-4 h-4" />Dark</> }] as const,
             (v) => (v === "dark") !== t.dark && themeChange(t.toggleDark, root()), deck))}
-        {t.theme !== "cutting" && row("Aura background", t.theme === "cutroom" ? "Cutroom stays matte; your aura setting returns in other themes." : "Soft glow behind glass panels.",
+        {!isMatte(t.theme) && row("Aura background", t.theme === "cutroom" ? "Cutroom stays matte; your aura setting returns in other themes." : "Soft glow behind glass panels.",
           seg("Aura background", t.aura ? "on" : "off", [{ v: "off", label: "Off" }, { v: "on", label: "On" }] as const, (v) => (v === "on") !== t.aura && themeChange(t.toggleAura, root())))}
         {t.setFx && row("Effects", t.fx === "auto" ? `Auto picks ${t.fxLevel === "full" ? "Full" : "Light"}${t.fxReason ? ` (${t.fxReason})` : ""} for this device.` : "Glass blur, cursor light and glow.",
           seg("Effects", t.fx, FX_PREFS.map((v) => ({ v, label: v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off" })), t.setFx))}

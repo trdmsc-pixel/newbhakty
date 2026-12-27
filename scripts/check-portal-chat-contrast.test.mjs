@@ -18,7 +18,7 @@ const lum = (a) => a.map(v => v / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x +
 const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
 const propMix = (token, first = "canvas") => Number(base.match(new RegExp(`--sos-chat-${token}: color-mix\\(in srgb, var\\(--sos-${first}\\) (\\d+)%`))[1]) / 100;
 
-for (const theme of ["volt", "liquid", "nebula", "saffron", "yamuna"]) for (const dark of [false, true]) {
+for (const theme of ["volt", "liquid", "yamuna"]) for (const dark of [false, true]) {
   test(`${theme} ${dark ? "dark" : "light"} chat text, times, ticks, typing and fallback reach 4.5:1`, () => {
     const mode = dark ? ".studio-os-dark" : "";
     const key = `[data-sos-theme="${theme}"]`;

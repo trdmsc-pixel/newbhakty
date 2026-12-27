@@ -3,13 +3,14 @@ import {
   ArrowUpRight, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock3, FileVideo, GitPullRequest,
   Image, Inbox, Loader2, MessageSquareText, RefreshCw, Search, Upload, X,
 } from "lucide-react";
-import { fetchClientFeedback, type ClientFeedbackCursor, type ClientFeedbackItem, type ClientFeedbackStatus } from "../lib/clientFeedback";
+import { fetchClientFeedback, type ClientFeedbackCursor, type ClientFeedbackItem, type ClientFeedbackProject, type ClientFeedbackStatus } from "../lib/clientFeedback";
 import {
   feedbackCounts, feedbackNoProject, feedbackProjectKey, feedbackProjectLabel, feedbackSections, feedbackStatusLabel,
   feedbackServerQuery, feedbackStatuses, feedbackTimecode, filterFeedback, type FeedbackView,
   collectFeedbackMatches, feedbackPage, FEEDBACK_SELECTION_LIMIT, mergeFeedbackSelection,
 } from "./clientFeedbackPresentation";
 import { FeedbackBoard } from "../components/FeedbackBoard";
+import { FeedbackProjects, type FeedbackProjectCard } from "../components/FeedbackProjects";
 import type { FeedbackPlace } from "../lib/feedbackPlacement";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import "./client-feedback.css";
@@ -63,6 +64,8 @@ export function ClientFeedbackScreen({
     try { globalThis.sessionStorage?.removeItem(projectFilterKey); } catch {}
   }, []);
   const [client, setClient] = useState("");
+  const [layout, setLayout] = useState<"projects" | "list">("projects");
+  const [summary, setSummary] = useState<ClientFeedbackProject[] | null>(null);
   const [section, setSection] = useState("");
   const [status, setStatus] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
@@ -108,6 +111,7 @@ export function ClientFeedbackScreen({
     let active = true;
     const timer = setTimeout(() => {
       void fetchClientFeedback(remoteQuery).then((page) => {
+        if (page.projects?.length) setSummary(page.projects);
         if (active && activeRemoteKey.current === remoteKey) setRemotePage({ key: remoteKey, items: page.items, cursor: page.nextCursor });
       }).catch(() => {
         if (active && activeRemoteKey.current === remoteKey) {
@@ -185,6 +189,27 @@ export function ClientFeedbackScreen({
     const chat = filterFeedback(entries.filter((x) => !x.projectId && !ids.has(x.id) && placeOf(x).projectId === project), { view, query, project: "", client, section, status });
     return chat.length ? filterFeedback([...base, ...chat], { view: "all", query: "", project: "", section: "", status: "" }) : base;
   }, [base, remote, project, currentPage, entries, placeOf, view, query, client, section, status]);
+  // The first screen: one card per project. Opening a card, searching or filtering by type shows the feedback itself.
+  const cards = useMemo<FeedbackProjectCard[]>(() => {
+    const list = summary ?? [...entries.reduce((m, e) => {
+      const key = e.projectId || `client:${e.clientId}`, p = m.get(key) || { projectId: e.projectId, clientId: e.clientId, clientName: e.clientName, total: 0, open: 0, unread: 0, lastAt: e.createdAt };
+      p.total++; if (e.status !== "resolved") p.open++; if (!e.readAt) p.unread++;
+      return m.set(key, p);
+    }, new Map<string, ClientFeedbackProject>()).values()];
+    return list
+      .filter((p) => (!client || p.clientId === client) && (view === "action" ? p.open > 0 : view === "unread" ? p.unread > 0 : view === "resolved" ? p.total > p.open : true))
+      .map((p) => {
+        const n = p.projectId ? named(p.projectId) : undefined, latest = entries.find((e) => (p.projectId ? e.projectId === p.projectId : !e.projectId && e.clientId === p.clientId) && e.body?.trim());
+        return { ...p, key: p.projectId || `client:${p.clientId}`, title: n?.title || latest?.projectTitle || (p.projectId ? "Project" : "General messages"), clientName: n?.client || p.clientName, latest };
+      })
+      .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || Number(b.open > 0) - Number(a.open > 0) || Date.parse(b.lastAt || "") - Date.parse(a.lastAt || ""));
+  }, [summary, entries, client, view, named]);
+  const showCards = layout === "projects" && !project && !term && !section && !status && !selectionMode;
+  function openCard(p: FeedbackProjectCard) {
+    if (!p.projectId) setClient(p.clientId || "");
+    setProject(p.projectId || feedbackNoProject); resetFilterContext();
+    requestAnimationFrame(() => resultsAnchor.current?.scrollIntoView({ block: "nearest" }));
+  }
   const pagination = feedbackPage<ClientFeedbackItem>(filtered, pageNumber, Boolean(displayedHasOlder && (remote || onLoadOlder)), PAGE);
   const selectedOnPage = pagination.items.filter((item) => selection.has(item.id)).length;
   const entirePageSelected = pagination.items.length > 0 && selectedOnPage === pagination.items.length;
@@ -356,6 +381,12 @@ export function ClientFeedbackScreen({
 
       {(displayedError || actionError) && <p className="scf-error" role="alert">{displayedError || actionError}</p>}
       {actionNotice && <p className="scf-notice" role="status">{actionNotice}</p>}
+      {showCards ? (<>
+        <div className="scf-results"><span role="status">{cards.length ? `${cards.length} ${cards.length === 1 ? "project" : "projects"} with feedback` : displayedLoading ? "Loading feedback…" : ""}</span><button type="button" className="scf-link" onClick={() => setLayout("list")}>Show as one list</button></div>
+        {cards.length > 0 ? <FeedbackProjects cards={cards} onOpen={openCard} />
+          : !displayedLoading && !displayedError && <div className="scf-empty"><Inbox size={30} aria-hidden="true" /><h2>{view === "action" ? "Nothing needs attention" : view === "unread" ? "You’re all caught up" : view === "resolved" ? "No resolved feedback yet" : "No client feedback yet"}</h2><p>Projects appear here as soon as a client writes.</p></div>}
+      </>) : <>
+      {(project || layout === "list") && <button type="button" className="scf-back" onClick={() => { setLayout("projects"); clearFilters(); }}><ChevronLeft size={16} aria-hidden="true" /> All projects</button>}
       <div className="scf-results" ref={resultsAnchor} tabIndex={-1}>
         <span role="status">{displayedLoading && !filtered.length ? (filtersActive ? "Searching all feedback…" : "Loading feedback…") : `${pagination.first ? `${pagination.first}–${pagination.last}` : "0"} of ${filtered.length}${displayedHasOlder ? "+" : ""}`}</span>
         {filtersActive && <button type="button" className="scf-link" onClick={clearFilters}>Clear filters</button>}
@@ -408,6 +439,7 @@ export function ClientFeedbackScreen({
           <button className="scf-button" type="button" disabled={!pagination.canNext || displayedLoading || displayedLoadingOlder || busy.has("load-more")} onClick={nextPage}>{displayedLoadingOlder || busy.has("load-more") ? "Loading…" : "Next"} <ChevronRight size={16} aria-hidden="true" /></button>
         </nav>
       )}
+      </>}
     </section>
   );
 }

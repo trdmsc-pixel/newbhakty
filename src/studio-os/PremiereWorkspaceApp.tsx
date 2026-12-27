@@ -4,7 +4,7 @@ import { postToPremiere } from "./premiereBridge";
 import { isOwnerEmail } from "./studioAccess";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen";
-import { FX_PREFS, STUDIO_THEME_IDS, ThemeCtx, ThemeSwitch, useFxQuality, useThemeFont, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { FX_PREFS, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeSwitch, useFxQuality, useThemeFont, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { MotionConfig } from "motion/react";
 import "./studio-os.css";
 import "./themes.css";
@@ -14,6 +14,7 @@ import "./theme-fx.css";
 import "./prism.css";
 import "./signal.css";
 import "./cutting.css";
+import "./callboard.css";
 import "./premiere-workspace.css";
 
 async function allowed(email?: string | null) {
@@ -25,7 +26,7 @@ async function allowed(email?: string | null) {
 function WorkspacePanel({ logout }: { logout: () => void }) {
   const { darkMode, toggleDarkMode, toasts } = useStudioOS();
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
-  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
+  const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", DEFAULT_THEME, STUDIO_THEME_IDS);
   useThemeFont(theme);
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const {level,reason}=useFxQuality(fx);

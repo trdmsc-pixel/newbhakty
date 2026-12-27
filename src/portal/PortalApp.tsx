@@ -44,6 +44,7 @@ import { downloadZip } from "../review/zipDownload";
 import { AccountTab, CalendarTab, PortalAssistant, PortalNav, StudioClock, useIsLarge, usePortalMessages, useStudioInfo, type PortalTab } from "./PortalExtras";
 import { AnimatePresence, motion } from "motion/react";
 import { ReviewMedia, type ReviewMediaHandle, type NoteRef, fmtTime, parseTime, noteLine, parseMedia } from "../review/ReviewMedia";
+import { ChangesPanel, DeskFrame, DeskHead, OpenChanges, PortalWorkspace, useDesk } from "./PortalDesk";
 import { SketchOverlay, VoiceNoteButton } from "./PortalReviewTools";
 import { ProjectThumb, thumbCandidates, downloadHref, isStreamOnly } from "../review/ProjectThumb";
 import { ActivityPanel, ApprovalHistoryCard, ProjectGantt, AssetLibrary, AttentionRequired, ChangeRequestsCard, MailInbox, ReviewStudio, SectionBar, useSectionBadges, type ProjectSection } from "./PortalProduction";
@@ -51,6 +52,11 @@ import "../studio-os/studio-os.css";
 import "../studio-os/themes.css";
 import "../studio-os/liquid-glass.css";
 import "../studio-os/theme-fx.css";
+import "../studio-os/cutroom.css";
+import "../studio-os/prism.css";
+import "../studio-os/signal.css";
+import "../studio-os/cutting.css";
+import "../studio-os/callboard.css";
 import "./portal-appearance.css";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
@@ -189,7 +195,7 @@ const ProgressBar: React.FC<{ value: number; label?: string }> = ({ value, label
   <div>
     <div className="flex items-center justify-between text-[11px] mb-1 sos-tabular" style={{ color: "var(--sos-text-3)" }}>
       <span>{label || "Progress"}</span>
-      <span className="font-semibold" style={{ color: value === 100 ? "#17663F" : "var(--sos-text-2)" }}>{value}%</span>
+      <span className="font-semibold" style={{ color: value === 100 ? "var(--sos-ok-text)" : "var(--sos-text-2)" }}>{value}%</span>
     </div>
     <div className="sos-bar h-2 w-full" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
       <span className={value === 100 ? "done" : ""} style={{ width: `${value}%` }} />
@@ -198,9 +204,9 @@ const ProgressBar: React.FC<{ value: number; label?: string }> = ({ value, label
 );
 
 const HEALTH: Record<PortalProject["health"], { label: string; bg: string; text: string }> = {
-  on_track: { label: "On track", bg: "#E7F7EE", text: "#17663F" },
-  tight: { label: "On track", bg: "#E7F7EE", text: "#17663F" },
-  at_risk: { label: "On track", bg: "#E7F7EE", text: "#17663F" },
+  on_track: { label: "On track", bg: "var(--sos-ok-bg)", text: "var(--sos-ok-text)" },
+  tight: { label: "On track", bg: "var(--sos-ok-bg)", text: "var(--sos-ok-text)" },
+  at_risk: { label: "On track", bg: "var(--sos-ok-bg)", text: "var(--sos-ok-text)" },
   late: { label: "Timeline tight", bg: "#FFF8E1", text: "#8A5A00" },
 };
 const TYPE_LABEL: Record<string, string> = {
@@ -266,7 +272,7 @@ const Footer = () => (
 const fieldCls = "w-full h-12 px-4 rounded-[14px] border text-[15px]";
 const fieldStyle: React.CSSProperties = { background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 const ErrorNote: React.FC<{ text: string }> = ({ text }) => (
-  <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: "#FDECEC", color: "#B42318" }} role="alert">
+  <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: "var(--sos-danger-bg)", color: "var(--sos-danger-text)" }} role="alert">
     {text}
   </p>
 );
@@ -477,11 +483,11 @@ const SetPassword: React.FC<{ loginId?: string; name?: string; onDone: () => voi
 function portalBadge(project: PortalProject, gates: PortalGate[]): { label: string; bg: string; fg: string } {
   if (project.closed_at) return { label: "✓ Completed & closed", bg: "#1F7A52", fg: "#FFFFFF" };
   if (project.status === "delivered" || project.status === "paid") return { label: "✓ Delivered", bg: "#1F7A52", fg: "#FFFFFF" };
-  if (gates.some((g) => g.status === "waiting_on_client")) return { label: "Awaiting your approval", bg: "#FFFFFF", fg: "#9A4A00" };
+  if (gates.some((g) => g.status === "waiting_on_client")) return { label: "Awaiting your approval", bg: "#FFFFFF", fg: "var(--sos-warn-text)" };
   if (gates.some((g) => g.status === "revising")) return { label: "Revising your notes", bg: "var(--sos-brand)", fg: "#FFFFFF" };
-  if (project.status === "on_hold") return { label: "On hold", bg: "#9A4A00", fg: "#FFFFFF" };
+  if (project.status === "on_hold") return { label: "On hold", bg: "var(--sos-warn-text)", fg: "#FFFFFF" };
   if (project.status === "quoted" || project.status === "lead") return { label: "Proposal", bg: "#2563EB", fg: "#FFFFFF" };
-  if (project.status === "parked") return { label: "Paused", bg: "#9A4A00", fg: "#FFFFFF" };
+  if (project.status === "parked") return { label: "Paused", bg: "var(--sos-warn-text)", fg: "#FFFFFF" };
   return { label: "In progress", bg: "rgba(15,17,21,0.72)", fg: "#FFFFFF" };
 }
 
@@ -505,7 +511,7 @@ const RevisionTracker: React.FC<{ gates: PortalGate[]; revisions: PortalRevision
     return true;
   });
   const statusOf = (r: PortalRevision, approved: boolean) =>
-    approved ? { label: "Approved", bg: "#E7F7EE", fg: "#17663F", icon: "✓" } : r.status === "done" ? { label: "Addressed", bg: "#E7F7EE", fg: "#17663F", icon: "✓" } : ["in_progress", "in_review", "revising"].includes(r.status) ? { label: "In progress", bg: "#E8F0FF", fg: "#1D4FD8", icon: "●" } : { label: "Received", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)", icon: "○" };
+    approved ? { label: "Approved", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", icon: "✓" } : r.status === "done" ? { label: "Addressed", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", icon: "✓" } : ["in_progress", "in_review", "revising"].includes(r.status) ? { label: "In progress", bg: "var(--sos-info-bg)", fg: "var(--sos-info-text)", icon: "●" } : { label: "Received", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)", icon: "○" };
   return (
     <div className="sos-card sos-aurora sos-aurora-glow overflow-hidden p-5 md:p-6 space-y-4">
       <span className="sos-orb" style={{ width: 200, height: 200, top: -90, right: -60, background: "radial-gradient(circle, color-mix(in srgb, var(--sos-primary-fill) 30%, transparent), transparent 70%)" }} />
@@ -543,7 +549,7 @@ const RevisionTracker: React.FC<{ gates: PortalGate[]; revisions: PortalRevision
               <div className="sos-bar h-1.5 flex-1">
                 <span className={pct === 100 ? "done" : ""} style={{ width: `${pct}%` }} />
               </div>
-              <span className="text-[12px] font-semibold sos-tabular shrink-0" style={{ color: pct === 100 ? "#17663F" : "var(--sos-text-2)" }}>
+              <span className="text-[12px] font-semibold sos-tabular shrink-0" style={{ color: pct === 100 ? "var(--sos-ok-text)" : "var(--sos-text-2)" }}>
                 {approved ? (gate?.needs_client_approval ? "Approved" : "Completed") : `${done}/${list.length} addressed`}
               </span>
               <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} style={{ color: "var(--sos-text-3)" }} />
@@ -588,7 +594,7 @@ const DeliveryPanel: React.FC<{ project: PortalProject; gates: PortalGate[]; don
   else if (plannedMoved(project)) note = "Review times shape the schedule. If upcoming reviews take longer than planned, this date may move a little later — we'll always confirm any change with you first.";
   else if (date) note = "On schedule. The date updates automatically as each stage is approved.";
   else note = "The studio will confirm the delivery date shortly.";
-  const tone = done ? { bg: "#E7F7EE", fg: "#17663F", orb: "rgba(34,197,94,0.45)", cls: "sos-aurora-green" } : waiting && waitDays >= 2 ? { bg: "#FFF8EE", fg: "#9A4A00", orb: "rgba(245,158,11,0.45)", cls: "sos-aurora-amber" } : { bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", orb: "color-mix(in srgb, var(--sos-primary-fill) 50%, transparent)", cls: "" };
+  const tone = done ? { bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)", orb: "rgba(34,197,94,0.45)", cls: "sos-aurora-green" } : waiting && waitDays >= 2 ? { bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)", orb: "rgba(245,158,11,0.45)", cls: "sos-aurora-amber" } : { bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", orb: "color-mix(in srgb, var(--sos-primary-fill) 50%, transparent)", cls: "" };
   return (
     <div className={`sos-aurora ${tone.cls} relative overflow-hidden p-5 md:p-6 flex flex-col justify-center gap-2 border-t md:border-t-0 md:border-l md:rounded-r-[inherit]`} style={{ background: tone.bg, borderColor: "var(--sos-border)" }}>
       <span className="sos-orb" style={{ width: 200, height: 200, top: -80, right: -70, background: `radial-gradient(circle, ${tone.orb}, transparent 70%)` }} />
@@ -611,19 +617,19 @@ const DeliveryPanel: React.FC<{ project: PortalProject; gates: PortalGate[]; don
 
 /** Soft status pill for list rows (solid pills stay on thumbnails). */
 function softBadge(project: PortalProject, gates: PortalGate[]): { label: string; bg: string; fg: string; dot?: boolean } {
-  if (project.closed_at) return { label: "Completed", bg: "#E7F7EE", fg: "#17663F" };
-  if (project.status === "delivered" || project.status === "paid") return { label: "Delivered", bg: "#E7F7EE", fg: "#17663F" };
-  if (gates.some((g) => g.status === "waiting_on_client")) return { label: "Needs your review", bg: "#FFF3E0", fg: "#9A4A00", dot: true };
+  if (project.closed_at) return { label: "Completed", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)" };
+  if (project.status === "delivered" || project.status === "paid") return { label: "Delivered", bg: "var(--sos-ok-bg)", fg: "var(--sos-ok-text)" };
+  if (gates.some((g) => g.status === "waiting_on_client")) return { label: "Needs your review", bg: "var(--sos-warn-bg)", fg: "var(--sos-warn-text)", dot: true };
   if (gates.some((g) => g.status === "revising")) return { label: "Revising your notes", bg: "#FDF2F8", fg: "#BE185D", dot: true };
   if (project.status === "on_hold" || project.status === "parked") return { label: "Paused", bg: "var(--sos-surface-2)", fg: "var(--sos-text-2)" };
-  if (project.status === "quoted" || project.status === "lead") return { label: "Proposal", bg: "#E8F0FF", fg: "#1D4FD8" };
+  if (project.status === "quoted" || project.status === "lead") return { label: "Proposal", bg: "var(--sos-info-bg)", fg: "var(--sos-info-text)" };
   return { label: "In production", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", dot: true };
 }
 
 const ProjectRow: React.FC<{ project: PortalProject; gates: PortalGate[]; onOpen: () => void; index?: number }> = ({ project, gates, onOpen, index = 0 }) => {
   const done = Boolean(project.closed_at) || project.status === "delivered" || project.status === "paid";
   const badge = portalBadge(project, gates);
-  const badgeBg = badge.bg === "#FFFFFF" ? "#FFF3E0" : badge.bg;
+  const badgeBg = badge.bg === "#FFFFFF" ? "var(--sos-warn-bg)" : badge.bg;
   const date = done ? project.closed_at || null : milestoneDate(project);
   const eps = gates.some((g) => g.episode) ? episodeStates(gates as any) : [];
   const epDone = eps.filter((e) => e.state === "done").length;
@@ -683,7 +689,7 @@ const ProjectList: React.FC<{ projects: PortalProject[]; gates: PortalGate[]; on
         if (!list.length) return null;
         return (
           <section key={grp.key} className="space-y-2.5">
-            <h3 className="flex items-center gap-2 px-1 text-[12px] lg:text-[13px] font-bold uppercase tracking-wider" style={{ color: grp.key === "review" ? "#9A4A00" : "var(--sos-text-3)" }}>
+            <h3 className="flex items-center gap-2 px-1 text-[12px] lg:text-[13px] font-bold uppercase tracking-wider" style={{ color: grp.key === "review" ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>
               {grp.title}
               <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] flex items-center justify-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>{list.length}</span>
             </h3>
@@ -764,7 +770,7 @@ const StageRow: React.FC<{ g: PortalGate; i: number; last: boolean }> = ({ g, i,
   const label =
     g.status === "approved" ? (g.needs_client_approval ? "Approved" : "Completed") : g.status === "skipped" ? "Skipped" : g.status === "waiting_on_client" ? "Awaiting your review" : g.status === "revising" ? "Revising" : g.status === "in_work" ? "In progress" : "Upcoming";
   const chip =
-    g.status === "approved" ? { background: "#E7F7EE", color: "#17663F" } : g.status === "waiting_on_client" ? { background: "#FFF3E0", color: "#9A4A00" } : g.status === "revising" ? { background: "#FDF2F8", color: "#BE185D" } : g.status === "in_work" ? { background: "#E8F0FF", color: "#1D4FD8" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" };
+    g.status === "approved" ? { background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" } : g.status === "waiting_on_client" ? { background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" } : g.status === "revising" ? { background: "#FDF2F8", color: "#BE185D" } : g.status === "in_work" ? { background: "var(--sos-info-bg)", color: "var(--sos-info-text)" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" };
   return (
     <li className="flex gap-3">
       <div className="flex flex-col items-center">
@@ -815,7 +821,7 @@ const Stepper: React.FC<{ gates: PortalGate[] }> = ({ gates }) => {
       </div>
       {hasEps && <EpisodeTracker gates={gates as any} selected={ep} onSelect={setEp} audience="client" />}
       {doneList.length > 0 && (
-        <button type="button" onClick={() => setShowDone((v) => !v)} className="w-full flex items-center gap-2 px-3 py-2 rounded-[12px] text-[13px] font-semibold" style={{ background: "#E7F7EE", color: "#17663F" }}>
+        <button type="button" onClick={() => setShowDone((v) => !v)} className="w-full flex items-center gap-2 px-3 py-2 rounded-[12px] text-[13px] font-semibold" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>
           <Check className="w-4 h-4 shrink-0" /> <span className="truncate">{doneList.length} stage{doneList.length > 1 ? "s" : ""} done{hasEps ? ` · Ep ${ep}` : ""}</span>
           <span className="ml-auto text-[12px]">{showDone ? "Hide" : "Show"}</span>
         </button>
@@ -941,7 +947,7 @@ const ApprovalCard: React.FC<{
     <div className="sos-card p-5 md:p-6 space-y-4" style={{ borderColor: "#F5D9A8" }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: "#9A4A00" }}>
+          <p className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-warn-text)" }}>
             Awaiting your approval
           </p>
           <h2 className="sos-display text-[22px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
@@ -1088,7 +1094,7 @@ const ApprovalCard: React.FC<{
       ) : (
         <div className="space-y-3">
           {nextRound > included && (
-            <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: "#FFF3E0", color: "#9A4A00" }}>
+            <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }}>
               This would be round {nextRound}; {included} rounds are included. The studio will confirm any effect on time or scope.
             </p>
           )}
@@ -1127,7 +1133,7 @@ const ApprovalCard: React.FC<{
               style={{ color: "var(--sos-primary)" }}
               title="AI rewrites your notes as clear, numbered change requests — you can edit before sending"
             >
-              {polishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <span aria-hidden>✨</span>} Tidy my notes into clear points
+              {polishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" aria-hidden />} Tidy my notes into clear points
             </button>
           )}
           <div className="space-y-2">
@@ -1217,7 +1223,7 @@ const ApprovalCard: React.FC<{
         </div>
       )}
       {error && (
-        <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: "#FDECEC", color: "#B42318" }}>
+        <p className="text-[13px] px-3.5 py-2.5 rounded-[12px]" style={{ background: "var(--sos-danger-bg)", color: "var(--sos-danger-text)" }}>
           {error}
         </p>
       )}
@@ -1250,7 +1256,7 @@ const FinalDeliveryItem: React.FC<{ d: PortalDeliverable }> = ({ d }) => {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-[16px]" style={{ background: "var(--sos-surface-2)" }}>
-        <span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ background: "#E7F7EE", color: "#17663F" }}>
+        <span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>
           <Check className="w-5 h-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -1284,7 +1290,7 @@ const FinalDelivery: React.FC<{ project: PortalProject; finals: PortalDeliverabl
   <div className="sos-card p-5 md:p-6 space-y-4" style={{ borderColor: "#BDE5CE" }}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <p className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: "#17663F" }}>
+        <p className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-ok-text)" }}>
           {project.closed_at ? "Project complete" : "Final delivery"}
         </p>
         <h2 className="sos-display text-[22px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
@@ -1292,7 +1298,7 @@ const FinalDelivery: React.FC<{ project: PortalProject; finals: PortalDeliverabl
         </h2>
       </div>
       {project.closed_at && (
-        <Pill bg="#E7F7EE" text="#17663F">Completed & closed · {fmtDate(project.closed_at)}</Pill>
+        <Pill bg="var(--sos-ok-bg)" text="var(--sos-ok-text)">Completed & closed · {fmtDate(project.closed_at)}</Pill>
       )}
     </div>
     {finals.length ? (
@@ -1325,7 +1331,11 @@ const ProjectView: React.FC<{
   onSection?: (s: ProjectSection) => void;
   sectionContent?: React.ReactNode;
   refreshKey?: number;
-}> = ({ project, gates, deliverables, invoices, tasks = [], revisions = [], stageNotes = [], viewerName, showInvoices = true, onBack, onChanged, section = "overview", onSection, sectionContent, refreshKey = 0 }) => {
+  /** Counts beside the section names. */
+  counts?: Partial<Record<ProjectSection, number>>;
+  /** The workspace; it gets the one card that approves a stage or asks for changes. */
+  workspace?: (gate: (id: string) => React.ReactNode, taskDone: (id: string) => Promise<void>) => React.ReactNode;
+}> = ({ project, gates, deliverables, invoices, tasks = [], revisions = [], stageNotes = [], viewerName, showInvoices = true, onBack, onChanged, section = "overview", onSection, sectionContent, refreshKey = 0, counts, workspace }) => {
   const badges = useSectionBadges(project.id, refreshKey);
   const [taskBusy, setTaskBusy] = useState<string | null>(null);
   const toggleClientTask = async (t: PortalTask) => {
@@ -1362,12 +1372,43 @@ const ProjectView: React.FC<{
   const previewFor = (gateId: string) =>
     [...deliverables].filter((d) => d.gate_id === gateId).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.url || project.review_link_url;
 
+  const gateCard = (g: PortalGate) => (
+    <ApprovalCard
+      key={g.id}
+      gate={g}
+      previewUrl={previewFor(g.id)}
+      summary={[...deliverables].filter((d) => d.gate_id === g.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.client_summary}
+      note={stageNotes.filter((n) => n.gate_id === g.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]}
+      onDone={(msg) => {
+        if (msg) setFlash(msg);
+        onChanged();
+      }}
+    />
+  );
+  const flashLine = flash && (
+    <div className="p-4 rounded-[14px] text-[14px] font-medium" role="status" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>
+      {flash}
+    </div>
+  );
+  /** A stage in the workspace: the decision card while it waits for the client, otherwise the version it is about. */
+  const deskGate = (id: string) => {
+    const g = gates.find((x) => x.id === id);
+    if (!g) return null;
+    if (g.status === "waiting_on_client") return gateCard(g);
+    const url = previewFor(g.id);
+    return <div className="space-y-3"><div className="pd-title"><h2>{g.name}</h2><p>Round {g.revision_round} of {g.revisions_included} included</p><span className="pd-state" data-tone="red">The studio is making your changes</span></div>{url && <ReviewMedia url={url} resolveUrl={resolveReviewUrl} />}</div>;
+  };
+  const deskTask = async (id: string) => { const t = tasks.find((x) => x.id === id); if (t) await toggleClientTask(t); };
+  const doneStages = gates.filter((g) => g.status === "approved" || g.status === "skipped").length;
+  const due = done ? project.closed_at : milestoneDate(project);
+
   return (
     <div className="space-y-5">
-      <button type="button" onClick={onBack} className="text-[13px] font-medium inline-flex items-center gap-1.5" style={{ color: "var(--sos-text-2)" }}>
-        <ArrowLeft className="w-4 h-4" /> All projects
-      </button>
+      <DeskHead title={project.title} stage={project.closed_at ? "Completed and closed" : done ? "Delivered" : project.current_stage || "Getting started"} due={due} dueLabel={done ? "Completed" : "Planned delivery"} done={doneStages} total={gates.length} onBack={onBack} />
+      {onSection && <SectionBar value={section} onChange={onSection} badges={{ creative: badges.creative, assets: badges.assets, reviews: badges.reviews, ...counts }} />}
+      {section === "desk" && <>{flashLine}{workspace?.(deskGate, deskTask)}</>}
 
+      {section === "overview" &&
       <motion.div className="sos-card overflow-hidden" initial={{ opacity: 0, y: 14, scale: 0.99 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
         <div className="grid md:grid-cols-[1fr_320px]">
           <div className="p-5 md:p-6 space-y-4 min-w-0">
@@ -1385,7 +1426,7 @@ const ProjectView: React.FC<{
                 {project.closed_at ? "Completed & closed" : done ? "Delivered" : project.current_stage || "Getting started"}
               </span>
               {awaiting.length > 0 && (
-                <span className="inline-flex items-center h-8 px-3 rounded-full text-[12px] font-semibold" style={{ background: "#FFF3E0", color: "#9A4A00" }}>
+                <span className="inline-flex items-center h-8 px-3 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }}>
                   Your review needed
                 </span>
               )}
@@ -1397,11 +1438,9 @@ const ProjectView: React.FC<{
           </div>
           <DeliveryPanel project={project} gates={gates} done={done} />
         </div>
-      </motion.div>
+      </motion.div>}
 
-      {onSection && <SectionBar value={section} onChange={onSection} badges={{ ...badges, overview: awaiting.length || undefined }} />}
-
-      {section !== "overview" && sectionContent ? (
+      {section === "desk" ? null : section !== "overview" && sectionContent ? (
         <AnimatePresence mode="wait">
           <motion.div key={section} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="space-y-5">
             {sectionContent}
@@ -1417,27 +1456,11 @@ const ProjectView: React.FC<{
         />
       )}
 
-      {flash && (
-        <div className="p-4 rounded-[18px] text-[14px] font-medium" style={{ background: "#E7F7EE", color: "#17663F" }}>
-          {flash}
-        </div>
-      )}
+      {flashLine}
 
       <RevisionTracker gates={gates} revisions={revisions} />
 
-      {awaiting.map((g) => (
-        <ApprovalCard
-          key={g.id}
-          gate={g}
-          previewUrl={previewFor(g.id)}
-          summary={[...deliverables].filter((d) => d.gate_id === g.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.client_summary}
-          note={stageNotes.filter((n) => n.gate_id === g.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]}
-          onDone={(msg) => {
-            if (msg) setFlash(msg);
-            onChanged();
-          }}
-        />
-      ))}
+      {awaiting.map(gateCard)}
 
       <div className={`grid grid-cols-1 gap-5 items-start ${gates.some((g) => g.episode) ? "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "lg:grid-cols-2"}`}>
         <div className="space-y-5 min-w-0">
@@ -1513,7 +1536,7 @@ const ProjectView: React.FC<{
                 {[...tasks]
                   .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || (a.due_date || "9999").localeCompare(b.due_date || "9999"))
                   .map((t) => (
-                    <div key={t.id} className="flex items-center gap-3 px-3.5 py-2.5 rounded-[14px]" style={{ background: "var(--sos-surface-2)", opacity: t.status === "done" ? 0.6 : 1, boxShadow: t.responsibility === "client" && t.status !== "done" ? "inset 3px 0 0 #F59E0B" : undefined }}>
+                    <div key={t.id} className="flex items-center gap-3 px-3.5 py-2.5 rounded-[14px]" style={{ background: "var(--sos-surface-2)", opacity: t.status === "done" ? 0.6 : 1 }}>
                       {t.responsibility === "client" ? (
                         <button type="button" disabled={taskBusy === t.id} onClick={() => toggleClientTask(t)} className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-110" style={{ background: t.status === "done" ? "var(--sos-green)" : "var(--sos-surface)", color: "#fff", border: t.status === "done" ? "none" : "1.5px solid #F59E0B" }} aria-label={t.status === "done" ? "Mark not done" : "Mark done"}>
                           {taskBusy === t.id ? <Loader2 className="w-3 h-3 animate-spin" style={{ color: "#F59E0B" }} /> : t.status === "done" && <Check className="w-3 h-3" />}
@@ -1525,7 +1548,7 @@ const ProjectView: React.FC<{
                       )}
                       <span className="flex-1 min-w-0 text-[14px]" style={{ color: "var(--sos-text-1)", textDecoration: t.status === "done" ? "line-through" : undefined }}>
                         {t.title}
-                        {t.responsibility === "client" && t.status !== "done" && <span className="ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full align-middle" style={{ background: "#FFF3E0", color: "#9A4A00" }}>Your to-do</span>}
+                        {t.responsibility === "client" && t.status !== "done" && <span className="ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full align-middle" style={{ background: "var(--sos-warn-bg)", color: "var(--sos-warn-text)" }}>Your to-do</span>}
                       </span>
                       <span className="text-[12px] sos-tabular shrink-0" style={{ color: "var(--sos-text-3)" }}>
                         {t.status === "done" ? `done ${fmtDate(t.completed_at)}` : t.due_date ? `due ${fmtDate(t.due_date)}` : ""}
@@ -1596,12 +1619,12 @@ const InvoicesCard: React.FC<{
                 {invoices.map((i) => {
                   const chip =
                     i.status === "paid"
-                      ? { bg: "#E7F7EE", text: "#17663F", label: "Paid" }
+                      ? { bg: "var(--sos-ok-bg)", text: "var(--sos-ok-text)", label: "Paid" }
                       : i.status === "overdue"
-                      ? { bg: "#FFF3E0", text: "#9A4A00", label: "Due" }
+                      ? { bg: "var(--sos-warn-bg)", text: "var(--sos-warn-text)", label: "Due" }
                       : i.status === "partly_paid"
                       ? { bg: "var(--sos-violet-soft)", text: "var(--sos-primary)", label: `Part-paid${Number(i.paid_amount) > 0 && Number(i.amount) > 0 ? ` · ${Math.min(99, Math.max(1, Math.round((Number(i.paid_amount) / Math.max(1, Number(i.amount) - Number(i.tds_amount || 0))) * 100)))}%` : ""}` }
-                      : { bg: "#E8F0FF", text: "#1D4FD8", label: "Sent" };
+                      : { bg: "var(--sos-info-bg)", text: "var(--sos-info-text)", label: "Sent" };
                   return (
                     <div key={i.id} className="flex flex-wrap items-center gap-2.5 px-3.5 py-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
                       <div className="flex-1 min-w-[140px]">
@@ -1641,7 +1664,11 @@ const PortalSidebar: React.FC<{
   name?: string;
   info: any;
   onSignOut: () => void;
-}> = ({ tab, onTab, awaiting, unread, onMessages, who, name, info, onSignOut }) => {
+  /** The projects themselves, one click away. */
+  projects?: Array<{ id: string; title: string; waiting: number }>;
+  openProject?: string | null;
+  onProject?: (id: string) => void;
+}> = ({ tab, onTab, awaiting, unread, onMessages, who, name, info, onSignOut, projects = [], openProject, onProject }) => {
   const groups: Array<{ group: string; items: Array<{ id: HubTab | "messages"; label: string; icon: React.ReactNode; badge?: number; urgent?: boolean }> }> = [
     {
       group: "Your work",
@@ -1675,9 +1702,8 @@ const PortalSidebar: React.FC<{
               <p className="px-4 pt-1 pb-1.5 text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>{group}</p>
               {items.map((it) => {
                 const on = tab === it.id;
-                return (
+                return (<React.Fragment key={it.id}>
                   <button
-                    key={it.id}
                     type="button"
                     onClick={() => (it.id === "messages" ? onMessages() : onTab(it.id as HubTab))}
                     className="relative w-full flex items-center justify-between gap-3 px-4 h-12 rounded-full text-[16px] font-medium transition-colors duration-200 hover:bg-[var(--sos-surface-2)]"
@@ -1695,7 +1721,12 @@ const PortalSidebar: React.FC<{
                       </span>
                     ) : null}
                   </button>
-                );
+                  {it.id === "projects" && projects.slice(0, 8).map((p) => (
+                    <button key={p.id} type="button" className="portal-side-project" aria-current={openProject === p.id ? "true" : undefined} onClick={() => onProject?.(p.id)} title={p.title}>
+                      <span>{p.title}</span>{p.waiting > 0 && <b aria-label={`${p.waiting} waiting for you`}>{p.waiting}</b>}
+                    </button>
+                  ))}
+                </React.Fragment>);
               })}
             </div>
           ))}
@@ -1806,7 +1837,7 @@ const FilesTab: React.FC<{ projects: PortalProject[]; deliverables: PortalDelive
               <div className="flex items-center gap-3 p-3 rounded-[14px]" style={{ background: "var(--sos-surface-2)" }}>
                 <FileText className="w-4 h-4 shrink-0" style={{ color: d.is_final ? "#16A34A" : "var(--sos-text-3)" }} />
                 <span className="flex-1 min-w-0 text-[14px] font-medium truncate" style={{ color: "var(--sos-text-1)" }}>{d.title}</span>
-                {d.is_final && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "#E7F7EE", color: "#17663F" }}>Final</span>}
+                {d.is_final && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: "var(--sos-ok-bg)", color: "var(--sos-ok-text)" }}>Final</span>}
                 {d.version && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }}>{d.version}</span>}
                 <span className="hidden sm:inline text-[12px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{fmtDate(d.created_at)}</span>
                 <button type="button" onClick={() => setOpen(open === d.id ? null : d.id)} className="h-8 px-3 rounded-full text-[12px] font-semibold" style={{ background: "var(--sos-surface)", color: "var(--sos-primary)" }}>{open === d.id ? "Hide" : "View"}</button>
@@ -1965,7 +1996,7 @@ const ClientUploads: React.FC<{ project: PortalProject }> = ({ project }) => {
           </div>
         </div>
       )}
-      {err && <p className="text-[12px]" style={{ color: "#B42318" }}>{err}</p>}
+      {err && <p className="text-[12px]" style={{ color: "var(--sos-danger-text)" }}>{err}</p>}
       {items.map((it) => (
         <button key={it.id} type="button" onClick={() => open(it.path)} className="w-full text-left flex items-center gap-3 p-3 rounded-[14px] hover:opacity-90" style={{ background: "var(--sos-surface-2)" }}>
           <FileText className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />
@@ -2019,15 +2050,17 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
 
   const [invoices, setInvoices] = useState<PortalInvoice[]>([]);
   const [selected, setSelectedRaw] = useState<string | null>(() => new URLSearchParams(window.location.search).get("project"));
-  const [section, setSection] = useState<ProjectSection>(() => { const v = new URLSearchParams(window.location.search).get("section") as ProjectSection; return v && v !== "production" ? v : "overview"; });
+  const [section, setSection] = useState<ProjectSection>(() => { const v = new URLSearchParams(window.location.search).get("section") as ProjectSection; return v && v !== "production" ? v : "desk"; });
+  const [item, setItem] = useState<string | null>(() => new URLSearchParams(window.location.search).get("item"));
   const [refreshKey, setRefreshKey] = useState(0);
   const openMessages = () => {
     setTab("messages");
     setSelectedRaw(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const setSelected = useCallback((id: string | null, sec: ProjectSection = "overview") => {
+  const setSelected = useCallback((id: string | null, sec: ProjectSection = "desk", piece: string | null = null) => {
     setSelectedRaw(id);
+    setItem(piece);
     setSection(sec);
   }, []);
   const [loading, setLoading] = useState(false);
@@ -2117,7 +2150,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     else if (n.kind === "invoice" && !n.project_id) setTab("invoices");
     else if (n.project_id) {
       setTab("projects");
-      setSelected(n.project_id, n.kind === "comment_reply" ? "reviews" : "overview");
+      setSelected(n.project_id, n.kind === "comment_reply" ? "reviews" : "desk");
     }
   };
 
@@ -2130,9 +2163,9 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
   }, [signedIn, load]);
 
   useEffect(() => {
-    const url = tab !== "projects" ? `/portal?tab=${tab}` : selected ? `/portal?project=${selected}${section !== "overview" ? `&section=${section}` : ""}` : "/portal";
+    const url = tab !== "projects" ? `/portal?tab=${tab}` : selected ? `/portal?project=${selected}${section !== "desk" ? `&section=${section}` : ""}${section === "desk" && item ? `&item=${item}` : ""}` : "/portal";
     if (window.location.pathname + window.location.search !== url) window.history.replaceState({}, "", url);
-  }, [selected, tab, section]);
+  }, [selected, tab, section, item]);
 
   const signOut = async () => {
     ++loadNumber.current;
@@ -2176,6 +2209,11 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
     );
   }, [projects, gates, listFilter, listQuery, listSort]);
 
+  const desk = useDesk(portalReady, { gates, files: deliverables, tasks: portalTasks, revisions }, refreshKey);
+  const deskItemOf = (id: string) => { for (const l of desk.items.values()) { const i = l.find((x) => x.id === id); if (i) return i; } return null; };
+  const waitingIn = (id: string) => (desk.items.get(id) || []).filter((i) => i.group === "you").length;
+  const toTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
+
   const inbox = (
     <MailInbox
       messages={messages as any}
@@ -2184,6 +2222,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
       clientId={chatClientId || projects[0]?.client_id}
       chat={chat}
       initialProject={selected}
+      key={selected || "all"}
     />
   );
 
@@ -2231,6 +2270,9 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
               name={contact?.name}
               info={studioInfo}
               onSignOut={signOut}
+              projects={projects.filter((p) => !p.closed_at).map((p) => ({ id: p.id, title: p.title, waiting: waitingIn(p.id) }))}
+              openProject={tab === "projects" ? selected : null}
+              onProject={(id) => { setTab("projects"); setSelected(id); toTop(); }}
             />
           )}
           <div className="portal-content lg:ml-[244px] min-w-0">
@@ -2329,8 +2371,20 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
               refreshKey={refreshKey}
+              counts={{ desk: waitingIn(project.id) || undefined, changes: desk.changes.filter((c) => c.projectId === project.id && c.step !== "done").length || undefined, messages: messages.filter((m: any) => m.project_id === project.id && m.from_studio && !m.read_by_client_at).length || undefined }}
+              workspace={(gate, taskDone) => (
+                <PortalWorkspace key={project.id} projectId={project.id} desk={desk} openId={item} onOpen={setItem} onChanged={load} renderGate={gate} onTaskDone={taskDone} onMessage={() => { setSection("messages"); toTop(); }}
+                  renderFile={(id) => {
+                    const d = deliverables.find((x) => x.id === id);
+                    return d ? <>{d.is_final && <FinalDeliveryItem d={d} />}<ReviewStudio projectId={project.id} clientId={project.client_id} deliverables={deliverables.filter((x) => x.project_id === project.id)} initialId={d.id} /></> : null;
+                  }} />
+              )}
               sectionContent={
-                section === "creative" ? (
+                section === "changes" ? (
+                  <ChangesPanel changes={desk.changes.filter((c) => c.projectId === project.id)} items={desk.items.get(project.id) || []} onOpen={(id) => { setItem(id); setSection("desk"); toTop(); }} />
+                ) : section === "messages" ? (
+                  inbox
+                ) : section === "creative" ? (
                   <AssetLibrary projectId={project.id} mode="creative" onChanged={load} />
                 ) : section === "assets" ? (
                   <AssetLibrary projectId={project.id} mode="bible" onChanged={load} />
@@ -2361,7 +2415,7 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                   </div>
                   <div className="portal-quick-links">
                     <button type="button" onClick={() => {setListFilter("awaiting");setListQuery("");}}>
-                      <strong>{bucketCounts.awaiting || 0}</strong><span>Awaiting review</span>
+                      <strong>{projects.reduce((n, p) => n + waitingIn(p.id), 0)}</strong><span>Waiting for you</span>
                     </button>
                     <button type="button" onClick={() => setTab("files")}>
                       <FolderOpen size={23}/><span>Open project files</span>
@@ -2378,13 +2432,15 @@ export default function PortalApp({ onNavigateHome }: { onNavigateHome: () => vo
                 tasks={portalTasks}
                 unreadMessages={unread}
                 refreshKey={refreshKey}
-                onOpen={(id, sec) => {
-                  setSelected(id, sec || "overview");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                onOpen={(id, sec, piece) => {
+                  setSelected(id, sec, piece);
+                  toTop();
                 }}
+                frameOf={(id) => { const i = deskItemOf(id); return i?.url ? <DeskFrame item={i} width={160} /> : null; }}
                 onOpenMessages={() => openMessages()}
                 onChanged={load}
               />
+              <OpenChanges changes={desk.changes} projects={projects} onOpen={(c) => { setSelected(c.projectId, c.item ? "desk" : "changes", c.item); toTop(); }} />
               {projects.length > 0 && (
                 <div className="space-y-3">
                   {(listQuery || listFilter!=="all") && <button className="sos-jelly sos-jelly-ghost px-3 min-h-10" onClick={()=>{setListQuery("");setListFilter("all")}}>Clear filters · {visibleProjects.length} results</button>}

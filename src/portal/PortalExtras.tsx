@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clapperboard, FolderOpen, Receipt as ReceiptIcon, KeyRound, Loader2, LogOut, MessageSquare, Send, UserRound } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clapperboard, FolderOpen, Sparkles, Receipt as ReceiptIcon, KeyRound, Loader2, LogOut, MessageSquare, Send, UserRound } from "lucide-react";
 import { supabase } from "./portalSupabase";
 import { usePortalChatSignal } from "../review/portalChat";
 
@@ -445,7 +445,7 @@ export const MessagesTab: React.FC<{ messages: Msg[]; reload: () => void; projec
           </span>
           <div className="min-w-0">
             <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>The Chanting Studio</p>
-            <p className="text-[12px] truncate" style={{ color: status.open ? "#17663F" : "#9A4A00" }}>{status.open ? "Online now · usually replies within the hour" : `Away · ${status.detail}`}</p>
+            <p className="text-[12px] truncate" style={{ color: status.open ? "var(--sos-ok-text)" : "var(--sos-warn-text)" }}>{status.open ? "Online now · usually replies within the hour" : `Away · ${status.detail}`}</p>
           </div>
           <span className="ml-auto text-[11px] hidden sm:inline" style={{ color: "var(--sos-text-3)" }}>✓ sent · ✓✓ delivered · <span style={{ color: "#1D9BF0" }}>✓✓ read</span></span>
         </div>
@@ -735,7 +735,7 @@ export const PortalAssistant: React.FC = () => {
         aria-expanded={open}
         aria-label="Ask the studio assistant"
       >
-        <span aria-hidden>✨</span> {open ? "Close" : "Ask"}
+        <Sparkles className="w-4 h-4" aria-hidden /> {open ? "Close" : "Ask"}
       </motion.button>
       <AnimatePresence>
         {open && (
@@ -750,7 +750,7 @@ export const PortalAssistant: React.FC = () => {
             style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
           >
             <div className="px-4 py-3 border-b" style={{ borderColor: "var(--sos-border)" }}>
-              <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>✨ Studio assistant</p>
+              <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Studio assistant</p>
               <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Answers from your project data only. It can't change anything — use Messages to reach the team.</p>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5 text-[14px]">

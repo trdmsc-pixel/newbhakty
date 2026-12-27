@@ -750,7 +750,7 @@ export const InvoicesScreen: React.FC = () => {
       <ScreenTransition id={tab}>
       {tab === "invoices" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="sos-figures grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
               { label: "Outstanding", money: true, value: privateMoney(money(financeRollup?.outstanding ?? stats.outstanding, "INR")), sub: "open tax invoices · excludes demo" },
               { label: "Overdue", value: String(financeRollup?.overdue ?? stats.overdue), sub: "balance past due, incl. part-paid" },

@@ -54,7 +54,7 @@ import "./WorkspaceSolid.css";
 import { WorkspaceFilters } from "../components/WorkspaceFilters";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { CutReel, CutSheet, CutShots, PencilCircle, ShotFrame, groupShots, visibleOrder, type CutShot, type CutSort } from "../components/CuttingRoom";
-import { useTheme } from "../aura";
+import { isMatte, useTheme } from "../aura";
 import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
 import { copyMark, noteLive, serverCopy, serverMark, setServerCopy, syncPrompts } from "../prompts/promptSync";
 import { peekWorkspacePromptCache, readWorkspacePromptCache, writeWorkspacePromptCache, readWorkspaceInParallel, workspaceCountRollups, readWorkspaceCountRollups, writeWorkspaceCountRollups, type WorkspaceCountRollup, type WorkspaceCountSlice } from "../prompts/workspaceCountCache";
@@ -281,7 +281,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const deckPrefs = useDeckPrefs();
   const { theme: visualTheme } = useTheme();
   const deck = visualTheme === "signal";
-  const cut = visualTheme === "cutting"; // this theme brings its own Workspace layout (components/CuttingRoom)
+  const cut = isMatte(visualTheme); // this theme brings its own Workspace layout (components/CuttingRoom)
   const [cutSort, setCutSortRaw] = useState<CutSort>(() => { try { return localStorage.getItem("sos-cut-sort") === "order" ? "order" : "needs"; } catch { return "needs"; } });
   const setCutSort = (s: CutSort) => { setCutSortRaw(s); try { localStorage.setItem("sos-cut-sort", s); } catch { /* private mode */ } };
   const [cat, setCat] = useState<Cat | "all">("all");
@@ -1821,7 +1821,7 @@ const PromptCard: React.FC<{
   onLocal?: (c: Partial<PromptRow>) => void;
 }> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat, onLocal }) => {
   const uid = useAuthUid();
-  const cut = useTheme().theme === "cutting";
+  const cut = isMatte(useTheme().theme);
   /* ---- the prompt, edited in place. Every keystroke is kept as a draft on this device; finishing (Done, pressing
      anywhere else, opening another prompt) saves once, and the database records that as the studio's own revision. ---- */
   const [words, setWords] = useState<Words | null>(null);

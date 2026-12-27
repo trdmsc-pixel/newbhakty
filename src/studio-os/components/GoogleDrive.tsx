@@ -16,20 +16,21 @@ import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
 import { EASE } from "../motion";
 
-interface Account { id: string; email: string; name: string | null; photo_url: string | null; needs_reconnect: boolean; last_error: string | null }
-interface DFile {
+export interface Account { id: string; email: string; name: string | null; photo_url: string | null; needs_reconnect: boolean; last_error: string | null }
+export interface DFile {
   id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; iconLink?: string; thumbnailLink?: string;
+  parents?: string[]; description?: string; createdTime?: string; videoMediaMetadata?: { width?: number; height?: number; durationMillis?: string }; imageMediaMetadata?: { width?: number; height?: number };
   webViewLink?: string; webContentLink?: string; shared?: boolean; starred?: boolean;
   capabilities?: { canShare?: boolean; canEdit?: boolean; canTrash?: boolean; canRename?: boolean };
 }
 interface Perm { id: string; type: string; role: string; emailAddress?: string; displayName?: string }
 type View = "my" | "recent" | "shared" | "starred";
 
-const FOLDER = "application/vnd.google-apps.folder";
-const isFolder = (f: DFile) => f.mimeType === FOLDER;
-const fmtSize = (s?: string) => { const n = Number(s || 0); if (!n) return ""; const u = ["B", "KB", "MB", "GB", "TB"]; const i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`; };
-const fmtDate = (d?: string) => { if (!d) return ""; const t = new Date(d); const days = (Date.now() - t.getTime()) / 864e5; return days < 1 ? t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.toLocaleDateString([], { day: "numeric", month: "short", ...(days > 300 ? { year: "2-digit" } : {}) }); };
-const FileGlyph: React.FC<{ f: DFile; className?: string }> = ({ f, className = "w-4 h-4" }) => {
+export const FOLDER = "application/vnd.google-apps.folder";
+export const isFolder = (f: DFile) => f.mimeType === FOLDER;
+export const fmtSize = (s?: string) => { const n = Number(s || 0); if (!n) return ""; const u = ["B", "KB", "MB", "GB", "TB"]; const i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`; };
+export const fmtDate = (d?: string) => { if (!d) return ""; const t = new Date(d); const days = (Date.now() - t.getTime()) / 864e5; return days < 1 ? t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.toLocaleDateString([], { day: "numeric", month: "short", ...(days > 300 ? { year: "2-digit" } : {}) }); };
+export const FileGlyph: React.FC<{ f: DFile; className?: string }> = ({ f, className = "w-4 h-4" }) => {
   if (isFolder(f)) return <Folder className={className} style={{ color: "#E0A800" }} />;
   if (f.mimeType.startsWith("image/")) return <ImageIcon className={className} style={{ color: "#E8590C" }} />;
   if (f.mimeType.startsWith("video/")) return <Film className={className} style={{ color: "#D6336C" }} />;
@@ -41,8 +42,8 @@ const card: React.CSSProperties = { background: "var(--sos-surface)", borderColo
 const inputCls = "w-full h-8 rounded-full pl-8 pr-3 text-[12.5px] outline-none border focus:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 15%, transparent)]";
 
 // Portals must sit inside the Studio OS root so theme variables (cards, text colours) apply.
-const portalRoot = () => (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
-async function copyText(t: string) { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } }
+export const portalRoot = () => (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
+export async function copyText(t: string) { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } }
 
 /* ---------- accounts ---------- */
 export function useDriveAccounts() {
@@ -75,11 +76,11 @@ export function useDriveAccounts() {
 }
 type DriveAccts = ReturnType<typeof useDriveAccounts>;
 
-const Avatar: React.FC<{ a: Account; size?: number }> = ({ a, size = 24 }) =>
+export const Avatar: React.FC<{ a: Account; size?: number }> = ({ a, size = 24 }) =>
   a.photo_url ? <img src={a.photo_url} alt="" referrerPolicy="no-referrer" className="rounded-full shrink-0" style={{ width: size, height: size }} />
     : <span className="rounded-full grid place-items-center text-[10px] font-bold shrink-0" style={{ width: size, height: size, background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>{a.email[0].toUpperCase()}</span>;
 
-const ConnectEmpty: React.FC<{ d: DriveAccts }> = ({ d }) => (
+export const ConnectEmpty: React.FC<{ d: DriveAccts }> = ({ d }) => (
   <div className="rounded-2xl border border-dashed p-6 text-center max-w-md mx-auto my-8" style={{ borderColor: "var(--sos-border)" }}>
     <span className="w-11 h-11 rounded-2xl grid place-items-center mx-auto mb-3" style={{ background: "linear-gradient(135deg,#E7F5FF,#E6FCF5)", color: "#1C7ED6" }}><HardDrive className="w-5 h-5" /></span>
     <p className="text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connect your Google Drive</p>
@@ -88,7 +89,7 @@ const ConnectEmpty: React.FC<{ d: DriveAccts }> = ({ d }) => (
   </div>
 );
 
-const Reconnect: React.FC<{ d: DriveAccts; a: Account }> = ({ d, a }) => (
+export const Reconnect: React.FC<{ d: DriveAccts; a: Account }> = ({ d, a }) => (
   <div className="rounded-xl p-3 flex items-center gap-2" style={{ background: "var(--sos-warn-bg)" }}>
     <p className="text-[12px] flex-1" style={{ color: "var(--sos-warn-text)" }}>Google signed {a.email} out.</p>
     <button type="button" onClick={() => d.connect(a.email)} className="h-8 px-3 rounded-full text-[12px] font-semibold text-white" style={{ background: "var(--sos-primary-fill)" }}>Reconnect</button>
@@ -109,70 +110,6 @@ const AccountChips: React.FC<{ d: DriveAccts }> = ({ d }) => (
     <button type="button" onClick={() => d.connect()} className="shrink-0 h-8 w-8 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} title="Add another Google account" aria-label="Add Google account"><Plus className="w-3.5 h-3.5" /></button>
   </div>
 );
-
-/* ---------- full screen (sidebar → Drive) ---------- */
-export const DriveScreenView: React.FC = () => {
-  const { pushToast } = useStudioOS() as any;
-  const d = useDriveAccounts();
-  // Back from Google's consent screen.
-  useEffect(() => {
-    const u = new URL(window.location.href);
-    const st = u.searchParams.get("drive");
-    if (!st) return;
-    const detail = u.searchParams.get("detail") || "";
-    pushToast?.(st === "connected" ? `Google Drive connected — ${detail}` : `Drive didn't connect: ${detail || st}`, st === "connected" ? "success" : "warn");
-    u.searchParams.delete("drive"); u.searchParams.delete("detail");
-    window.history.replaceState(window.history.state, "", u.pathname + (u.search || ""));
-    d.load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div className="w-full">
-      <header className="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div className="min-w-0">
-          <h1 className="sos-display text-[28px] md:text-[32px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Google Drive</h1>
-          <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>All your Drive accounts in one place — upload, share, set permissions and send files to client deliverables.</p>
-        </div>
-      </header>
-      {d.accounts === null ? (
-        <div className="h-[60vh] rounded-3xl animate-pulse" style={{ background: "var(--sos-surface-2)" }} />
-      ) : d.accounts.length === 0 ? (
-        <div className="sos-card p-4"><ConnectEmpty d={d} /></div>
-      ) : (
-        <>
-          {/* Accounts: one horizontal bar across the top, with Add account at its end */}
-          <div className="sos-card p-2 mb-3 flex items-center gap-2 min-w-0">
-            <span className="hidden sm:block shrink-0 pl-2 pr-1 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--sos-text-3)" }}>Accounts</span>
-            <ul className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto sos-scroll-thin">
-              {d.accounts.map((a) => (
-                <li key={a.id} className="group shrink-0">
-                  <button type="button" onClick={() => d.setAcct(a.id)} title={a.email}
-                    className="flex items-center gap-2 h-11 pl-1.5 pr-2 rounded-xl text-left max-w-[300px]"
-                    style={a.id === d.acct ? { background: "var(--sos-violet-soft)" } : { background: "var(--sos-surface-2)" }}>
-                    <Avatar a={a} size={30} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[12.5px] font-semibold leading-tight" style={{ color: a.id === d.acct ? "var(--sos-primary)" : "var(--sos-text-1)" }}>{a.name || a.email.split("@")[0]}</span>
-                      <span className="block truncate text-[11px] leading-tight" style={{ color: a.needs_reconnect ? "var(--sos-warn-text)" : "var(--sos-text-3)" }}>{a.needs_reconnect ? "Signed out — reconnect" : a.email}</span>
-                    </span>
-                    <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); d.disconnect(a); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); d.disconnect(a); } }}
-                      className="p-1 rounded-md opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0" style={{ color: "var(--sos-text-3)" }} title={`Disconnect ${a.email}`} aria-label={`Disconnect ${a.email}`}><LogOut className="w-3.5 h-3.5" /></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button type="button" onClick={() => d.connect()} className="shrink-0 h-9 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
-              <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Add account</span>
-            </button>
-          </div>
-          <section className="sos-card p-3 md:p-4 h-[calc(100dvh/var(--sos-zoom,1)-230px)] min-h-[520px] flex flex-col">
-            {d.current?.needs_reconnect ? <Reconnect d={d} a={d.current} />
-              : d.current && <div className="flex-1 min-h-0"><DriveBrowser key={d.current.id} account={d.current} onAuthLost={d.load} /></div>}
-          </section>
-        </>
-      )}
-    </div>
-  );
-};
 
 /* ---------- picker (project deliverables) ---------- */
 export interface DrivePick { file: DFile; account: Account }
@@ -204,6 +141,20 @@ export const DrivePickerModal: React.FC<{ title?: string; onPick: (p: DrivePick)
 export async function makeDrivePublic(p: DrivePick): Promise<DFile> {
   const r = await studioApi<{ file: DFile }>("/api/studio-os/drive/share", { body: { account_id: p.account.id, file_id: p.file.id, mode: "anyone", role: "reader" } });
   return r.file;
+}
+
+/** Sends one file straight from the browser to Google Drive, however large. */
+export async function uploadToDrive(accountId: string, folder: string | null, file: File, onPct: (pct: number) => void): Promise<DFile> {
+  const s = await studioApi<{ upload_url: string }>("/api/studio-os/drive/upload-session", { body: { account_id: accountId, name: file.name, mime: file.type || "application/octet-stream", size: file.size, folder_id: folder || undefined } });
+  return new Promise((ok, bad) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", s.upload_url);
+    x.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    x.upload.onprogress = (e) => e.lengthComputable && onPct(Math.round((e.loaded / e.total) * 100));
+    x.onload = () => (x.status >= 200 && x.status < 300 ? ok(JSON.parse(x.responseText || "{}")) : bad(new Error(`Upload failed (${x.status})`)));
+    x.onerror = () => bad(new Error("Upload interrupted"));
+    x.send(file);
+  });
 }
 
 /* ---------- browser ---------- */
@@ -251,16 +202,7 @@ export const DriveBrowser: React.FC<{ account: Account; compact?: boolean; curre
       setUploads((u) => [...u, { name: file.name, pct: 0 }]);
       const setPct = (pct: number, e?: string) => setUploads((u) => u.map((x, i) => (x.name === file.name && i >= idx ? { ...x, pct, err: e } : x)));
       try {
-        const s = await studioApi<{ upload_url: string }>("/api/studio-os/drive/upload-session", { body: { account_id: account.id, name: file.name, mime: file.type || "application/octet-stream", size: file.size, folder_id: view === "my" || folder ? folder : null } });
-        const created: DFile = await new Promise((ok, bad) => {
-          const x = new XMLHttpRequest();
-          x.open("PUT", s.upload_url);
-          x.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-          x.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
-          x.onload = () => (x.status >= 200 && x.status < 300 ? ok(JSON.parse(x.responseText || "{}")) : bad(new Error(`Upload failed (${x.status})`)));
-          x.onerror = () => bad(new Error("Upload interrupted"));
-          x.send(file);
-        });
+        const created = await uploadToDrive(account.id, view === "my" || folder ? folder : null, file, setPct);
         setPct(100);
         if (created?.id) upsert(created);
         setTimeout(() => setUploads((u) => u.filter((x) => x.name !== file.name || x.pct < 100)), 1500);
@@ -432,7 +374,7 @@ const MenuItem: React.FC<{ icon: React.ReactNode; onClick: () => void; children:
     style={{ color: danger ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>{icon}{children}</button>
 );
 
-const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
+export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
   <div className="fixed inset-0 z-[95] grid place-items-center p-4" style={{ background: "rgba(8,8,16,.55)", backdropFilter: "blur(4px)" }} onClick={onClose}>
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: EASE }} onClick={(e) => e.stopPropagation()} className="sos-card w-full max-w-md p-4">
       <div className="flex items-center gap-2 mb-3">
@@ -444,7 +386,7 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
   </div>
 );
 
-const ShareDialog: React.FC<{ account: Account; file: DFile; onClose: () => void; onChange: (f: DFile) => void }> = ({ account, file, onClose, onChange }) => {
+export const ShareDialog: React.FC<{ account: Account; file: DFile; onClose: () => void; onChange: (f: DFile) => void }> = ({ account, file, onClose, onChange }) => {
   const { pushToast } = useStudioOS() as any;
   const [perms, setPerms] = useState<Perm[] | null>(null);
   const [email, setEmail] = useState("");
@@ -505,7 +447,7 @@ const ShareDialog: React.FC<{ account: Account; file: DFile; onClose: () => void
   );
 };
 
-const DeliverDialog: React.FC<{ account: Account; file: DFile; currentProjectId?: string | null; onClose: () => void; onShared: (f: DFile) => void }> = ({ account, file, currentProjectId, onClose, onShared }) => {
+export const DeliverDialog: React.FC<{ account: Account; file: DFile; currentProjectId?: string | null; onClose: () => void; onShared: (f: DFile) => void }> = ({ account, file, currentProjectId, onClose, onShared }) => {
   const { projects, pushToast } = useStudioOS() as any;
   const live = useMemo(() => (projects || []).filter((p: any) => !p.archived_at), [projects]);
   const [projectId, setProjectId] = useState<string>(currentProjectId || live[0]?.id || "");

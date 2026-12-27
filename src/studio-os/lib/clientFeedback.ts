@@ -34,7 +34,11 @@ export interface ClientFeedbackItem {
   href: string | null;
 }
 export interface ClientFeedbackCursor { createdAt: string; id: string }
+/** One project (or one client's messages outside any project) and how much feedback it holds. */
+export interface ClientFeedbackProject { projectId: string | null; clientId: string | null; clientName: string | null; total: number; open: number; unread: number; lastAt: string | null }
 export interface ClientFeedbackPage {
+  /** Every project with feedback; only on a first page. */
+  projects: ClientFeedbackProject[];
   items: ClientFeedbackItem[];
   unreadCount: number;
   unreadByProject: Record<string, { total: number; tabs: Record<string, number> }>;
@@ -134,7 +138,9 @@ export function normalizeClientFeedbackPage(value: unknown): ClientFeedbackPage 
     for (const [tab, n] of Object.entries(rec(row.tabs))) if (TABS.includes(tab)) tabs[tab] = count(n);
     unreadByProject[projectId] = { total: count(row.total), tabs };
   }
+  const projects = !Array.isArray(r.projects) ? [] : r.projects.map((raw) => { const p = rec(raw); return { projectId: uid(p.project_id), clientId: uid(p.client_id), clientName: str(p.client_name), total: count(p.total), open: count(p.open), unread: count(p.unread), lastAt: ts(p.last_at) }; }).filter((p) => p.total > 0);
   return {
+    projects,
     items: Array.isArray(r.items) ? r.items.map(normalizeClientFeedback).filter((v): v is ClientFeedbackItem => v !== null) : [],
     unreadCount: count(r.unreadCount), unreadByProject, nextCursor: id && createdAt ? { id, createdAt } : null,
   };

@@ -9,7 +9,7 @@ const VIEWS: Record<"tasks" | "projects", Array<{ route: StudioRoute; label: str
     { route: "board", label: "Board" },
   ],
   projects: [
-    { route: "projects", label: "Cards" },
+    { route: "projects", label: "Projects" },
     { route: "pipeline", label: "Pipeline" },
     { route: "timeline", label: "Timeline" },
   ],

@@ -121,6 +121,10 @@ export const studio: Record<string, Fn> = {
     const unseen = await tx.ask(`SELECT f.project_id, IFNULL(f.tab,'overview') tab, COUNT(*) n ${from} WHERE ${seen} IS NULL GROUP BY f.project_id, f.tab`, ...base);
     const byProject: Row = {};
     for (const u of unseen) if (u.project_id) { const p = (byProject[u.project_id] ??= { total: 0, tabs: {} }); p.total += Number(u.n); p.tabs[u.tab] = Number(u.n); }
+    // One line per project for the panel's first screen; only with a first page, never while paging.
+    const sums = cap && a.p_before_at === null ? await tx.ask(`SELECT f.project_id, f.client_id, MAX(f.client_name) client_name, COUNT(*) total, SUM(${state}<>'resolved') open_n, SUM(${seen} IS NULL) unread_n, MAX(f.created_at) last_at ${from} GROUP BY f.project_id, f.client_id`, ...base) : [];
+    const created = FEED.find((c) => c.name === "created_at")!;
+    const projects = sums.map((s) => ({ project_id: s.project_id, client_id: s.client_id, client_name: s.client_name, total: Number(s.total), open: Number(s.open_n), unread: Number(s.unread_n), last_at: fromMysql(created, s.last_at) }));
     const where: string[] = [], w: any[] = [], add = (s: string, ...p: any[]) => { where.push(s); w.push(...p); };
     if (a.p_no_project) add("f.project_id IS NULL"); else if (a.p_project !== null) add("f.project_id=?", a.p_project);
     if (a.p_client !== null) add("f.client_id=?", a.p_client);
@@ -132,7 +136,7 @@ export const studio: Record<string, Fn> = {
     if (a.p_before_at !== null) add("(f.created_at<? OR (f.created_at=? AND f.feedback_id<?))", sqlTime(a.p_before_at), sqlTime(a.p_before_at), a.p_before_id);
     const rows = cap ? await tx.ask(`SELECT f.*, ${state} state, ${seen} read_at ${from} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY f.created_at DESC, f.feedback_id DESC LIMIT ${cap + 1}`, ...base, ...w) : [];
     const items = rows.slice(0, cap).map((r) => { const o: Row = Object.fromEntries(FEED.filter((c) => !["native_read_at", "initial_state"].includes(c.name)).map((c) => [c.name, fromMysql(c, r[c.name])])); return { ...o, state: r.state, read_at: fromMysql(TIME, r.read_at) } as Row; }), end = items[items.length - 1];
-    return { items, unreadCount: unseen.reduce((n, u) => n + Number(u.n), 0), unreadByProject: byProject, nextCursor: rows.length > cap && end ? { createdAt: end.created_at, id: end.feedback_id } : null };
+    return { items, unreadCount: unseen.reduce((n, u) => n + Number(u.n), 0), unreadByProject: byProject, projects, nextCursor: rows.length > cap && end ? { createdAt: end.created_at, id: end.feedback_id } : null };
   },
   async studio_feedback_set_read(tx, a) {
     ownerOnly(tx);

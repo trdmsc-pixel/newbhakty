@@ -1,31 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { format, formatDistanceToNowStrict, isToday, parseISO } from "date-fns";
+import { format, formatDistanceToNowStrict, isThisYear, isToday, parseISO } from "date-fns";
 import {
-  Archive,
-  ArrowLeft,
-  Download,
-  ExternalLink,
-  ListPlus,
-  Loader2,
-  Mail,
-  MailOpen,
-  Paperclip,
-  PenSquare,
-  RefreshCw,
-  Search,
-  Send,
-  Sparkles,
-  Star,
+  Archive, ArrowLeft, Bookmark, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning,
+  Paperclip, PenSquare, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, SquareCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
 import { ComposeModal, loadMailAccounts, MailAccountInfo, signatureOptions } from "../components/ComposeModal";
+import { postMail, sendSoon, type CarryFile, type ComposeStart } from "../components/mailCompose";
+import { askPrompt } from "../../components/ConfirmDialog";
 import { gmailThreadUrl } from "../InboxContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { MailFrame } from "../components/MailFrame";
+import "./mail.css";
 
-type Filter = "important" | "unread" | "needs_reply" | "has_task" | "all";
+/** A folder below, or "label:<name>". */
+type Filter = string;
 
 interface ThreadRow {
   account: string;
@@ -37,6 +29,10 @@ interface ThreadRow {
   date: string | null;
   unread: boolean;
   important: boolean;
+  starred?: boolean;
+  draft?: boolean;
+  labels?: string[];
+  to_name?: string;
   message_count: number;
   needs_reply: boolean;
   project: { id: string; code: string; emoji: string } | null;
@@ -56,6 +52,9 @@ interface ThreadMessage {
   attachments: Array<{ filename: string; mimeType: string; size: number; attachment_id?: string }>;
   unread: boolean;
   sent: boolean;
+  draft?: boolean;
+  has_html?: boolean;
+  unsubscribe?: string | null;
 }
 
 interface ThreadDetail {
@@ -63,21 +62,35 @@ interface ThreadDetail {
   account: string;
   important: boolean;
   unread: boolean;
+  starred?: boolean;
+  in_inbox?: boolean;
+  in_trash?: boolean;
+  in_spam?: boolean;
+  labels?: string[];
   messages: ThreadMessage[];
 }
 
-const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: "important", label: "Important" },
-  { id: "unread", label: "Unread" },
-  { id: "needs_reply", label: "Needs reply" },
-  { id: "has_task", label: "Has task" },
-  { id: "all", label: "All" },
+const FOLDERS: Array<{ id: Filter; label: string; icon: LucideIcon; gap?: boolean }> = [
+  { id: "important", label: "Important", icon: Bookmark },
+  { id: "all", label: "Inbox", icon: Inbox },
+  { id: "unread", label: "Unread", icon: Mail },
+  { id: "needs_reply", label: "Needs reply", icon: Reply },
+  { id: "has_task", label: "Has a task", icon: SquareCheck },
+  { id: "starred", label: "Starred", icon: Star, gap: true },
+  { id: "sent", label: "Sent", icon: Send },
+  { id: "drafts", label: "Drafts", icon: FileText },
+  { id: "archive", label: "Archive", icon: Archive },
+  { id: "spam", label: "Spam", icon: MailWarning },
+  { id: "trash", label: "Trash", icon: Trash2 },
 ];
+const folderName = (id: Filter) => (id.startsWith("label:") ? id.slice(6) : FOLDERS.find((f) => f.id === id)?.label || "Mail");
+type Action = "read" | "unread" | "important" | "unimportant" | "star" | "unstar" | "archive" | "inbox" | "spam" | "notspam" | "trash" | "untrash" | "label" | "unlabel";
+const DONE: Partial<Record<Action, [string, Action]>> = { archive: ["Archived", "inbox"], trash: ["Moved to trash", "untrash"], spam: ["Moved to spam", "notspam"], inbox: ["Moved to the inbox", "archive"], untrash: ["Restored from trash", "trash"], notspam: ["Moved to the inbox", "spam"] };
 
 const shortDate = (iso: string | null) => {
   if (!iso) return "";
   const d = parseISO(iso);
-  return isToday(d) ? format(d, "h:mm a") : format(d, "d MMM");
+  return isToday(d) ? format(d, "h:mm a") : format(d, isThisYear(d) ? "d MMM" : "d MMM yyyy");
 };
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -87,7 +100,9 @@ const ease = [0.22, 1, 0.36, 1] as const;
 // switching tabs is instant. Lists refresh in the background every 10 minutes.
 // ---------------------------------------------------------------------------
 const REFRESH_MS = 10 * 60 * 1000;
-type ListEntry = { threads: ThreadRow[]; errors: string[]; at: number };
+type ListEntry = { threads: ThreadRow[]; errors: string[]; at: number; next?: Record<string, string> | null };
+interface Folders { unread: Record<string, number>; labels: { name: string; unread: number; accounts: string[] }[] }
+let foldersCache: Folders | null = null;
 const listCache = new Map<string, ListEntry>();
 const inflight = new Map<string, Promise<ListEntry>>();
 const detailCache = new Map<string, ThreadDetail>();
@@ -103,9 +118,9 @@ function fetchList(filter: Filter, account: string, q: string): Promise<ListEntr
   const params = new URLSearchParams({ filter });
   if (account) params.set("account", account);
   if (q) params.set("q", q);
-  const p = studioApi<{ threads: ThreadRow[]; errors: string[] }>(`/api/studio-os/mail/threads?${params}`)
+  const p = studioApi<{ threads: ThreadRow[]; errors: string[]; next?: Record<string, string> | null }>(`/api/studio-os/mail/threads?${params}`)
     .then((res) => {
-      const entry = { threads: res.threads, errors: res.errors || [], at: Date.now() };
+      const entry = { threads: res.threads, errors: res.errors || [], at: Date.now(), next: res.next };
       listCache.set(key, entry);
       listeners.forEach((l) => l());
       return entry;
@@ -185,484 +200,441 @@ async function downloadAttachment(account: string, messageId: string, a: { filen
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+const dkeyOf = (t: ThreadRow) => `${t.account}:${t.thread_id}:${t.message_count}`;
+const rowKey = (t: { account: string; thread_id: string }) => `${t.account}:${t.thread_id}`;
+
 export const MailScreen: React.FC = () => {
-  const { pushToast, openQuickAdd, isOwner } = useStudioOS();
+  const { pushToast, openQuickAdd, isOwner, clients } = useStudioOS();
   const [filter, setFilter] = useState<Filter>("important");
   const [account, setAccount] = useState("");
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
+  const [withFiles, setWithFiles] = useState(false);
+  const q = [submittedQuery, withFiles ? "has:attachment" : ""].filter(Boolean).join(" ");
   const initial = listCache.get(listKey("important", "", ""));
   const [threads, setThreads] = useState<ThreadRow[]>(initial?.threads || []);
   const [errors, setErrors] = useState<string[]>(initial?.errors || []);
+  const [next, setNext] = useState<Record<string, string> | null>(initial?.next || null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [accounts, setAccounts] = useState<MailAccountInfo[]>(accountsCache || []);
+  const [folders, setFolders] = useState<Folders | null>(foldersCache);
   const [selected, setSelected] = useState<ThreadRow | null>(null);
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [composeOpen, setComposeOpen] = useState(false);
+  const [compose, setCompose] = useState<ComposeStart | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [labelsFor, setLabelsFor] = useState<"open" | "picked" | null>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const reader = useRef<HTMLElement>(null);
+  const showing = useRef("");
+  showing.current = listKey(filter, account, q);
 
   useEffect(() => {
     if (accountsCache) return;
-    loadMailAccounts()
-      .then((a) => {
-        accountsCache = a;
-        setAccounts(a);
-      })
-      .catch(() => setAccounts([]));
+    loadMailAccounts().then((a) => { accountsCache = a; setAccounts(a); }).catch(() => setAccounts([]));
   }, []);
+  const loadFolders = useCallback(() => {
+    studioApi<Folders>("/api/studio-os/mail/folders").then((f) => { foldersCache = f; setFolders(f); }).catch(() => {});
+  }, []);
+  useEffect(() => { loadFolders(); }, [loadFolders]);
 
-  /** force=true → always hit Gmail; otherwise show the cache and refresh only if older than 10 min. */
-  const load = useCallback(
-    async (force = false) => {
-      const key = listKey(filter, account, submittedQuery);
-      const hit = listCache.get(key);
-      if (hit) {
-        setThreads(hit.threads);
-        setErrors(hit.errors);
-        if (!force && Date.now() - hit.at < REFRESH_MS) return;
-      }
-      setLoading(true);
-      try {
-        const res = await fetchList(filter, account, submittedQuery);
-        setThreads(res.threads);
-        setErrors(res.errors);
-      } catch (err: any) {
-        if (!hit) setErrors([err?.message || "Could not load mail"]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [filter, account, submittedQuery]
-  );
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  /** force=true: always ask Gmail; otherwise show the kept list and refresh only if older than 10 min. */
+  const load = useCallback(async (force = false) => {
+    const key = listKey(filter, account, q), hit = listCache.get(key);
+    if (hit) {
+      setThreads(hit.threads); setErrors(hit.errors); setNext(hit.next || null);
+      if (!force && Date.now() - hit.at < REFRESH_MS) return;
+    } else { setThreads([]); setNext(null); }
+    setLoading(true);
+    try {
+      const res = await fetchList(filter, account, q);
+      if (showing.current !== key) return;
+      setThreads(res.threads); setErrors(res.errors); setNext(res.next || null);
+    } catch (err: any) {
+      if (!hit && showing.current === key) setErrors([err?.message || "Could not load mail"]);
+    } finally {
+      if (showing.current === key) setLoading(false);
+    }
+  }, [filter, account, q]);
+  useEffect(() => { setPicked(new Set()); void load(); }, [load]);
 
   // Background refreshes (every 10 min) update the open list without a spinner.
   useEffect(() => {
     prefetchMail();
     const onUpdate = () => {
-      const hit = listCache.get(listKey(filter, account, submittedQuery));
-      if (hit) {
-        setThreads(hit.threads);
-        setErrors(hit.errors);
-      }
+      const hit = listCache.get(listKey(filter, account, q));
+      if (hit) { setThreads(hit.threads); setErrors(hit.errors); setNext(hit.next || null); }
     };
     listeners.add(onUpdate);
-    return () => {
-      listeners.delete(onUpdate);
-    };
-  }, [filter, account, submittedQuery]);
+    return () => { listeners.delete(onUpdate); };
+  }, [filter, account, q]);
 
-  const openThread = async (t: ThreadRow) => {
-    setSelected(t);
-    const dkey = `${t.account}:${t.thread_id}:${t.message_count}`;
-    const cachedDetail = detailCache.get(dkey);
-    setDetail(cachedDetail || null);
-    setDetailLoading(!cachedDetail);
+  const loadMore = async () => {
+    if (!next || loadingMore) return;
+    const key = listKey(filter, account, q);
+    setLoadingMore(true);
     try {
-      const d = cachedDetail || (await studioApi<ThreadDetail>(`/api/studio-os/mail/thread/${t.thread_id}?account=${encodeURIComponent(t.account)}`));
-      detailCache.set(dkey, d);
+      const params = new URLSearchParams({ filter, next: JSON.stringify(next) });
+      if (account) params.set("account", account);
+      if (q) params.set("q", q);
+      const res = await studioApi<{ threads: ThreadRow[]; next?: Record<string, string> | null }>(`/api/studio-os/mail/threads?${params}`);
+      if (showing.current !== key) return;
+      setThreads((prev) => { const seen = new Set(prev.map(rowKey)), all = [...prev, ...res.threads.filter((t) => !seen.has(rowKey(t)))]; const hit = listCache.get(key); if (hit) listCache.set(key, { ...hit, threads: all, next: res.next }); return all; });
+      setNext(res.next || null);
+    } catch (err: any) { pushToast(err?.message || "Could not load older mail", "warn"); }
+    finally { setLoadingMore(false); }
+  };
+
+  const openDraft = async (t: ThreadRow) => {
+    setDetailLoading(true);
+    try {
+      const d = await studioApi<any>(`/api/studio-os/mail/draft?${new URLSearchParams({ account: t.account, thread_id: t.thread_id })}`);
+      setCompose({ title: "Draft", account: t.account, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, draftId: d.draft_id, threadId: d.in_reply_to ? d.thread_id : undefined, inReplyTo: d.in_reply_to, references: d.references, carry: d.carry, signature: "none" });
+    } catch (err: any) { pushToast(err?.message || "Could not open the draft", "warn"); }
+    finally { setDetailLoading(false); }
+  };
+  const openThread = async (t: ThreadRow) => {
+    if (filter === "drafts" && t.message_count === 1) return void openDraft(t);
+    setSelected(t); setLabelsFor(null);
+    requestAnimationFrame(() => reader.current?.scrollTo?.({ top: 0 }));
+    const kept = detailCache.get(dkeyOf(t));
+    setDetail(kept || null); setDetailLoading(!kept);
+    try {
+      const d = kept || (await studioApi<ThreadDetail>(`/api/studio-os/mail/thread/${t.thread_id}?account=${encodeURIComponent(t.account)}`));
+      detailCache.set(dkeyOf(t), d);
       if (detailCache.size > 80) detailCache.delete(detailCache.keys().next().value as string);
-      setDetail(d);
+      setSelected((now) => { if (now && rowKey(now) === rowKey(t)) setDetail(d); return now; });
       if (t.unread && accounts.find((a) => a.email === t.account)?.can_modify) {
         studioApi("/api/studio-os/mail/modify", { body: { account: t.account, thread_id: t.thread_id, action: "read" } }).catch(() => {});
-        setThreads((prev) => prev.map((x) => (x.thread_id === t.thread_id ? { ...x, unread: false } : x)));
+        patchRows([t], { unread: false });
       }
-    } catch (err: any) {
-      pushToast(err?.message || "Couldn't open this email", "warn");
-    } finally {
-      setDetailLoading(false);
-    }
+    } catch (err: any) { pushToast(err?.message || "Couldn't open this email", "warn"); }
+    finally { setDetailLoading(false); }
+  };
+  const patchRows = (rows: ThreadRow[], change: Partial<ThreadRow> | ((t: ThreadRow) => Partial<ThreadRow>)) => {
+    const keys = new Set(rows.map(rowKey)), f = (t: ThreadRow) => (keys.has(rowKey(t)) ? { ...t, ...(typeof change === "function" ? change(t) : change) } : t);
+    setThreads((prev) => prev.map(f)); setSelected((s) => (s ? f(s) : s));
   };
 
-  const modify = async (action: "read" | "unread" | "important" | "unimportant" | "archive") => {
-    if (!selected) return;
+  /** One action for the open conversation or for everything ticked. Moves leave the list at once and can be taken back. */
+  const act = async (action: Action, rows: ThreadRow[], label?: string) => {
+    if (!rows.length) return;
+    const keys = new Set(rows.map(rowKey)), before = threads;
+    const leaves = action === "trash" || action === "spam" || (action === "archive" && ["important", "all", "unread"].includes(filter)) || (action === "inbox" && filter === "archive") || (action === "untrash" && filter === "trash") || (action === "notspam" && filter === "spam") || (action === "unlabel" && filter === `label:${label}`) || (action === "unstar" && filter === "starred");
+    const change = (t: ThreadRow): Partial<ThreadRow> => action === "read" || action === "unread" ? { unread: action === "unread" } : action === "star" || action === "unstar" ? { starred: action === "star" } : action === "important" || action === "unimportant" ? { important: action === "important" }
+      : action === "label" ? { labels: [...new Set([...(t.labels || []), label!])] } : action === "unlabel" ? { labels: (t.labels || []).filter((l) => l !== label) } : {};
+    if (leaves) {
+      const at = before.findIndex((t) => keys.has(rowKey(t))), rest = before.filter((t) => !keys.has(rowKey(t)));
+      setThreads(rest);
+      if (selected && keys.has(rowKey(selected))) { const after = window.matchMedia("(min-width: 1024px)").matches && rows.length === 1 ? rest[Math.min(at, rest.length - 1)] : undefined; if (after && filter !== "drafts") void openThread(after); else { setSelected(null); setDetail(null); } }
+    } else patchRows(rows, change);
+    setPicked(new Set());
+    for (const t of rows) detailCache.delete(dkeyOf(t));
+    if (!leaves && selected && keys.has(rowKey(selected))) setDetail((d) => (d ? { ...d, ...change(selected) } as ThreadDetail : d));
     try {
-      await studioApi("/api/studio-os/mail/modify", { body: { account: selected.account, thread_id: selected.thread_id, action } });
-      if (action === "archive") {
-        setThreads((prev) => prev.filter((x) => x.thread_id !== selected.thread_id));
-        setSelected(null);
-        setDetail(null);
-        pushToast("Archived", "info");
-        return;
-      }
-      setThreads((prev) =>
-        prev.map((x) =>
-          x.thread_id === selected.thread_id
-            ? { ...x, unread: action === "unread" ? true : action === "read" ? false : x.unread, important: action === "important" ? true : action === "unimportant" ? false : x.important }
-            : x
-        )
-      );
-      setDetail((d) => (d ? { ...d, important: action === "important" ? true : action === "unimportant" ? false : d.important, unread: action === "unread" } : d));
-      pushToast(action === "unread" ? "Marked unread" : action === "read" ? "Marked read" : action === "important" ? "Marked important" : "Removed from important", "info");
-    } catch (err: any) {
-      pushToast(err?.message || "Gmail update failed", "warn");
-    }
+      const r = await studioApi<{ failed: number }>("/api/studio-os/mail/modify", { body: { threads: rows.map((t) => ({ account: t.account, thread_id: t.thread_id })), action, label } });
+      const n = rows.length > 1 ? ` (${rows.length - (r.failed || 0)})` : "", said = DONE[action];
+      if (r.failed) { pushToast(`${r.failed} could not be changed`, "warn"); void load(true); }
+      else if (said) pushToast(said[0] + n, "info", { label: "Undo", onClick: () => { setThreads(before); studioApi("/api/studio-os/mail/modify", { body: { threads: rows.map((t) => ({ account: t.account, thread_id: t.thread_id })), action: said[1] } }).then(() => load(true)).catch((e) => pushToast(e?.message || "Could not undo", "warn")); } });
+      for (const k of listCache.keys()) if (k !== listKey(filter, account, q)) listCache.delete(k);
+      loadFolders();
+    } catch (err: any) { setThreads(before); pushToast(err?.message || "Gmail update failed", "warn"); }
   };
 
-  const visible = useMemo(() => threads, [threads]);
+  const people = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of clients) if (c.email) m.set(c.email.toLowerCase(), c.name);
+    for (const t of threads) if (t.from_email && !m.has(t.from_email)) m.set(t.from_email, t.from_name);
+    return [...m].map(([email, name]) => ({ email, name })).slice(0, 200);
+  }, [clients, threads]);
+
+  const pickedRows = threads.filter((t) => picked.has(rowKey(t)));
+  const toggle = (t: ThreadRow) => setPicked((s) => { const n = new Set(s); if (!n.delete(rowKey(t))) n.add(rowKey(t)); return n; });
+  const forward = () => {
+    if (!detail || !selected) return;
+    const m = [...detail.messages].reverse().find((x) => !x.draft) || detail.messages[0];
+    setCompose({
+      title: "Forward", account: detail.account, subject: /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject || selected.subject}`, projectId: selected.project?.id,
+      body: `\n\n---------- Forwarded message ----------\nFrom: ${m.from.name} <${m.from.email}>\nDate: ${m.date ? format(parseISO(m.date), "d MMM yyyy, h:mm a") : ""}\nSubject: ${m.subject}\nTo: ${m.to}\n\n${m.text}`,
+      carry: m.attachments.filter((a) => a.attachment_id).map((a): CarryFile => ({ message_id: m.id, attachment_id: a.attachment_id!, filename: a.filename, mimeType: a.mimeType, size: a.size })),
+    });
+  };
+  const close = () => { setSelected(null); setDetail(null); };
+
+  // Gmail's own keys, so the hands already know them.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const el = e.target as HTMLElement;
+    if (e.metaKey || e.ctrlKey || e.altKey || compose || labelsFor || el.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
+    const at = selected ? threads.findIndex((t) => rowKey(t) === rowKey(selected)) : -1, one = selected ? [selected] : pickedRows;
+    const run: Record<string, () => void> = {
+      j: () => threads[at + 1] && void openThread(threads[at + 1]), k: () => at > 0 && void openThread(threads[at - 1]), u: close, Escape: close,
+      c: () => setCompose({}), e: () => void act("archive", one), "#": () => void act("trash", one), "!": () => void act("spam", one),
+      s: () => void act(one[0]?.starred ? "unstar" : "star", one), U: () => void act("unread", one), l: () => one.length && setLabelsFor(selected ? "open" : "picked"),
+      x: () => selected && toggle(selected), f: forward, r: () => window.dispatchEvent(new CustomEvent("sos-mail-reply", { detail: "reply" })), a: () => window.dispatchEvent(new CustomEvent("sos-mail-reply", { detail: "all" })),
+    };
+    const go = run[e.key];
+    if (go) { e.preventDefault(); e.stopPropagation(); go(); }
+    else if (e.key === "/") { e.preventDefault(); e.stopPropagation(); searchBox.current?.focus(); }
+  };
+  useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); window.addEventListener("keydown", f, true); return () => window.removeEventListener("keydown", f, true); }, []);
 
   if (!isOwner) return null;
 
+  const labels = folders?.labels || [];
+  const go = (id: Filter) => { setFilter(id); close(); };
+  const count = (id: Filter) => (id === "all" ? folders?.unread.all : id === "spam" ? folders?.unread.spam : id === "drafts" ? folders?.unread.drafts : 0) || 0;
+  const inTrash = filter === "trash" || Boolean(detail?.in_trash), inSpam = filter === "spam" || Boolean(detail?.in_spam);
+  const newLabel = async () => {
+    const acct = account || accounts[0]?.email, name = (await askPrompt("Name the label"))?.trim();
+    if (!name || !acct) return;
+    try { await studioApi("/api/studio-os/mail/label", { body: { account: acct, name } }); pushToast("Label created", "success"); loadFolders(); } catch (e: any) { pushToast(e?.message || "Could not create the label", "warn"); }
+  };
+  const moves = (rows: ThreadRow[], words = false) => {
+    const star = rows.length > 0 && rows.every((t) => t.starred), unread = rows.some((t) => t.unread), imp = rows.length > 0 && rows.every((t) => t.important);
+    return (<>
+      {inTrash ? <Tool icon={Undo2} label="Restore" words onClick={() => void act("untrash", rows)} /> : inSpam ? <Tool icon={Inbox} label="Not spam" words onClick={() => void act("notspam", rows)} /> : <>
+        {filter === "archive" ? <Tool icon={Inbox} label="Move to inbox" words={words} onClick={() => void act("inbox", rows)} /> : <Tool icon={Archive} label="Archive" words={words} onClick={() => void act("archive", rows)} />}
+        <Tool icon={Trash2} label="Trash" words={words} onClick={() => void act("trash", rows)} />
+        <Tool icon={MailWarning} label="Report spam" onClick={() => void act("spam", rows)} />
+      </>}
+      <Tool icon={unread ? MailOpen : Mail} label={unread ? "Mark read" : "Mark unread"} onClick={() => void act(unread ? "read" : "unread", rows)} />
+      <Tool icon={Star} label={star ? "Remove star" : "Star"} on={star} onClick={() => void act(star ? "unstar" : "star", rows)} />
+      <Tool icon={Bookmark} label={imp ? "Not important" : "Mark important"} on={imp} onClick={() => void act(imp ? "unimportant" : "important", rows)} />
+    </>);
+  };
+  const labelMenu = (rows: ThreadRow[]) => (
+    <LabelMenu all={labels.map((l) => l.name)} on={(l) => rows.length > 0 && rows.every((t) => t.labels?.includes(l))} onClose={() => setLabelsFor(null)}
+      onPick={(l, has) => { void act(has ? "unlabel" : "label", rows, l); }} />
+  );
+
   return (
-    <div className="space-y-5 pb-16">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h1 className="sos-display text-[32px] md:text-[36px] font-semibold tracking-[-0.02em]" style={{ color: "var(--sos-text-1)" }}>
-            Mail
-          </h1>
-          <p className="text-[14px]" style={{ color: "var(--sos-text-2)" }}>
-            Important and unread first. Nothing is ever sent without you pressing Send.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => load(true)} className="sos-pill-btn h-11 w-11 inline-flex items-center justify-center border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }} aria-label="Refresh">
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          </button>
-          <button type="button" onClick={() => setComposeOpen(true)} className="sos-pill-btn h-11 px-5 text-[14px] font-semibold text-white inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
-            <PenSquare className="w-4 h-4" /> Compose
-          </button>
-        </div>
-      </div>
+    <div className="ml" data-open={selected ? "" : undefined}>
+      <header className="ml-top">
+        <h1 className="sos-display">Mail</h1>
+        <form className="ml-search" role="search" onSubmit={(e) => { e.preventDefault(); setSubmittedQuery(query.trim()); close(); }}>
+          <Search aria-hidden />
+          <input ref={searchBox} aria-label="Search mail" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all mail" enterKeyHint="search" />
+          {(query || submittedQuery) && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); setSubmittedQuery(""); }}><X /></button>}
+        </form>
+        {accounts.length > 1 && (
+          <ThemedSelect aria-label="Account" value={account} onChange={(e) => { setAccount(e.target.value); close(); }} className="ml-account">
+            <option value="">All accounts</option>
+            {accounts.map((a) => <option key={a.id} value={a.email}>{a.email}</option>)}
+          </ThemedSelect>
+        )}
+        <button type="button" className="ml-compose" onClick={() => setCompose(account ? { account } : {})}><PenSquare aria-hidden /> Compose</button>
+      </header>
 
-      <div className="prism-mail-grid grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Thread list */}
-        <section className={`lg:col-span-5 space-y-3 ${selected ? "hidden lg:block" : ""}`} aria-label="Threads">
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap" role="tablist" aria-label="Filter mail">
-            {FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className="relative min-h-[40px] px-3.5 rounded-full text-[13px] font-medium"
-                style={{ color: filter === f.id ? "var(--sos-ink-text)" : "var(--sos-text-2)" }}
-              >
-                {filter === f.id && <motion.span layoutId="mail-filter-pill" className="absolute inset-0 rounded-full" style={{ background: "var(--sos-ink)" }} transition={{ duration: 0.2, ease }} />}
-                <span className="relative">{f.label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <ThemedSelect aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)} className="h-11 px-3 rounded-full border text-[13px] max-w-[45%]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
-              <option value="">All accounts</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.email}>{a.email}</option>
-              ))}
-            </ThemedSelect>
-            <form
-              className="flex-1 flex items-center gap-2 px-4 h-11 rounded-full border"
-              style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                setSubmittedQuery(query.trim());
-              }}
-            >
-              <Search className="w-4 h-4 shrink-0" style={{ color: "var(--sos-text-3)" }} />
-              <input aria-label="Search mail" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search mail" className="w-full bg-transparent outline-none text-[13px]" style={{ color: "var(--sos-text-1)" }} />
-            </form>
-          </div>
+      <nav className="ml-rail" aria-label="Mail folders">
+        {FOLDERS.map((f) => (
+          <button key={f.id} type="button" data-gap={f.gap || undefined} aria-current={filter === f.id ? "true" : undefined} onClick={() => go(f.id)}>
+            <f.icon aria-hidden /><span>{f.label}</span>{count(f.id) > 0 && <i>{count(f.id)}</i>}
+          </button>
+        ))}
+        <p className="ml-rail-title"><span>Labels</span><button type="button" aria-label="New label" title="New label" onClick={() => void newLabel()}><Plus /></button></p>
+        {labels.map((l) => (
+          <button key={l.name} type="button" aria-current={filter === `label:${l.name}` ? "true" : undefined} title={l.name} onClick={() => go(`label:${l.name}`)}>
+            <Folder aria-hidden /><span>{l.name.split("/").pop()}</span>{l.unread > 0 && <i>{l.unread}</i>}
+          </button>
+        ))}
+      </nav>
 
-          {errors.length > 0 && (
-            <p className="text-[12px] px-3 py-2 rounded-[12px]" style={{ background: "#FFF1E6", color: "#9A3412" }}>
-              {errors.join(" · ")}
-            </p>
+      <section className="ml-list" aria-label="Threads">
+        <div className="ml-bar">
+          {pickedRows.length ? (<>
+            <button type="button" className="ml-tick" data-on aria-label="Clear selection" onClick={() => setPicked(new Set())}><X /></button>
+            <b>{pickedRows.length} selected</b><span className="ml-space" />{moves(pickedRows)}
+            <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "picked" ? null : "picked")} />{labelsFor === "picked" && labelMenu(pickedRows)}</span>
+          </>) : (<>
+            <b>{submittedQuery ? `Results for “${submittedQuery}”` : folderName(filter)}</b>
+            <span className="ml-space" />
+            <Tool icon={Paperclip} label="Only with files" on={withFiles} onClick={() => setWithFiles(!withFiles)} />
+            {threads.length > 0 && <Tool icon={CheckCheck} label="Select all shown" onClick={() => setPicked(new Set(threads.map(rowKey)))} />}
+            <Tool icon={RefreshCw} label="Refresh" busy={loading} onClick={() => { void load(true); loadFolders(); }} />
+          </>)}
+        </div>
+        {errors.length > 0 && <p className="ml-warn" role="alert">{errors.join(". ")}</p>}
+        <ul className="ml-rows" aria-busy={loading}>
+          {loading && !threads.length && <li className="ml-empty"><Loader2 className="animate-spin" aria-label="Loading mail" /></li>}
+          {!loading && !threads.length && (
+            <li className="ml-empty"><Mail aria-hidden /><b>{accounts.length ? (q ? "Nothing matches" : `Nothing in ${folderName(filter)}`) : "No Gmail account connected"}</b><span>{accounts.length ? (q ? "Try fewer words, or a name or address" : "New mail appears here by itself") : "Connect one in Settings"}</span></li>
           )}
-
-          <div className="sos-card p-1.5 md:p-2 max-h-[70vh] overflow-y-auto">
-            {loading && !visible.length && (
-              <div className="py-12 flex justify-center">
-                <Loader2 className="w-5 h-5 animate-spin" style={{ color: "var(--sos-primary)" }} />
-              </div>
-            )}
-            {!loading && !visible.length && (
-              <div className="py-12 text-center space-y-1">
-                <Mail className="w-5 h-5 mx-auto" style={{ color: "var(--sos-text-3)" }} />
-                <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>
-                  {accounts.length ? "Nothing here — calm inbox." : "Connect a Gmail account in Settings."}
-                </p>
-              </div>
-            )}
-            <AnimatePresence initial={false}>
-              {visible.map((t, i) => {
-                const active = selected?.thread_id === t.thread_id;
-                return (
-                  <motion.button
-                    key={`${t.account}:${t.thread_id}`}
-                    layout
-                    type="button"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease, delay: Math.min(i, 10) * 0.03 } }}
-                    exit={{ opacity: 0, height: 0, transition: { duration: 0.18 } }}
-                    onClick={() => openThread(t)}
-                    className="w-full text-left px-3 py-3 rounded-[16px] flex gap-3 items-start"
-                    style={{ background: active ? "var(--sos-violet-soft)" : "transparent" }}
-                  >
-                    <span className="mt-2 w-2 h-2 rounded-full shrink-0" style={{ background: t.unread ? "var(--sos-primary-fill)" : "transparent" }} aria-label={t.unread ? "Unread" : undefined} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className={`text-[13px] truncate ${t.unread ? "font-bold" : "font-medium"}`} style={{ color: "var(--sos-text-1)" }}>
-                          {t.from_name}
-                          {t.message_count > 1 && <span className="font-normal" style={{ color: "var(--sos-text-3)" }}> · {t.message_count}</span>}
-                        </span>
-                        <span className="text-[11px] shrink-0 sos-tabular" style={{ color: "var(--sos-text-3)" }}>{shortDate(t.date)}</span>
-                      </span>
-                      <span className={`block text-[13px] truncate ${t.unread ? "font-semibold" : ""}`} style={{ color: "var(--sos-text-1)" }}>
-                        {t.important && <Star className="inline w-3 h-3 mr-1 -mt-0.5" style={{ color: "#9A4A00", fill: "#F6CB45" }} aria-label="Important" />}
-                        {t.subject}
-                      </span>
-                      <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>{t.snippet}</span>
-                      {(t.project || t.tasks.length > 0 || t.needs_reply) && (
-                        <span className="flex flex-wrap gap-1.5 mt-1.5">
-                          {t.project && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
-                              {t.project.emoji} {t.project.code}
-                            </span>
-                          )}
-                          {t.needs_reply && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: "#FFF3E0", color: "#9A4A00" }}>Reply owed</span>
-                          )}
-                          {t.tasks.length > 0 && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: "#E8F0FF", color: "#1D4FD8" }}>
-                              {t.tasks.length} task{t.tasks.length > 1 ? "s" : ""}
-                            </span>
-                          )}
-                        </span>
-                      )}
+          {threads.map((t) => {
+            const on = selected && rowKey(selected) === rowKey(t), who = t.to_name && (filter === "sent" || filter === "drafts") ? `To ${t.to_name}` : t.from_name;
+            return (
+              <li key={rowKey(t)} className="ml-row" data-on={on || undefined} data-unread={t.unread || undefined} data-picked={picked.has(rowKey(t)) || undefined}>
+                <button type="button" className="ml-tick" data-on={picked.has(rowKey(t)) || undefined} role="checkbox" aria-checked={picked.has(rowKey(t))} aria-label={`Select ${t.subject}`} onClick={() => toggle(t)}><span aria-hidden>{(who.replace(/^To /, "")[0] || "?").toUpperCase()}</span></button>
+                <button type="button" className="ml-open" aria-current={on ? "true" : undefined} onClick={() => void openThread(t)}>
+                  <span className="ml-who">{who}{t.message_count > 1 && <i>{t.message_count}</i>}</span>
+                  <time dateTime={t.date || undefined}>{shortDate(t.date)}</time>
+                  <span className="ml-subject">{t.important && <Bookmark aria-label="Important" />}{t.subject}</span>
+                  <span className="ml-snippet">{t.snippet}</span>
+                  {(t.project || t.tasks.length > 0 || t.needs_reply || Boolean(t.labels?.length)) && (
+                    <span className="ml-tags">
+                      {t.needs_reply && <i data-tone="ask">Reply owed</i>}
+                      {t.project && <i>{t.project.code}</i>}
+                      {t.tasks.length > 0 && <i>{t.tasks.length} task{t.tasks.length > 1 ? "s" : ""}</i>}
+                      {t.labels?.slice(0, 3).map((l) => <i key={l}>{l.split("/").pop()}</i>)}
                     </span>
-                  </motion.button>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        </section>
-
-        {/* Reader */}
-        <section className={`lg:col-span-7 ${selected ? "" : "hidden lg:block"}`} aria-label="Conversation">
-          {!selected ? (
-            <div className="sos-card p-10 min-h-[420px] flex flex-col items-center justify-center gap-2 text-center text-[14px]" style={{ color: "var(--sos-text-3)" }}>
-              <Mail className="w-8 h-8 opacity-40" />
-              Select a conversation to read it here.
-            </div>
-          ) : (
-            <motion.div key={selected.thread_id} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2, ease }} className="space-y-3">
-              <div className="sos-card p-4 md:p-5 space-y-3">
-                <button type="button" onClick={() => setSelected(null)} className="lg:hidden text-[13px] font-medium inline-flex items-center gap-1.5 min-h-[44px]" style={{ color: "var(--sos-text-2)" }}>
-                  <ArrowLeft className="w-4 h-4" /> All mail
+                  )}
                 </button>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="sos-display text-[20px] font-semibold leading-snug" style={{ color: "var(--sos-text-1)" }}>{selected.subject}</h2>
-                    <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>
-                      {selected.account}
-                      {selected.project ? ` · ${selected.project.emoji} ${selected.project.code}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <ActionBtn onClick={() => modify(detail?.unread ? "read" : "unread")} icon={detail?.unread ? <MailOpen className="w-4 h-4" /> : <Mail className="w-4 h-4" />} label={detail?.unread ? "Mark read" : "Mark unread"} />
-                  <ActionBtn onClick={() => modify(detail?.important ? "unimportant" : "important")} icon={<Star className="w-4 h-4" style={detail?.important ? { fill: "#F6CB45", color: "#9A4A00" } : undefined} />} label={detail?.important ? "Important" : "Mark important"} />
-                  <ActionBtn onClick={() => modify("archive")} icon={<Archive className="w-4 h-4" />} label="Archive" />
-                  <ActionBtn
-                    onClick={() => openQuickAdd(`${selected.subject} — reply to ${selected.from_name}${selected.project ? ` #${selected.project.code}` : ""}`)}
-                    icon={<ListPlus className="w-4 h-4" />}
-                    label="Create task"
-                  />
-                  <a href={gmailThreadUrl(selected.account, selected.thread_id)} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)" }}>
-                    <ExternalLink className="w-4 h-4" /> Gmail
-                  </a>
-                </div>
-              </div>
+                <span className="ml-quick">
+                  {!inTrash && !inSpam && <><Tool icon={Archive} label="Archive" onClick={() => void act("archive", [t])} /><Tool icon={Trash2} label="Trash" onClick={() => void act("trash", [t])} /></>}
+                  <Tool icon={Star} label={t.starred ? "Remove star" : "Star"} on={t.starred} onClick={() => void act(t.starred ? "unstar" : "star", [t])} />
+                </span>
+              </li>
+            );
+          })}
+          {next && threads.length > 0 && <li><button type="button" className="ml-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load older mail"}</button></li>}
+        </ul>
+      </section>
 
-              {detailLoading && (
-                <div className="sos-card py-12 flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin" style={{ color: "var(--sos-primary)" }} />
-                </div>
-              )}
+      <section className="ml-read" ref={reader} aria-label="Conversation">
+        {!selected ? (
+          <div className="ml-empty"><MailOpen aria-hidden /><b>No conversation open</b><span>J and K move through the list, E archives, C writes a new email</span></div>
+        ) : (<>
+          <div className="ml-bar ml-read-bar">
+            <Tool icon={ArrowLeft} label="Back to the list" className="ml-back" onClick={close} />
+            {moves([selected])}
+            <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "open" ? null : "open")} />{labelsFor === "open" && labelMenu([selected])}</span>
+            <span className="ml-space" />
+            <Tool icon={ListPlus} label="Create task" onClick={() => openQuickAdd(`${selected.subject}, reply to ${selected.from_name}${selected.project ? ` #${selected.project.code}` : ""}`)} />
+            <a className="ml-tool" href={gmailThreadUrl(selected.account, selected.thread_id)} target="_blank" rel="noopener noreferrer" aria-label="Open in Gmail" title="Open in Gmail"><ExternalLink aria-hidden /></a>
+          </div>
+          <div className="ml-subject-line">
+            <h2 className="sos-display">{selected.subject}</h2>
+            <p>{[selected.account, selected.project?.code, ...(selected.labels || [])].filter(Boolean).join(", ")}</p>
+          </div>
+          {detailLoading && !detail && <div className="ml-empty"><Loader2 className="animate-spin" aria-label="Loading conversation" /></div>}
+          {detail?.messages.filter((m) => !m.draft).map((m, i, all) => <MessageCard key={m.id} m={m} account={detail.account} defaultOpen={i >= all.length - 2} />)}
+          {detail && <QuickReply key={rowKey(detail)} detail={detail} row={selected} accounts={accounts} onForward={forward} onFull={setCompose} onSent={() => { detailCache.delete(dkeyOf(selected)); void load(true); }} />}
+        </>)}
+      </section>
 
-              {detail?.messages.map((m, idx) => (
-                <MessageCard key={m.id} m={m} account={detail.account} defaultOpen={idx >= detail.messages.length - 2} />
-              ))}
-
-              {detail && <QuickReply detail={detail} row={selected} accounts={accounts} onSent={() => load(true)} />}
-            </motion.div>
-          )}
-        </section>
-      </div>
-
-      <AnimatePresence>{composeOpen && <ComposeModal onClose={() => setComposeOpen(false)} />}</AnimatePresence>
+      <AnimatePresence>{compose && <ComposeModal initial={compose} people={people} onClose={() => setCompose(null)} onReopen={setCompose} onDone={() => { listCache.delete(listKey("drafts", account, "")); listCache.delete(listKey("sent", account, "")); void load(true); loadFolders(); }} />}</AnimatePresence>
     </div>
   );
 };
 
-const ActionBtn: React.FC<{ onClick: () => void; icon: React.ReactNode; label: string }> = ({ onClick, icon, label }) => (
-  <button type="button" onClick={onClick} className="sos-pill-btn min-h-[44px] px-3.5 text-[12px] font-semibold inline-flex items-center gap-1.5 border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
-    {icon} {label}
-  </button>
+const Tool: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; on?: boolean; busy?: boolean; words?: boolean; className?: string }> = ({ icon: Icon, label, onClick, on, busy, words, className = "" }) => (
+  <button type="button" className={`ml-tool ${className}`} data-on={on || undefined} data-words={words || undefined} aria-label={label} title={label} onClick={onClick}><Icon aria-hidden className={busy ? "animate-spin" : undefined} />{words && <span>{label}</span>}</button>
 );
+
+const LabelMenu: React.FC<{ all: string[]; on: (l: string) => boolean; onPick: (l: string, has: boolean) => void; onClose: () => void }> = ({ all, on, onPick, onClose }) => {
+  const [find, setFind] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const f = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.parentElement?.contains(e.target as Node)) onClose(); };
+    document.addEventListener("pointerdown", f); document.addEventListener("keydown", f);
+    return () => { document.removeEventListener("pointerdown", f); document.removeEventListener("keydown", f); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const name = find.trim(), list = all.filter((l) => l.toLowerCase().includes(name.toLowerCase()));
+  return (
+    <div className="ml-menu" ref={box}>
+      <input autoFocus aria-label="Find or create a label" placeholder="Find or create" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name) { onPick(list[0] || name, false); onClose(); } }} />
+      <div>{list.map((l) => { const has = on(l); return <button key={l} type="button" role="menuitemcheckbox" aria-checked={has} onClick={() => onPick(l, has)}><Tag aria-hidden /><span>{l}</span>{has && <CheckCheck aria-hidden />}</button>; })}
+        {name && !all.some((l) => l.toLowerCase() === name.toLowerCase()) && <button type="button" onClick={() => { onPick(name, false); onClose(); }}><Plus aria-hidden /><span>Create “{name}”</span></button>}</div>
+    </div>
+  );
+};
 
 const MessageCard: React.FC<{ m: ThreadMessage; account: string; defaultOpen: boolean }> = ({ m, account, defaultOpen }) => {
   const [open, setOpen] = useState(defaultOpen);
+  const [designed, setDesigned] = useState(false);
   const [busyAtt, setBusyAtt] = useState<number | null>(null);
   const [attError, setAttError] = useState("");
   const grab = async (i: number, openIt: boolean) => {
-    setBusyAtt(i);
-    setAttError("");
-    try {
-      await downloadAttachment(account, m.id, m.attachments[i], openIt);
-    } catch (e: any) {
-      setAttError(e?.message || "Download failed");
-    } finally {
-      setBusyAtt(null);
-    }
+    setBusyAtt(i); setAttError("");
+    try { await downloadAttachment(account, m.id, m.attachments[i], openIt); } catch (e: any) { setAttError(e?.message || "Download failed"); } finally { setBusyAtt(null); }
   };
   return (
-    <div className="sos-card p-4 md:p-5">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full text-left flex items-start justify-between gap-3" aria-expanded={open}>
-        <span className="min-w-0">
-          <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>
-            {m.sent ? "You" : m.from.name || m.from.email}
-            <span className="font-normal text-[12px]" style={{ color: "var(--sos-text-3)" }}> &lt;{m.from.email}&gt;</span>
-          </span>
-          <span className="block text-[12px] truncate" style={{ color: "var(--sos-text-3)" }}>
-            to {m.to}
-            {m.cc ? ` · cc ${m.cc}` : ""}
-          </span>
-        </span>
-        <span className="text-[12px] shrink-0 sos-tabular" style={{ color: "var(--sos-text-3)" }}>
-          {m.date ? formatDistanceToNowStrict(parseISO(m.date), { addSuffix: true }) : ""}
-        </span>
+    <article className="ml-msg" data-shut={!open || undefined}>
+      <button type="button" className="ml-msg-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span><b>{m.sent ? "You" : m.from.name || m.from.email}</b><small>{open ? <>{m.from.email}, to {m.to}{m.cc ? `, cc ${m.cc}` : ""}</> : m.text.slice(0, 140)}</small></span>
+        <time dateTime={m.date || undefined} title={m.date ? format(parseISO(m.date), "EEEE d MMM yyyy, h:mm a") : undefined}>{m.date ? formatDistanceToNowStrict(parseISO(m.date), { addSuffix: true }) : ""}</time>
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease }} className="overflow-hidden">
-            <pre className="mt-3 whitespace-pre-wrap break-words font-[inherit] text-[14px] leading-relaxed" style={{ color: "var(--sos-text-1)" }}>
-              {m.text ? <Linkified text={m.text} /> : "(no text content)"}
-            </pre>
-            {m.attachments.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {m.attachments.map((a, i) => {
-                  const viewable = /^(image\/|application\/pdf|text\/|video\/|audio\/)/.test(a.mimeType || "");
-                  return (
-                    <span key={i} className="inline-flex items-center rounded-full text-[12px] overflow-hidden" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-1)" }}>
-                      <button type="button" disabled={busyAtt !== null} onClick={() => grab(i, false)} className="inline-flex items-center gap-1.5 pl-3 pr-2.5 h-8 hover:opacity-80 disabled:opacity-60" title={`Download ${a.filename}`}>
-                        {busyAtt === i ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" style={{ color: "var(--sos-primary)" }} />}
-                        <span className="max-w-[220px] truncate">{a.filename}</span>
-                        <span style={{ color: "var(--sos-text-3)" }}>{fmtSize(a.size)}</span>
-                      </button>
-                      {viewable && (
-                        <button type="button" disabled={busyAtt !== null} onClick={() => grab(i, true)} className="h-8 px-2.5 border-l text-[11px] font-semibold hover:opacity-80" style={{ borderColor: "var(--sos-border)", color: "var(--sos-primary)" }} title="Open in a new tab">
-                          Open
-                        </button>
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-            {attError && <p className="mt-2 text-[12px]" style={{ color: "#B42318" }}>{attError}</p>}
-          </motion.div>
+      {open && (<>
+        {designed ? <MailFrame account={account} messageId={m.id} /> : <pre className="ml-text">{m.text ? <Linkified text={m.text} /> : "This email has no text"}</pre>}
+        {m.attachments.length > 0 && (
+          <div className="ml-files">
+            {m.attachments.map((a, i) => (
+              <span key={i}>
+                <button type="button" disabled={busyAtt !== null} onClick={() => void grab(i, false)} title={`Download ${a.filename}`}>{busyAtt === i ? <Loader2 className="animate-spin" /> : /^image\//.test(a.mimeType) ? <ImageIcon /> : <Download />}<span>{a.filename}</span><small>{fmtSize(a.size)}</small></button>
+                {/^(image\/|application\/pdf|text\/|video\/|audio\/)/.test(a.mimeType || "") && <button type="button" disabled={busyAtt !== null} onClick={() => void grab(i, true)}>Open</button>}
+              </span>
+            ))}
+          </div>
         )}
-      </AnimatePresence>
-    </div>
+        {attError && <p className="ml-warn" role="alert">{attError}</p>}
+        {(m.has_html || m.unsubscribe) && <p className="ml-links">
+          {m.has_html && <button type="button" aria-pressed={designed} onClick={() => setDesigned(!designed)}>{designed ? "Show as plain text" : "Show original look"}</button>}
+          {m.unsubscribe && <a href={m.unsubscribe} target="_blank" rel="noopener noreferrer">Unsubscribe</a>}
+        </p>}
+      </>)}
+    </article>
   );
 };
 
-const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: MailAccountInfo[]; onSent: () => void }> = ({ detail, row, accounts, onSent }) => {
+const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: MailAccountInfo[]; onSent: () => void; onForward: () => void; onFull: (c: ComposeStart) => void }> = ({ detail, row, accounts, onSent, onForward, onFull }) => {
   const { pushToast } = useStudioOS();
   const [body, setBody] = useState("");
+  const [everyone, setEveryone] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
   const acct = accounts.find((a) => a.email === detail.account);
   const [signature, setSignature] = useState(acct?.has_signature ? detail.account : "default");
-  const [busy, setBusy] = useState<"ai" | "send" | "draft" | null>(null);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const lastInbound = [...detail.messages].reverse().find((m) => !m.sent) || detail.messages[detail.messages.length - 1];
-  const replyTo = lastInbound?.from.email || row.from_email;
-
+  const [busy, setBusy] = useState<"ai" | "draft" | null>(null);
+  const ref = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null);
+  const real = detail.messages.filter((m) => !m.draft), lastInbound = [...real].reverse().find((m) => !m.sent) || real[real.length - 1];
+  const onlySent = Boolean(lastInbound?.sent);
+  const mine = new Set(accounts.map((a) => a.email.toLowerCase()));
+  const addresses = (s: string) => (s.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map((x) => x.toLowerCase());
+  const to = onlySent ? addresses(lastInbound!.to) : [lastInbound?.from.email || row.from_email];
+  const cc = lastInbound ? [...new Set([...(onlySent ? [] : addresses(lastInbound.to)), ...addresses(lastInbound.cc)])].filter((x) => !mine.has(x) && !to.includes(x)) : [];
+  useEffect(() => {
+    const f = (e: Event) => { setEveryone((e as CustomEvent).detail === "all"); ref.current?.focus(); ref.current?.scrollIntoView({ block: "center" }); };
+    window.addEventListener("sos-mail-reply", f);
+    return () => window.removeEventListener("sos-mail-reply", f);
+  }, []);
   const aiDraft = async () => {
     setBusy("ai");
     try {
       const res = await studioApi<{ text: string }>("/api/studio-os/mail/ai-draft", { body: { account: detail.account, thread_id: detail.thread_id } });
-      setBody(res.text);
-      setTimeout(() => ref.current?.focus(), 30);
-    } catch (err: any) {
-      pushToast(err?.message || "AI draft unavailable", "warn");
-    } finally {
-      setBusy(null);
-    }
+      setBody(res.text); setTimeout(() => ref.current?.focus(), 30);
+    } catch (err: any) { pushToast(err?.message || "AI draft unavailable", "warn"); } finally { setBusy(null); }
   };
-
+  const subject = lastInbound?.subject || row.subject, references = [lastInbound?.references, lastInbound?.message_id_header].filter(Boolean).join(" ") || undefined;
   const submit = async (mode: "send" | "draft") => {
     if (!body.trim()) return pushToast("Write a reply first", "warn");
-    setBusy(mode);
-    try {
-      await studioApi("/api/studio-os/mail/send", {
-        body: {
-          account: detail.account,
-          to: [replyTo],
-          subject: lastInbound?.subject || row.subject,
-          body,
-          thread_id: detail.thread_id,
-          in_reply_to: lastInbound?.message_id_header || undefined,
-          references: [lastInbound?.references, lastInbound?.message_id_header].filter(Boolean).join(" ") || undefined,
-          signature,
-          mode,
-          project_id: row.project?.id,
-        },
-      });
-      pushToast(mode === "send" ? `Reply sent to ${replyTo}` : "Draft saved in Gmail", "success");
-      setBody("");
-      if (mode === "send") onSent();
-    } catch (err: any) {
-      pushToast(err?.message || "Couldn't send", "warn");
-    } finally {
-      setBusy(null);
+    const text = body, sentFiles = files;
+    const message = { account: detail.account, to, cc: everyone ? cc : [], subject, body: text, thread_id: detail.thread_id, in_reply_to: lastInbound?.message_id_header || undefined, references, signature, mode, project_id: row.project?.id };
+    if (mode === "send") {
+      setBody(""); setFiles([]);
+      return sendSoon(() => postMail(message, sentFiles, []), pushToast, { undo: () => { setBody(text); setFiles(sentFiles); }, sent: onSent });
     }
+    setBusy(mode);
+    try { await postMail(message, files, []); pushToast("Saved to Gmail drafts", "success"); setBody(""); setFiles([]); } catch (err: any) { pushToast(err?.message || "Couldn't save", "warn"); } finally { setBusy(null); }
   };
-
   return (
-    <div className="sos-card p-4 md:p-5 space-y-3">
-      <p className="text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
-        Reply to {replyTo} from {detail.account}
-      </p>
-      <textarea
-        ref={ref}
-        aria-label="Quick reply"
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        rows={5}
-        placeholder="Write a reply…"
-        className="w-full px-3.5 py-3 rounded-[14px] border text-[14px] leading-relaxed resize-y"
-        style={{ background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={Boolean(busy)} onClick={aiDraft} className="sos-pill-btn min-h-[44px] px-4 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
-            {busy === "ai" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} AI Draft Reply
-          </button>
-          <ThemedSelect aria-label="Signature" value={signature} onChange={(e) => setSignature(e.target.value)} className="h-11 px-3 rounded-full border text-[13px]" style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" }}>
-            {signatureOptions(accounts).map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </ThemedSelect>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" disabled={Boolean(busy)} onClick={() => submit("draft")} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-1.5 disabled:opacity-50" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
-            {busy === "draft" && <Loader2 className="w-4 h-4 animate-spin" />} Save Draft
-          </button>
-          <button
-            type="button"
-            disabled={Boolean(busy) || (acct && !acct.can_send)}
-            title={acct && !acct.can_send ? "Reconnect this account in Settings to allow sending" : undefined}
-            onClick={() => submit("send")}
-            className="sos-pill-btn h-11 px-5 text-[13px] font-semibold text-white inline-flex items-center gap-1.5 disabled:opacity-50"
-            style={{ background: "var(--sos-primary-fill)" }}
-          >
-            {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send Reply
-          </button>
-        </div>
+    <div className="ml-reply">
+      <div className="ml-reply-how" role="group" aria-label="How to answer">
+        <button type="button" aria-pressed={!everyone} onClick={() => { setEveryone(false); ref.current?.focus(); }}><Reply aria-hidden /> Reply</button>
+        {cc.length > 0 && <button type="button" aria-pressed={everyone} onClick={() => { setEveryone(true); ref.current?.focus(); }}><ReplyAll aria-hidden /> Reply all</button>}
+        <button type="button" onClick={onForward}><Forward aria-hidden /> Forward</button>
+        <small>To {[...to, ...(everyone ? cc : [])].join(", ")}</small>
+      </div>
+      <textarea ref={ref} aria-label="Reply" value={body} rows={4} placeholder="Write a reply" onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void submit("send"); } }} />
+      {files.length > 0 && <div className="ml-files">{files.map((f, i) => <span key={f.name + i}><button type="button" onClick={() => setFiles((l) => l.filter((x) => x !== f))} title={`Remove ${f.name}`}><X /><span>{f.name}</span><small>{fmtSize(f.size)}</small></button></span>)}</div>}
+      <div className="ml-reply-foot">
+        <button type="button" className="ml-ai" disabled={Boolean(busy)} onClick={() => void aiDraft()}>{busy === "ai" ? <Loader2 className="animate-spin" /> : <Sparkles aria-hidden />} Draft with AI</button>
+        <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = Array.from(e.target.files || []); e.target.value = ""; setFiles((f) => [...f, ...list]); }} />
+        <Tool icon={Paperclip} label="Attach files" onClick={() => picker.current?.click()} />
+        <Tool icon={PenSquare} label="Open in the full editor" onClick={() => { onFull({ title: "Reply", account: detail.account, to: to.join(", "), cc: everyone ? cc.join(", ") : "", subject, body, threadId: detail.thread_id, inReplyTo: lastInbound?.message_id_header, references, projectId: row.project?.id, files, signature }); setBody(""); setFiles([]); }} />
+        <ThemedSelect aria-label="Signature" value={signature} onChange={(e) => setSignature(e.target.value)} className="ml-account">{signatureOptions(accounts).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</ThemedSelect>
+        <span className="ml-space" />
+        <button type="button" className="ml-ai" disabled={Boolean(busy)} onClick={() => void submit("draft")}>{busy === "draft" ? <Loader2 className="animate-spin" /> : <FileText aria-hidden />} Save draft</button>
+        <button type="button" className="ml-compose" disabled={Boolean(busy) || (acct && !acct.can_send)} title={acct && !acct.can_send ? "Reconnect this account in Settings to allow sending" : "Ctrl or Cmd + Enter"} onClick={() => void submit("send")}><Send aria-hidden /> Send</button>
       </div>
     </div>
   );
