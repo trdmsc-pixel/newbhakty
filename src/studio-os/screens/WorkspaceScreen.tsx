@@ -33,7 +33,8 @@ import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
 import { EpisodeFolders } from "../editSuite/EpisodeFolders";
-import { PushToDrive } from "../editSuite/DriveSave";
+import { AutoSave, PushToDrive } from "../editSuite/DriveSave";
+import { CATS, catsOf, type Cat } from "../editSuite/groups";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptPanel, ensurePageText, useScript } from "../components/ScriptPanel";
@@ -70,26 +71,6 @@ type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
 interface PromptResult { url: string; thumb?: string; tool?: string; model?: string; note?: string; at?: string; kind?: string; label?: string; ref?: boolean }
 
-/* Prompt categories, worked out from the title, code, tags and the prompt text. */
-type Cat = "location" | "character" | "charsheet" | "refsheet" | "props" | "video" | "misc";
-const CATS: { id: Cat; label: string }[] = [
-  { id: "character", label: "Character" }, { id: "charsheet", label: "Character sheet" }, { id: "location", label: "Location" },
-  { id: "props", label: "Props" }, { id: "refsheet", label: "Reference sheet" }, { id: "video", label: "Video" }, { id: "misc", label: "Misc" },
-];
-const catsOf = (p: { title: string; tags?: string[]; kind: string; prompt?: string }): Cat[] => {
-  const tags = (p.tags || []).map((t) => t.toLowerCase());
-  const hay = `${p.title} ${tags.join(" ")}`.toLowerCase();
-  const has = (re: RegExp) => re.test(hay) || tags.some((t) => re.test(t));
-  const out: Cat[] = [];
-  if (has(/character[\s_-]*sheet|turn[\s_-]*around|model[\s_-]*sheet|expression[\s_-]*sheet/)) out.push("charsheet");
-  if (has(/ref(erence)?[\s_-]*sheet|style[\s_-]*sheet|mood[\s_-]*board|color[\s_-]*script/)) out.push("refsheet");
-  if (has(/@char_|\bchar(acter)?s?\b|\bhero\b|\bportrait\b/) && !out.includes("charsheet")) out.push("character");
-  if (has(/@loc_|\blocation|\benv(ironment)?s?\b|\bset\b|\bbackground|\bscene|\blandscape|\binterior|\bexterior/)) out.push("location");
-  if (has(/@prop_|\bprops?\b|\bobject|\bitem/)) out.push("props");
-  if (p.kind === "video") out.push("video");
-  if (!out.length) out.push("misc");
-  return out;
-};
 interface PromptRow {
   id: string; code: string; project_id: string; title: string; kind: Kind; tool: Tool; prompt: string; negative: string | null;
   settings: Record<string, any>; tags: string[]; status: PStatus; results: PromptResult[]; position: number; references: PromptRef[];
@@ -1214,7 +1195,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   ) : <>{phonePage && section === "settings" && <PhoneWorkspaceAppearance prefs={phonePrefs} />}<div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div></>;
 
   const pushedBy = <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />;
-  const refresh = <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />;
+  const refresh = <>{isOwner && <AutoSave />}<RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} /></>;
 
   const filters = (
                 <WorkspaceFilters ready={projectCountsKnown}
@@ -1293,7 +1274,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         <div className="sos-ws-head-title min-w-0 flex-1 flex items-start gap-3">
           {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
           <div className="min-w-0">
-            {phone && !deck ? <h1 className="sos-display tracking-[-0.02em] leading-tight min-w-0">{sectionSelect}</h1> : <h1 className="sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight truncate">
+            {phone && !deck ? <h1 className="sos-display tracking-[-0.02em] leading-tight min-w-0">{sectionSelect}</h1> : <h1 className={phone ? "sr-only" : "sos-display text-[22px] md:text-[26px] xl:text-[32px] font-semibold tracking-[-0.02em] leading-tight truncate"}>
               {deck ? <span className="uppercase tracking-[-0.01em]" style={{ color: "var(--sos-text-1)" }}>{current ? `${current.title.split(/[·:—-]/)[0].trim()} console` : "Studio console"}</span> : <span className="sos-gradient-text">Workspace</span>}
             </h1>}
             <p className="hidden md:block text-[13px] max-w-2xl" style={{ color: "var(--sos-text-2)" }}>{SECTION_NOTE[section]}</p>

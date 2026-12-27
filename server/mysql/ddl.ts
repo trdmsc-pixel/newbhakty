@@ -85,6 +85,11 @@ export const EDIT_SUITE: Schema = {
     constraints: [{ name: "studio_edit_saves_pkey", kind: "p", columns: ["id"] }],
     indexes: [{ name: "studio_edit_saves_project_id", method: "btree", keys: ["project_id"] }],
   },
+  studio_edit_auto: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "active", type: "boolean", notNull: true, default: "true" }, { name: "account_id", type: "uuid", notNull: false }, { name: "since", type: TIME, notNull: true, default: "now()" }, { name: "seen", type: TIME, notNull: true, default: "now()" }, { name: "told", type: TIME, notNull: false }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_auto_pkey", kind: "p", columns: ["id"] }],
+    indexes: [],
+  },
   studio_edit_usage: {
     columns: [{ name: "id", type: "uuid", notNull: true }, { name: "claude", type: "jsonb", notNull: false }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
     constraints: [{ name: "studio_edit_usage_pkey", kind: "p", columns: ["id"] }],

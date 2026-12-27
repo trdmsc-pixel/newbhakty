@@ -6,7 +6,7 @@ import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { Modal, portalRoot, useDriveAccounts } from "../components/GoogleDrive";
-import { BASE, send, useSaves, type Library, type Part } from "./data";
+import { BASE, send, setAutoNow, useAuto, useSaves, type Auto, type Library, type Part } from "./data";
 import { GROUPS, type Group } from "./groups";
 import "./editSuite.css";
 
@@ -19,11 +19,25 @@ const Account: React.FC<{ d: ReturnType<typeof useDriveAccounts> }> = ({ d }) =>
   if (d.accounts === null) return <p className="es-lead"><Wait /></p>;
   if (!a) return <><p className="es-lead">Google Drive is not connected yet</p><button type="button" className="es-btn es-main es-wide" disabled={!d.configured} onClick={() => d.connect()}>Connect Google Drive</button></>;
   if (a.needs_reconnect) return <><p className="es-lead">Google signed {a.email} out</p><button type="button" className="es-btn es-main es-wide" onClick={() => d.connect(a.email)}>Connect again</button></>;
-  return d.accounts.length > 1 ? <label className="es-field"><span>Google account for this project</span><ThemedSelect className="es-select es-boxed" aria-label="Google account" value={a.id} onChange={(e: any) => d.setAcct(e.target.value)}>{d.accounts.map((x) => <option key={x.id} value={x.id}>{x.email}</option>)}</ThemedSelect></label> : null;
+  return d.accounts.length > 1 ? <label className="es-field"><span>Google account</span><ThemedSelect className="es-select es-boxed" aria-label="Google account" value={a.id} onChange={(e: any) => d.setAcct(e.target.value)}>{d.accounts.map((x) => <option key={x.id} value={x.id}>{x.email}</option>)}</ThemedSelect></label> : null;
 };
-const Choose: React.FC<{ busy: boolean; onGo: (account: string) => void; onClose: () => void }> = ({ busy, onGo, onClose }) => {
+/** At the top of Workspace. While it is on, every new picture and clip of every project goes to its own folder in Drive. */
+export const AutoSave: React.FC = () => {
+  const { pushToast } = useStudioOS() as any, a = useAuto();
+  const [busy, setBusy] = useState(false), [ask, setAsk] = useState(false);
+  const set = async (on: boolean, account_id?: string) => {
+    setBusy(true);
+    try { const r = await send<Auto>("auto", { on, account_id }); setAutoNow(r); setAsk(Boolean(r.needs) && !account_id); if (!r.needs) pushToast(on ? "New files now save to Drive by themselves" : "Auto save is off. New files stay in Studio OS until you push them.", "success"); }
+    catch (e: any) { pushToast(e.message, "warn"); } finally { setBusy(false); }
+  };
+  if (!a) return null;
+  const say = a.needs === "connect" ? "Google Drive is not connected" : a.needs === "choose" ? "Choose a Google account" : a.needs === "reconnect" ? "Google signed this Drive account out" : a.on ? "New files save to Google Drive by themselves" : "New files are not saved to Google Drive by themselves";
+  return <><button type="button" role="switch" aria-checked={a.on} aria-label="Auto save to Google Drive" title={say} className="es-auto" disabled={busy} onClick={() => (a.on && a.needs ? setAsk(true) : void set(!a.on))}>{a.needs ? <TriangleAlert aria-hidden data-warn /> : <HardDriveUpload aria-hidden />}<span>Auto save</span><i aria-hidden /></button>
+    {ask && <Choose title="Auto save to Google Drive" go="Use this account" off={a.on ? () => { setAsk(false); void set(false); } : undefined} busy={busy} onClose={() => setAsk(false)} onGo={(id) => void set(true, id)} />}</>;
+};
+const Choose: React.FC<{ title?: string; go?: string; off?: () => void; busy: boolean; onGo: (account: string) => void; onClose: () => void }> = ({ title = "Save to Google Drive", go = "Save to Drive", off, busy, onGo, onClose }) => {
   const d = useDriveAccounts(), ok = d.current && !d.current.needs_reconnect;
-  return createPortal(<Modal title="Save to Google Drive" onClose={onClose}><div className="es es-pair"><Account d={d} />{ok && <button type="button" className="es-btn es-main es-wide" disabled={busy} onClick={() => onGo(d.current!.id)}>{busy && <Wait />}Save to Drive</button>}</div></Modal>, portalRoot());
+  return createPortal(<Modal title={title} onClose={onClose}><div className="es es-pair"><Account d={d} />{ok && <button type="button" className="es-btn es-main es-wide" disabled={busy} onClick={() => onGo(d.current!.id)}>{busy && <Wait />}{go}</button>}{off && <button type="button" className="es-quiet" onClick={off}>Turn auto save off</button>}</div></Modal>, portalRoot());
 };
 /** Sends files on their way. Asks for a Google account first when the project has none. */
 export function usePush(project: string, onSent?: () => void) {
@@ -67,7 +81,7 @@ const ProjectDialog: React.FC<{ project: string; onClose: () => void }> = ({ pro
   const left = lib ? lib.items.filter((i) => s.of.get(i.url)?.state !== "saved").length : 0, fresh = lib ? lib.items.filter((i) => !s.of.has(i.url)).length : 0;
   const ready = d.current && !d.current.needs_reconnect, begun = Boolean(s.folder);
   const go = async () => { setBusy(true); try { await send("save", { project_id: project, account_id: begun ? undefined : d.current?.id }); await s.load(); } catch (e: any) { pushToast(e.message, "warn"); } finally { setBusy(false); } };
-  const sum = (items: Library["items"]) => GROUPS.map((g): [Group, number] => [g, items.filter((i) => i.group === g).length]).filter(([, n]) => n).map(([g, n]) => `${n} ${g === "Other images" ? "other" : n === 1 ? g.toLowerCase().replace(/s$/, "") : g.toLowerCase()}`).join(", ");
+  const sum = (items: Library["items"]) => GROUPS.map((g): [Group, number] => [g, items.filter((i) => i.group === g).length]).filter(([, n]) => n).map(([g, n]) => `${n} ${g === "Misc" ? "misc" : n === 1 ? g.toLowerCase().replace(/s$/, "") : g.toLowerCase()}`).join(", ");
   return createPortal(<Modal title="Save project to Google Drive" onClose={onClose}><div className="es es-pair">
     {error ? <p className="es-warn"><TriangleAlert aria-hidden /><span>{error}</span></p> : !lib ? <p className="es-lead"><Wait /></p> : <>
       <p className="es-lead">{lib.client} / {lib.title}. {lib.items.length ? "Pictures go to Images by type, clips go to Videos." : "Nothing is made in this project yet. Its folders can be made now."}</p>

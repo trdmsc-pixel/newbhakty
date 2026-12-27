@@ -13,6 +13,7 @@ import { ownFile } from "../../src/lib/fileUrls.js";
 import { groupOf, isVideo, pathOf, type Group } from "../../src/studio-os/editSuite/groups.js";
 import { callbackUrl, privateIp } from "../phase9/aiFix/wakeEvents.js";
 import { drive, qEsc } from "../phase9/drive.js";
+import { ownerMember } from "../mysql/hooks.js";
 import type { Tx } from "../mysql/store.js";
 import { No, work } from "./jobs.js";
 import { details, find, inside, make, plain, uploadAddress, type Folder } from "./folders.js";
@@ -49,13 +50,13 @@ export function itemsOf(prompts: any[], assets: any[] = []): Item[] {
       const url = String(r?.url || ""), video = isVideo(url, r?.kind || (/\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(url) ? "image" : p.kind)), label = String(r?.label || "").trim();
       // "Take 2" says nothing alone, so the prompt's title goes before it.
       const said = label && !/^https?:|\.\w{3,4}$/i.test(label) ? label.replace(/^@/, "") : "", number = !said ? (results.length > 1 ? `take ${i + 1}` : "") : /^(take|result|version|v)?[\s_-]*\d+$/i.test(said) ? said : null;
-      add({ url, thumb: r?.thumb && r.thumb !== url ? String(r.thumb) : null, name: plain(`${p.code} ${number === null ? said : `${p.title} ${number}`}`.trim()), code: String(p.code), video, episode: Number(p.episode || 0), group: groupOf(`${label} ${p.title} ${tags.join(" ")}`, video), approved: p.status === "approved" || Boolean(r?.hub_asset_id), at: r?.at || null });
+      add({ url, thumb: r?.thumb && r.thumb !== url ? String(r.thumb) : null, name: plain(`${p.code} ${number === null ? said : `${p.title} ${number}`}`.trim()), code: String(p.code), video, episode: Number(p.episode || 0), group: groupOf({ title: String(p.title), tags, label }, video), approved: p.status === "approved" || Boolean(r?.hub_asset_id), at: r?.at || null });
     });
   }
   // Files that came to the Hub by themselves. One made from a prompt is already in the list.
   for (const a of assets) if (!a.source_prompt_id) {
     const url = String(a.url || ""), video = isVideo(url, a.kind), eps = (json(a.episodes) || []) as number[];
-    add({ url, thumb: null, name: plain(String(a.name)), code: "Hub", video, episode: eps.length === 1 ? Number(eps[0]) : 0, group: groupOf(`${a.kind === "environment" ? "location" : a.kind} ${a.name}`, video), approved: a.status === "approved", at: null });
+    add({ url, thumb: null, name: plain(String(a.name)), code: "Hub", video, episode: eps.length === 1 ? Number(eps[0]) : 0, group: groupOf({ title: String(a.name), tags: [a.kind === "environment" ? "location" : String(a.kind)] }, video), approved: a.status === "approved", at: a.created_at ? new Date(a.created_at).toISOString() : null });
   }
   return out;
 }
@@ -66,6 +67,8 @@ async function accountOf(tx: Tx, project: string, asked?: string): Promise<strin
   const all = (await tx.ask("SELECT id FROM studio_drive_accounts")).map((r) => String(r.id));
   if (used && all.includes(String(used.account_id))) return String(used.account_id);
   if (asked && all.includes(asked)) return asked;
+  const usual = (await tx.one("SELECT account_id FROM studio_edit_auto LIMIT 1"))?.account_id;
+  if (usual && all.includes(String(usual))) return String(usual);
   if (!all.length) throw new No(409, "Connect Google Drive first.");
   if (all.length > 1) throw new No(409, "Choose a Google account first.");
   return all[0];
@@ -95,6 +98,58 @@ export async function save(o: { project: string; urls?: string[]; part: Place; e
 export const saves = (project: string) => work(async (tx) => ((await tx.rows(S, "WHERE t.project_id=? AND t.part<>'project' ORDER BY t.created_at", project)) as Save[])
   .map((r) => ({ url: r.url, name: r.name, episode: r.episode, part: r.part, state: r.state === "saved" ? "saved" : r.state === "failed" ? "failed" : "saving", error: r.error, file: r.drive_file_id })));
 export const rootOf = (project: string) => work(async (tx) => (await tx.one("SELECT drive_file_id f FROM studio_edit_saves WHERE project_id=? AND part='project'", project))?.f as string | undefined);
+
+/* ---------- auto save ---------- */
+const A = "studio_edit_auto", ONE = "a0705a7e-0000-4000-8000-000000000001";
+interface Auto { id: string; active: boolean; account_id: string | null; since: string; seen: string; told: string | null }
+/** On from the start. It saves what is made from then on, never what was there before. */
+const setting = async (tx: Tx): Promise<Auto> => ((await tx.row(A, "WHERE t.id=? FOR UPDATE", ONE)) || (await tx.insert(A, { id: ONE }), await tx.get(A, ONE))) as Auto;
+const waitingRow = (project: string, account_id: string, i: Item) => ({ id: crypto.randomUUID(), project_id: project, account_id, state: "waiting", tries: 0, part: "media", episode: i.episode, source: mark(i.url), url: i.url, name: i.name, group_name: i.group });
+/** Which files are new since auto save was switched on and in no folder of the project yet. */
+export const freshOf = (items: Item[], since: number, had: Set<string>) => items.filter((i) => i.at && Date.parse(i.at) >= since && !had.has(mark(i.url)));
+export const auto = () => work(async (tx) => {
+  const a = await setting(tx), all = (await tx.ask("SELECT id FROM studio_drive_accounts")).map((r) => String(r.id));
+  const out = await tx.has("SELECT 1 FROM studio_edit_saves WHERE state='failed' AND error LIKE 'Google signed%' AND updated_at > UTC_TIMESTAMP(6) - INTERVAL 1 DAY");
+  return { on: a.active, account_id: a.account_id, since: a.since, needs: !a.active ? null : !all.length ? "connect" : all.length > 1 && !(a.account_id && all.includes(a.account_id)) ? "choose" : out ? "reconnect" : null };
+});
+export async function setAuto(o: { on: boolean; account?: string }) {
+  await work(async (tx) => {
+    const a = await setting(tx);
+    if (o.account && !(await tx.has("SELECT 1 FROM studio_drive_accounts WHERE id=?", o.account))) throw new No(404, "This Google account is not connected any more.");
+    // Files made while it was off stay as they are. "Save project to Drive" takes them along.
+    await tx.change(A, a, { active: o.on, ...(o.account ? { account_id: o.account } : {}), ...(o.on && !a.active ? { since: tx.now, seen: tx.now } : {}), updated_at: tx.now });
+  });
+  return auto();
+}
+/** Looks at the projects that changed and puts their new files in line. A project without a Google account waits, and is looked at again. */
+export async function autoSave(): Promise<number> {
+  const start = await work(async (tx) => {
+    const a = await setting(tx); if (!a.active) return null;
+    await tx.ask("UPDATE studio_edit_saves SET state=IF(drive_file_id IS NULL,'waiting','looking'), tries=0, error=NULL, updated_at=UTC_TIMESTAMP(6) WHERE state='failed' AND error LIKE 'Google%' AND updated_at < UTC_TIMESTAMP(6) - INTERVAL 1 HOUR AND created_at > UTC_TIMESTAMP(6) - INTERVAL 7 DAY");
+    const ids = await tx.ask(`SELECT DISTINCT x.id FROM (SELECT p.project_id id FROM studio_prompts p, studio_edit_auto a WHERE p.updated_at > a.seen - INTERVAL 1 MINUTE
+      UNION SELECT s.project_id FROM studio_asset_versions v JOIN studio_assets s ON s.id=v.asset_id, studio_edit_auto a WHERE v.created_at > a.seen - INTERVAL 1 MINUTE) x JOIN studio_projects j ON j.id=x.id WHERE j.archived_at IS NULL`);
+    return { since: Date.parse(a.since), now: tx.now, ids: ids.map((r) => String(r.id)) };
+  });
+  if (!start) return 0;
+  let n = 0, held = false;
+  for (const project of start.ids) await work(async (tx) => {
+    await tx.ask("SELECT id FROM studio_projects WHERE id=? FOR UPDATE", project);
+    const items = (await library(tx, project)).items;
+    const fresh = freshOf(items, start.since, new Set((await tx.ask("SELECT source FROM studio_edit_saves WHERE project_id=? AND part='media'", project)).map((r) => String(r.source))));
+    if (!fresh.length) return;
+    const account = await accountOf(tx, project).catch((e) => { if (e instanceof No) return null; throw e; });
+    if (!account) { held = true; return; }
+    for (const i of fresh) await tx.insert(S, waitingRow(project, account, i));
+    n += fresh.length;
+  }).catch((e) => { held = true; console.error("Auto save:", String(e?.message || e).slice(0, 200)); });
+  await work(async (tx) => {
+    const a = await setting(tx); if (!held) await tx.change(A, a, { seen: start.now, updated_at: tx.now });
+    const bad = await tx.one("SELECT COUNT(*) n, MAX(s.error) e FROM studio_edit_saves s, studio_edit_auto a WHERE s.state='failed' AND s.updated_at > IFNULL(a.told, a.since) AND (a.told IS NULL OR a.told < UTC_TIMESTAMP(6) - INTERVAL 1 DAY)"), member_id = Number(bad?.n) ? await ownerMember(tx) : null;
+    if (member_id) { await tx.insert("studio_notifications", { member_id, kind: "drive_save", title: `${bad!.n} ${Number(bad!.n) === 1 ? "file" : "files"} could not be saved to Google Drive`, body: String(bad!.e || "").slice(0, 200), url: "/studio-os/workspace" }); await tx.change(A, a, { told: tx.now }); }
+  });
+  void carryOn();
+  return n;
+}
 
 /* ---------- the copying ---------- */
 type Run = Map<string, Promise<any>>; // one look per folder and run, so two files never make the same folder twice
@@ -156,7 +211,7 @@ async function copy(r: Save, run: Run): Promise<string> {
   if (r.part === "media") {
     parent = episode ? (await episodeFolder(account, project, episode, run)).folder_id : await projectFolder(account, project, run);
     if (!episode && (await once(run, `series ${project}`, () => work((tx) => library(tx, project)).then((l) => l.episodes)))) { const top = parent; parent = await once(run, `whole ${top}`, () => inside(account, top, "Whole series")); }
-    for (const n of pathOf(r.group_name || "Other images")) { const top = parent; parent = await once(run, `in ${top} ${n}`, () => inside(account, top, n)); }
+    for (const n of pathOf(r.group_name || "Misc")) { const top = parent; parent = await once(run, `in ${top} ${n}`, () => inside(account, top, n)); }
   } else {
     parent = (await episodeFolder(account, project, episode, run)).parts[r.part as "raw"];
     // Already in the project's media folders: a shortcut, so it takes no space twice.

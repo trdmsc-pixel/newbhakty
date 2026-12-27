@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { No, STAGES, hindrance, needs, newCode, readPlan, readUsage, slugOf, stepsAfter } from "../server/editSuite/jobs";
-import { itemsOf, open, saying } from "../server/editSuite/media";
-import { groupOf, pathOf } from "../src/studio-os/editSuite/groups";
+import { freshOf, itemsOf, open, saying } from "../server/editSuite/media";
+import { catsOf, GROUPS, groupOf, pathOf } from "../src/studio-os/editSuite/groups";
 import { ID, plain } from "../server/editSuite/folders";
 import { readSrt } from "../server/editSuite/routes";
 import { EDIT_SUITE } from "../server/mysql/ddl";
@@ -51,7 +51,7 @@ test("every pairing code is new and ten letters long", () => {
 });
 
 test("the tables are the Edit Suite's own, and the screen names every step", () => {
-  assert.ok(Object.keys(EDIT_SUITE).length === 8 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
+  assert.ok(Object.keys(EDIT_SUITE).length === 9 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
   assert.deepEqual(STEPS.flatMap((s) => s.ids), Object.keys(STAGES));
   assert.equal(clock(182.2), "3:02");
   assert.equal(size(426e6), "426 MB");
@@ -75,8 +75,8 @@ test("Claude's usage is kept within its bounds, and odd values are left out", ()
 });
 
 test("Workspace media is grouped by its words, and named once each", () => {
-  assert.deepEqual(["Hero portrait", "Old street plate", "Brass lamp prop", "Wide shot", "Colour study"].map((t) => groupOf(t, false)), ["Characters", "Locations", "Props", "Master frames", "Other images"]);
-  assert.deepEqual([pathOf(groupOf("Hero portrait", true)), pathOf("Props")], [["Videos"], ["Images", "Props"]]);
+  assert.deepEqual(["Hero portrait", "Old street plate", "Brass lamp prop", "Wide shot", "Colour study"].map((title) => groupOf({ title }, false)), ["Characters", "Locations", "Props", "Master frames", "Misc"]);
+  assert.deepEqual([pathOf(groupOf({ title: "Hero portrait" }, true)), pathOf("Props")], [["Videos"], ["Images", "Props"]]);
   const url = (n: number, end = "png") => `https://files.example.com/${n}.${end}`;
   const items = itemsOf([
     { code: "A-1", title: "Old street", kind: "image", tags: ["location"], episode: 2, status: "approved", results: [{ url: url(1), label: "Take 1" }, { url: url(2), label: "Take 1" }, { url: url(1) }, { url: "javascript:x" }, { url: "" }] },
@@ -95,4 +95,20 @@ test("a full or signed-out Drive stops at once, a busy one is tried again", () =
   assert.equal(saying(Object.assign(new Error("x"), { status: 409 })).final, true);
   assert.equal(saying(Object.assign(new Error("User Rate Limit Exceeded"), { status: 403 })).final, false);
   assert.equal(saying(new Error("socket hang up")).final, false);
+});
+
+test("a file's Drive folder is the Category Workspace shows for its prompt", () => {
+  const at = (title: string, tags: string[] = [], label = "") => groupOf({ title, tags, label }, false);
+  assert.deepEqual([at("Elder character sheet"), at("Mood board, act two"), at("Temple interior"), at("Hero walks in", ["location"]), at("Night", ["char_sheet", "character"]), at("Night", [], "@LOC_Bridge")], ["Character sheets", "Reference sheets", "Locations", "Locations", "Characters", "Locations"]);
+  const names: Record<string, string> = { character: "Characters", charsheet: "Character sheets", location: "Locations", props: "Props", refsheet: "Reference sheets" };
+  for (const title of ["Portrait of the elder", "Model sheet, girl", "River background", "Object on the table", "Style sheet"]) for (const tags of [[], ["props"], ["environment"]]) assert.ok(catsOf({ title, tags, kind: "image" }).map((c) => names[c]).includes(at(title, tags)), `${title} ${tags}`);
+  assert.equal(new Set(GROUPS).size, GROUPS.length);
+});
+
+test("auto save takes only what is new, and never a file that is saved already", () => {
+  const p = (at: string | undefined, n: number) => ({ url: `https://files.example.com/${n}.png`, at }), since = Date.parse("2026-12-27T10:00:00Z");
+  const items = itemsOf([{ code: "A-1", title: "Lamp", kind: "image", results: [p("2026-12-27T09:59:59Z", 1), p("2026-12-27T10:00:00Z", 2), p(undefined, 3), p("2026-12-28T00:00:00Z", 4)] }]);
+  const fresh = freshOf(items, since, new Set());
+  assert.deepEqual(fresh.map((i) => i.url.slice(-5)), ["2.png", "4.png"]);
+  assert.equal(freshOf(items, since, new Set(["x"])).length, 2);
 });

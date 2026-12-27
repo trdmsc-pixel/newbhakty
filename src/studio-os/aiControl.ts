@@ -83,4 +83,4 @@ export function aiAllowed(ctrl: AiControl, label: string, tool: string, args?: a
 }
 
 /** Buttons an AI must never press, whatever the switches say. */
-export const UNSAFE_CLICK = /\b(delete|remove|archive|trash|send|issue|pay|refund|sign out|log ?out|disconnect|revoke|reset|accept|refuse|redirect|start edit|start it again|approve plan|ask for changes|stop edit|make version|connect a mac|push to drive|save to drive|save project to drive|create folders|try drive again)\b/i;
+export const UNSAFE_CLICK = /\b(delete|remove|archive|trash|send|issue|pay|refund|sign out|log ?out|disconnect|revoke|reset|accept|refuse|redirect|start edit|start it again|approve plan|ask for changes|stop edit|make version|connect a mac|auto save|push to drive|save to drive|save project to drive|create folders|try drive again)\b/i;

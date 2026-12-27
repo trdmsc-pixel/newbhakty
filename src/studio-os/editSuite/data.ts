@@ -138,6 +138,14 @@ export function usePeaks(id: string | undefined, url: string | null | undefined,
 }
 
 /* ---------- Workspace media and Drive ---------- */
+export interface Auto { on: boolean; account_id: string | null; since: string; needs: "connect" | "choose" | "reconnect" | null }
+let autoNow: Auto | null = null; const autoSeen = new Set<() => void>();
+export const setAutoNow = (a: Auto) => { autoNow = a; autoSeen.forEach((f) => f()); };
+export function useAuto() {
+  const [, turn] = useState(0);
+  useEffect(() => { const f = () => turn((n) => n + 1); autoSeen.add(f); const load = () => { if (!document.hidden) studioApi<Auto>(`${BASE}/auto`).then(setAutoNow, () => {}); }; load(); const t = setInterval(load, 60000); return () => { autoSeen.delete(f); clearInterval(t); }; }, []);
+  return autoNow;
+}
 export interface Item { url: string; thumb: string | null; name: string; code: string; video: boolean; episode: number; group: Group; approved: boolean; at: string | null }
 export interface Library { title: string; client: string; episodes: number; items: Item[] }
 export interface Saved { url: string | null; name: string | null; episode: number; part: Part | "media" | "folder"; state: "saving" | "saved" | "failed"; error: string | null; file: string | null }
