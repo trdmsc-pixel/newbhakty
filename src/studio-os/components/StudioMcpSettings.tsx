@@ -17,7 +17,7 @@ const panel = { background: "var(--sos-surface-2)", borderColor: "var(--sos-bord
 const PROVIDERS = [
   { id: "chatgpt", name: "ChatGPT", steps: "On ChatGPT web, look for Plugins → Add custom MCP server. If available, enter the URL, choose OAuth, scan tools, and approve access in Studio OS. OpenAI lists full MCP read/write for eligible Business and Enterprise/Edu workspaces; other accounts may not offer these controls.", docs: "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" },
   { id: "claude", name: "Claude", steps: "Open Claude → Settings → Connectors → Add custom connector. Paste the URL, choose OAuth, then Connect to approve access in Studio OS. Your existing legacy links are separate.", docs: "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" },
-  { id: "gemini", name: "Gemini", steps: "On Gemini web, add a custom MCP server and paste the server URL. If Gemini asks for a client ID and secret, press “Copy redirect URI” in Gemini, paste it below, create the credentials here, and paste them back into Gemini. Then approve the permissions in Studio OS.", docs: "https://support.google.com/gemini/answer/17209137" },
+  { id: "gemini", name: "Gemini", steps: "On your Mac, use Connect Gemini below, under Call this AI. It needs no client ID or secret. For the Gemini website instead, add a custom MCP server there and paste the server URL. If it asks for a client ID and secret, press “Copy redirect URI” in Gemini, paste it below, create the credentials here, and paste them back into Gemini. Then approve the permissions in Studio OS.", docs: "https://support.google.com/gemini/answer/17209137" },
   { id: "other", name: "Other MCP clients", steps: "Add the URL to a remote MCP client that supports Streamable HTTP and the server’s OAuth registration and redirect requirements. Approve access in Studio OS.", docs: "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization" },
 ] as const;
 const SCOPE_DETAILS: Readonly<Record<string, { label: string; detail: string }>> = {
@@ -33,8 +33,8 @@ const SCOPE_DETAILS: Readonly<Record<string, { label: string; detail: string }>>
   "invoices.config.read": { label: "Read invoice settings and services", detail: "Read billing defaults, templates, and service catalog entries. Private credentials stay hidden." },
   "invoices.config.write": { label: "Manage invoice settings and services", detail: "Edit invoice defaults and templates, and create, edit, or archive services. Sensitive billing changes require an owner review." },
 };
-/** What the studio calls this AI (Nova, Muse). The product name stays beside it, because setup happens in that product. */
-const studioName = (client: { name: string; provider: string }) => (["chatgpt", "gemini"].includes(client.provider) && AI_LABELS[client.provider]) || client.name;
+/** What the studio calls this AI (Nova). The product name stays beside it, because setup happens in that product. */
+const studioName = (client: { name: string; provider: string }) => (client.provider === "chatgpt" && AI_LABELS[client.provider]) || client.name;
 const providerName = (id: string) => PROVIDERS.find((item) => item.id === id)?.name || "Other MCP client";
 const scopeDetail = (id: string) => SCOPE_DETAILS[id] ?? { label: id, detail: "Review this client permission before granting it." };
 
@@ -242,11 +242,11 @@ type ManualCreds = { client_id: string; client_secret: string; redirect_uri: str
 /** Owner-made client ID/secret for AI apps whose connect dialog asks for them (Gemini web). */
 function ManualClient({ provider }: { provider: string }) {
   const { pushToast } = useStudioOS();
-  const [open, setOpen] = useState(provider === "gemini");
+  const [open, setOpen] = useState(false);
   const [uri, setUri] = useState("");
   const [busy, setBusy] = useState(false);
   const [creds, setCreds] = useState<ManualCreds | null>(null);
-  useEffect(() => { setOpen(provider === "gemini"); setCreds(null); setUri(""); }, [provider]);
+  useEffect(() => { setOpen(false); setCreds(null); setUri(""); }, [provider]);
   const valid = /^https:\/\/[^\s/]+\.[^\s]+$/.test(uri.trim());
   const create = async () => {
     setBusy(true);

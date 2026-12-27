@@ -8,7 +8,7 @@ import "./MailAi.css";
 
 const placed = new Map<string, string>(); // the draft last put in the box, per request
 const chosen = () => { try { return localStorage.getItem("sos-fix-ai") || ""; } catch { return ""; } };
-const useful = (a: AiOption) => a.state === "ready" || a.state === "self" || (a.state === "setup" && a.method === "bell");
+const useful = (a: AiOption) => a.state === "ready" || a.state === "away";
 const since = (d: string | null, now: number) => { const s = d ? Math.max(0, Math.round((now - Date.parse(d)) / 1000)) : 0; return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
 export const mailAiLine = (r: MailAiRequest) => r.status === "proposed" ? `${r.ai_name} wrote a draft` : r.status === "question" ? `${r.ai_name} has a question` : r.status === "failed" ? `${r.ai_name} could not be called` : `${r.ai_name} is ${r.status === "reading" ? (r.writing_at ? "writing" : "reading") : "called"}`;
 
@@ -40,7 +40,7 @@ export const MailAi: React.FC<{
       {!r ? (<>
         <header><b>Call an AI</b><span>It reads {threadId ? "this conversation" : "your note"} and the project, then writes. You send it</span><button type="button" className="mai-x" aria-label="Close" onClick={() => setOpen(false)}><X aria-hidden /></button></header>
         {!ais ? <p className="mai-line"><Loader2 className="animate-spin" aria-hidden /> Looking for your AIs</p> : !list.some(useful) ? (
-          <p className="mai-line">No AI can be called yet <button type="button" className="mai-link" onClick={() => { aimSettings("ai"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); }}>Set one up in Settings</button></p>
+          <p className="mai-line">No AI can be called yet <button type="button" className="mai-link" onClick={() => { aimSettings("connectors"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); }}>Set one up in Settings</button></p>
         ) : (<>
           <div className="mai-who" role="radiogroup" aria-label="Which AI">
             {list.map((a) => <button key={a.key} type="button" role="radio" aria-checked={ai?.key === a.key} disabled={!useful(a)} title={a.reason || (useful(a) ? undefined : "Needs set-up in Settings")} onClick={() => { setKey(a.key); try { localStorage.setItem("sos-fix-ai", a.key); } catch { /* */ } }}>{a.name}{!useful(a) ? <small>{a.state === "blocked" ? "Off" : "Not set up"}</small> : a.state !== "ready" && <small>Comes by itself</small>}</button>)}
@@ -49,7 +49,7 @@ export const MailAi: React.FC<{
           <div className="mai-foot"><button type="button" className="mai-go" disabled={!!busy || !ai || !account || (!threadId && !note.trim())} onClick={() => void act("call", "/call", { ai_key: ai!.key, account, thread_id: threadId, project_id: projectId, subject, note: note.trim() })}>{spin("call") || <PhoneCall aria-hidden />} Call {ai?.name}</button></div>
         </>)}
       </>) : working ? (<>
-        <header role="status"><b>{r.status === "reading" ? (r.writing_at ? `${r.ai_name} is writing` : `${r.ai_name} is reading and writing`) : list.find((a) => a.key === r.ai_key)?.method === "bell" ? `Waiting for ${r.ai_name} to look` : `${r.ai_name} was called`}</b><span className="mai-time">{since(r.called_at || r.created_at, now)}</span></header>
+        <header role="status"><b>{r.status === "reading" ? (r.writing_at ? `${r.ai_name} is writing` : `${r.ai_name} is reading and writing`) : list.find((a) => a.key === r.ai_key)?.state === "away" ? "Waiting for your Mac" : `${r.ai_name} was called`}</b><span className="mai-time">{since(r.called_at || r.created_at, now)}</span></header>
         <ol className="mai-steps" aria-hidden>{[true, !!r.arrived_at, !!r.writing_at].map((on, i) => <li key={i} data-on={on || undefined}>{["Called", "Reading", "Writing"][i]}</li>)}</ol>
         <div className="mai-foot"><button type="button" onClick={() => void act("cancel", `/${r.id}/cancel`, {}, () => setOpen(false))} disabled={!!busy}>{spin("cancel")} Stop</button>
           {r.called_at && now - Date.parse(r.called_at) > 120_000 && r.status !== "reading" && <button type="button" onClick={() => void act("again", `/${r.id}/again`, {})} disabled={!!busy}>{spin("again")} Call again</button>}

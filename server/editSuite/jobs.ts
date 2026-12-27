@@ -26,12 +26,17 @@ export interface Sent { fileId: string; name: string; kind: Kind; size: number; 
 export const J = "studio_edit_jobs", M = "studio_edit_macs", V = "studio_edit_versions", N = "studio_edit_notes", E = "studio_edit_events", F = "studio_edit_folders", U = "studio_edit_usage";
 export const work = <T>(f: (tx: Tx) => Promise<T>) => privateWork(Object.keys(EDIT_SUITE), f);
 export const LEASE_MS = 600_000, ONLINE_MS = 45_000, SPARE = 10e9;
-export const OVER = ["ready", "failed", "cancelled"], AIS = ["codex", "claude", "muse"], EDITORS = ["codex", "claude", "nova"], CAPTIONS = ["hinglish", "english", "hindi"], SHAPES = ["16:9", "9:16", "1:1"];
+export const OVER = ["ready", "failed", "cancelled"], AIS = ["codex", "claude", "muse"], EDITORS = ["codex", "claude", "nova", "gemini"], CAPTIONS = ["hinglish", "english", "hindi"], SHAPES = ["16:9", "9:16", "1:1"];
 /** What the helper calls a step, and the status it means. */
 export const STAGES: Record<string, Status> = { files: "downloading", footage: "planning", transcript: "planning", plan: "planning", approve: "waiting_for_approval", build: "editing", render: "rendering", checks: "checking", save: "uploading" };
-/** Nova holds its jobs like a Mac does, but is none: it is in no list of Macs and the helper never gets its work. */
+/** Nova and Gemini hold their jobs like a Mac does, but are none: they are in no list of Macs and the helper never gets their work. */
 export const NOVA = { id: "a0b1c2d3-0000-4000-8000-00000000e017", name: "Nova" } as Mac;
-export const leaseEnd = (who: Mac) => later(who.id === NOVA.id ? 2 * LEASE_MS : LEASE_MS);
+export const GEMINI = { id: "a0b1c2d3-0000-4000-8000-00000000e018", name: "Gemini" } as Mac;
+/** Editors that are called and come in through the connector. */
+export const CALLED: Record<string, Mac> = { nova: NOVA, gemini: GEMINI };
+export const isCalled = (editor: unknown) => Object.hasOwn(CALLED, String(editor));
+const comes = (who: Pick<Mac, "id">) => who.id === NOVA.id || who.id === GEMINI.id;
+export const leaseEnd = (who: Mac) => later(comes(who) ? 2 * LEASE_MS : LEASE_MS);
 export const live = (j: Pick<Job, "status">) => j.status !== "queued" && !OVER.includes(j.status);
 export class No extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -163,7 +168,7 @@ export async function heartbeat(tx: Tx, mac: Mac, b: any) {
 /** Gives the Mac its unfinished job back, or the oldest one waiting that it can do. */
 export async function claim(tx: Tx, mac: Mac, b: any): Promise<Job | null> {
   if (b.ais) { mac = { ...mac, ais: aisOf(b.ais) }; await set(tx, M, (await tx.get(M, mac.id)) as Mac, { ais: mac.ais, last_seen: tx.now }); }
-  const open = (await tx.rows(J, "WHERE t.editor<>'nova' AND t.status NOT IN ('ready','failed','cancelled') ORDER BY t.created_at LIMIT 50 FOR UPDATE")) as Job[];
+  const open = (await tx.rows(J, "WHERE t.editor NOT IN ('nova','gemini') AND t.status NOT IN ('ready','failed','cancelled') ORDER BY t.created_at LIMIT 50 FOR UPDATE")) as Job[];
   let j = open.find((x) => live(x) && x.mac_id === mac.id) || null;
   for (const x of j ? [] : open) {
     if (x.status !== "queued" && Date.parse(x.lease_until || "") > Date.now()) continue; // another Mac is at it
@@ -233,7 +238,7 @@ export async function finish(tx: Tx, mac: Mac, id: string, b: any, files: Sent[]
     const c = checks.find((x) => x?.file === f.name), small = files.find((x) => x.kind === "preview" && x.name === f.name.replace(/\.mp4$/, "_preview.mp4"));
     const words = (x: any) => (Array.isArray(x) ? x.slice(0, 20).map((s) => String(s).replace(/\s+/g, " ").slice(0, 300)) : []), number = (x: any) => (Number.isFinite(Number(x)) && x != null ? Number(x) : null);
     await tx.insert(V, { id: crypto.randomUUID(), job_id: j.id, project_id: j.project_id, episode: j.episode, number: j.number, kind: f.kind, name: f.name, language: f.lang && CAPTIONS.includes(f.lang) ? f.lang : null, shape: f.shape && SHAPES.includes(f.shape) ? f.shape : null,
-      drive_file_id: f.fileId, preview_file_id: small?.fileId || (mac.id === NOVA.id && f.kind === "video" ? f.fileId : null), size: f.size, seconds: Number(c?.seconds) > 0 ? Number(c.seconds) : f.kind === "video" ? p?.durationSeconds ?? null : null, checks: c ? { warnings: words(c.warnings), ask: words(c.ask), notChecked: words(c.notChecked), fps: number(c.fps), loudness: number(c.loudness), ...(c.by === "nova" ? { by: "nova", said: words(c.said), seen: String(c.seen || "").slice(0, 200) } : {}) } : {} });
+      drive_file_id: f.fileId, preview_file_id: small?.fileId || (comes(mac) && f.kind === "video" ? f.fileId : null), size: f.size, seconds: Number(c?.seconds) > 0 ? Number(c.seconds) : f.kind === "video" ? p?.durationSeconds ?? null : null, checks: c ? { warnings: words(c.warnings), ask: words(c.ask), notChecked: words(c.notChecked), fps: number(c.fps), loudness: number(c.loudness), ...(isCalled(c.by) ? { by: c.by, said: words(c.said), seen: String(c.seen || "").slice(0, 200) } : {}) } : {} });
   }
   await set(tx, J, j, { status: "ready", plan: p, error: null, finished_at: tx.now, done: null, total: null, message: null, steps: stepsAfter(j.steps, j.stage, null, tx.now), uploads: {} });
   await note(tx, j.id, "ready");

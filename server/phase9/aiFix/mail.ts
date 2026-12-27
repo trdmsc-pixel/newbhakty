@@ -40,7 +40,13 @@ const step = (id: string, ok: (r: MailRequest) => boolean, change: (r: MailReque
 export const mailRequest = async (id: unknown): Promise<MailRequest | null> => (typeof id === "string" && UUID.test(id) && ownDatabase() ? (work((tx) => tx.get(T, id)) as Promise<MailRequest | null>) : null);
 /** Open ones, and those closed in the last day. */
 export const recentMail = async (): Promise<MailRequest[]> => (ownDatabase() ? (work((tx) => tx.rows(T, `WHERE t.status IN (${list(OPEN)}) OR t.closed_at > UTC_TIMESTAMP(6) - INTERVAL 1 DAY ORDER BY t.created_at DESC LIMIT 60`)) as unknown as Promise<MailRequest[]>) : []);
-export const waitingMail = async (aiKey: string): Promise<number> => (ownDatabase() ? work((tx) => tx.num(`SELECT COUNT(*) FROM ${T} WHERE ai_key=? AND status IN (${list(WAITING)})`, aiKey)).catch(() => 0) : 0);
+/** Calls that wait for the caller on the Mac, oldest first. */
+export const nextMail = async (aiKey: string): Promise<{ id: string; call_attempts: number; round: number }[]> => (ownDatabase() ? work((tx) => tx.rows(T, "WHERE t.ai_key=? AND t.status IN ('called','reading') ORDER BY t.called_at LIMIT 10", aiKey)).catch(() => []) as any : []);
+/** The AI stopped. When that call got no answer, the owner sees why. */
+export const endedMail = (id: string, stamp: string, why: string) => work(async (tx) => {
+  const r = (await tx.row(T, "WHERE t.id=? FOR UPDATE", id)) as MailRequest | null;
+  if (r && `${r.call_attempts}.${r.round}` === stamp && ["called", "reading"].includes(r.status)) await tx.change(T, r as any, { status: "failed", error: why, updated_at: tx.now });
+});
 
 export async function createMail(o: { ai: { key: string; provider: string; name: string }; account: string; thread_id: string | null; project_id: string | null; subject: string; note: string }): Promise<MailRequest | "open"> {
   const now = new Date().toISOString();

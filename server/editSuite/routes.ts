@@ -76,7 +76,7 @@ async function usualOf(tx: Tx) {
 const current = () => work(async (tx) => {
   const list = (await tx.rows(J, "WHERE t.status NOT IN ('ready','failed','cancelled') OR (t.status IN ('ready','failed') AND t.finished_at > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR) ORDER BY t.created_at LIMIT 12")) as Job[];
   if (!list.length) return { now: new Date().toISOString(), jobs: [], usual: {} };
-  const macs = (await tx.rows(M, "WHERE t.revoked_at IS NULL LIMIT 20")) as Mac[], sides = await nova.sides(tx, list.filter((j) => j.editor === "nova").map((j) => j.id));
+  const macs = (await tx.rows(M, "WHERE t.revoked_at IS NULL LIMIT 20")) as Mac[], sides = await nova.sides(tx, list.filter((j) => jobs.isCalled(j.editor)).map((j) => j.id));
   return { now: new Date().toISOString(), usual: await usualOf(tx), jobs: list.map((j) => {
     const m = macs.find((x) => x.id === j.mac_id), mac = m && macSeen(m);
     return { id: j.id, project_id: j.project_id, episode: j.episode, number: j.number, editor: j.editor, status: j.status, stage: j.stage, done: j.done, total: j.total, steps: j.steps, plan_answer: j.plan_answer, error: j.error, finished_at: j.finished_at,
@@ -84,20 +84,20 @@ const current = () => work(async (tx) => {
   }) };
 });
 async function overview(project: string, episode: number) {
-  const [link, seen] = await Promise.all([nova.connected(), work(async (tx) => {
+  const [link, gem, seen] = await Promise.all([nova.connected(), nova.gemini(), work(async (tx) => {
     const macs = (await tx.rows(M, "WHERE t.revoked_at IS NULL AND t.token_hash IS NOT NULL ORDER BY t.last_seen DESC LIMIT 10")) as Mac[];
     const folder = (await tx.row(F, "WHERE t.project_id=? AND t.episode=?", project, episode)) as Folder | null;
     const list = (await tx.rows(J, "WHERE t.project_id=? AND t.episode=? ORDER BY t.created_at DESC LIMIT 40", project, episode)) as Job[];
     const versions = await tx.rows(V, "WHERE t.project_id=? AND t.episode=? ORDER BY t.number DESC, t.created_at LIMIT 200", project, episode);
     const notes = list.length ? await tx.rows(N, `WHERE t.job_id IN (${list.map(() => "?").join(",")}) ORDER BY t.at_seconds, t.created_at`, ...list.map((j) => j.id)) : [];
-    const elsewhere = Number(await tx.num("SELECT COUNT(*) FROM studio_edit_jobs WHERE status NOT IN ('ready','failed','cancelled') AND editor<>'nova' AND NOT (project_id=? AND episode=?)", project, episode));
+    const elsewhere = Number(await tx.num("SELECT COUNT(*) FROM studio_edit_jobs WHERE status NOT IN ('ready','failed','cancelled') AND editor NOT IN ('nova','gemini') AND NOT (project_id=? AND episode=?)", project, episode));
     const usage = macs.length ? await tx.rows(U, `WHERE t.id IN (${macs.map(() => "?").join(",")})`, ...macs.map((m) => m.id)) : [];
-    const sides = await nova.sides(tx, list.filter((j) => j.editor === "nova").map((j) => j.id));
+    const sides = await nova.sides(tx, list.filter((j) => jobs.isCalled(j.editor)).map((j) => j.id));
     return { usual: list.some((j) => !["ready", "failed", "cancelled"].includes(j.status)) ? await usualOf(tx) : {}, macs, folder, list, versions, notes, elsewhere, usage, sides };
   })]);
   const best = seen.macs.map((m) => ({ ...macSeen(m), usage: { claude: seen.usage.find((u) => u.id === m.id)?.claude || null } }));
   return {
-    now: new Date().toISOString(), usual: seen.usual, macs: best, nova: link, queue_elsewhere: seen.elsewhere,
+    now: new Date().toISOString(), usual: seen.usual, macs: best, nova: link, gemini: gem, queue_elsewhere: seen.elsewhere,
     folder: seen.folder && { account_id: seen.folder.account_id, folder_id: seen.folder.folder_id, parts: seen.folder.parts },
     jobs: seen.list.map((j) => ({ id: j.id, number: j.number, base_id: j.base_id, title: j.title, brief: j.brief, options: j.options, files: j.files.map((f) => f.id), source_bytes: j.source_bytes, editor: j.editor, status: j.status, stage: j.stage, done: j.done, total: j.total, message: j.message, steps: j.steps,
       plan: j.plan, plan_answer: j.plan_answer, plan_round: j.plan_round, mac_id: j.mac_id, waits_for: j.waits_for, error: j.error, tell_start: j.tell_start, started_at: j.started_at, finished_at: j.finished_at, created_at: j.created_at, nova: nova.shown(j, seen.sides.find((n) => n.id === j.id)) })),
@@ -123,7 +123,7 @@ function options(o: any): Options {
 }
 /** Says at once when no Mac can take the job as things are. It stays in the queue all the same. */
 const fits = async (j: Job) => {
-  if (j.editor === "nova") { nova.send(j.id); return { job_id: j.id, waits_for: null }; }
+  if (jobs.isCalled(j.editor)) { nova.send(j.id); return { job_id: j.id, waits_for: null }; }
   const macs = (await work((tx) => tx.rows(M, "WHERE t.revoked_at IS NULL AND t.token_hash IS NOT NULL"))) as Mac[];
   const why = macs.map((m) => hindrance(j, m));
   return { job_id: j.id, waits_for: macs.length && why.every(Boolean) ? why[0] : null };
@@ -176,21 +176,21 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
     const project_id = uuid(b.project_id), episode = episodeOf(b.episode), f = await folderOf(project_id, episode), brief = words(b.brief, 20000);
     if (!brief) throw new No(400, "Write what this edit should do.");
     const editor = editorOf(b.editor);
-    if (editor === "nova") await nova.ready();
-    const files = await chosen(f, b.files), o = options(b.options), at = editor === "nova" ? nova.placeFor(b.place, files.reduce((n, x) => n + x.size, 0)) : null;
+    if (jobs.isCalled(editor)) await nova.ready(editor);
+    const files = await chosen(f, b.files), o = options(b.options), at = jobs.isCalled(editor) ? nova.placeFor(editor, b.place, files.reduce((n, x) => n + x.size, 0)) : null;
     const j = await work(async (tx) => { const p = await place(tx, project_id, episode), made = await order(tx, { project_id, episode, title: p.title, slug: p.slug, brief, options: o, files, account_id: f.account_id, folder_row: f.id, editor }); if (at) await nova.begin(tx, made.id, at); return made; });
     return fits(j);
   },
   async next(b) {
-    if (b.editor === "nova") await nova.ready();
+    if (jobs.isCalled(b.editor)) await nova.ready(String(b.editor));
     const j = await work(async (tx) => {
       const old = (await tx.get(J, uuid(b.job_id))) as Job | null;
       if (!old || old.status !== "ready") throw new No(409, "This version is not ready.");
       const notes = (await tx.rows(N, "WHERE t.job_id=? AND t.done=0 ORDER BY t.at_seconds", old.id)).map((n) => ({ at: Number(n.at_seconds), text: String(n.text) }));
       if (!notes.length) throw new No(400, "Write at least one note first.");
       const { project_id, episode, title, slug, brief, options, files, account_id, folder_row } = old, editor = b.editor === undefined ? old.editor : editorOf(b.editor);
-      if (editor === "nova" && b.editor === undefined) await nova.ready();
-      const at = editor === "nova" ? nova.placeFor(b.place, old.source_bytes) : null, made = await order(tx, { project_id, episode, title, slug, brief, options, files, account_id, folder_row, editor, notes, base_id: old.id });
+      if (jobs.isCalled(editor) && b.editor === undefined) await nova.ready(editor);
+      const at = jobs.isCalled(editor) ? nova.placeFor(editor, b.place, old.source_bytes) : null, made = await order(tx, { project_id, episode, title, slug, brief, options, files, account_id, folder_row, editor, notes, base_id: old.id });
       if (at) await nova.begin(tx, made.id, at);
       return made;
     });
@@ -207,17 +207,17 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
   },
   async again(b) {
     const id = uuid(b.job_id), old = (await work((tx) => tx.get(J, id))) as Job | null;
-    if (old?.editor === "nova") await nova.ready();
+    if (jobs.isCalled(old?.editor)) await nova.ready(String(old?.editor));
     return fits(await work(async (tx) => {
       const [was] = await nova.sides(tx, [id]), j = await jobs.again(tx, id);
-      if (j.editor === "nova") await nova.begin(tx, j.id, nova.placeFor(was?.place, j.source_bytes));
+      if (jobs.isCalled(j.editor)) await nova.begin(tx, j.id, nova.placeFor(j.editor, was?.place, j.source_bytes));
       return j;
     }));
   },
   /** Calls Nova once more for the same order. */
-  "nova-call": async (b) => { const id = uuid(b.job_id); await nova.ready(); await nova.callAgain(id); nova.send(id); },
+  "nova-call": async (b) => { const id = uuid(b.job_id), j = await work((tx) => tx.get(J, id)); await nova.ready(String(j?.editor)); await nova.callAgain(id); nova.send(id); },
   /** Another editor or another place for an edit nobody has started. */
-  async move(b) { const editor = editorOf(b.editor); if (editor === "nova") await nova.ready(); return fits(await nova.move(uuid(b.job_id), editor, b.place)); },
+  async move(b) { const editor = editorOf(b.editor); if (jobs.isCalled(editor)) await nova.ready(editor); return fits(await nova.move(uuid(b.job_id), editor, b.place)); },
   tell: (b) => work(async (tx) => { const j = await tx.row(J, "WHERE t.id=? FOR UPDATE", uuid(b.job_id)); if (j) await tx.change(J, j, { tell_start: b.on === true }); }),
   note: (b) => work(async (tx) => {
     const j = await tx.get(J, uuid(b.job_id)), text = words(b.text, 1000), at = Number(b.at);

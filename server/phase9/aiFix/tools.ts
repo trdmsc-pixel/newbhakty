@@ -154,7 +154,7 @@ export async function callFixTool(sb: SupabaseClient, name: string, a: any, who:
   // The same request number may belong to an email instead of a prompt.
   const mail = a?.request_id ? await mailFor(who.aiKey, a.request_id) : null;
   if (mail) {
-    if (name === "get_fix_request") { if (!a?.step) await sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now() }, { onConflict: "ai_key" }); return readMailRequest(sb, mail, a, overview); }
+    if (name === "get_fix_request") { if (!a?.step) await sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now(), ...(who.aiKey === "gemini" ? { last_success_at: now(), last_error: null, last_error_at: null } : {}) }, { onConflict: "ai_key" }); return readMailRequest(sb, mail, a, overview); }
     if (name === "propose_mail_reply" || name === "propose_prompt_fix") return draftMail(mail, a);
     if (name === "ask_owner") { const q = clip(a.question, 600); if (!q) throw new Error("question is required."); return askMail(mail, a.round, q); }
     if (name === "wait_for_decision") return waitMail(mail, Number(a?.seconds));
@@ -167,7 +167,7 @@ export async function callFixTool(sb: SupabaseClient, name: string, a: any, who:
       const { data } = await sb.from(REQ).update({ [col]: now(), last_seen_at: now(), updated_at: now() }).eq("id", r.id).eq("status", "reading").select("id");
       return data?.length ? { noted: true } : { noted: false, status: r.status, next: "Call wait_for_decision to see the decision." };
     }
-    await sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now() }, { onConflict: "ai_key" });
+    await sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now(), ...(who.aiKey === "gemini" ? { last_success_at: now(), last_error: null, last_error_at: null } : {}) }, { onConflict: "ai_key" });
     let r: any;
     if (a?.request_id) r = await mine(sb, a.request_id, who);
     else {

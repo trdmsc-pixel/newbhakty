@@ -132,10 +132,10 @@ test("folders that are in Drive already are found by what they mean, and never g
 
 test("Nova's cloud computer takes up to 20 GB, with a warning over 5", () => {
   assert.deepEqual([5e9, 5e9 + 1, 20e9, 20e9 + 1].map(room), ["fine", "tight", "tight", "over"]);
-  assert.equal(placeFor("cloud", 20e9), "cloud");
-  assert.throws(() => placeFor("cloud", 20e9 + 1), /This Mac/);
-  assert.equal(placeFor("mac", 90e9), "mac");
-  assert.throws(() => placeFor(undefined, 1), /Choose where/);
+  assert.equal(placeFor("nova", "cloud", 20e9), "cloud");
+  assert.throws(() => placeFor("nova", "cloud", 20e9 + 1), /This Mac/);
+  assert.equal(placeFor("nova", "mac", 90e9), "mac");
+  assert.throws(() => placeFor("nova", undefined, 1), /Choose where/);
   assert.deepEqual([placeOf(undefined, 1), placeOf("cloud", 21e9), placeOf("mac", 1)], ["cloud", "mac", "mac"]);
 });
 

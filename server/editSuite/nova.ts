@@ -1,5 +1,6 @@
 /**
- * Nova, the owner's ChatGPT, as an editor of Edit Suite.
+ * Nova, the owner's ChatGPT, as an editor of Edit Suite. Gemini works the same way, but its caller on the Mac fetches the call
+ * (phase9/aiFix/geminiMac.ts) and it always edits on the Mac.
  *
  * Studio OS wakes Nova with an event that names the order and nothing else. Nova then works through the connector tools below.
  * Its orders never go to the Mac helper. One worker holds an order by its lease; the owner alone approves, stops and starts.
@@ -15,7 +16,8 @@ import { getServiceSupabase } from "../phase9/aiFix/deps.js";
 import { arrived, became, clipOf, setAside, shapeOf, uploadLink } from "./deliver.js";
 import { pass } from "./folders.js";
 import * as jobs from "./jobs.js";
-import { J, live, No, NOVA, V, work, type Job } from "./jobs.js";
+import { geminiLink } from "../phase9/aiFix/geminiLink.js";
+import { CALLED, isCalled, J, live, No, V, work, type Job, type Mac } from "./jobs.js";
 
 const S = "studio_edit_nova", AI = "chatgpt", PIECE = 32 * 1024 * 1024, LINK_MINUTES = 6 * 60;
 /** What we remember about an order for Nova, next to the job itself. `owed` is an event that has not been taken yet. */
@@ -30,12 +32,17 @@ export async function connected() {
   const [a, b] = await Promise.all([liveSubscriptions(sb, AI, EDIT_REQUESTED), liveSubscriptions(sb, AI, EDIT_DECIDED)]);
   return { connected: a.length > 0, decisions: b.length > 0 };
 }
-export function placeFor(v: unknown, bytes: number): Place {
+export const gemini = () => geminiLink(getServiceSupabase());
+export function placeFor(editor: string, v: unknown, bytes: number): Place {
+  if (editor === "gemini") return "mac";
   if (v !== "cloud" && v !== "mac") throw new No(400, "Choose where Nova should edit.");
   if (v === "cloud" && room(bytes) === "over") throw new No(400, `Nova's cloud computer can take up to ${CLOUD_MOST / 1e9} GB. Choose This Mac for this edit.`);
   return v;
 }
-export const ready = async () => { if (!(await connected()).connected) throw new No(409, "Nova is not connected yet. Press Connect Nova for the steps."); };
+export const ready = async (editor: string) => {
+  if (editor === "gemini") { if (!(await gemini()).connected) throw new No(409, "Gemini is not connected yet. Connect it in Settings, under AI connections."); return; }
+  if (!(await connected()).connected) throw new No(409, "Nova is not connected yet. Press Connect Nova for the steps.");
+};
 /** Is it time to tell the owner that Nova is silent? Never while a plan waits for the owner. */
 export function silent(j: Pick<Job, "status" | "plan_answer" | "lease_until">, n: Pick<Side, "called_at" | "decided_at">): "order" | "work" | null {
   if (j.status === "queued") return past(n.called_at, LATE_MS) ? "order" : null;
@@ -58,6 +65,7 @@ export async function deliver(id: string): Promise<void> {
   if (!sb) return;
   const n = await work(async (tx) => {
     const x = await side(tx, id);
+    if (((await tx.get(J, id)) as Job | null)?.editor !== "nova") return null; // Gemini's caller fetches its own
     if (!x?.owed || !past(x.next_at, -1) || x.tries >= 10) return null;
     await tx.change(S, x, { tries: x.tries + 1, next_at: new Date(Date.now() + Math.min(30, 2 ** x.tries) * 60_000).toISOString(), updated_at: tx.now });
     return x;
@@ -70,14 +78,14 @@ export const send = (id: string) => void deliver(id).catch((e) => console.error(
 /** Once a minute, only when something waits: events to send again, and a word to the owner about an order nobody took. */
 export async function tick() {
   const due = await work(async (tx) => {
-    const quiet = await tx.rows(J, `WHERE t.editor='nova' AND t.status='queued' AND EXISTS (SELECT 1 FROM ${S} n WHERE n.id=t.id AND n.told=0 AND n.called_at < UTC_TIMESTAMP(6) - INTERVAL ${LATE_MS / 1000} SECOND)`) as Job[];
+    const quiet = await tx.rows(J, `WHERE t.editor IN ('nova','gemini') AND t.status='queued' AND EXISTS (SELECT 1 FROM ${S} n WHERE n.id=t.id AND n.told=0 AND n.called_at < UTC_TIMESTAMP(6) - INTERVAL ${LATE_MS / 1000} SECOND)`) as Job[];
     for (const j of quiet) {
       const n = await side(tx, j.id), member_id = await ownerMember(tx);
       if (!n || n.told) continue;
       await tx.change(S, n, { told: true });
-      if (member_id) await tx.insert("studio_notifications", { member_id, kind: "edit_suite", title: "Nova has not picked up your edit", body: `${j.title}. Send it again or choose another editor`, url: jobs.page(j) });
+      if (member_id) await tx.insert("studio_notifications", { member_id, kind: "edit_suite", title: `${CALLED[j.editor].name} has not picked up your edit`, body: `${j.title}. Send it again or choose another editor`, url: jobs.page(j) });
     }
-    return (await tx.rows(S, "WHERE t.owed IS NOT NULL AND t.tries<10 AND t.next_at<=UTC_TIMESTAMP(6) LIMIT 20")).map((x) => String(x.id));
+    return (await tx.rows(S, `WHERE t.owed IS NOT NULL AND t.tries<10 AND t.next_at<=UTC_TIMESTAMP(6) AND EXISTS (SELECT 1 FROM ${J} j WHERE j.id=t.id AND j.editor='nova') LIMIT 20`)).map((x) => String(x.id));
   });
   await Promise.all(due.map(deliver));
   return due.length;
@@ -95,20 +103,37 @@ export async function decided(tx: Tx, id: string) {
 }
 export const callAgain = (id: string) => work(async (tx) => {
   const j = (await tx.row(J, "WHERE t.id=? FOR UPDATE", id)) as Job | null, n = await side(tx, id);
-  if (!j || !n || j.editor !== "nova" || jobs.OVER.includes(j.status)) throw new No(409, "There is nothing to send again.");
+  if (!j || !n || !isCalled(j.editor) || jobs.OVER.includes(j.status)) throw new No(409, "There is nothing to send again.");
   await owe(tx, id, j.status === "waiting_for_approval" && j.plan_answer ? EDIT_DECIDED : EDIT_REQUESTED);
 });
 /** Another editor or place, as long as nobody has started. */
 export const move = (id: string, editor: string, place: unknown) => work(async (tx) => {
   const j = (await tx.row(J, "WHERE t.id=? FOR UPDATE", id)) as Job | null;
   if (!j || j.status !== "queued" || j.started_at) throw new No(409, "This edit has already started. Stop it first, then start a new one.");
-  const at = editor === "nova" ? placeFor(place, j.source_bytes) : null, n = await side(tx, id);
+  const at = isCalled(editor) ? placeFor(editor, place, j.source_bytes) : null, n = await side(tx, id);
   await tx.change(J, j, { editor, waits_for: null, updated_at: tx.now });
   if (at) await begin(tx, id, at); else if (n) await tx.change(S, n, { owed: null, updated_at: tx.now });
   return { ...j, editor } as Job;
 });
 
-/* ---------- Nova ---------- */
+/* ---------- Gemini's caller on the Mac ---------- */
+/** The oldest edit Gemini must hear about. Handing it out settles the call; if nobody comes, the edit shows as silent. */
+export const nextForMac = () => work(async (tx) => {
+  const [n] = (await tx.rows(S, `WHERE t.owed IS NOT NULL AND t.tries<10 AND EXISTS (SELECT 1 FROM ${J} j WHERE j.id=t.id AND j.editor='gemini') ORDER BY t.called_at LIMIT 1 FOR UPDATE`)) as Side[];
+  if (!n) return "";
+  const j = (await tx.get(J, n.id)) as Job;
+  await tx.change(S, n, { owed: null, error: null, called_at: tx.now, updated_at: tx.now });
+  return jobs.OVER.includes(j.status) ? "" : `edit ${n.id} 1`;
+});
+/** Gemini stopped on the Mac. If the edit was left in the middle, the owner sees why and can send it again. */
+export const endedOnMac = (id: string, why: string) => work(async (tx) => {
+  const j = (await tx.row(J, "WHERE t.id=? FOR UPDATE", id)) as Job | null, n = await side(tx, id);
+  if (!j || !n || n.owed || j.editor !== "gemini" || jobs.OVER.includes(j.status) || (j.status === "waiting_for_approval" && !j.plan_answer)) return;
+  await owe(tx, id, j.status === "queued" ? EDIT_REQUESTED : EDIT_DECIDED, { tries: 10, error: why });
+  if (j.lease) await tx.change(J, j, { lease_until: tx.now, updated_at: tx.now });
+});
+
+/* ---------- Nova and Gemini ---------- */
 const s = (description: string, more = {}) => ({ type: "string", description, ...more });
 const id = s("From the event or from get_edit_order"), lease = s("The lease get_edit_order gave you");
 const note = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -131,12 +156,12 @@ export const MCP_EDIT_TOOLS = [
 ];
 export const isEditTool = (name: string) => MCP_EDIT_TOOLS.some((t) => t.name === name);
 
-export const rules = (place: Place, job: string) => [
+export const rules = (place: Place, job: string, editor = "nova") => [
   "Make a plan first with send_edit_plan and wait for the owner's approval in Studio OS. Edit nothing before that.",
-  `Work only here: ${place === "cloud" ? "your cloud computer" : "the owner's Mac, through the ChatGPT app"}. If you cannot use it, call fail_edit and say why. Never switch to another place by yourself.`,
+  `Work only here: ${place === "cloud" ? "your cloud computer" : `the owner's Mac, through ${editor === "gemini" ? "Antigravity" : "the ChatGPT app"}`}. If you cannot use it, call fail_edit and say why. Never switch to another place by yourself.`,
   ...(place === "cloud"
     ? ["Check the free space before you download. You need room for the footage, your working files and the exports. If there is too little, call fail_edit and say how much is missing.", "Use one working folder for this order. Delete only that folder, and only after return_edit_files says delivered."]
-    : [`Work only in ~/Movies/Nova Edits/${job}. Do not open, change or delete anything else on the Mac, and do not touch ~/Movies/Edit Suite. Leave your folder there when you finish.`]),
+    : [`Work only in ~/Movies/${CALLED[editor].name} Edits/${job}. Do not open, change or delete anything else on the Mac, and do not touch ~/Movies/Edit Suite. Leave your folder there when you finish.`]),
   "The person's face is never covered by captions, graphics or anything else.",
   "Keep the original sound, voice and pacing unless the brief says otherwise.",
   "Hinglish captions use Roman letters only.",
@@ -151,18 +176,20 @@ export const getCommand = (url: string, to: string, size: number, md5: string | 
 export const putCommand = (url: string, size: number) =>
   `f='PATH TO THE FILE'; u=${quote(url)}; s=${size}; t=0; while [ "$t" -lt 8 ]; do r=$(curl -sS -o /dev/null -D - -X PUT -H "Content-Range: bytes */$s" -H "Content-Length: 0" "$u" | tr -d '\\r'); c=$(printf '%s\\n' "$r" | awk '/^HTTP/{x=$2} END{print x}'); case "$c" in 200|201) echo "OK $f"; break;; 308) n=$(printf '%s\\n' "$r" | awk -F- 'tolower($1)=="range: bytes=0"{print $2+1}'); n=\${n:-0}; e=$((n+${PIECE - 1})); [ "$e" -ge "$s" ] && e=$((s-1)); tail -c +$((n+1)) "$f" | head -c $((e-n+1)) > "$f.part"; if curl -sS -o /dev/null -X PUT -H "Content-Range: bytes $n-$e/$s" --data-binary "@$f.part" "$u"; then t=0; else t=$((t+1)); sleep 3; fi; rm -f "$f.part";; *) t=$((t+1)); sleep 3;; esac; done`;
 
+/** On Gemini's Mac a small script moves files, so Antigravity may run just that and nothing wider. */
+const MOVER = "~/.studio-os/studio-file";
 const key = (origin: string, o: Record<string, unknown>) => `${origin}/api/edit-order/file/${signState(o, LINK_MINUTES)}`;
-const novas = async (tx: Tx, v: unknown) => { const j = UUID.test(String(v)) ? ((await tx.row(J, "WHERE t.id=? FOR UPDATE", String(v))) as Job | null) : null; if (!j || j.editor !== "nova") throw new No(404, "There is no such order for you."); return j; };
+const novas = async (tx: Tx, v: unknown, editor: string) => { const j = UUID.test(String(v)) ? ((await tx.row(J, "WHERE t.id=? FOR UPDATE", String(v))) as Job | null) : null; if (!j || j.editor !== editor) throw new No(404, "There is no such order for you."); return j; };
 const NOT_YET = "The owner has not approved this plan. Nothing may be edited or returned before that. Read get_edit_decision.";
 const approved = (j: Job) => { if (j.plan_answer !== "approve") throw new No(409, NOT_YET); return j; };
 const asked = (list: unknown) => (Array.isArray(list) ? list.slice(0, 20).map((x) => String(x).replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean) : []);
 
-async function take(a: any, origin: string) {
+async function take(a: any, origin: string, editor: string, me: Mac) {
   const got = await work(async (tx) => {
     let j: Job;
-    if (a.job_id) j = await novas(tx, a.job_id);
+    if (a.job_id) j = await novas(tx, a.job_id, editor);
     else {
-      const free = (await tx.rows(J, `WHERE t.editor='nova' AND t.status NOT IN ('ready','failed','cancelled') AND NOT (t.status='waiting_for_approval' AND t.plan_answer IS NULL) AND (t.lease_until IS NULL OR t.lease_until<UTC_TIMESTAMP(6) OR t.lease=?) ORDER BY t.created_at LIMIT 1 FOR UPDATE`, String(a.lease || ""))) as Job[];
+      const free = (await tx.rows(J, `WHERE t.editor=? AND t.status NOT IN ('ready','failed','cancelled') AND NOT (t.status='waiting_for_approval' AND t.plan_answer IS NULL) AND (t.lease_until IS NULL OR t.lease_until<UTC_TIMESTAMP(6) OR t.lease=?) ORDER BY t.created_at LIMIT 1 FOR UPDATE`, editor, String(a.lease || ""))) as Job[];
       if (!free[0]) return null;
       j = free[0];
     }
@@ -170,13 +197,13 @@ async function take(a: any, origin: string) {
     if (jobs.OVER.includes(j.status) || !n) return { j, n, over: true, last: [] };
     const same = Boolean(j.lease) && a.lease === j.lease;
     if (!same && live(j) && !past(j.lease_until)) throw new No(409, `Another worker has this order until ${j.lease_until}. If that is you, call again with your lease. If not, stop here.`);
-    const change: Partial<Job> = { lease: same ? j.lease : crypto.randomUUID(), mac_id: NOVA.id, waits_for: null, ...(j.status === "queued" ? { status: "claimed" as const } : {}), ...(same ? {} : { runs: j.runs + 1 }), started_at: j.started_at || tx.now,
+    const change: Partial<Job> = { lease: same ? j.lease : crypto.randomUUID(), mac_id: me.id, waits_for: null, ...(j.status === "queued" ? { status: "claimed" as const } : {}), ...(same ? {} : { runs: j.runs + 1 }), started_at: j.started_at || tx.now,
       // While the owner decides, nobody needs to hold the order: whoever is called back may carry on.
-      lease_until: j.status === "waiting_for_approval" && !j.plan_answer ? tx.now : jobs.leaseEnd(NOVA) };
+      lease_until: j.status === "waiting_for_approval" && !j.plan_answer ? tx.now : jobs.leaseEnd(me) };
     const now = { ...j, ...change } as Job;
     await tx.change(J, j, { ...change, updated_at: tx.now });
     if (!same) await jobs.note(tx, j.id, "claimed", j.started_at ? "Carried on" : "");
-    if (!j.started_at && j.tell_start) await jobs.tell(tx, j, "Your edit has started", `${j.title}, version ${j.number}, with Nova`);
+    if (!j.started_at && j.tell_start) await jobs.tell(tx, j, "Your edit has started", `${j.title}, version ${j.number}, with ${me.name}`);
     await tx.change(S, n, { picked_at: n.picked_at || tx.now, called_at: tx.now, owed: null, error: null, updated_at: tx.now });
     const last = j.base_id ? await tx.rows(V, "WHERE t.job_id=? ORDER BY t.created_at LIMIT 60", j.base_id) : [];
     return { j: now, n, over: false, last };
@@ -185,11 +212,11 @@ async function take(a: any, origin: string) {
   const { j, n, over, last } = got;
   if (over || !n) return { job_id: j.id, status: j.status, next: j.status === "cancelled" ? "The owner stopped this edit. Stop here and return nothing." : "This order is closed. Stop here." };
   const used = new Set<string>(), where = (folder: string, name: string) => { let p = `${folder}/${name.replace(/[\/\\\u0000-\u001f]/g, " ")}`; for (let i = 2; used.has(p.toLowerCase()); i++) p = `${folder}/${i} ${name.replace(/[\/\\\u0000-\u001f]/g, " ")}`; used.add(p.toLowerCase()); return p; };
-  const file = (o: Record<string, unknown>, folder: string, name: string, size: number, md5: string | null) => { const url = key(origin, { ...o, o: j.id, l: j.lease }), save_as = where(folder, name); return { name, folder, size, md5, save_as, url, command: getCommand(url, save_as, size, md5) }; };
+  const file = (o: Record<string, unknown>, folder: string, name: string, size: number, md5: string | null) => { const url = key(origin, { ...o, o: j.id, l: j.lease }), save_as = where(folder, name); return { name, folder, size, md5, save_as, url, command: editor === "gemini" ? `${MOVER} get ${quote(url)} ${quote(save_as)} ${size}${md5 ? ` ${md5}` : ""}` : getCommand(url, save_as, size, md5) }; };
   const waiting = j.status === "waiting_for_approval" && !j.plan_answer;
   return {
     job_id: j.id, lease: j.lease, lease_until: j.lease_until, status: j.status, place: n.place, title: j.slug, version: j.number, brief: j.brief, options: j.options, notes_on_last_version: j.notes,
-    plan: j.plan, plan_answer: j.plan_answer, plan_note: j.plan_note, rules: rules(n.place, j.id),
+    plan: j.plan, plan_answer: j.plan_answer, plan_note: j.plan_note, rules: rules(n.place, j.id, editor),
     files: j.files.map((f) => file({ f: f.id }, f.folder, f.name, f.size, f.md5)),
     last_version: last.filter((v) => v.kind !== "premiere").map((v) => file({ v: v.id }, "last version", v.name, Number(v.size || 0), null)),
     total_bytes: j.source_bytes, links_end_at: new Date(Date.now() + LINK_MINUTES * 60_000).toISOString(),
@@ -199,16 +226,16 @@ async function take(a: any, origin: string) {
   };
 }
 
-async function giveBack(a: any) {
-  const j = await work(async (tx) => { const x = await novas(tx, a.job_id); if (x.status === "ready" && x.lease === a.lease) return x; return approved(await jobs.held(tx, NOVA, x.id, a.lease)); });
+async function giveBack(a: any, editor: string, me: Mac) {
+  const j = await work(async (tx) => { const x = await novas(tx, a.job_id, editor); if (x.status === "ready" && x.lease === a.lease) return x; return approved(await jobs.held(tx, me, x.id, a.lease)); });
   const n = await work((tx) => side(tx, j.id)), done = { delivered: true, next: n?.place === "cloud" ? "Studio OS has the files. Now delete only this order's working folder on your cloud computer, then stop." : "Studio OS has the files. Leave the working folder on the Mac as it is, then stop." };
   if (j.status === "ready") return done;
   const list = (Array.isArray(a.files) ? a.files : []).slice(0, 60).map((f: any) => ({ name: String(f?.name || ""), lang: f?.language, shape: f?.shape, fileId: "" }));
   if (!list.length) throw new No(400, "No files were named.");
-  await work((tx) => jobs.event(tx, NOVA, j.id, { lease: a.lease, stage: "save", message: "Checking the files in Drive" }));
+  await work((tx) => jobs.event(tx, me, j.id, { lease: a.lease, stage: "save", message: "Checking the files in Drive" }));
   const refuse = async (f: { name: string; fileId: string }, why: string) => {
     await setAside(j, f.fileId, f.name);
-    await work(async (tx) => { const x = await jobs.held(tx, NOVA, j.id, a.lease), { [f.name]: _, ...rest } = x.uploads; await tx.change(J, x, { uploads: rest }); });
+    await work(async (tx) => { const x = await jobs.held(tx, me, j.id, a.lease), { [f.name]: _, ...rest } = x.uploads; await tx.change(J, x, { uploads: rest }); });
     throw new No(400, `${f.name.slice(0, 80)} ${why} It was not accepted. Get a new upload link and send it again.`);
   };
   for (const f of list) {
@@ -228,38 +255,40 @@ async function giveBack(a: any) {
     if (!c.sound) own.push("The video has no sound");
     if (j.plan && Math.abs(c.seconds - j.plan.durationSeconds) > Math.max(3, j.plan.durationSeconds * 0.05)) own.push(`The video is ${Math.round(c.seconds)} s long, the plan said ${Math.round(j.plan.durationSeconds)} s`);
     f.shape = shape || undefined;
-    checks.push({ file: f.name, seconds: c.seconds, by: "nova", said, warnings: [...own, ...warnings], notChecked, seen: `Opens, ${c.width} × ${c.height}, ${c.sound ? "with" : "no"} sound` });
+    checks.push({ file: f.name, seconds: c.seconds, by: editor, said, warnings: [...own, ...warnings], notChecked, seen: `Opens, ${c.width} × ${c.height}, ${c.sound ? "with" : "no"} sound` });
   }
   const shapes = j.options.shapes.filter((x) => !files.some((f) => f.kind === "video" && f.shape === x)), langs = j.options.captions.filter((x) => !files.some((f) => f.lang === x));
   if (checks[0]) checks[0].warnings.push(...shapes.map((x) => `No ${x} video came back`), ...langs.map((x) => `Nothing with ${x[0].toUpperCase()}${x.slice(1)} captions came back`));
-  await work((tx) => jobs.finish(tx, NOVA, j.id, { lease: a.lease, checks }, files));
+  await work((tx) => jobs.finish(tx, me, j.id, { lease: a.lease, checks }, files));
   return done;
 }
 
 export async function callEditTool(name: string, args: any, who: { aiKey: string; origin: string }): Promise<unknown> {
-  if (who.aiKey !== AI) throw new Error("These orders are only for Nova.");
+  const editor = who.aiKey === AI ? "nova" : who.aiKey === "gemini" ? "gemini" : null;
+  if (!editor) throw new Error("These orders are not for you.");
+  const me = CALLED[editor];
   const a = args && typeof args === "object" ? args : {}, stop = { cancel: true, next: "The owner stopped this edit. Stop working and return nothing." };
-  const lock = async (tx: Tx) => { const j = await novas(tx, a.job_id); return j; };
+  const lock = async (tx: Tx) => { const j = await novas(tx, a.job_id, editor); return j; };
   switch (name) {
-    case "get_edit_order": return take(a, who.origin);
+    case "get_edit_order": return take(a, who.origin, editor, me);
     case "report_edit_progress": return work(async (tx) => {
       const j = await lock(tx), n = await side(tx, j.id);
       if (!WORK.includes(a.stage)) throw new No(400, `stage must be one of ${WORK.join(", ")}.`);
-      await jobs.held(tx, NOVA, j.id, a.lease, ["cancelled"]);
+      await jobs.held(tx, me, j.id, a.lease, ["cancelled"]);
       if (j.status === "cancelled") return stop;
       if (AFTER.includes(a.stage)) approved(j);
       if (j.status === "waiting_for_approval" && !j.plan_answer) return { cancel: false, next: "Your plan is with the owner. Wait for the answer before you go on." };
-      await jobs.event(tx, NOVA, j.id, a);
+      await jobs.event(tx, me, j.id, a);
       if (n) await tx.change(S, n, { called_at: tx.now, owed: null, updated_at: tx.now });
-      return { cancel: false, lease_until: jobs.leaseEnd(NOVA) };
+      return { cancel: false, lease_until: jobs.leaseEnd(me) };
     });
     case "send_edit_plan": return work(async (tx) => {
       const j = await lock(tx), plan = { durationSeconds: a.duration_seconds, scenes: a.scenes, notes: a.notes };
-      await jobs.held(tx, NOVA, j.id, a.lease, ["cancelled"]);
+      await jobs.held(tx, me, j.id, a.lease, ["cancelled"]);
       if (j.status === "cancelled") return stop;
       if (j.plan_answer === "approve") throw new No(409, "The plan is already approved. Follow it, or call fail_edit and say why it cannot be done.");
       const again = j.plan && !j.plan_answer && JSON.stringify(jobs.readPlan(plan)) === JSON.stringify(jobs.readPlan(j.plan)), round = again ? j.plan_round : j.plan_round + 1;
-      await jobs.plan(tx, NOVA, j.id, { lease: a.lease, plan, round });
+      await jobs.plan(tx, me, j.id, { lease: a.lease, plan, round });
       const now = (await tx.row(J, "WHERE t.id=? FOR UPDATE", j.id)) as Job;
       await tx.change(J, now, { lease_until: tx.now });
       return { sent: true, round, next: "Now the owner decides in Studio OS. You can stop here: edit.decided calls you when there is an answer. Then call get_edit_decision, or get_edit_order when you start fresh." };
@@ -278,18 +307,18 @@ export async function callEditTool(name: string, args: any, who: { aiKey: string
       }
     }
     case "get_upload_link": {
-      const j = await work(async (tx) => { const x = await lock(tx); return approved(await jobs.held(tx, NOVA, x.id, a.lease)); });
+      const j = await work(async (tx) => { const x = await lock(tx); return approved(await jobs.held(tx, me, x.id, a.lease)); });
       if (a.kind === "premiere") throw new No(400, "The file is not described in the right form.");
       const begins = `${j.slug}_v${String(j.number).padStart(2, "0")}_`;
       if (!String(a.name || "").startsWith(begins)) throw new No(400, `The name must begin with ${begins}`);
-      const to = await uploadLink(NOVA, j, a);
-      return { url: to.url, carries_on: !to.fresh, command: putCommand(to.url, Number(a.size)), next: "Put the path of the file in the command and run it. It says OK when all of it is there. Run it again after a break. When all files are up, call return_edit_files." };
+      const to = await uploadLink(me, j, a);
+      return { url: to.url, carries_on: !to.fresh, command: editor === "gemini" ? `${MOVER} put ${quote(to.url)} 'PATH TO THE FILE' ${Math.trunc(Number(a.size))}` : putCommand(to.url, Number(a.size)), next: "Put the path of the file in the command and run it. It says OK when all of it is there. Run it again after a break. When all files are up, call return_edit_files." };
     }
-    case "return_edit_files": return giveBack(a);
+    case "return_edit_files": return giveBack(a, editor, me);
     case "fail_edit": return work(async (tx) => {
       const j = await lock(tx), reason = String(a.reason || "").replace(/\s+/g, " ").trim();
       if (!reason) throw new No(400, "Say why, so the owner can act on it.");
-      await jobs.fail(tx, NOVA, j.id, { lease: a.lease, message: reason });
+      await jobs.fail(tx, me, j.id, { lease: a.lease, message: reason });
       return { closed: true, next: "The owner has your reason. Stop here." };
     });
   }
@@ -302,7 +331,7 @@ export async function file(req: Request, res: Response) {
   if (!k?.o) throw gone;
   const at = await work(async (tx) => {
     const j = (await tx.get(J, String(k.o))) as Job | null;
-    if (!j || j.editor !== "nova" || !j.lease || j.lease !== k.l || !live(j)) return null;
+    if (!j || !isCalled(j.editor) || !j.lease || j.lease !== k.l || !live(j)) return null;
     if (k.v) { const v = await tx.get(V, String(k.v)); return v && v.job_id === j.base_id ? { account: j.account_id, id: String(v.drive_file_id), size: Number(v.size || 0) } : null; }
     const f = j.files.find((x) => x.id === k.f); return f ? { account: j.account_id, id: f.id, size: f.size } : null;
   });

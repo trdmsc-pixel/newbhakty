@@ -1,7 +1,7 @@
 /** The edits under way in any project, for the header, the dock and the menu. One look for the whole app. */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { studioApi } from "../api";
-import { BASE, NAMES, OVER, STEPS } from "./data";
+import { BASE, called, NAMES, OVER, STEPS } from "./data";
 import { about, farOf, type Far, type Going, type Usual } from "./progress";
 
 export interface EditRun extends Going { id: string; project_id: string; episode: number; number: number; editor: string; place: string | null; mac: string | null; away: boolean; error: string | null; finished_at: string | null; plan_answer: string | null }
@@ -29,9 +29,9 @@ export interface EditFace { state: "live" | "you" | "wait" | "done" | "failed"; 
 export const timeLeft = (left: number | null, at: number) => (left === null ? null : Math.max(1, left - (Date.now() - at) / 1000));
 export function editFace(r: EditRun, s: Snap): EditFace {
   const far = farOf(r, s.usual[r.editor], s.at + s.skew), left = timeLeft(far.left, s.at), step = STEPS.find((x) => x.ids.includes(r.stage || "files")) || STEPS[0];
-  const by = r.editor === "nova" ? `Nova on ${r.place === "mac" ? "your Mac" : "its cloud computer"}` : `${NAMES[r.editor] || r.editor}${r.mac ? ` on ${r.mac}` : ""}`;
+  const by = r.editor === "gemini" ? "Gemini on your Mac" : r.editor === "nova" ? `Nova on ${r.place === "mac" ? "your Mac" : "its cloud computer"}` : `${NAMES[r.editor] || r.editor}${r.mac ? ` on ${r.mac}` : ""}`;
   const state = r.status === "ready" ? "done" : r.status === "failed" ? "failed" : r.status === "waiting_for_approval" && !r.plan_answer ? "you" : r.status === "queued" ? "wait" : "live";
-  const line = state === "done" ? `Version ${r.number} is ready` : state === "failed" ? "The edit stopped" : state === "you" ? "Plan waits for you" : state === "wait" ? (r.editor === "nova" ? "Waiting for Nova" : "In the queue") : r.away ? `${r.mac} is out of reach` : `${step.now}${r.total && r.stage !== "files" && r.stage !== "save" ? `, ${r.done || 0} of ${r.total}` : ""}`;
+  const line = state === "done" ? `Version ${r.number} is ready` : state === "failed" ? "The edit stopped" : state === "you" ? "Plan waits for you" : state === "wait" ? (called(r.editor) ? `Waiting for ${NAMES[r.editor]}` : "In the queue") : r.away ? `${r.mac} is out of reach` : `${step.now}${r.total && r.stage !== "files" && r.stage !== "save" ? `, ${r.done || 0} of ${r.total}` : ""}`;
   return { state, far, line, left: state === "live" && !r.away && left !== null ? `${about(left)} left` : "", by };
 }
 /** Opens the edit, also when Edit Suite is already on the screen. */

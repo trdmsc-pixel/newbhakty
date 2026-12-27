@@ -8,7 +8,7 @@ import { AI_BASE, type AiOption } from "./useAiFix";
 import "./CallAi.css";
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "never");
-const STATE: Record<AiOption["state"], string> = { ready: "Ready to call", self: "Comes by itself", setup: "Needs set-up", blocked: "Not available" };
+const STATE: Record<AiOption["state"], string> = { ready: "Ready to call", away: "Your Mac is off or asleep", setup: "Needs set-up", blocked: "Not available" };
 const Link: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" className="font-semibold underline" style={{ color: "var(--sos-primary)" }}>{children}</a>;
 
 export const CallAiSettings: React.FC = () => {
@@ -23,8 +23,9 @@ export const CallAiSettings: React.FC = () => {
   return (
     <div id="call-this-ai" className="space-y-2 scroll-mt-4" data-ai-noclick>
       <h4 className="text-[13px] font-semibold">Call this AI</h4>
-      <p className="text-[12px]" style={{ color: "var(--sos-text-2)" }}>Lets you call an AI from the Workspace to check a prompt. It wakes up in its own app and suggests a fix; you accept it.</p>
+      <p className="text-[12px]" style={{ color: "var(--sos-text-2)" }}>Call an AI from the Workspace to fix a prompt, or from Mail to write an email. Nova and Gemini also edit videos in Edit Suite. You approve what it suggests.</p>
       {error && <p className="text-[12px]" role="alert">Could not load this. <button type="button" className="sos-fix-link" onClick={() => void load()}>Try again</button></p>}
+      {ais && !ais.some((a) => a.key === "gemini") && <div className="sos-wake" style={{ ["--ai" as any]: AI_SOURCES.gemini.ring }}><p className="text-[13.5px] font-semibold">Gemini</p><ConnectGemini done={false} reload={load} /></div>}
       {ais && !ais.length && <p className="text-[12px]" style={{ color: "var(--sos-text-2)" }}>Connect an AI above first.</p>}
       {ais?.map((a) => <WakeCard key={a.key} a={a} task={task} onChanged={changed} reload={load} />)}
     </div>
@@ -38,11 +39,10 @@ const WakeCard: React.FC<{ a: AiOption; task: string; onChanged: (n: AiOption[])
   const [name, setName] = useState(a.name);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
-  const [bell, setBell] = useState("");
-  const run = async (what: string, fn: () => Promise<void>) => { if (busy) return; setBusy(what); setMsg(null); try { await fn(); } catch (e: any) { setMsg({ bad: true, text: e?.message || "That didn't work. Try again." }); } finally { setBusy(""); } };
+    const run = async (what: string, fn: () => Promise<void>) => { if (busy) return; setBusy(what); setMsg(null); try { await fn(); } catch (e: any) { setMsg({ bad: true, text: e?.message || "That didn't work. Try again." }); } finally { setBusy(""); } };
   const save = (what: string, patch: Record<string, unknown>, ok: string) => run(what, async () => {
-    const r = await studioApi<{ ais: AiOption[]; bell?: string }>(AI_BASE + "/wake", { method: "PUT", body: { ai_key: a.key, ...patch } });
-    onChanged(r.ais); if (r.bell) setBell(r.bell);
+    const r = await studioApi<{ ais: AiOption[] }>(AI_BASE + "/wake", { method: "PUT", body: { ai_key: a.key, ...patch } });
+    onChanged(r.ais);
     setUrl(""); setToken(""); setMsg({ text: ok });
   });
   const copy = async (text: string, ok: string) => { try { await navigator.clipboard.writeText(text); pushToast(ok, "success"); } catch { window.prompt("Copy this text", text); } };
@@ -55,9 +55,10 @@ const WakeCard: React.FC<{ a: AiOption; task: string; onChanged: (n: AiOption[])
     for (let i = 0; i < 24; i++) {
       await new Promise((ok) => setTimeout(ok, 5000));
       const me = (await reload())?.find((x) => x.key === a.key);
-      if (me?.last_check_at && new Date(me.last_check_at).getTime() > from - 2000) { setMsg({ text: `${a.name} arrived in Studio OS. It works.` }); return; }
+      const came = me?.method === "mac" ? me.last_success_at : me?.last_check_at;
+      if (came && new Date(came).getTime() > from - 2000) { setMsg({ text: `${a.name} arrived in Studio OS. It works.` }); return; }
     }
-    setMsg({ bad: true, text: `${a.product} took the call but ${a.name} did not come in within 2 minutes. Check that its Studio OS connector is on and allowed to run by itself.` });
+    setMsg({ bad: true, text: a.method === "mac" ? "Your Mac took the call but Gemini did not come in within 2 minutes. Open Terminal, type agy, and check that you are signed in." : `${a.product} took the call but ${a.name} did not come in within 2 minutes. Check that its Studio OS connector is on and allowed to run by itself.` });
   });
   const btn = "sos-fix-btn";
   return (
@@ -101,11 +102,7 @@ const WakeCard: React.FC<{ a: AiOption; task: string; onChanged: (n: AiOption[])
               </ol>
               <button type="button" className={btn} onClick={() => copy(`Subscribe to the Studio OS event "prompt_fix.requested". Every time it arrives, do this: ${task}`, "Message copied")}><Copy />Copy message for {a.name}</button>
             </>}
-            {a.provider !== "chatgpt" && <p className="text-[12.5px]" style={{ color: "var(--sos-text-2)" }}>{a.name} can't be woken from outside. Give it a private address to look at on its own schedule. The address answers with one number: how many requests wait for it.</p>}
-            {(a.provider !== "chatgpt") && <div className="flex flex-wrap gap-2">
-              <button type="button" className={btn} disabled={!!busy} onClick={() => save("bell", { new_bell: true }, "Copy the message now. The address is shown only once.")}>{busy === "bell" && <Loader2 className="animate-spin" />}{a.method === "bell" ? "Make a new address" : "Make a private address"}</button>
-              {bell && <button type="button" className={`${btn} is-main`} onClick={() => copy(`Every 5 minutes open this private address: ${bell}\nIt answers with one number. If it is 0, do nothing. If it is more than 0, do this: ${task}`, "Message copied")}><Copy />Copy message for {a.name}</button>}
-            </div>}
+            {a.key === "gemini" && <ConnectGemini done={a.method === "mac"} reload={reload} />}
           </>}
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void save("name", { name: name.trim() }, "Name saved."); }}>
             <label className="text-[12px] font-semibold grow">Name you call it<input className="sos-fix-field mt-1" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -113,6 +110,36 @@ const WakeCard: React.FC<{ a: AiOption; task: string; onChanged: (n: AiOption[])
           </form>
         </div>
       </details>
+    </div>
+  );
+};
+
+/** Gemini on the owner's Mac: one line in Terminal connects it and lets Studio OS call it. */
+const ConnectGemini: React.FC<{ done: boolean; reload: () => Promise<unknown> }> = ({ done, reload }) => {
+  const { pushToast } = useStudioOS();
+  const [line, setLine] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState("");
+  // Shows by itself when the Mac has connected.
+  useEffect(() => { if (!line) return; const t = setInterval(() => void reload(), 4000); return () => clearInterval(t); }, [line, reload]);
+  const make = async () => {
+    setBusy(true); setBad("");
+    try { const r = await studioApi<{ command: string }>("/api/studio-os/gemini-mac", { body: {} }); setLine(r.command); try { await navigator.clipboard.writeText(r.command); pushToast("Line copied", "success"); } catch { /* the button below copies it */ } }
+    catch (e: any) { setBad(e?.message || "That didn't work. Try again."); } finally { setBusy(false); }
+  };
+  return (
+    <div className="grid gap-2">
+      <p className="text-[12.5px]" style={{ color: "var(--sos-text-2)" }}>Gemini works on your Mac through Google's Antigravity. This connects it with every permission, without a client ID or secret, and lets you call it from Workspace, Mail and Edit Suite. The Mac must be on.</p>
+      <ol>
+        <li>On your Mac, press the button. It copies one line.</li>
+        <li>Open <b>Terminal</b>, paste the line and press Return. Sign in to Google if it asks.</li>
+        <li>When it says Done, come back here and press Test call.</li>
+      </ol>
+      <div><button type="button" className={`sos-fix-btn ${done ? "" : "is-main"}`} disabled={busy} onClick={() => void make()}>{busy && <Loader2 className="animate-spin" />}{done ? "Connect Gemini again" : "Connect Gemini"}</button></div>
+      {line && <div className="flex flex-wrap items-end gap-2">
+        <label className="text-[12px] font-semibold grow min-w-0">Line for Terminal<input className="sos-fix-field mt-1 font-mono" readOnly value={line} onFocus={(e) => e.currentTarget.select()} /></label>
+        <button type="button" className="sos-fix-btn" onClick={async () => { try { await navigator.clipboard.writeText(line); pushToast("Line copied", "success"); } catch { window.prompt("Copy this text", line); } }}><Copy />Copy</button>
+        <p className="text-[12px] basis-full" style={{ color: "var(--sos-text-2)" }}>Works once, for 15 minutes. Do not share it.</p>
+      </div>}
+      {bad && <p className="sos-fix-box is-bad" role="alert">{bad}</p>}
     </div>
   );
 };

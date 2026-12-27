@@ -48,6 +48,7 @@ export function mcpAccessRedirect(redirect: string, label: string, trustedRedire
     }
     if (u.search) return null;
     if (redirect === "https://chatgpt.com/connector_platform_oauth_redirect") return { provider: "chatgpt", host: u.host };
+    if (redirect === "https://antigravity.google/oauth-callback" || redirect === "https://antigravity.google.com/oauth/callback") return { provider: "gemini", host: u.host };
     if (redirect === "https://claude.ai/api/mcp/auth_callback") return { provider: "claude", host: u.host };
     // Google's documented production relay; only a single normalized opaque
     // path segment is accepted, and the resulting full URL is bound to DCR and PKCE.
@@ -258,7 +259,7 @@ export function registerMcpAccessRoutes(app: Express) {
     if (state.length > 4096) return why("state_length");
     const sb = getServiceSupabase();
     if (!sb) return oauthError(res, "temporarily_unavailable", 503);
-    const { data: c, error } = await sb.from(CLIENTS).select("id,redirect_uri,redirect_uris,revoked_at").eq("id", id).maybeSingle();
+    const { data: c, error } = await sb.from(CLIENTS).select("id,provider,redirect_uri,redirect_uris,revoked_at").eq("id", id).maybeSingle();
     if (error) return oauthError(res, "temporarily_unavailable", 503);
     if (!c || c.revoked_at) return why(c ? "revoked" : "unknown_client");
     // OAuth lets a client omit redirect_uri when it registered exactly one.
@@ -268,7 +269,8 @@ export function registerMcpAccessRoutes(app: Express) {
     const paramsOk = req.query.response_type === "code" && req.query.code_challenge_method === "S256" && CODE_VALUES.test(challenge) && (req.query.resource === undefined || resourceOK(value(req.query.resource), resource));
     if (!paramsOk) console.warn("[mcp-oauth] authorize params", JSON.stringify({ response_type: req.query.response_type, method: req.query.code_challenge_method, challenge_len: challenge.length, resource: value(req.query.resource).slice(0, 200) }));
     if (!paramsOk) return res.redirect(303, redirectResult(uri, state, { error: "invalid_request" }));
-    const requested = req.query.scope === undefined || req.query.scope === "" ? [...ACCESS_SCOPES] : normalizeMcpScopes(value(req.query.scope).split(/\s+/).filter(Boolean));
+    // Gemini's apps ask for a few permissions only. The owner chooses from all of them; the token says what was granted.
+    const requested = req.query.scope === undefined || req.query.scope === "" || c.provider === "gemini" ? [...ACCESS_SCOPES] : normalizeMcpScopes(value(req.query.scope).split(/\s+/).filter(Boolean));
     if (!requested?.length) return res.redirect(303, redirectResult(uri, state, { error: "invalid_scope" }));
     const request = nonce();
     const ins = await sb.from(REQUESTS).insert({ id: request, client_id: c.id, state, challenge: sha(challenge + "\n" + uri), redirect_uri: uri, resource, requested_scopes: requested, expires_at: new Date(Date.now() + 12 * 60_000).toISOString() });
@@ -377,7 +379,7 @@ export function registerMcpAccessRoutes(app: Express) {
     const uri = value(r.redirect_uri);
     const target = !registeredRedirect(c.data, uri) ? null : c.data.owner_created ? ownerRedirect(uri, c.data.provider) : mcpAccessRedirect(uri, c.data.name);
     if (!target) return res.status(400).json({ error: "The callback is no longer allowed." });
-    if (!decide) return res.json({ id, name: c.data.name, provider: c.data.provider, scopes: r.requested_scopes, default_scopes: DEFAULT_SCOPES.filter((s) => r.requested_scopes.includes(s)), redirect_host: target.host });
+    if (!decide) return res.json({ id, name: c.data.name, provider: c.data.provider, scopes: r.requested_scopes, default_scopes: c.data.provider === "gemini" ? r.requested_scopes : DEFAULT_SCOPES.filter((s) => r.requested_scopes.includes(s)), redirect_host: target.host });
     const allow = req.body?.allow;
     const scopes = allow === false ? [] : normalizeMcpScopes(req.body?.scopes);
     if (typeof allow !== "boolean" || !scopes || (allow && !scopes.length) || scopes.some((s) => !r.requested_scopes.includes(s))) return res.status(400).json({ error: "Choose permissions from this request." });

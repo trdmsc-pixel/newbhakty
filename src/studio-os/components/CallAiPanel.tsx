@@ -18,7 +18,7 @@ const ms = (d?: string | null) => (d ? new Date(d).getTime() : 0);
 const span = (from: number, to: number) => { const s = Math.max(0, Math.round((to - from) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
 const ago = (d?: string | null) => { const m = Math.round((Date.now() - ms(d)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(ms(d)).toLocaleDateString([], { day: "numeric", month: "short" }); };
 const stateLine = (r: FixRequest) => r.status === "proposed" ? "Fix ready" : r.status === "question" ? "Has a question" : r.status === "failed" ? "Call failed" : r.status === "reading" ? "Working" : "Called";
-const aiLine = (a: AiOption) => a.state === "ready" ? "Ready" : a.state === "self" ? `Comes by itself · looked ${ago(a.last_check_at)}` : a.state === "blocked" ? a.reason || "Not available" : a.method === "bell" ? "Has not looked at its address lately" : "Needs set-up";
+const aiLine = (a: AiOption) => a.state === "ready" ? "Ready" : a.state === "away" ? "Your Mac is off. It starts when the Mac is back" : a.state === "blocked" ? a.reason || "Not available" : "Needs set-up";
 
 interface FixPrompt { id: string; code: string; title: string; prompt: string; negative: string | null; revision?: number | null; current_version?: number | null; script_beat?: string | null; revision_request?: RevisionRequest | null }
 export interface CallAiPanelProps {
@@ -136,7 +136,7 @@ function useAct() {
 }
 const Err: React.FC<{ children: string }> = ({ children }) => (children ? <p className="sos-fix-box is-bad" role="alert">{children}</p> : null);
 const Spin = () => <Loader2 className="animate-spin" />;
-const goSettings = () => { aimSettings("ai"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); let n = 0; const t = setInterval(() => { const el = document.getElementById("call-this-ai"); if (el || ++n > 30) { clearInterval(t); el?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 150); };
+export const goSettings = () => { aimSettings("connectors"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); let n = 0; const t = setInterval(() => { const el = document.getElementById("call-this-ai"); if (el || ++n > 30) { clearInterval(t); el?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 150); };
 const copyText = async (text: string, toast: CallAiPanelProps["toast"], ok: string) => { try { await navigator.clipboard.writeText(text); toast(ok, "success"); } catch { window.prompt("Copy this text", text); } };
 
 /* ---------- A. ask ---------- */
@@ -147,7 +147,7 @@ const Ask: React.FC<CallAiPanelProps & { p: FixPrompt }> = ({ fix, p, toast }) =
   const ais = fix.ais || [];
   const picked = ais.find((a) => a.key === fix.aiKey && a.state !== "blocked") || ais.find((a) => a.state === "ready") || ais.find((a) => a.state !== "blocked");
   const has = !!d.comment.trim();
-  const callable = picked && (picked.state === "ready" || picked.state === "self" || picked.method === "bell");
+  const callable = picked && (picked.state === "ready" || picked.state === "away");
   const send = (copy: boolean) => act(copy ? "copy" : "call", async () => {
     const out = await fix.send("/call", { prompt_id: p.id, ai_key: picked!.key, comment: d.comment, copy });
     if (out.text) await copyText(out.text, toast, `Request copied. Paste it in ${picked!.product}.`);
@@ -191,7 +191,7 @@ const Working: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest }> = ({
     { l: "Checking the script", at: r.checking_at }, { l: "Writing the fix", at: r.writing_at },
   ];
   const nowAt = !arrived ? (r.called_at ? 1 : 0) : r.writing_at ? 4 : r.checking_at ? 3 : 2;
-  const self = ai?.method === "bell";
+  const self = ai?.state === "away";
   const late = !arrived && r.status !== "failed" && r.status !== "queued" && now - start > 60_000 && !self;
   const silent = arrived && now - Math.max(ms(r.last_seen_at), ms(r.arrived_at)) > 5 * 60_000;
   const copy = () => copyText(`${fix.task}\n\nRequest id: ${r.id}`, toast, `Request copied. Paste it in ${ai?.product || r.ai_name}.`);

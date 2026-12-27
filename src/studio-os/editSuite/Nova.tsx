@@ -1,13 +1,14 @@
-/** Nova in Edit Suite: is it connected, where should it edit, and what to do when it is silent. */
+/** Nova and Gemini in Edit Suite: is it connected, where should it edit, and what to do when it is silent. */
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Loader2, TriangleAlert } from "lucide-react";
+import { goSettings } from "../components/CallAiPanel";
 import { copyText, Modal, portalRoot } from "../components/GoogleDrive";
-import { editorsReady, NAMES, seenAt, send, size, type Job, type Mac, type NovaLink, type State } from "./data";
+import { called, editorsReady, NAMES, seenAt, send, size, type GeminiLink, type Job, type Mac, type NovaLink, type State } from "./data";
 import { ASK_NOVA, CLOUD_MOST, PLACES, room, type Place } from "./novaRules";
 
 type Act = (name: string, f: () => Promise<unknown>) => Promise<boolean>;
-export const onNova = (j: Pick<Job, "editor" | "nova">) => (j.editor === "nova" ? `Nova · ${PLACES[j.nova?.place || "cloud"]}` : "");
+export const onNova = (j: Pick<Job, "editor" | "nova">) => (called(j.editor) ? `${NAMES[j.editor]} · ${PLACES[j.nova?.place || "cloud"]}` : "");
 
 export const PlaceChoice: React.FC<{ macs: Mac[]; bytes: number; on: Place; onChange: (p: Place) => void }> = ({ macs, bytes, on, onChange }) => {
   const fit = room(bytes), mac = macs.find((m) => m.online) || macs[0];
@@ -22,14 +23,16 @@ export const PlaceChoice: React.FC<{ macs: Mac[]; bytes: number; on: Place; onCh
   );
 };
 
-export const NovaBox: React.FC<{ nova: NovaLink; onConnect: () => void }> = ({ nova, onConnect }) => (
+export const NovaBox: React.FC<{ nova: NovaLink; gemini?: GeminiLink; onConnect: () => void }> = ({ nova, gemini, onConnect }) => (
   <section className="es-mac es-nova" id="es-nova">
-    <div className="es-head-row"><h2>Nova</h2></div>
+    <div className="es-head-row"><h2>Nova and Gemini</h2></div>
     <dl>
-      <div><dt><i className="es-dot" data-on={nova.connected || undefined} data-none={!nova.connected || undefined} /><span>Edit requests</span></dt><dd>{nova.connected ? "Connected" : "Not connected yet"}</dd></div>
-      {nova.connected && <div><dt><i className="es-dot" data-on={nova.decisions || undefined} data-none={!nova.decisions || undefined} /><span>Your decisions</span></dt><dd>{nova.decisions ? "Connected" : "Not watched yet"}</dd></div>}
+      <div><dt><i className="es-dot" data-on={nova.connected || undefined} data-none={!nova.connected || undefined} /><span>Nova</span></dt><dd>{nova.connected ? "Connected" : "Not connected yet"}</dd></div>
+      {nova.connected && <div><dt><i className="es-dot" data-on={nova.decisions || undefined} data-none={!nova.decisions || undefined} /><span>Your answers to Nova</span></dt><dd>{nova.decisions ? "Connected" : "Not watched yet"}</dd></div>}
+      <div><dt><i className="es-dot" data-on={gemini?.online || undefined} data-none={!gemini?.online || undefined} /><span>Gemini</span></dt><dd>{!gemini?.connected ? "Not connected yet" : gemini.online ? "Ready on your Mac" : "Mac is off"}</dd></div>
     </dl>
     <button type="button" className={nova.connected ? "es-quiet" : "es-btn"} onClick={onConnect}>{nova.connected ? "Show steps" : "Connect Nova"}</button>
+    {!gemini?.connected && <button type="button" className="es-btn" onClick={goSettings}>Connect Gemini</button>}
   </section>
 );
 
@@ -56,25 +59,27 @@ export const Silent: React.FC<{ job: Job; macs: Mac[]; busy: string; act: Act }>
   return <div className="es-stack">
     <button type="button" className="es-btn es-main es-wide" disabled={off} onClick={() => act("call", () => send("nova-call", { job_id: job.id }))}>{busy === "call" ? <Loader2 className="animate-spin" aria-hidden /> : null}Send again</button>
     {free && <>
-      <button type="button" className="es-btn es-wide" disabled={off || (other === "cloud" && room(job.source_bytes) === "over")} onClick={() => move("nova", other)}>{other === "mac" ? "Use This Mac" : "Use the cloud computer"}</button>
+      {job.editor === "nova" && <button type="button" className="es-btn es-wide" disabled={off || (other === "cloud" && room(job.source_bytes) === "over")} onClick={() => move("nova", other)}>{other === "mac" ? "Use This Mac" : "Use the cloud computer"}</button>}
       <div className="es-two">{["codex", "claude"].map((k) => <button key={k} type="button" className="es-btn" disabled={off || (k === "claude" && !editorsReady(macs).includes(k))} onClick={() => move(k)}>Use {NAMES[k]}</button>)}</div>
     </>}
   </div>;
 };
 
 export const NovaQueue: React.FC<{ job: Job; state: State; busy: string; act: Act; onStop: () => void }> = ({ job, state, busy, act, onStop }) => {
-  const n = job.nova, late = n?.silent === "order", failed = n?.call === "failed", mac = state.macs.find((m) => m.online);
+  const who = NAMES[job.editor], gem = job.editor === "gemini", asleep = gem && !state.gemini?.online, n = job.nova, late = n?.silent === "order", failed = n?.call === "failed", mac = state.macs.find((m) => m.online);
   return (
     <>
-      <h2>{late ? "Nova has not picked this up" : failed ? "Nova could not be reached" : "Waiting for Nova"}</h2>
-      <p className="es-lead">{onNova(job)}. {late ? "It was sent more than 10 minutes ago. Nothing has started." : failed ? "Studio OS tries again by itself." : n?.call === "sending" ? "Sending the order." : "The order was sent. Nova answers with a plan for you to approve."}</p>
+      <h2>{late ? `${who} has not picked this up` : failed ? `${who} could not ${gem ? "start" : "be reached"}` : `Waiting for ${who}`}</h2>
+      <p className="es-lead">{onNova(job)}. {late ? "It was sent more than 10 minutes ago. Nothing has started." : failed ? (gem ? "Nothing has started." : "Studio OS tries again by itself.") : asleep ? "It starts when your Mac is back." : n?.call === "sending" ? "Sending the order." : "The order was sent. You get a plan to approve."}</p>
       {failed && n?.error && <p className="es-warn"><TriangleAlert aria-hidden /><span>{n.error}</span></p>}
-      {n?.place === "mac" && !mac && <p className="es-warn"><TriangleAlert aria-hidden /><span>Your Mac is not online. Nova needs it on, with the ChatGPT app open.</span></p>}
+      {asleep && <p className="es-warn"><TriangleAlert aria-hidden /><span>Your Mac is off or asleep, or Gemini's caller has stopped.</span></p>}
+      {!gem && n?.place === "mac" && !mac && <p className="es-warn"><TriangleAlert aria-hidden /><span>Your Mac is not online. Nova needs it on, with the ChatGPT app open.</span></p>}
       {(late || failed) && <Silent job={job} macs={state.macs} busy={busy} act={act} />}
       <button type="button" className="es-btn es-wide" disabled={Boolean(busy)} onClick={onStop}>Cancel this edit</button>
     </>
   );
 };
 export const Quiet: React.FC<{ job: Job; macs: Mac[]; busy: string; act: Act }> = ({ job, macs, busy, act }) => job.nova?.silent === "work"
-  ? <><p className="es-warn"><TriangleAlert aria-hidden /><span>Nova has not reported for a while. Send it again to let it carry on, or stop the edit to use another editor.</span></p><Silent job={job} macs={macs} busy={busy} act={act} /></>
+  ? <><p className="es-warn"><TriangleAlert aria-hidden /><span>{NAMES[job.editor]} has not reported for a while. Send it again to let it carry on, or stop the edit to use another editor.</span></p><Silent job={job} macs={macs} busy={busy} act={act} /></>
+  : job.nova?.call === "failed" && job.editor === "gemini" ? <><p className="es-warn"><TriangleAlert aria-hidden /><span>{job.nova.error}</span></p><Silent job={job} macs={macs} busy={busy} act={act} /></>
   : job.nova?.call === "failed" ? <p className="es-warn"><TriangleAlert aria-hidden /><span>{job.nova.error} Studio OS tries again by itself.</span></p> : null;

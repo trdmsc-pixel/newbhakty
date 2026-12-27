@@ -28,7 +28,7 @@ export const CLAUDE_REV = { bg: "color-mix(in srgb, #14B8A6 16%, transparent)", 
 export const AI_SOURCES: Record<string, { label: string; bg: string; fg: string; ring: string }> = {
   claude: { label: "Claude", ...CLAUDE_REV },
   chatgpt: { label: "Nova", bg: "color-mix(in srgb, #10A37F 16%, transparent)", fg: "#0E8C6D", ring: "#10A37F" },
-  gemini: { label: "Muse", bg: "color-mix(in srgb, #4F7DF3 16%, transparent)", fg: "#3D6AE0", ring: "#4F7DF3" },
+  gemini: { label: "Gemini", bg: "color-mix(in srgb, #4F7DF3 16%, transparent)", fg: "#3D6AE0", ring: "#4F7DF3" },
   mcp: { label: "AI", bg: "color-mix(in srgb, #8B5CF6 16%, transparent)", fg: "#7C4DEB", ring: "#8B5CF6" },
 };
 export const aiOf = (src?: string | null) => (src ? AI_SOURCES[src] : undefined);

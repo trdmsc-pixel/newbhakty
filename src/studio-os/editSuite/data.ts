@@ -17,9 +17,12 @@ export interface Job {
   nova?: { place: Place; picked_at: string | null; silent: "order" | "work" | null; call: "sent" | "sending" | "failed"; error: string | null };
 }
 export interface NovaLink { connected: boolean; decisions: boolean }
+export interface GeminiLink { connected: boolean; online: boolean }
+/** Editors that are called, not run by the helper. */
+export const called = (editor: string) => editor === "nova" || editor === "gemini";
 export interface Version { id: string; job_id: string; number: number; kind: "video" | "subtitles" | "project" | "premiere"; name: string; language: string | null; shape: string | null; drive_file_id: string; size: number | null; seconds: number | null; checks: { warnings?: string[]; ask?: string[]; by?: string; said?: string[]; seen?: string; notChecked?: string[] }; preview: string | null }
 export interface Note { id: string; job_id: string; at: number; text: string; done: boolean }
-export interface State { now?: string; usual?: Record<string, Record<string, number>>; got?: number; macs: Mac[]; nova: NovaLink; queue_elsewhere: number; folder: { account_id: string; folder_id: string; parts: Record<string, string> } | null; jobs: Job[]; versions: Version[]; notes: Note[] }
+export interface State { now?: string; usual?: Record<string, Record<string, number>>; got?: number; macs: Mac[]; nova: NovaLink; gemini?: GeminiLink; queue_elsewhere: number; folder: { account_id: string; folder_id: string; parts: Record<string, string> } | null; jobs: Job[]; versions: Version[]; notes: Note[] }
 export interface Word { from: number; to: number; words: string }
 
 export const OVER = ["ready", "failed", "cancelled"];
@@ -27,7 +30,7 @@ export const running = (j?: Job | null) => Boolean(j && j.status !== "queued" &&
 export const clock = (t: number) => { const s = Math.max(0, Math.floor(t)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s % 60).padStart(2, "0")}`; };
 export const took = (from?: string, to?: string) => (from ? clock((Date.parse(to || new Date().toISOString()) - Date.parse(from)) / 1000) : "");
 export const size = (n?: number | null) => { if (!n) return ""; const u = ["B", "KB", "MB", "GB", "TB"], i = Math.min(4, Math.floor(Math.log10(n) / 3)); const v = n / 1000 ** i; return `${v.toFixed(v < 10 && i > 2 ? 1 : 0)} ${u[i]}`; };
-export const NAMES: Record<string, string> = { hinglish: "Hinglish", english: "English", hindi: "Hindi", codex: "Codex", claude: "Claude", muse: "Muse", nova: "Nova" };
+export const NAMES: Record<string, string> = { hinglish: "Hinglish", english: "English", hindi: "Hindi", codex: "Codex", claude: "Claude", muse: "Muse", nova: "Nova", gemini: "Gemini" };
 /** Why an editor cannot be chosen, in the words of the Mac box. */
 export const AI_STATE: Record<string, string> = { ready: "Ready", needs_sign_in: "Needs a sign-in on the Mac", not_installed: "Not installed on the Mac", not_supported_yet: "Not added yet" };
 export const editorsReady = (macs: Mac[]) => ["codex", "claude"].filter((k) => macs.some((m) => m.ais[k] === "ready"));

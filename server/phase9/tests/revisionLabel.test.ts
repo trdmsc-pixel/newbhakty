@@ -5,7 +5,7 @@ import { actorName, revisionLabel } from "../../../src/studio-os/prompts/revisio
 
 test("known AI clients", () => {
   assert.equal(revisionLabel("chatgpt", 9), "NOVA REVISION V9");   // CAFF-P3
-  assert.equal(revisionLabel("gemini", 6), "MUSE REVISION V6");     // COM4-P5
+  assert.equal(revisionLabel("gemini", 6), "GEMINI REVISION V6");     // COM4-P5
   assert.equal(revisionLabel("claude", 1), "CLAUDE REVISION V1");     // GAU3 pushed by Claude
 });
 test("other MCP clients keep their own name", () => {

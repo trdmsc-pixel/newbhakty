@@ -1,26 +1,27 @@
 /** Owner-only routes for "Call an AI": ask, decide, and set up how each AI is woken. Secrets go in, never out. */
+import crypto from "node:crypto";
 import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extractBearerToken, getServiceSupabase, logErrorSafe, verifyOwnerJwt } from "./deps.js";
 import { aiAllowed } from "../../../src/studio-os/aiControl.js";
 import { AI_LABELS } from "../../../src/studio-os/prompts/revisionLabel.js";
-import { mcpAccessOrigin } from "../mcpAccess.js";
 import { loadAiControl } from "../mcpControl.js";
 import { CLAUDE_FIRE_TOKEN, CLAUDE_FIRE_URL, wakeClaude, type WakeResult } from "./wakeClaude.js";
 import { liveSubscriptions, wakeByEvent } from "./wakeEvents.js";
-import { newBell, ringBell } from "./wakeBell.js";
+import { holding, MAC } from "./geminiLink.js";
+import { registerGeminiMacRoutes } from "./geminiMac.js";
 import { createMail, decideMail, isOpenMail, mailRequest, markCalled, markFailed, recentMail, type MailRequest } from "./mail.js";
 import { TASK_TEXT, aiKeyOf, textHash } from "./tools.js";
 
 const REQ = "studio_ai_fix_requests", WAKE = "studio_ai_wake_targets";
 const now = () => new Date().toISOString();
-const CHECKED_RECENTLY = 12 * 36e5, STILL_HERE = 45_000;
+const STILL_HERE = 45_000;
 const GONE = "Studio OS storage is unavailable. Try again.";
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim().slice(0, n) : "");
 
 export interface AiOption {
   key: string; provider: string; name: string; product: string; client_id: string | null;
-  state: "ready" | "self" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "bell" | null;
+  state: "ready" | "away" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "mac" | null;
   has_setup: boolean; last_check_at: string | null; last_success_at: string | null; last_error: string | null; last_error_at: string | null;
 }
 /** The AIs connected TO Studio OS (never the generation servers), each with its real state. */
@@ -28,7 +29,7 @@ export async function listAis(sb: SupabaseClient): Promise<AiOption[]> {
   const [clients, links, targets, subs, ctrl] = await Promise.all([
     sb.from("studio_mcp_access_clients").select("id,name,provider,scopes,connected_at").is("revoked_at", null).not("approved_by", "is", null).not("grant_id", "is", null).not("connected_at", "is", null).order("connected_at", { ascending: false }),
     sb.from("studio_ingest_tokens").select("id").eq("scope", "claude").is("revoked_at", null).limit(1),
-    sb.from(WAKE).select("ai_key,display_name,enabled,fire_url,fire_token,bell_hash,last_check_at,last_success_at,last_error,last_error_at"),
+    sb.from(WAKE).select("ai_key,display_name,enabled,fire_url,fire_token,last_check_at,last_success_at,last_error,last_error_at"),
     liveSubscriptions(sb), loadAiControl(sb),
   ]);
   if (clients.error || targets.error) throw new Error(GONE);
@@ -39,19 +40,20 @@ export async function listAis(sb: SupabaseClient): Promise<AiOption[]> {
     else if (write && !had.write) Object.assign(had, { client: c.id, write });
   }
   if (links.data?.length) { const c = found.get("claude"); if (!c) found.set("claude", { provider: "claude", name: "Claude", client: null, write: true }); else if (!c.write) Object.assign(c, { client: null, write: true }); }
-  return [...found].map(([key, c]) => {
+  // An AI that nobody can call is not offered here. It stays connected and keeps its tools.
+  return [...found].filter(([key]) => !key.startsWith("other:") || subs.some((x) => x.ai_key === key)).map(([key, c]) => {
     const t: any = (targets.data || []).find((x: any) => x.ai_key === key) || {};
     const label = AI_LABELS[c.provider] || c.name;
     const product = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[c.provider] || c.name;
     const routine = key === "claude" && !!t.fire_url && !!t.fire_token, event = subs.some((x) => x.ai_key === key);
-    const checked = !!t.bell_hash && !!t.last_check_at && Date.now() - new Date(t.last_check_at).getTime() < CHECKED_RECENTLY;
+    const mac = key === "gemini" && t.fire_url === MAC;
     const allowed = aiAllowed(ctrl, product, "propose_prompt_fix").ok;
     const enabled = t.enabled !== false;
     const reason = !enabled ? "Calling is turned off in Settings." : !allowed ? "Switched off in Settings → AI control → Call AI." : !c.write ? "Needs the Read and Update workspace permissions. Connect it again to allow them." : null;
     return {
-      key, provider: c.provider, name: t.display_name || label, product, client_id: c.client, enabled,
-      state: reason ? "blocked" as const : routine || event ? "ready" as const : checked ? "self" as const : "setup" as const, reason,
-      method: routine ? "routine" as const : event ? "event" as const : t.bell_hash ? "bell" as const : null, has_setup: routine || event || !!t.bell_hash,
+      key, provider: c.provider, name: (key === "gemini" && t.display_name === "Muse" ? null : t.display_name) || label, product, client_id: c.client, enabled,
+      state: reason ? "blocked" as const : routine || event || (mac && holding(t)) ? "ready" as const : mac ? "away" as const : "setup" as const, reason,
+      method: routine ? "routine" as const : mac ? "mac" as const : event ? "event" as const : null, has_setup: routine || event || mac,
       last_check_at: t.last_check_at || null, last_success_at: t.last_success_at || null, last_error: t.last_error || null, last_error_at: t.last_error_at || null,
     };
   });
@@ -78,7 +80,7 @@ async function callFor(sb: SupabaseClient, id: string) {
   const fail = (error: string) => sb.from(REQ).update({ status: "failed", error, updated_at: now() }).eq("id", id).eq("status", "called").eq("round", row.round);
   if (!ai) { await fail(`${row.ai_name} is not connected any more. Choose another AI.`); return; }
   if (ai.state === "blocked") { await fail(ai.reason || "This AI cannot be called now."); return; }
-  if (ai.method === "bell") return; // it comes by itself
+  if (ai.method === "mac") return; // the caller on the Mac takes it, now or when the Mac is back
   if (ai.state !== "ready") { await fail(`${row.ai_name} cannot be woken yet. Finish its set-up in Settings, or copy the request.`); return; }
   const out = await wake(sb, ai, { request_id: id, prompt_code: row.studio_prompts?.code || null });
   if (out.ok === false) await fail(out.error);
@@ -90,7 +92,7 @@ async function callForMail(sb: SupabaseClient, r: MailRequest) {
   if (!called) return;
   if (!ai) return markFailed(called, `${r.ai_name} is not connected any more. Choose another AI.`);
   if (ai.state === "blocked") return markFailed(called, ai.reason || "This AI cannot be called now.");
-  if (ai.method === "bell") return; // it comes by itself
+  if (ai.method === "mac") return; // the caller on the Mac takes it, now or when the Mac is back
   if (ai.state !== "ready") return markFailed(called, `${r.ai_name} cannot be woken yet. Finish its set-up in Settings.`);
   const out = await wake(sb, ai, { request_id: r.id, prompt_code: null }, `Studio OS has called you to write one email. Call get_fix_request with request_id ${r.id} and follow the task it returns.`);
   if (out.ok === false) await markFailed(called, out.error);
@@ -117,7 +119,7 @@ export function registerAiFixRoutes(app: Express) {
     const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
     if (!ai) return res.status(400).json({ error: "Choose a connected AI." });
     if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
-    if (ai.state === "setup" && ai.method !== "bell" && !copy) return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
+    if (ai.state === "setup" && !copy) return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
     const { data: id, error } = await sb.rpc("studio_ai_fix_create", { p_prompt: str(req.body?.prompt_id, 40), p_key: ai.key, p_client: ai.client_id, p_provider: ai.provider, p_name: ai.name, p_issues: issues, p_body: comment });
     if (error) return res.status(error.code === "23505" ? 409 : 400).json({ error: error.code === "23505" ? "This prompt already has an open request." : "That prompt is not available. Refresh and try again." });
     if (copy) return res.json({ request: await one(sb, id), text: `${TASK_TEXT}\n\nRequest id: ${id}` });
@@ -141,7 +143,7 @@ export function registerAiFixRoutes(app: Express) {
     }
     if (["redirect", "answer", "refuse", "cancel"].includes(action)) {
       if ((action === "redirect" || action === "answer") && !body) return res.status(400).json({ error: "Write a comment first." });
-      const here = r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < STILL_HERE;
+      const here = r.ai_key !== "gemini" && r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < STILL_HERE;
       const { data: ok, error } = await sb.rpc("studio_ai_fix_decide", { p_request: id, p_action: action, p_round: round || r.round, p_body: body });
       if (error) { logErrorSafe("ai-fix decide", error); return res.status(500).json({ error: "That was not saved. Try again." }); }
       if (!ok) return res.status(409).json({ error: "The request moved on meanwhile. The panel shows the latest state." });
@@ -174,7 +176,7 @@ export function registerAiFixRoutes(app: Express) {
     const ai = (await listAis(sb)).find((x) => x.key === b.ai_key);
     if (!ai) return res.status(400).json({ error: "Choose a connected AI." });
     if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
-    if (ai.state === "setup" && ai.method !== "bell") return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
+    if (ai.state === "setup") return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
     const r = await createMail({ ai, account, thread_id: thread || null, project_id: /^[0-9a-f-]{36}$/i.test(project) ? project : null, subject: str(b.subject, 300), note });
     if (r === "open") return res.status(409).json({ error: "An AI is already writing for this conversation." });
     await callForMail(sb, r);
@@ -193,7 +195,7 @@ export function registerAiFixRoutes(app: Express) {
     const text = str(req.body?.comment, 6000);
     if ((action === "redirect" || action === "answer") && !text) return res.status(400).json({ error: "Write a comment first." });
     if (!isOpenMail(r)) return res.json({ request: r });
-    const here = !!r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < STILL_HERE;
+    const here = r.ai_key !== "gemini" && !!r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < STILL_HERE;
     const next = await decideMail(id, action as any, Number(req.body?.round) || r.round, text, str(req.body?.edited, 30_000));
     if (!next) return res.status(409).json({ error: "The request moved on meanwhile. Mail shows the latest state." });
     if ((action === "redirect" || action === "answer") && !here) await callForMail(sb, next);
@@ -205,7 +207,6 @@ export function registerAiFixRoutes(app: Express) {
     const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
     if (!ai) return res.status(404).json({ error: "This AI is not connected." });
     const patch: Record<string, unknown> = {};
-    let bell: string | undefined;
     if (typeof req.body?.name === "string") patch.display_name = str(req.body.name, 40) || null;
     if (typeof req.body?.enabled === "boolean") patch.enabled = req.body.enabled;
     if (req.body?.fire_url !== undefined || req.body?.fire_token !== undefined) {
@@ -215,28 +216,27 @@ export function registerAiFixRoutes(app: Express) {
       if (!CLAUDE_FIRE_TOKEN.test(token)) return res.status(400).json({ error: "That is not a Claude token. It starts with sk-ant-." });
       Object.assign(patch, { fire_url: url, fire_token: token, last_error: null, last_error_at: null });
     }
-    if (req.body?.new_bell === true) { const b = newBell(); patch.bell_hash = b.hash; bell = `${mcpAccessOrigin()}/api/ai-bell/${b.token}`; }
     if (req.body?.remove === true) Object.assign(patch, { fire_url: null, fire_token: null, bell_hash: null });
     if (!Object.keys(patch).length) return res.status(400).json({ error: "Nothing to save." });
     const { error } = await sb.from(WAKE).upsert({ ai_key: ai.key, ...patch, updated_at: now() }, { onConflict: "ai_key" });
     if (error) return res.status(503).json({ error: GONE });
-    return res.json({ ais: await listAis(sb), ...(bell ? { bell } : {}) }); // the bell address is shown this once
+    return res.json({ ais: await listAis(sb) });
   }));
   app.post(BASE + "/wake-test", run(async (sb, req, res) => {
     const ai = (await listAis(sb)).find((x) => x.key === req.body?.ai_key);
     if (!ai) return res.status(404).json({ error: "This AI is not connected." });
     if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
-    if (ai.method === "bell") return res.json({ ok: true, woken: false, message: ai.last_check_at ? "This AI comes by itself; see when it last looked." : "This AI has not looked at its address yet." });
+    if (ai.state === "away") return res.status(400).json({ error: "Your Mac is not on the line. Wake it, wait a minute, then try again." });
+    if (ai.method === "mac") { // its caller takes the test like any other call
+      const { error } = await sb.from(WAKE).update({ fire_token: `test:${crypto.randomUUID()}` }).eq("ai_key", ai.key);
+      return error ? res.status(503).json({ error: GONE }) : res.json({ ok: true, woken: true, message: "Your Mac has the call. Waiting for Gemini to arrive…" });
+    }
     if (ai.state !== "ready") return res.status(400).json({ error: "Finish the set-up first." });
     const out = await wake(sb, ai, { request_id: null, prompt_code: null, test: true });
     return out.ok === false ? res.status(502).json({ error: out.error }) : res.json({ ok: true, woken: true, message: `${ai.product} took the call. Waiting for it to arrive…` });
   }));
 
-  app.get("/api/ai-bell/:token", async (req, res) => {
-    res.set("Cache-Control", "no-store").type("text/plain");
-    const sb = getServiceSupabase();
-    if (!sb) return res.status(503).send("");
-    const n = await ringBell(sb, String(req.params.token || "")).catch(() => null);
-    return n === null ? res.status(404).send("") : res.send(String(n));
-  });
+  registerGeminiMacRoutes(app, callFor);
+  // Old private addresses answer "nothing waits", so a schedule that still looks there does no work.
+  app.get("/api/ai-bell/:token", (_req, res) => { res.set("Cache-Control", "no-store").type("text/plain").send("0"); });
 }

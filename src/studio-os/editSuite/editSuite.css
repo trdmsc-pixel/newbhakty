@@ -106,7 +106,7 @@
   .es-panel > .es-stack:not(.es-act) { display: flex; flex-wrap: wrap; } .es-panel > .es-stack:not(.es-act) > .es-btn { width: auto; }
   .es-panel > .es-notes, .es-panel > .es-steps { columns: 2; column-gap: 32px; margin-bottom: 0; } .es-panel :is(.es-notes, .es-steps) > li { break-inside: avoid; } .es-panel > .es-quiet { margin-left: 0; padding: 0; } .es-panel > :is(.es-add, .es-usage) { max-width: 560px; }
 }
-@container (min-width: 320px) and (max-width: 599px) { .es-ais dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; border-top: 1px solid var(--es-line); } .es-ais dl > div { display: block; border: 0; padding: 8px 0; } .es-ais dd { padding-left: 28px; font-size: 12px; line-height: 16px; } }
+@container (min-width: 320px) and (max-width: 599px) { .es-ais dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; border-top: 1px solid var(--es-line); } .es-ais dl > div { display: block; border: 0; padding: 8px 0; } .es-ais dd { padding-left: 28px; font-size: 12px; line-height: 16px; } }
 @container (min-width: 600px) {
   .es-macs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

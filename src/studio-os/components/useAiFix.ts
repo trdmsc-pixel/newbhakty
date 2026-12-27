@@ -14,7 +14,7 @@ export interface Finding { area: "your_note" | "script" | "continuity" | "qualit
 export interface Proposal { findings: Finding[]; for_owner: string[]; new_prompt: string; new_negative?: string; base_prompt: string; base_negative: string | null; base_hash: string }
 export interface FixMessage { id: string; request_id: string; round: number; author: "owner" | "ai"; type: "comment" | "proposal" | "question" | "decision" | "system"; body: string; proposal: Proposal | null; created_at: string }
 export interface AiOption {
-  key: string; provider: string; name: string; product: string; state: "ready" | "self" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "bell" | null;
+  key: string; provider: string; name: string; product: string; state: "ready" | "away" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "mac" | null;
   has_setup: boolean; last_check_at: string | null; last_success_at: string | null; last_error: string | null; last_error_at: string | null;
 }
 export interface Draft { comment: string }

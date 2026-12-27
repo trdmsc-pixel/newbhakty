@@ -467,8 +467,8 @@ async function overview(sb: SupabaseClient, ctx: StudioCtx) {
 async function callTool(sb: SupabaseClient, name: string, a: any, actorName = "Claude"): Promise<unknown> {
   const ctx = await loadStudioCtx(sb);
   const byCode = (code: string) => ctx.projects.find((p) => p.code.toUpperCase() === String(code || "").toUpperCase());
-  // What people read in the activity log and notes: the studio's own name for the AI (ChatGPT is "Nova", Gemini is "Muse").
-  const shownName = ({ ChatGPT: "Nova", Gemini: "Muse" } as Record<string, string>)[actorName] || actorName;
+  // What people read in the activity log and notes: the studio's own name for the AI (ChatGPT is "Nova").
+  const shownName = ({ ChatGPT: "Nova" } as Record<string, string>)[actorName] || actorName;
   const log = (entityType: string, entityId: string, action: string) => logActivity(sb, { actor: "ai", actorName: shownName, entityType, entityId, action });
   // Which AI client is acting: stored on prompts and revisions so the panel can say "ChatGPT revision 2".
   const aiSource = ({ claude: "claude", chatgpt: "chatgpt", gemini: "gemini" } as Record<string, string>)[actorName.toLowerCase().replace(/\s+/g, "")] || "mcp";
@@ -1068,7 +1068,7 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
 /** The edit order tools are Nova's alone, so other AIs do not even see them. */
 export function scopedMcpTools(scopes: readonly string[], aiKey?: string) {
   const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...(aiKey === "chatgpt" ? MCP_EDIT_TOOLS : []), ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...(aiKey === "chatgpt" || aiKey === "gemini" ? MCP_EDIT_TOOLS : []), ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
     const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
