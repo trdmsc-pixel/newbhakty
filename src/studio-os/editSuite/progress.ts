@@ -10,8 +10,8 @@ export const ORDER = Object.keys(SIZE);
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 
 export function farOf(j: Going, usual: Usual = {}, now = Date.now()): Far {
-  const all = j.status === "ready", waits = j.status === "queued", stage = j.stage === "approve" ? "plan" : j.stage || "files", at = waits ? -1 : Math.max(0, ORDER.indexOf(stage)), sure = ORDER.every((k) => usual[k] > 0);
-  const long = (k: string) => Math.max(5, sure ? usual[k] : SIZE[k]), sum = ORDER.reduce((n, k) => n + long(k), 0);
+  const all = j.status === "ready", waits = j.status === "queued", stage = j.stage === "approve" ? "plan" : j.stage || "files", at = waits ? -1 : Math.max(0, ORDER.indexOf(stage)), sure = ORDER.filter((k) => usual[k] > 0).length >= 3; // a step this editor never timed takes no time of its own
+  const long = (k: string) => (sure ? usual[k] || 1 : SIZE[k]), sum = ORDER.reduce((n, k) => n + long(k), 0);
   const from = Date.parse(j.steps[stage]?.from || ""), gone = Number.isFinite(from) ? Math.max(0, (now - from) / 1000) : 0;
   const counted = j.total && j.total > 0 && j.done != null ? clamp(j.done / j.total, 0, 1) : null, asked = j.stage === "approve";
   const part = asked ? 1 : counted ?? (sure ? clamp(gone / long(stage), 0, 0.95) : 0.05);
