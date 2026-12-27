@@ -4,6 +4,7 @@
  */
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { askMail, draftMail, mailFor, readMailRequest, waitMail } from "./mail.js";
 import { autoMatch } from "../../../src/studio-os/scripts/parseScript.js";
 
 export interface FixCaller { aiKey: string }
@@ -14,7 +15,7 @@ const REQ = "studio_ai_fix_requests", MSG = "studio_ai_fix_messages";
 const now = () => new Date().toISOString();
 
 export const TASK_TEXT =
-  "Studio OS has called you to fix one prompt. Call `get_fix_request`. Read all of it, in the order it gives. Check the prompt against the original script and continuity, then send one suggestion with `propose_prompt_fix`. Do not change the prompt yourself and do not generate anything. Then call `wait_for_decision` with 45 seconds, again and again, for up to about 15 minutes. If the owner redirects, read the new comment and propose again. Stop when it is applied, refused or cancelled. If there is no open request, stop without writing anything.";
+  "Studio OS has called you to fix one prompt or to write one email. Call `get_fix_request` and follow the task it returns; if its kind is email, follow only that task. For a prompt: read all of it, in the order it gives. Check the prompt against the original script and continuity, then send one suggestion with `propose_prompt_fix`. Do not change the prompt yourself and do not generate anything. Then call `wait_for_decision` with 45 seconds, again and again, for up to about 15 minutes. If the owner redirects, read the new comment and propose again. Stop when it is applied, refused or cancelled. If there is no open request, stop without writing anything.";
 const CHECK_RULES = [
   "1. The owner's comment and chosen issues come first.",
   "2. The original script: moment, characters, place, time of day, action, props, words. If original_pages and the parsed beat differ, the original page wins; say so in a finding.",
@@ -35,7 +36,7 @@ const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false 
 const SAFE_WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const MCP_FIX_TOOLS = [
   { name: "get_fix_request", annotations: READ,
-    description: "Read the prompt fix the owner asked YOU for: their comment, all rounds so far, the prompt with its results and versions, the script with the original pages, neighbouring prompts and approved references. Without request_id you get your oldest open request.",
+    description: "Read what the owner asked YOU for. Either an email to write (the conversation, the project and the owner's note), or a prompt fix: their comment, all rounds so far, the prompt with its results and versions, the script with the original pages, neighbouring prompts and approved references. Without request_id you get your oldest open request.",
     inputSchema: { type: "object", properties: { request_id: s("Optional request id"), step: s("Only report progress on a request you already read; nothing else is returned.", { enum: ["checking_script", "writing"] }) } } },
   { name: "propose_prompt_fix", annotations: SAFE_WRITE,
     description: "Send one suggested fix for the owner to accept, redirect or refuse. Nothing is applied. Send the full new prompt, not a diff, and keep every @reference.",
@@ -45,6 +46,11 @@ export const MCP_FIX_TOOLS = [
         area: s("your_note, script, continuity or quality", { enum: ["your_note", "script", "continuity", "quality"] }), text: s("One plain sentence"), beat: s("Script beat, e.g. B11"), page: { type: "integer", description: "Page of the original script" }, quote: s("Short quote from the page, under 200 characters") } } },
       new_prompt: s("The full corrected prompt"), new_negative: s("The full negative prompt, only if it should change"),
       for_owner: { type: "array", items: { type: "string" }, description: "Things you noticed but must not change yourself" } } } },
+  { name: "propose_mail_reply", annotations: SAFE_WRITE,
+    description: "For an email request from get_fix_request: send your draft to the owner. No email goes out; the owner reads it, may change it, and sends it from Mail. Send the full text without a signature.",
+    inputSchema: { type: "object", required: ["request_id", "round", "body"], properties: {
+      request_id: s("From get_fix_request"), round: { type: "integer", description: "The round you are answering" }, body: s("The full email text, plain text, no signature"), subject: s("Subject, only for a new email"), summary: s("One line for the owner: how you answered"),
+      for_owner: { type: "array", items: { type: "string" }, description: "Things the owner should check before sending" } } } },
   { name: "ask_owner", annotations: SAFE_WRITE, description: "Ask the owner one short question, only when you really cannot go on without the answer. Then call wait_for_decision.",
     inputSchema: { type: "object", required: ["request_id", "round", "question"], properties: { request_id: s("From get_fix_request"), round: { type: "integer" }, question: s("One short question") } } },
   { name: "wait_for_decision", annotations: READ, description: "Wait for the owner's decision on your suggestion or question. Returns at once when there is one, else 'waiting': call it again, for up to about 15 minutes.",
@@ -144,7 +150,16 @@ const roundsOf = async (sb: SupabaseClient, id: string) => {
 };
 const showRound = (m: any) => ({ round: m.round, from: m.author === "ai" ? "you" : "owner", type: m.type, text: m.body, ...(m.proposal ? { your_suggestion: { findings: m.proposal.findings, new_prompt: m.proposal.new_prompt, new_negative: m.proposal.new_negative } } : {}) });
 
-export async function callFixTool(sb: SupabaseClient, name: string, a: any, who: FixCaller, getContext: (code: string) => Promise<any>): Promise<unknown> {
+export async function callFixTool(sb: SupabaseClient, name: string, a: any, who: FixCaller, getContext: (code: string) => Promise<any>, overview: () => Promise<any> = async () => null): Promise<unknown> {
+  // The same request number may belong to an email instead of a prompt.
+  const mail = a?.request_id ? await mailFor(who.aiKey, a.request_id) : null;
+  if (mail) {
+    if (name === "get_fix_request") { if (!a?.step) await sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now() }, { onConflict: "ai_key" }); return readMailRequest(sb, mail, a, overview); }
+    if (name === "propose_mail_reply" || name === "propose_prompt_fix") return draftMail(mail, a);
+    if (name === "ask_owner") { const q = clip(a.question, 600); if (!q) throw new Error("question is required."); return askMail(mail, a.round, q); }
+    if (name === "wait_for_decision") return waitMail(mail, Number(a?.seconds));
+  }
+  if (name === "propose_mail_reply") throw new Error("There is no such email request for you. Pass the request_id from get_fix_request.");
   if (name === "get_fix_request") {
     if (a?.step) {
       const r = await mine(sb, a.request_id, who);
@@ -159,6 +174,10 @@ export async function callFixTool(sb: SupabaseClient, name: string, a: any, who:
       const { data, error } = await sb.from(REQ).select("*").eq("ai_key", who.aiKey).in("status", OPEN_FIX).order("created_at").limit(20);
       if (error) throw new Error("Studio OS could not read your requests. Try again.");
       const open = (data || []) as any[];
+      if (!open.some((x) => ["queued", "called", "redirected", "failed"].includes(x.status))) {
+        const m = await mailFor(who.aiKey);
+        if (m && (!open.length || !["proposed", "question"].includes(m.status))) return readMailRequest(sb, m, null, overview);
+      }
       r = open.find((x) => ["queued", "called", "redirected", "failed"].includes(x.status)) || open.find((x) => x.status === "reading") || open[0];
     }
     if (!r) return { request: null, task: "There is no open request for you. Stop without writing anything." };

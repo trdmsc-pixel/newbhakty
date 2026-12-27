@@ -245,6 +245,7 @@ export function registerMailRoutes(app: Express) {
     const projectById = new Map((projects || []).map((p: any) => [p.id, p]));
 
     const set = await later.open(), aside = filter === "snoozed" || filter === "scheduled";
+    const opening = filter === "all" && !search && !from;
     const out: any[] = [];
     const errors: string[] = [];
     await Promise.all(
@@ -268,6 +269,8 @@ export function registerMailRoutes(app: Express) {
             ids = (found.threads || []).map((t) => t.id);
             // A conversation that came back belongs near the top, however old its last email is.
             if (!from && !search && ["all", "important", "unread"].includes(filter)) ids = [...new Set([...mine.filter((l) => l.status === "done").map((l) => l.thread_id), ...ids])];
+            // The inbox opens with everything unread, also what is older than its first page.
+            if (opening) ids = [...new Set([...((await gmail.listThreads("in:inbox is:unread", 25)).threads || []).map((t) => t.id), ...ids])];
             if (found.nextPageToken) next[a.email] = found.nextPageToken;
           }
           const metas = await Promise.all(ids.map((id) => gmail.getThreadSummary(id).catch(() => null)));
@@ -291,6 +294,7 @@ export function registerMailRoutes(app: Express) {
               snippet: (last?.snippet || "").slice(0, 200),
               date: last?.internalDate ? new Date(Number(last.internalDate)).toISOString() : null,
               unread: labels.has("UNREAD"),
+              top: opening && labels.has("UNREAD"),
               important: labels.has("IMPORTANT"),
               starred: labels.has("STARRED"),
               draft: labels.has("DRAFT"),
@@ -310,7 +314,7 @@ export function registerMailRoutes(app: Express) {
       })
     );
     const at = (x: any) => (x.came_back && x.came_back > (x.date || "") ? x.came_back : x.date || "");
-    out.sort(aside ? (x, y) => String(x.later?.due_at).localeCompare(String(y.later?.due_at)) : (x, y) => at(y).localeCompare(at(x)));
+    out.sort(aside ? (x, y) => String(x.later?.due_at).localeCompare(String(y.later?.due_at)) : (x, y) => Number(y.top) - Number(x.top) || at(y).localeCompare(at(x)));
     res.json({ threads: out, errors, next: Object.keys(next).length ? next : null });
   });
 

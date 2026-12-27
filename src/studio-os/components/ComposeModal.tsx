@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { CalendarClock, HardDrive, Loader2, Paperclip, Send, Trash2, X } from "lucide-react";
+import { CalendarClock, HardDrive, Loader2, Paperclip, PhoneCall, Send, Trash2, X } from "lucide-react";
 import { fileSize, postMail, sendSoon, splitEmails, type ComposeStart } from "./mailCompose";
 import { cancelLater, laterText } from "./mailLater";
 import { LaterPicker } from "./LaterPicker";
+import { MailAi } from "./MailAi";
+import { mailWasSent, useMailAi } from "./useMailAi";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -63,6 +65,7 @@ export const ComposeModal: React.FC<{
   const [carry, setCarry] = useState(initial?.carry || []);
   const [drive, setDrive] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const [calling, setCalling] = useState(false), { forThread } = useMailAi(), askable = !initial?.draftId, asked = askable ? forThread(from, initial?.threadId || null) : undefined;
   const [subject, setSubject] = useState(initial?.subject || "");
   const [body, setBody] = useState(initial?.body || "");
   const [signature, setSignature] = useState(initial?.signature || "account");
@@ -88,12 +91,13 @@ export const ComposeModal: React.FC<{
     const message = { account: from, to: toList, cc: splitEmails(cc), bcc: splitEmails(bcc), subject, body, signature, mode, send_at: at?.toISOString(), project_id: initial?.projectId, draft_id: initial?.draftId, thread_id: initial?.threadId, in_reply_to: initial?.inReplyTo || undefined, references: initial?.references || undefined };
     if (mode === "send" && onReopen) {
       const now: ComposeStart = { ...initial, to, cc, bcc, subject, body, account: from, signature, files, carry };
-      sendSoon(() => postMail(message, files, carry), pushToast, { undo: () => onReopen(now), sent: onDone });
+      sendSoon(() => postMail(message, files, carry), pushToast, { undo: () => onReopen(now), sent: () => { mailWasSent(asked); onDone?.(); } });
       return onClose();
     }
     setBusy(mode);
     try {
       const r = await postMail(message, files, carry), id = r.later?.id;
+      if (mode !== "draft") mailWasSent(asked);
       if (at && id) pushToast(`Goes out ${laterText(at)}`, "success", { label: "Undo", onClick: () => { cancelLater([id]).then(() => { pushToast("Not scheduled. The email is in Drafts", "info"); onDone?.(); }).catch((e: any) => pushToast(e?.message || "Could not take it back", "warn")); } });
       else pushToast(mode === "send" ? "Email sent" : "Saved to Gmail drafts", "success");
       onDone?.(); onClose();
@@ -167,6 +171,7 @@ export const ComposeModal: React.FC<{
             : <button type="button" onClick={() => setShowBcc(true)} className="h-11 px-3 text-left text-[13px] font-medium" style={{ color: "var(--sos-text-2)" }}>Add Bcc</button>}
           <datalist id="sos-mail-people">{people.map((p) => <option key={p.email} value={p.email}>{p.name}</option>)}</datalist>
           <input aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={`${inputCls} sm:col-span-2`} style={inputStyle} />
+          {askable && (calling || asked) && <div className="sm:col-span-2"><MailAi account={from} threadId={initial?.threadId || null} projectId={initial?.projectId} subject={subject} text={body} setText={setBody} setSubject={(s) => { if (!subject.trim()) setSubject(s); }} open={calling} setOpen={setCalling} toast={(t, a) => pushToast(t, "info", a)} /></div>}
           <textarea
             aria-label="Message"
             value={body}
@@ -179,6 +184,7 @@ export const ComposeModal: React.FC<{
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input ref={picker} type="file" multiple hidden onChange={(e) => { const list = Array.from(e.target.files || []); e.target.value = ""; setFiles((f) => [...f, ...list]); }} />
+          {askable && !asked && <button type="button" aria-expanded={calling} onClick={() => setCalling(!calling)} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}><PhoneCall className="w-4 h-4" /> Call an AI</button>}
           <button type="button" onClick={() => picker.current?.click()} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}><Paperclip className="w-4 h-4" /> Attach files</button>
           <button type="button" onClick={() => setDrive(true)} className="sos-pill-btn h-11 px-4 text-[13px] font-medium border inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}><HardDrive className="w-4 h-4" /> Link from Drive</button>
           {[...carry.map((c) => ({ key: c.attachment_id, name: c.filename, size: c.size, drop: () => setCarry((l) => l.filter((x) => x !== c)) })), ...files.map((f, i) => ({ key: f.name + i, name: f.name, size: f.size, drop: () => setFiles((l) => l.filter((x) => x !== f)) }))].map((f) => (
@@ -204,7 +210,7 @@ export const ComposeModal: React.FC<{
             {busy === "later" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarClock className="w-4 h-4" />} {waits ? "Change time" : "Send later"}
           </button>
           <button type="button" disabled={Boolean(busy) || (fromAcct && !fromAcct.can_send)} onClick={() => submit("send")} className="sos-pill-btn h-11 px-6 text-[14px] font-semibold text-[var(--sos-on-primary)] disabled:opacity-50 inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
-            {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {waits ? "Send now" : "Send"}
+            {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {waits ? "Send now" : asked?.status === "proposed" && body.trim() ? "Approve and send" : "Send"}
           </button>
         </div>
       </motion.div>

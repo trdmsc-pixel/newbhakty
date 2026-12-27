@@ -99,6 +99,13 @@
 .ml-frame { margin-top: 12px; }
 .ml-frame iframe { display: block; width: 100%; border: 0; border-radius: 12px; background: #fff; }
 .ml-frame > button { height: 40px; padding: 0 12px; margin-bottom: 8px; border-radius: 10px; font-size: 13px; font-weight: 500; background: var(--sos-surface-2); }
+.ml-msg-head time { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; } .ml-msg-head time svg { width: 16px; height: 16px; }
+.ml-to { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0; font-size: 13px; line-height: 20px; color: var(--sos-text-2); overflow-wrap: anywhere; }
+:is(.ml-to button, .ml-older) { position: relative; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--sos-text-2); text-decoration: underline; text-underline-offset: 3px; } :is(.ml-to button, .ml-older)::after { content: ""; position: absolute; inset: -12px -8px; } .ml-older { margin-top: 12px; }
+.ml-trail { margin-top: 24px; } .ml-trail h3 { padding: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; } .ml-trail h3 span { margin-left: 4px; font-weight: 400; color: var(--sos-text-3); font-variant-numeric: tabular-nums; }
+.ml-trail .ml-msg { padding: 0; } .ml-trail .ml-msg:not([data-shut]) { padding-bottom: 20px; } .ml-trail .ml-msg-head { min-height: 48px; align-items: center; }
+.ml-msg[data-shut] .ml-msg-head > span { flex: 1; display: flex; align-items: baseline; gap: 12px; } .ml-msg[data-shut] .ml-msg-head b { flex: 0 0 128px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ml-msg[data-shut] .ml-msg-head small { flex: 1; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-group { padding: 16px 12px 8px; font-size: 13px; line-height: 20px; color: var(--sos-text-2); } .ml-group:first-child { padding-top: 4px; }
 .ml-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .ml-files > span { display: inline-flex; max-width: 100%; border-radius: 10px; overflow: hidden; background: var(--sos-surface-2); }
 .ml-files button { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px; font-size: 13px; }
@@ -114,6 +121,7 @@
 .ml-reply-how small { flex: 1 1 100%; padding: 4px 4px 0; font-size: 12px; color: var(--sos-text-2); overflow-wrap: anywhere; }
 .ml-reply textarea { display: block; width: 100%; margin-top: 8px; padding: 12px; border-radius: 10px; font-size: 15px; line-height: 24px; resize: vertical; background: var(--sos-surface); color: var(--sos-text-1); outline-offset: 0; }
 .ml-reply-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.ml-unread-count[aria-pressed="true"] { display: inline-flex; align-items: center; gap: 4px; } .ml-unread-count svg { width: 14px; height: 14px; }
 .ml-ai { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: var(--ml-c); font-size: 13px; font-weight: 500; }
 .ml-reply-foot .ml-tool { height: 44px; min-width: 40px; }
 .ml-reply-foot .ml-account { max-width: 160px; background: transparent !important; }
@@ -182,10 +190,10 @@
 @media (max-width: 1279px) and (min-width: 1024px) {
   .ml { grid-template-columns: 52px minmax(280px, 340px) minmax(0, 1fr); }
   [data-sos-theme="cutroom"] .ml, [data-sos-theme="cutroom"] .ml[data-open] { grid-template-columns: 52px minmax(0, 1fr); }
-  :not([data-sos-theme="signal"]) > * .ml-rail > button { justify-content: center; position: relative; padding: 0; }
-  :not([data-sos-theme="signal"]) > * .ml-rail > button > span { display: none; }
-  :not([data-sos-theme="signal"]) > * .ml-rail > button i { position: absolute; right: 2px; top: 0; font-size: 10px; }
-  :not([data-sos-theme="signal"]) > * .ml-rail-title { padding: 0; justify-content: center; } :not([data-sos-theme="signal"]) > * .ml-rail-title span { display: none; }
+  .ml:not([data-sos-theme="signal"] *) .ml-rail > button { justify-content: center; position: relative; padding: 0; }
+  .ml:not([data-sos-theme="signal"] *) .ml-rail > button > span { display: none; }
+  .ml:not([data-sos-theme="signal"] *) .ml-rail > button i { position: absolute; right: 2px; top: 0; font-size: 10px; }
+  .ml:not([data-sos-theme="signal"] *) .ml-rail-title { padding: 0; justify-content: center; } .ml:not([data-sos-theme="signal"] *) .ml-rail-title span { display: none; }
 }
 @media (max-width: 1023px) {
   .ml, [data-sos-theme] .ml { grid-template: "top" auto "rail" auto "list" minmax(0, 1fr) / minmax(0, 1fr); height: calc(100dvh / var(--sos-zoom, 1) - 172px); gap: 8px; }
@@ -207,5 +215,5 @@
 @media (max-width: 560px) {
   .ml-read, [data-sos-theme="cutting"] .ml-read { padding-inline: 16px; } .ml-read-bar, [data-sos-theme="cutting"] .ml-read-bar { margin-inline: -16px; padding-inline: 4px; }
   .ml-read-bar { gap: 0; } .ml-read-bar .ml-tool { flex: 1 1 0; min-width: 0; } .ml-read-bar .ml-pop { flex: 1 1 0; position: static; display: grid; } .ml-read-bar .ml-menu, .ml-read-bar .ml-menu.ml-when { left: 8px; right: 8px; top: 52px; width: auto; } .ml-read-bar .ml-space { display: none; } .ml-read-bar { justify-content: space-between; } .ml-tool { min-width: 40px; } .ml-reply-foot .ml-account { display: none; }
-  .ml-msg-head { flex-direction: column; gap: 0; }
+  .ml-msg-head { gap: 12px; } .ml-msg[data-shut] .ml-msg-head > span { display: block; } .ml-trail .ml-msg-head { min-height: 60px; }
 }

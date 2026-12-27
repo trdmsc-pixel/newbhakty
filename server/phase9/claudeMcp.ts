@@ -1022,6 +1022,7 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   get_fix_request: "workspace.read",
   wait_for_decision: "workspace.read",
   propose_prompt_fix: "workspace.write",
+  propose_mail_reply: "workspace.write",
   ask_owner: "workspace.write",
   get_edit_decision: "workspace.read",
   get_edit_order: "workspace.write",
@@ -1078,7 +1079,7 @@ export function scopedMcpTools(scopes: readonly string[], aiKey?: string) {
     };
   });
 }
-const fixTool = (sb: SupabaseClient, name: string, args: any, aiKey: string) => callFixTool(sb, name, args, { aiKey }, (prompt_code) => callTool(sb, "get_prompt_context", { prompt_code }));
+const fixTool = (sb: SupabaseClient, name: string, args: any, aiKey: string) => callFixTool(sb, name, args, { aiKey }, (prompt_code) => callTool(sb, "get_prompt_context", { prompt_code }), () => callTool(sb, "get_studio_overview", {}));
 export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string; origin?: string }) {
   const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
   return withActivity(sb, label, name, args, async () => { await assertAiAllowed(sb, label, name, args); if (isEditTool(name)) return callEditTool(name, args, { aiKey: aiKeyOf(provider, grant?.clientId), origin: grant?.origin || "" }); return isFixTool(name) ? fixTool(sb, name, args, aiKeyOf(provider, grant?.clientId)) : runScopedMcpTool(sb, name, args, label, grant); });
@@ -1099,7 +1100,7 @@ async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, lab
 }
 
 const INSTRUCTIONS =
-  "When the owner calls you to fix a prompt, call get_fix_request first and follow the task it returns; while such a request is open, prompt text changes only through propose_prompt_fix and the owner's approval. Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
+  "When the owner calls you to fix a prompt or to write an email, call get_fix_request first and follow the task it returns; while such a request is open, prompt text changes only through propose_prompt_fix and the owner's approval. Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
 
 /** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
 async function probeMcp(url: string) {

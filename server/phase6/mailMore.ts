@@ -151,6 +151,7 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
       } catch (err: any) { failed += mine.length; why = err?.message || why; }
     }));
     if (["archive", "inbox", "spam"].includes(action)) await later.forget(list, false).catch(() => {}); // moved by hand: no longer put aside
+    if (failed) console.warn(`[mail] Gmail refused "${action}" for ${failed}: ${why.slice(0, 160)}`);
     if (failed === list.length) return res.status(502).json({ error: why || "Gmail update failed." });
     res.json({ ok: true, changed: list.length - failed, failed });
   });

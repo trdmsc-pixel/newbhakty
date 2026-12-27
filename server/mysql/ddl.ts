@@ -48,6 +48,12 @@ const LATER: Table = {
   constraints: [{ name: "studio_mail_later_pkey", kind: "p", columns: ["id"] }],
   indexes: [{ name: "studio_mail_later_due", method: "btree", keys: ["status", "due_at"] }, { name: "studio_mail_later_thread", method: "btree", keys: ["account", "thread_id"] }],
 };
+/** Emails an AI was asked to write: what the owner said, what came back, how far it is. Seen by the owner and the called AI only. */
+const AI_MAIL: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "ai_key", type: "text", notNull: true }, { name: "provider", type: "text", notNull: true }, { name: "ai_name", type: "text", notNull: true }, { name: "account", type: "text", notNull: true }, { name: "thread_id", type: "text", notNull: false }, { name: "project_id", type: "uuid", notNull: false }, { name: "subject", type: "text", notNull: false }, { name: "status", type: "text", notNull: true }, { name: "round", type: "integer", notNull: true, default: "1" }, { name: "rounds", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "call_attempts", type: "integer", notNull: true, default: "0" }, { name: "called_at", type: TIME, notNull: false }, { name: "arrived_at", type: TIME, notNull: false }, { name: "writing_at", type: TIME, notNull: false }, { name: "last_seen_at", type: TIME, notNull: false }, { name: "error", type: "text", notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }, { name: "closed_at", type: TIME, notNull: false }],
+  constraints: [{ name: "studio_ai_mail_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "studio_ai_mail_ai", method: "btree", keys: ["ai_key", "status"] }, { name: "studio_ai_mail_created", method: "btree", keys: ["created_at"] }],
+};
 /** Edit Suite: the Macs that edit, what they were asked to do, what came out, and the Drive folders of each episode. Seen by the owner only. */
 export const EDIT_SUITE: Schema = {
   studio_edit_macs: {
@@ -102,7 +108,7 @@ export const EDIT_SUITE: Schema = {
   },
 };
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, ...EDIT_SUITE };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, ...EDIT_SUITE };
 /** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
 export const LIVE = [
   "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",

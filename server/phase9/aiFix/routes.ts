@@ -9,6 +9,7 @@ import { loadAiControl } from "../mcpControl.js";
 import { CLAUDE_FIRE_TOKEN, CLAUDE_FIRE_URL, wakeClaude, type WakeResult } from "./wakeClaude.js";
 import { liveSubscriptions, wakeByEvent } from "./wakeEvents.js";
 import { newBell, ringBell } from "./wakeBell.js";
+import { createMail, decideMail, isOpenMail, mailRequest, markCalled, markFailed, recentMail, type MailRequest } from "./mail.js";
 import { TASK_TEXT, aiKeyOf, textHash } from "./tools.js";
 
 const REQ = "studio_ai_fix_requests", WAKE = "studio_ai_wake_targets";
@@ -55,13 +56,13 @@ export async function listAis(sb: SupabaseClient): Promise<AiOption[]> {
     };
   });
 }
-async function wake(sb: SupabaseClient, ai: AiOption, data: { request_id: string | null; prompt_code: string | null; test?: boolean }): Promise<WakeResult> {
+async function wake(sb: SupabaseClient, ai: AiOption, data: { request_id: string | null; prompt_code: string | null; test?: boolean }, words?: string): Promise<WakeResult> {
   let out: WakeResult;
   if (ai.method === "routine") {
     const { data: t } = await sb.from(WAKE).select("fire_url,fire_token").eq("ai_key", ai.key).maybeSingle();
     out = await wakeClaude((t as any)?.fire_url || "", (t as any)?.fire_token || "", data.test
       ? "Test call from Studio OS. Call get_fix_request once. If there is no open request, stop without writing anything."
-      : `Studio OS has called you. Call get_fix_request with request_id ${data.request_id} (prompt ${data.prompt_code}).`);
+      : words || `Studio OS has called you. Call get_fix_request with request_id ${data.request_id} (prompt ${data.prompt_code}).`);
   } else out = await wakeByEvent(sb, ai.key, data);
   await sb.from(WAKE).upsert(out.ok ? { ai_key: ai.key, last_success_at: now(), last_error: null, last_error_at: null, updated_at: now() } : { ai_key: ai.key, last_error: (out as any).error, last_error_at: now(), updated_at: now() }, { onConflict: "ai_key" });
   return out;
@@ -81,6 +82,18 @@ async function callFor(sb: SupabaseClient, id: string) {
   if (ai.state !== "ready") { await fail(`${row.ai_name} cannot be woken yet. Finish its set-up in Settings, or copy the request.`); return; }
   const out = await wake(sb, ai, { request_id: id, prompt_code: row.studio_prompts?.code || null });
   if (out.ok === false) await fail(out.error);
+}
+
+/** The same for an email request. */
+async function callForMail(sb: SupabaseClient, r: MailRequest) {
+  const ai = (await listAis(sb)).find((x) => x.key === r.ai_key), called = await markCalled(r);
+  if (!called) return;
+  if (!ai) return markFailed(called, `${r.ai_name} is not connected any more. Choose another AI.`);
+  if (ai.state === "blocked") return markFailed(called, ai.reason || "This AI cannot be called now.");
+  if (ai.method === "bell") return; // it comes by itself
+  if (ai.state !== "ready") return markFailed(called, `${r.ai_name} cannot be woken yet. Finish its set-up in Settings.`);
+  const out = await wake(sb, ai, { request_id: r.id, prompt_code: null }, `Studio OS has called you to write one email. Call get_fix_request with request_id ${r.id} and follow the task it returns.`);
+  if (out.ok === false) await markFailed(called, out.error);
 }
 
 export function registerAiFixRoutes(app: Express) {
@@ -148,6 +161,43 @@ export function registerAiFixRoutes(app: Express) {
       return res.json({ request: await one(sb, id) });
     }
     return res.status(404).json({ error: "Unknown action." });
+  }));
+
+  // ---- Emails written by an AI. No route here sends anything; Mail's own Send does. ----
+  const MAIL = "/api/studio-os/mail-ai";
+  app.get(MAIL, run(async (_sb, _req, res) => res.json({ requests: await recentMail() })));
+  app.post(MAIL + "/call", run(async (sb, req, res) => {
+    const b = req.body || {}, note = str(b.note, 6000), account = str(b.account, 200).toLowerCase(), thread = str(b.thread_id, 64), project = str(b.project_id, 40);
+    if (!account) return res.status(400).json({ error: "Choose the account to write from." });
+    if (thread && !/^[\w-]+$/.test(thread)) return res.status(400).json({ error: "Open the email again and retry." });
+    if (!thread && !note) return res.status(400).json({ error: "Write what the email should say." });
+    const ai = (await listAis(sb)).find((x) => x.key === b.ai_key);
+    if (!ai) return res.status(400).json({ error: "Choose a connected AI." });
+    if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
+    if (ai.state === "setup" && ai.method !== "bell") return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
+    const r = await createMail({ ai, account, thread_id: thread || null, project_id: /^[0-9a-f-]{36}$/i.test(project) ? project : null, subject: str(b.subject, 300), note });
+    if (r === "open") return res.status(409).json({ error: "An AI is already writing for this conversation." });
+    await callForMail(sb, r);
+    return res.json({ request: await mailRequest(r.id) });
+  }));
+  app.post(MAIL + "/:id/:action", run(async (sb, req, res) => {
+    const { id, action } = req.params as Record<string, string>, r = await mailRequest(id);
+    if (!r) return res.status(404).json({ error: "Unknown request." });
+    if (action === "again") {
+      if (!["queued", "called", "failed", "redirected", "reading"].includes(r.status)) return res.status(409).json({ error: "This request does not need another call." });
+      if (r.status === "reading" && r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < 5 * 60_000) return res.status(409).json({ error: `${r.ai_name} already arrived and is working on it.` });
+      await callForMail(sb, r);
+      return res.json({ request: await mailRequest(id) });
+    }
+    if (!["redirect", "answer", "refuse", "cancel", "sent"].includes(action)) return res.status(404).json({ error: "Unknown action." });
+    const text = str(req.body?.comment, 6000);
+    if ((action === "redirect" || action === "answer") && !text) return res.status(400).json({ error: "Write a comment first." });
+    if (!isOpenMail(r)) return res.json({ request: r });
+    const here = !!r.last_seen_at && Date.now() - new Date(r.last_seen_at).getTime() < STILL_HERE;
+    const next = await decideMail(id, action as any, Number(req.body?.round) || r.round, text, str(req.body?.edited, 30_000));
+    if (!next) return res.status(409).json({ error: "The request moved on meanwhile. Mail shows the latest state." });
+    if ((action === "redirect" || action === "answer") && !here) await callForMail(sb, next);
+    return res.json({ request: await mailRequest(id) });
   }));
 
   // ---- Settings: how each AI is woken ----
