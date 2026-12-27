@@ -53,7 +53,7 @@ export async function gmailFor(sb: SupabaseClient, acct: Account): Promise<Gmail
   const { data: token } = await sb.rpc("studio_gmail_get_token", { p_account_id: acct.id });
   if (!token) throw new GmailAuthError("No stored token — reconnect this account.");
   try {
-    const gmail = new GmailClient(await refreshAccessToken(String(token)));
+    const gmail = new GmailClient(await refreshAccessToken(String(token)), acct.email);
     clientCache.set(acct.id, { gmail, exp: Date.now() + 40 * 60 * 1000 });
     return gmail;
   } catch (err) {
@@ -259,15 +259,16 @@ export function registerMailRoutes(app: Express) {
     const opening = filter === "all" && !search && !from;
     const out: any[] = [];
     const errors: string[] = [];
+    let busy = false; // Google asked for a pause: the page looks again by itself in a minute
     await Promise.all(
       targets.map(async (a) => {
         try {
           const gmail = await gmailFor(sb, a);
-          let ids: string[] = [];
+          let ids: string[] = [], saved = false;
           const mine = set.filter((l) => l.account === a.email);
           if (aside) ids = mine.filter((l) => l.status !== "done" && l.kind === (filter === "snoozed" ? "snooze" : "send")).map((l) => l.thread_id);
           else if (filter === "needs_reply" || filter === "has_task" || filter === "meetings") ids = owed[filter](a.email).slice(0, 60);
-          else {
+          else try {
             const names = await labelNames(a.id, gmail);
             const q = mailQuery(filter, search, names);
             if (q === null) return; // a label this account does not have
@@ -281,11 +282,26 @@ export function registerMailRoutes(app: Express) {
             if (opening) ids = [...new Set([...ids, ...[...owed.meetings(a.email), ...owed.urgent(a.email), ...owed.needs_reply(a.email), ...owed.has_task(a.email)].slice(0, 40)])];
             if (filter === "important" && !search && !from) ids = [...new Set([...owed.meetings(a.email), ...owed.urgent(a.email), ...ids])];
             if (found.nextPageToken) next[a.email] = found.nextPageToken;
+            if (!from && !search) gmail.keepList(filter, ids);
+          } catch (e: any) {
+            // Google does not answer: the mail as it was last seen is better than an empty page.
+            const last = e instanceof GmailAuthError || from || search ? null : await gmail.savedList(filter);
+            if (!last) throw e;
+            ids = last; saved = true; busy = true;
+            errors.push(`${a.email}: ${e?.busy ? "Google asked for a short pause" : "Gmail did not answer"}, so this is the mail as last seen. New mail comes in about a minute`);
           }
           const metas: any[] = []; let lost = 0;
           // A few at a time and once more after a pause: Gmail refuses too many questions at once, and an email must not go missing for that.
-          for (let i = 0; i < ids.length; i += 15) metas.push(...(await Promise.all(ids.slice(i, i + 15).map((id) => gmail.getThreadSummary(id).catch(async (e: any) => { if (e?.status === 404) return null; await new Promise((r) => setTimeout(r, 900)); return gmail.getThreadSummary(id).catch(() => { lost++; return null; }); })))));
-          if (lost) errors.push(`${a.email}: ${lost} did not load. Press Refresh`);
+          const read = async (id: string) => {
+            if (saved) return gmail.lastKnown(id);
+            try { return await gmail.getThreadSummary(id); } catch (e: any) {
+              if (e?.status === 404) return null;
+              if (!e?.busy) { await new Promise((r) => setTimeout(r, 900)); const again = await gmail.getThreadSummary(id).catch(() => null); if (again) return again; } else busy = true;
+              const last = await gmail.lastKnown(id); if (!last) lost++; return last;
+            }
+          };
+          for (let i = 0; i < ids.length; i += 15) metas.push(...(await Promise.all(ids.slice(i, i + 15).map(read))));
+          if (lost) errors.push(busy ? `${a.email}: ${lost} more come in about a minute` : `${a.email}: ${lost} did not load. Press Refresh`);
           for (const t of metas) {
             if (!t) continue;
             const msgs = t.messages || [];
@@ -314,7 +330,7 @@ export function registerMailRoutes(app: Express) {
               important: labels.has("IMPORTANT"),
               starred: labels.has("STARRED"),
               draft: labels.has("DRAFT"),
-              labels: (await labelNames(a.id, gmail)).filter((l) => labels.has(l.id)).map((l) => l.name),
+              labels: (await labelNames(a.id, gmail).catch(() => [])).filter((l) => labels.has(l.id)).map((l) => l.name),
               to_name: labels.has("SENT") || labels.has("DRAFT") ? parseAddress(header(last, "To").split(",")[0]).name || parseAddress(header(last, "To").split(",")[0]).email : "",
               message_count: msgs.length,
               needs_reply: !answered && Boolean((k?.needs_reply && k?.last_from === "client") || (s?.reply && !s.done_at)),
@@ -326,13 +342,14 @@ export function registerMailRoutes(app: Express) {
             });
           }
         } catch (err: any) {
+          if (err?.busy) busy = true;
           errors.push(`${a.email}: ${err instanceof GmailAuthError ? "reconnect needed" : err?.message || "failed"}`);
         }
       })
     );
     const at = (x: any) => (x.came_back && x.came_back > (x.date || "") ? x.came_back : x.date || "");
     out.sort(filter === "meetings" ? (x, y) => String(x.smart?.starts_at || "9").localeCompare(String(y.smart?.starts_at || "9")) : aside ? (x, y) => String(x.later?.due_at).localeCompare(String(y.later?.due_at)) : (x, y) => Number(y.top) - Number(x.top) || at(y).localeCompare(at(x)));
-    res.json({ threads: out, errors, next: Object.keys(next).length ? next : null });
+    res.json({ threads: out, errors, busy, next: Object.keys(next).length ? next : null });
   });
 
   app.get("/api/studio-os/mail/thread/:threadId", async (req, res) => {

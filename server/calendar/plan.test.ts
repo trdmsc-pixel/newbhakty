@@ -57,3 +57,9 @@ test("only addresses out on the internet", () => {
   assert.equal(goodUrl("https://mcp.pretend.dev/mcp"), "https://mcp.pretend.dev/mcp");
   for (const bad of ["http://a.dev", "https://localhost/mcp", "https://10.0.0.1", "https://[::1]/", "https://a:b@c.dev", "https://x.internal/mcp"]) assert.throws(() => goodUrl(bad));
 });
+
+test("the switch that is opened belongs to the app's own project", async () => {
+  const { turnOn } = await import("./google.js");
+  assert.equal(turnOn("123456789012-abc.apps.example")?.url, "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=123456789012");
+  assert.equal(turnOn("x"), null);
+});

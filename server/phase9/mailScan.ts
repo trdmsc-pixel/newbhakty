@@ -46,8 +46,9 @@ async function collectThreads(sb: SupabaseClient, days: number): Promise<{ diges
       const gmail = await gmailFor(sb, acct);
       const list = await gmail.listThreads(`newer_than:${days}d ${BASE_QUERY}`, per);
       const ids = (list.threads || []).map((t) => t.id);
+      let busy = false;
       for (let i = 0; i < ids.length; i += 8) {
-        const batch = await Promise.all(ids.slice(i, i + 8).map((id) => gmail.getThread(id).catch(() => null)));
+        const batch = await Promise.all(ids.slice(i, i + 8).map((id) => gmail.getThread(id).catch((e: any) => { if (e?.busy) busy = true; return null; })));
         for (const t of batch) {
           if (!t?.messages?.length) continue;
           const people = new Map<string, { name: string; email: string }>();
@@ -80,6 +81,7 @@ async function collectThreads(sb: SupabaseClient, days: number): Promise<{ diges
           });
         }
       }
+      if (busy) errors.push(`${acct.email}: Google asked for a short pause, so some emails were not read. Scan again in a minute`);
     } catch (err: any) {
       errors.push(`${acct.email}: ${err?.message || "could not read mail"}`);
     }

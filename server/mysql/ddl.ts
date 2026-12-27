@@ -60,6 +60,12 @@ const MAIL_SMART: Table = {
   constraints: [{ name: "studio_mail_smart_pkey", kind: "p", columns: ["id"] }],
   indexes: [{ name: "studio_mail_smart_thread", unique: true, method: "btree", keys: ["account", "thread_id"] }, { name: "studio_mail_smart_starts", method: "btree", keys: ["state", "starts_at"] }],
 };
+/** Conversations as Gmail last showed them (names, subject, first line, marks), so Google is asked only for what changed. */
+const MAIL_CACHE: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "account", type: "text", notNull: true }, { name: "thread_id", type: "text", notNull: true }, { name: "seen", type: "text", notNull: true }, { name: "body", type: "text", notNull: true }, { name: "saved_at", type: TIME, notNull: true }],
+  constraints: [{ name: "studio_mail_cache_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "studio_mail_cache_thread", unique: true, method: "btree", keys: ["account", "thread_id"] }, { name: "studio_mail_cache_saved", method: "btree", keys: ["account", "saved_at"] }],
+};
 /** Edit Suite: the Macs that edit, what they were asked to do, what came out, and the Drive folders of each episode. Seen by the owner only. */
 export const EDIT_SUITE: Schema = {
   studio_edit_macs: {
@@ -135,7 +141,7 @@ export const CONNECTORS: Schema = {
   },
 };
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, studio_mail_smart: MAIL_SMART, ...EDIT_SUITE, ...CALENDAR, ...CONNECTORS };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, studio_mail_smart: MAIL_SMART, studio_mail_cache: MAIL_CACHE, ...EDIT_SUITE, ...CALENDAR, ...CONNECTORS };
 /** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
 export const LIVE = [
   "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",

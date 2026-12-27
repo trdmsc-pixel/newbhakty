@@ -10,6 +10,9 @@ const env = (k: string) => (process.env[k] || "").trim();
 /** The same Google app as Drive, so its return address is already known to Google. */
 export const clientId = () => env("GOOGLE_DRIVE_CLIENT_ID") || env("GOOGLE_CLIENT_ID");
 const clientSecret = () => env("GOOGLE_DRIVE_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET");
+export const API_OFF = "The Google Calendar API is still off for this app. Turn it on in the project below, wait about five minutes, then press Sync now.";
+/** Google Cloud has one switch per project, and a client id begins with its project's number: this opens the right one. */
+export const turnOn = (id = clientId()) => { const project = /^(\d{6,})-/.exec(id)?.[1]; return project ? { project, url: `https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=${project}` } : null; };
 export const configured = () => Boolean(clientId() && clientSecret());
 export const work = <T>(f: (tx: Tx) => Promise<T>) => privateWork([...Object.keys(CALENDAR), "studio_mail_smart"], f);
 
@@ -51,7 +54,7 @@ export async function asker(a: Account): Promise<Ask> {
       const why = String(j?.error?.message || `Google Calendar answered ${r.status}`), slow = r.status === 429 || (r.status === 403 && /rate ?limit/i.test(why)) || r.status >= 500;
       if (slow && turn < 2) { await new Promise((f) => setTimeout(f, 700 * 2 ** turn)); continue; }
       if (r.status === 401) kept = null;
-      throw Object.assign(new Error(/has not been used in project|is disabled/i.test(why) ? "The Google Calendar API is off in your Google Cloud project. Turn it on, wait a minute, then sync again." : why), { status: r.status });
+      throw Object.assign(new Error(/has not been used in project|is disabled/i.test(why) ? API_OFF : why), { status: r.status });
     }
   };
 }

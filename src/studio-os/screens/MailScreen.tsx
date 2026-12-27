@@ -143,6 +143,7 @@ const listeners = new Set<() => void>();
 
 const listKey = (filter: Filter, account: string, q: string) => JSON.stringify([filter, account, q]);
 
+const waitingFor = new Map<string, number>();
 function fetchList(filter: Filter, account: string, q: string): Promise<ListEntry> {
   const key = listKey(filter, account, q);
   const running = inflight.get(key);
@@ -150,8 +151,12 @@ function fetchList(filter: Filter, account: string, q: string): Promise<ListEntr
   const params = new URLSearchParams({ filter });
   if (account) params.set("account", account);
   if (q) params.set("q", q);
-  const p = studioApi<{ threads: ThreadRow[]; errors: string[]; next?: Record<string, string> | null }>(`/api/studio-os/mail/threads?${params}`)
+  const p = studioApi<{ threads: ThreadRow[]; errors: string[]; busy?: boolean; next?: Record<string, string> | null }>(`/api/studio-os/mail/threads?${params}`)
     .then((res) => {
+      // Google asked for a pause: what is on the page stays, and it looks again by itself.
+      const before = listCache.get(key);
+      if (res.busy && !waitingFor.has(key)) waitingFor.set(key, window.setTimeout(() => { waitingFor.delete(key); fetchList(filter, account, q).catch(() => {}); }, 65_000));
+      if (!res.threads.length && res.errors?.length && before?.threads.length) res = { ...res, threads: before.threads, next: before.next };
       const entry = { threads: res.threads.map((t) => (t.unread && stillRead(t) ? { ...t, unread: false } : t)), errors: res.errors || [], at: Date.now(), next: res.next };
       listCache.set(key, entry);
       listeners.forEach((l) => l());
@@ -170,10 +175,7 @@ export function prefetchMail() {
   if (refreshTimer === null && typeof window !== "undefined") {
     refreshTimer = window.setInterval(() => {
       // Refresh every list that has been opened, quietly.
-      for (const k of listCache.keys()) {
-        const [f, a, q] = JSON.parse(k);
-        fetchList(f, a, q).catch(() => {});
-      }
+      void (async () => { for (const k of [...listCache.keys()]) { const [f, a, q] = JSON.parse(k); await fetchList(f, a, q).catch(() => {}); } })();
     }, REFRESH_MS);
   }
 }

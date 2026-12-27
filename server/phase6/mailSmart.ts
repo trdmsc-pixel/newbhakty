@@ -160,7 +160,7 @@ export async function scanMail(sb: SupabaseClient, d: Deps, budget = 45_000): Pr
   let looked = 0, waiting = 0, ai = true, slips = 0;
   for (const account of all) {
     try {
-      const gmail = await d.gmailFor(sb, account), [found, unread] = await Promise.all([gmail.listMessageIds(QUERY, 100), gmail.listThreads("is:unread -in:trash -in:spam", 500)]);
+      const gmail = (await d.gmailFor(sb, account)).quiet(), [found, unread] = await Promise.all([gmail.listMessageIds(QUERY, 100), gmail.listThreads("is:unread -in:trash -in:spam", 500)]);
       const newest = new Map<string, string>();
       for (const m of found.messages || []) if (!newest.has(m.threadId)) newest.set(m.threadId, m.id);
       const rows = await work((tx) => tx.rows(T, "WHERE t.account=? AND (t.message_at > UTC_TIMESTAMP(6) - INTERVAL 45 DAY OR t.ends_at > UTC_TIMESTAMP(6))", account.email)) as Smart[], known = new Map(rows.map((r) => [r.thread_id, r]));
@@ -176,6 +176,7 @@ export async function scanMail(sb: SupabaseClient, d: Deps, budget = 45_000): Pr
           if (r === "later" && (stuck.get(message) || 0) >= 3) await work(async (tx) => { const x = (await tx.row(T, "WHERE t.account=? AND t.thread_id=? FOR UPDATE", account.email, thread)) as any; if (x) await tx.change(T, x, { message_id: message, updated_at: tx.now }); else await tx.insert(T, { id: crypto.randomUUID(), account: account.email, thread_id: thread, message_id: message }); });
           else if (r === "later") waiting++; else looked++;
         } catch (e: any) {
+          if (e?.busy) { waiting++; break; } // Google wants a pause: the rest waits for the next look
           stuck.set(message, (stuck.get(message) || 0) + 1); waiting++;
           console.warn(`[mail-smart] ${e?.name || "Error"} ${String(e?.code || e?.status || "")}`); // never the email itself
           if (++slips >= 3) ai = false; // the AI is away: invites still go on, words wait for the next look

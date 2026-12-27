@@ -36,7 +36,9 @@ const labelCache = new Map<string, { at: number; list: MailLabel[] }>();
 export async function labelNames(accountId: string, gmail: GmailClient): Promise<MailLabel[]> {
   const hit = labelCache.get(accountId);
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.list;
-  const list = ((await gmail.labels().catch(() => ({ labels: [] }))).labels || []).filter((l) => l.type === "user").map((l) => ({ id: l.id, name: l.name }));
+  const answer = await gmail.labels().catch(() => null);
+  if (!answer) return hit?.list || []; // no answer is not "no labels"
+  const list = (answer.labels || []).filter((l) => l.type === "user").map((l) => ({ id: l.id, name: l.name }));
   labelCache.set(accountId, { at: Date.now(), list });
   return list;
 }

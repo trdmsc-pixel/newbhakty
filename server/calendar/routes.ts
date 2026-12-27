@@ -5,7 +5,7 @@ import { ownDatabase } from "../database.js";
 import { signState } from "../phase3/gmail.js";
 import { redirectUri } from "../phase9/drive.js";
 import { extractBearerToken, verifyCronOrOwnerAuth, verifyOwnerJwt } from "../studioOsRoutes.js";
-import { DEFAULTS, SCOPES, account, asker, clientId, configured, forgetToken, work, type Account } from "./google.js";
+import { DEFAULTS, SCOPES, account, asker, clientId, configured, forgetToken, work, type Account, turnOn } from "./google.js";
 import { dayIn, eventId, fitDay, moment, taskDay } from "./plan.js";
 import { settingsOf, syncCalendar } from "./sync.js";
 
@@ -25,7 +25,7 @@ export function registerCalendarRoutes(app: Express) {
   };
   const mine = async () => { const a = await work(account); if (!a || a.needs_reconnect) throw Object.assign(new Error("Connect Google Calendar first, in Settings, Connectors."), { status: 409 }); return a; };
   const view = async (a: Account | null) => !a ? { connected: false, configured: configured(), settings: DEFAULTS, calendars: [], events: [], slots: [], counts: {} } : {
-    connected: true, configured: configured(), email: a.email, needs_reconnect: a.needs_reconnect, error: a.last_error, synced_at: a.synced_at, zone: a.zone, settings: settingsOf(a), calendars: a.calendars, events: a.events,
+    connected: true, configured: configured(), email: a.email, needs_reconnect: a.needs_reconnect, error: a.last_error, turn_on: /Calendar API is .*off/.test(a.last_error || "") ? turnOn() : null, synced_at: a.synced_at, zone: a.zone, settings: settingsOf(a), calendars: a.calendars, events: a.events,
     ...(await work(async (tx) => { const l = await tx.rows("studio_calendar_links", "WHERE t.state='on'"); return { slots: l.filter((x) => x.kind === "task" && x.slot_from).map((x) => ({ id: x.ref_id, from: x.slot_from, to: x.slot_to })), counts: l.reduce((c: Record<string, number>, x) => ({ ...c, [x.kind]: (c[x.kind] || 0) + 1 }), {}) }; })),
   };
 

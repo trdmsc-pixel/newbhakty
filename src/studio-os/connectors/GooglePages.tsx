@@ -35,7 +35,8 @@ export const CalendarPage: React.FC<{ c: Calendar; back: () => void; toast: Toas
         {c.connected && !c.needs_reconnect && <Btn busy={busy === "sync"} onClick={() => run("sync", syncNow, "Calendar is up to date")}>Sync now</Btn>}
         <a className="cn-btn" data-quiet href="https://calendar.google.com" target="_blank" rel="noopener noreferrer">Open Google Calendar</a>
       </Head>
-      {c.error && <p className="cn-warn" role="status">{c.error}</p>}
+      {c.error && <div className="cn-warn" role="status"><p>{c.error}</p>
+        {c.turn_on && <p className="cn-switch"><a className="cn-btn" data-main href={c.turn_on.url} target="_blank" rel="noopener noreferrer">Open project {c.turn_on.project}</a><span>Press Enable there. Another project's switch does not count for this app</span></p>}</div>}
       {!c.connected ? <Group title="What it does"><ul className="cn-says">
         <li><b>A calendar named Studio OS</b> appears in your Google account. Tasks with a day, project dates and meetings from your mail are written there</li>
         <li><b>Move, rename or tick a task in Google</b> and it changes here. Put ✓ before the name to tick it</li>

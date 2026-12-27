@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { Request } from "express";
+import { GmailBusyError, cost, holdOff, isQuota, memoryOf, pay, type Memory } from "./gmailMemory.js";
 
 // modify = read + labels (read/unread, important, archive); send + compose for
 // replies the owner explicitly sends from Studio OS. Nothing is ever auto-sent.
@@ -113,7 +114,36 @@ export async function refreshAccessToken(refreshToken: string): Promise<string> 
 }
 
 export class GmailClient {
-  constructor(private accessToken: string) {}
+  private readonly memory: Memory | null;
+  /** With the mailbox's address, conversations are remembered and the cost is counted. `background` work gives way to the person reading. */
+  constructor(private accessToken: string, readonly account = "", private background = false) { this.memory = account ? memoryOf(account) : null; }
+  /** The same mailbox, for work nobody is waiting for. */
+  quiet(): GmailClient { return new GmailClient(this.accessToken, this.account, true); }
+
+  private async call(method: string, path: string, query = "", body?: unknown, format?: string): Promise<any> {
+    for (let again = false; ; again = true) {
+      await pay(this.account, cost(method, path, format), this.background);
+      const res = await fetch(`${API}${path}${query}`, {
+        ...(method === "GET" ? {} : { method }),
+        headers: { Authorization: `Bearer ${this.accessToken}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      if (res.status === 204) return {};
+      const data: any = await res.json().catch(() => ({}));
+      if (res.ok) return data;
+      const message = data?.error?.message || `Gmail HTTP ${res.status}`;
+      if (isQuota(res.status, `${message} ${data?.error?.status || ""} ${data?.error?.errors?.[0]?.reason || ""}`)) {
+        // Too many at the same moment is over in a second; a used up minute is not.
+        if (/concurrent/i.test(message) && !again) { await new Promise((r) => setTimeout(r, 1200)); continue; }
+        holdOff(this.account, /concurrent/i.test(message) ? 3_000 : undefined);
+        console.warn("[gmail] Google asked for a pause");
+        throw new GmailBusyError();
+      }
+      const err: any = new Error(message);
+      err.status = res.status;
+      throw err;
+    }
+  }
 
   private async get(path: string, params: Record<string, string | string[] | undefined> = {}): Promise<any> {
     const qs = new URLSearchParams();
@@ -122,17 +152,17 @@ export class GmailClient {
       if (Array.isArray(v)) v.forEach((x) => qs.append(k, x));
       else qs.set(k, v);
     }
-    const res = await fetch(`${API}${path}${qs.toString() ? `?${qs}` : ""}`, {
-      headers: { Authorization: `Bearer ${this.accessToken}` },
-    });
-    const data: any = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err: any = new Error(data?.error?.message || `Gmail HTTP ${res.status}`);
-      err.status = res.status;
-      throw err;
-    }
-    return data;
+    return this.call("GET", path, qs.toString() ? `?${qs}` : "", undefined, typeof params.format === "string" ? params.format : undefined);
   }
+  private async kept(id: string, whole: boolean, fetch: () => Promise<any>): Promise<any> {
+    if (!this.memory) return fetch();
+    await this.memory.sync((path, params) => this.get(path, params));
+    return this.memory.keep(id, whole, fetch);
+  }
+  /** A conversation as it was last seen, for when Google does not answer. */
+  async lastKnown(id: string): Promise<any | null> { await this.memory?.ready(); return this.memory?.known(id) || null; }
+  async savedList(name: string): Promise<string[] | null> { await this.memory?.ready(); return this.memory?.lists.get(name) || null; }
+  keepList(name: string, ids: string[]) { this.memory?.keepList(name, ids); }
 
   profile(): Promise<{ emailAddress: string; historyId: string }> {
     return this.get("/profile");
@@ -177,35 +207,29 @@ export class GmailClient {
   }
 
   getThread(id: string): Promise<any> {
-    return this.get(`/threads/${id}`, { format: "full" });
+    return this.kept(id, true, () => this.get(`/threads/${id}`, { format: "full" }));
   }
 
   getThreadSummary(id: string): Promise<any> {
-    return this.get(`/threads/${id}`, { format: "metadata", metadataHeaders: ["From", "To", "Subject", "Date"] });
+    return this.kept(id, false, () => this.get(`/threads/${id}`, { format: "metadata", metadataHeaders: ["From", "To", "Subject", "Date"] }));
   }
 
   private async post(path: string, body: unknown): Promise<any> {
-    const res = await fetch(`${API}${path}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${this.accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data: any = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err: any = new Error(data?.error?.message || `Gmail HTTP ${res.status}`);
-      err.status = res.status;
-      throw err;
-    }
-    return data;
+    const r = await this.call("POST", path, "", body);
+    const thread = /^\/threads\/([^/]+)\//.exec(path)?.[1] || r?.threadId || r?.message?.threadId;
+    if (!/\/modify$|^\/labels/.test(path)) this.memory?.touch(thread, /^\/(drafts|messages\/send)/.test(path));
+    return r;
   }
 
   async deleteDraft(id: string): Promise<void> {
-    const res = await fetch(`${API}/drafts/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${this.accessToken}` } });
-    if (!res.ok && res.status !== 404) throw new Error(`Draft delete failed (${res.status})`);
+    await this.call("DELETE", `/drafts/${id}`).catch((e: any) => { if (e?.status !== 404) throw e?.busy ? e : new Error(`Draft delete failed (${e?.status || "no answer"})`); });
+    this.memory?.touch(undefined, true);
   }
 
-  modifyThread(id: string, addLabelIds: string[], removeLabelIds: string[]) {
-    return this.post(`/threads/${id}/modify`, { addLabelIds, removeLabelIds });
+  async modifyThread(id: string, addLabelIds: string[], removeLabelIds: string[]) {
+    const r = await this.post(`/threads/${id}/modify`, { addLabelIds, removeLabelIds });
+    if (this.memory) { this.memory.touch(); this.memory.mark(id, addLabelIds, removeLabelIds); }
+    return r;
   }
 
   labels(): Promise<{ labels?: Array<{ id: string; name: string; type: string }> }> {
@@ -274,13 +298,7 @@ export class GmailClient {
       opts.body,
     ].filter((l, i, arr) => l !== "" || i === arr.length - 2);
     const raw = Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
-    const res = await fetch(`${API}/drafts`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${this.accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ message: { raw, threadId: opts.threadId } }),
-    });
-    const data: any = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error?.message || `Draft create failed (${res.status})`);
+    const data = await this.post("/drafts", { message: { raw, threadId: opts.threadId } });
     return { id: data.id, messageId: data.message?.id };
   }
 }

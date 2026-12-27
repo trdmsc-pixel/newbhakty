@@ -100,7 +100,7 @@ export async function runGmailSync(sb: SupabaseClient, opts: SyncOptions = {}): 
     try {
       const { data: refresh } = await sb.rpc("studio_gmail_get_token", { p_account_id: account.id });
       if (!refresh) throw new GmailAuthError("No stored refresh token");
-      const gmail = new GmailClient(await refreshAccessToken(String(refresh)));
+      const gmail = new GmailClient(await refreshAccessToken(String(refresh)), account.email, true);
       clients.set(account.email, { gmail, account });
 
       let ids: string[] = [];

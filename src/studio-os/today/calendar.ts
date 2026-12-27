@@ -6,7 +6,7 @@ import type { SmartMail } from "./agenda";
 export interface GEvent { id: string; cal: string; uid: string; title: string; from: string; to: string; all_day: boolean; place: string; link: string; url: string; busy: boolean; answer: string }
 export interface CalSettings { tasks: boolean; dates: boolean; meetings: boolean; hide: boolean }
 export interface Calendar {
-  connected: boolean; configured: boolean; email?: string; needs_reconnect?: boolean; error?: string | null; synced_at?: string | null; settings: CalSettings; calendars: { id: string; name: string; color: string; primary: boolean; on: boolean }[];
+  connected: boolean; configured: boolean; email?: string; needs_reconnect?: boolean; error?: string | null; turn_on?: { project: string; url: string } | null; synced_at?: string | null; settings: CalSettings; calendars: { id: string; name: string; color: string; primary: boolean; on: boolean }[];
   events: GEvent[]; slots: { id: string; from: string; to: string }[]; counts: Record<string, number>; ready: boolean;
 }
 const BASE = "/api/studio-os/calendar";
