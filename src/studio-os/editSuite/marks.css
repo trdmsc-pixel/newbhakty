@@ -14,6 +14,7 @@
 
 .em-mark { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; flex: none; font-variant-numeric: tabular-nums; } .em-mark > small { font-size: 12px; line-height: 16px; opacity: .8; } .em-mark[data-tight] { position: absolute; top: 2px; right: 8px; padding: 2px; border-radius: 12px; background: var(--sos-surface-solid, var(--sos-surface)); }
 [aria-current="page"] > .em-mark:not([data-tight]) .em-dial { --em: currentColor; }
+[data-sos-theme="callboard"] .em-mark .em-dial > svg { display: block !important; }
 [data-sos-theme="callboard"] [aria-current="page"] > .em-mark:not([data-tight]) .em-dial:not([data-state="done"]) { --em: var(--sos-primary-fill); } [data-sos-theme="callboard"] [aria-current="page"] > .em-mark .em-dial[data-state="done"] { --em: var(--sos-ok-text); }
 .sos-rd .em-strip { margin-inline-start: 4px; } .sos-rd-list .em-strip { width: 100%; height: 8px; margin: 4px 0 0; } .sos-rd-text small > em { font-style: normal; color: var(--sos-text-1); }
 @container sos-topbar (max-width: 1080px) { .sos-rd[data-place="header"] .sos-rd-chip .em-strip { display: none; } }
