@@ -5,6 +5,9 @@ import { Check, Circle, CircleDashed, Copy, Download, HardDrive, Laptop, Loader2
 import { askConfirm } from "../../components/ConfirmDialog";
 import { copyText, Modal, portalRoot } from "../components/GoogleDrive";
 import { AI_STATE, clock, editorsReady, fromDrive, NAMES, running, seenAt, send, size, STEPS, type Job, type Mac, type NovaLink, type Note, type Options, type State, type Usage, type UsageWindow, type Version } from "./data";
+import { FilmStrip } from "./Marks";
+import { about, farOf } from "./progress";
+import { timeLeft } from "./watch";
 import { onNova, PlaceChoice, Quiet } from "./Nova";
 import { placeOf, type Place } from "./novaRules";
 
@@ -87,22 +90,24 @@ export const PlanView: React.FC<{ macs: Mac[]; act: (name: string, f: () => Prom
   );
 };
 
-export const Progress: React.FC<{ macs: Mac[]; act: (name: string, f: () => Promise<unknown>) => Promise<boolean>; job: Job; mac?: Mac; busy: string; onStop: () => void }> = ({ macs, act, job, mac, busy, onStop }) => {
+export const Progress: React.FC<{ state: State; macs: Mac[]; act: (name: string, f: () => Promise<unknown>) => Promise<boolean>; job: Job; mac?: Mac; busy: string; onStop: () => void }> = ({ state: s, macs, act, job, mac, busy, onStop }) => {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   const at = STEPS.findIndex((s) => s.ids.includes(job.stage || "files")), now = STEPS[at] || STEPS[0], away = mac && !mac.online;
   const data = job.stage === "files" || job.stage === "save", count = job.total ? (data ? `${job.done || 0} of ${job.total} MB` : `${job.done || 0} of ${job.total}`) : "";
+  const got = s.got || Date.now(), usual = s.usual?.[job.editor] || {}, far = farOf(job, usual, s.now ? Date.parse(s.now) : got), left = away ? null : timeLeft(far.left, got), stepLeft = away ? null : timeLeft(far.stepLeft, got);
   return (
     <>
       <h2>{job.status === "claimed" ? "Starting" : now.now}</h2>
       <p className="es-lead">{away ? `${mac.name} is out of reach. The edit carries on when it is back.` : `Started ${job.started_at ? new Date(job.started_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "now"}${mac ? ` on ${mac.name}` : onNova(job) ? `, ${onNova(job)}` : ""}`}</p>
       <Quiet job={job} macs={macs} busy={busy} act={act} />
+      <div className="es-far"><b>{far.pct}%</b><span>{left !== null ? `About ${about(left)} left` : away ? "Waiting for the Mac" : "Time left shows once an earlier edit is known"}</span><FilmStrip far={far} state={away ? "wait" : "live"} label="The whole edit" /></div>
       <ol className="es-steps">{STEPS.map((s, i) => {
         const x = s.ids.map((k) => job.steps[k]).filter(Boolean), state = i === at ? "now" : i < at ? "done" : "next";
         const sum = x.reduce((n, t) => n + (Date.parse(t.to || new Date().toISOString()) - Date.parse(t.from)), 0);
         return <li key={s.label} data-state={state} aria-current={state === "now" ? "step" : undefined}>{state === "done" ? <Check aria-label="Done" /> : state === "now" ? <CircleDashed aria-label="Now" /> : <Circle aria-label="Next" />}
-          <span>{s.label}{state === "now" && <>{job.total ? <i className="es-bar" role="progressbar" aria-valuemin={0} aria-valuemax={job.total} aria-valuenow={job.done || 0}><b style={{ transform: `scaleX(${(job.done || 0) / job.total})` }} /></i> : null}{(job.message || count) && <small>{[job.message, job.message?.includes(" of ") && !data ? "" : count].filter(Boolean).join(", ")}</small>}</>}</span>
-          {state !== "next" && x.length > 0 && <time>{clock(sum / 1000)}</time>}</li>;
+          <span>{s.label}{state === "now" && <>{job.total ? <i className="es-bar" role="progressbar" aria-valuemin={0} aria-valuemax={job.total} aria-valuenow={job.done || 0}><b style={{ transform: `scaleX(${(job.done || 0) / job.total})` }} /></i> : null}{(job.message || count || stepLeft !== null) && <small>{[job.message, job.message?.includes(" of ") && !data ? "" : count, stepLeft !== null ? `${about(stepLeft)} left` : ""].filter(Boolean).join(", ")}</small>}</>}</span>
+          {state !== "next" && x.length > 0 ? <time>{clock(sum / 1000)}</time> : state === "next" && usual[s.ids[0]] ? <time>about {about(usual[s.ids[0]])}</time> : null}</li>;
       })}</ol>
       {job.editor === "claude" && mac && <ClaudeLeft macs={[mac]} />}
       <button type="button" className="es-btn es-wide es-act" disabled={Boolean(busy)} onClick={onStop}>{busy === "stop" ? <Wait /> : null}Stop edit</button>

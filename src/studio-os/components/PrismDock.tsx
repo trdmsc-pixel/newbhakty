@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Menu, Search, X } from "lucide-react";
 import { ActivePill } from "../motion";
 
-type Item = { id: string; label: string; icon: React.ReactNode; badge?: number | string; dot?: string; active?: boolean; run: () => void };
+type Item = { id: string; label: string; icon: React.ReactNode; badge?: number | string; mark?: React.ReactNode; dot?: string; active?: boolean; run: () => void };
 
 export function PrismDock({ open, setOpen, shortcuts, groups, search, dot, top }: {
   open: boolean; setOpen: (open: boolean) => void; shortcuts: Item[];
@@ -40,7 +40,7 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search, dot, top }
           <div ref={body} id="prism-navigation" className="prism-dock-menu">
             {groups.map(({ group, items }) => <section key={group} aria-label={group}>
               <h2>{group}</h2>
-              {items.map(item => <button key={item.id} type="button" aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>{item.icon}<span>{item.label}</span>{!!item.badge && <small>{item.badge}</small>}</button>)}
+              {items.map(item => <button key={item.id} type="button" aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>{item.icon}<span>{item.label}</span>{!!item.badge && <small>{item.badge}</small>}{item.mark}</button>)}
             </section>)}
           </div>
         </div>

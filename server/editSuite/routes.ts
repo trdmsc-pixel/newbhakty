@@ -63,6 +63,26 @@ const links = new Map<string, { at: number; url: string }>();
 const mediaLink = (id: string) => { const old = links.get(id); if (old && Date.now() - old.at < 36e5) return old.url; if (links.size > 500) links.clear(); const url = media(id); links.set(id, { at: Date.now(), url }); return url; };
 
 const macSeen = (m: Mac) => ({ id: m.id, name: m.name || "Mac", online: Date.now() - Date.parse(m.last_seen || "") < jobs.ONLINE_MS, last_seen: m.last_seen, free_bytes: m.free_bytes, power: m.power, ais: m.ais || {}, helper_version: m.helper_version });
+/** Seconds each step usually takes, per editor: the middle of its last finished edits. */
+async function usualOf(tx: Tx) {
+  const past = (await tx.rows(J, "WHERE t.status='ready' ORDER BY t.finished_at DESC LIMIT 30")) as Job[], out: Record<string, Record<string, number>> = {};
+  for (const e of new Set(past.map((j) => j.editor))) for (const k of Object.keys(jobs.STAGES)) {
+    const s = past.filter((j) => j.editor === e).slice(0, 9).map((j) => j.steps?.[k]).filter((x) => x?.from && x.to).map((x) => (Date.parse(x!.to!) - Date.parse(x!.from)) / 1000).filter((n) => n >= 0).sort((a, b) => a - b);
+    if (s.length) (out[e] ||= {})[k] = Math.max(1, Math.round(s[Math.floor(s.length / 2)]));
+  }
+  return out;
+}
+/** Every edit under way, in any project, and those that ended within the last hour. */
+const current = () => work(async (tx) => {
+  const list = (await tx.rows(J, "WHERE t.status NOT IN ('ready','failed','cancelled') OR (t.status IN ('ready','failed') AND t.finished_at > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR) ORDER BY t.created_at LIMIT 12")) as Job[];
+  if (!list.length) return { now: new Date().toISOString(), jobs: [], usual: {} };
+  const macs = (await tx.rows(M, "WHERE t.revoked_at IS NULL LIMIT 20")) as Mac[], sides = await nova.sides(tx, list.filter((j) => j.editor === "nova").map((j) => j.id));
+  return { now: new Date().toISOString(), usual: await usualOf(tx), jobs: list.map((j) => {
+    const m = macs.find((x) => x.id === j.mac_id), mac = m && macSeen(m);
+    return { id: j.id, project_id: j.project_id, episode: j.episode, number: j.number, editor: j.editor, status: j.status, stage: j.stage, done: j.done, total: j.total, steps: j.steps, plan_answer: j.plan_answer, error: j.error, finished_at: j.finished_at,
+      place: nova.shown(j, sides.find((n) => n.id === j.id))?.place || null, mac: mac?.name || null, away: Boolean(mac && !mac.online) };
+  }) };
+});
 async function overview(project: string, episode: number) {
   const [link, seen] = await Promise.all([nova.connected(), work(async (tx) => {
     const macs = (await tx.rows(M, "WHERE t.revoked_at IS NULL AND t.token_hash IS NOT NULL ORDER BY t.last_seen DESC LIMIT 10")) as Mac[];
@@ -73,11 +93,11 @@ async function overview(project: string, episode: number) {
     const elsewhere = Number(await tx.num("SELECT COUNT(*) FROM studio_edit_jobs WHERE status NOT IN ('ready','failed','cancelled') AND editor<>'nova' AND NOT (project_id=? AND episode=?)", project, episode));
     const usage = macs.length ? await tx.rows(U, `WHERE t.id IN (${macs.map(() => "?").join(",")})`, ...macs.map((m) => m.id)) : [];
     const sides = await nova.sides(tx, list.filter((j) => j.editor === "nova").map((j) => j.id));
-    return { macs, folder, list, versions, notes, elsewhere, usage, sides };
+    return { usual: list.some((j) => !["ready", "failed", "cancelled"].includes(j.status)) ? await usualOf(tx) : {}, macs, folder, list, versions, notes, elsewhere, usage, sides };
   })]);
   const best = seen.macs.map((m) => ({ ...macSeen(m), usage: { claude: seen.usage.find((u) => u.id === m.id)?.claude || null } }));
   return {
-    now: new Date().toISOString(), macs: best, nova: link, queue_elsewhere: seen.elsewhere,
+    now: new Date().toISOString(), usual: seen.usual, macs: best, nova: link, queue_elsewhere: seen.elsewhere,
     folder: seen.folder && { account_id: seen.folder.account_id, folder_id: seen.folder.folder_id, parts: seen.folder.parts },
     jobs: seen.list.map((j) => ({ id: j.id, number: j.number, base_id: j.base_id, title: j.title, brief: j.brief, options: j.options, files: j.files.map((f) => f.id), source_bytes: j.source_bytes, editor: j.editor, status: j.status, stage: j.stage, done: j.done, total: j.total, message: j.message, steps: j.steps,
       plan: j.plan, plan_answer: j.plan_answer, plan_round: j.plan_round, mac_id: j.mac_id, waits_for: j.waits_for, error: j.error, tell_start: j.tell_start, started_at: j.started_at, finished_at: j.finished_at, created_at: j.created_at, nova: nova.shown(j, seen.sides.find((n) => n.id === j.id)) })),
@@ -284,6 +304,7 @@ export function registerEditSuiteRoutes(app: Express) {
     } catch (e) { answer(res, e); }
   });
   app.get(base, owner((req) => overview(uuid(req.query.project), episodeOf(req.query.episode))));
+  app.get(`${base}/now`, owner(() => current()));
   app.get(`${base}/files`, owner(async (req) => {
     const project = uuid(req.query.project), f = await find(project, episodeOf(req.query.episode));
     return { files: f ? await list(f) : null, gone: false, made: Boolean(f) };

@@ -19,7 +19,7 @@ export interface Job {
 export interface NovaLink { connected: boolean; decisions: boolean }
 export interface Version { id: string; job_id: string; number: number; kind: "video" | "subtitles" | "project" | "premiere"; name: string; language: string | null; shape: string | null; drive_file_id: string; size: number | null; seconds: number | null; checks: { warnings?: string[]; ask?: string[]; by?: string; said?: string[]; seen?: string; notChecked?: string[] }; preview: string | null }
 export interface Note { id: string; job_id: string; at: number; text: string; done: boolean }
-export interface State { macs: Mac[]; nova: NovaLink; queue_elsewhere: number; folder: { account_id: string; folder_id: string; parts: Record<string, string> } | null; jobs: Job[]; versions: Version[]; notes: Note[] }
+export interface State { now?: string; usual?: Record<string, Record<string, number>>; got?: number; macs: Mac[]; nova: NovaLink; queue_elsewhere: number; folder: { account_id: string; folder_id: string; parts: Record<string, string> } | null; jobs: Job[]; versions: Version[]; notes: Note[] }
 export interface Word { from: number; to: number; words: string }
 
 export const OVER = ["ready", "failed", "cancelled"];
@@ -58,7 +58,7 @@ export function useSuite(project: string, episode: number) {
   const load = useCallback(async () => {
     if (!project) return;
     const mine = `${project}:${episode}`;
-    try { const s = await studioApi<State>(`${BASE}?project=${project}&episode=${episode}`); if (here.current === mine) { setState(s); setError(""); } }
+    try { const s = await studioApi<State>(`${BASE}?project=${project}&episode=${episode}`); if (here.current === mine) { setState({ ...s, got: Date.now() }); setError(""); } }
     catch (e: any) { if (here.current === mine) setError(e.message); }
   }, [project, episode]);
   useEffect(() => { setState(null); setError(""); void load(); }, [load]);

@@ -9,6 +9,7 @@ import { BASE, clock, media, NAMES, OVER, send, useFiles, useFrames, usePeaks, u
 import { Brief, Failed, MacBox, PairDialog, PlanView, Progress, Queue, Ready, stopJob, useAct, type Draft } from "../editSuite/Side";
 import { NovaBox, NovaDialog, NovaQueue } from "../editSuite/Nova";
 import { Files, FolderSetup } from "../editSuite/Files";
+import { edits } from "../editSuite/watch";
 import { Strip } from "../editSuite/Strip";
 import "../editSuite/editSuite.css";
 
@@ -21,6 +22,7 @@ export const EditSuiteScreen: React.FC = () => {
   const say = useCallback((t: string, kind = "info") => pushToast(t, kind), [pushToast]);
   const live = useMemo(() => projects.filter((p: any) => !p.archived_at), [projects]);
   const [at, setAt] = useState(() => { const q = new URLSearchParams(window.location.search), [p, e] = kept("sos-edit-at").split(":"); return { project: q.get("edit") || p || "", episode: Number(q.get("episode") ?? e ?? 0) || 0 }; });
+  useEffect(() => { const f = (e: Event) => { const x = (e as CustomEvent).detail; if (x?.project) setAt({ project: x.project, episode: Number(x.episode) || 0 }); }; window.addEventListener("sos:edit-open", f); return () => window.removeEventListener("sos:edit-open", f); }, []);
   const project = live.find((p: any) => p.id === at.project) || live.find((p: any) => p.id === currentProjectId) || live[0];
   const count = Number(project?.episode_count || 0), episode = count ? Math.min(count, at.project === project?.id ? at.episode : 1) : 0;
   const go = (p: string, e: number) => { setAt({ project: p, episode: e }); };
@@ -44,6 +46,7 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
   const [clip, setClip] = useState<EFile | null>(null), [pick, setPick] = useState<{ job?: string; video?: string }>({});
 
   const jobs = state?.jobs || [], job = jobs.find((j) => j.status !== "cancelled") || null, active = job && !OVER.includes(job.status) ? job : null;
+  useEffect(() => { edits.look(); }, [job?.id, job?.status]);
   const done = jobs.filter((j) => j.status === "ready"), shown = done.find((j) => j.id === pick.job) || done[0] || null;
   const results = (state?.versions || []).filter((v) => v.job_id === shown?.id), videos = results.filter((v) => v.kind === "video");
   const video = videos.find((v) => v.id === pick.video) || videos[0] || null, notes = (state?.notes || []).filter((n) => n.job_id === shown?.id);
@@ -81,7 +84,7 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
   const side = !state ? null : writing && !active ? <Brief nova={nova} bytes={bytes} onConnect={() => setJoining(true)} macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} onBack={() => setWriting(false)} />
     : active ? (active.status === "queued" ? active.editor === "nova" ? <NovaQueue job={active} state={state} busy={busy} act={act} onStop={() => stop(active)} /> : <Queue job={active} state={state} busy={busy} onPair={() => setPairing(true)} onStop={() => stop(active)} onTell={(on) => act("tell", () => send("tell", { job_id: active.id, on }))} />
       : active.status === "waiting_for_approval" && active.plan ? <PlanView macs={macs} act={act} job={active} busy={busy} seek={(t) => tell(Math.min(t, span))} onStop={() => stop(active)} onAnswer={(yes, note) => act("answer", () => send("answer", { job_id: active.id, round: active.plan_round, decision: yes ? "approve" : "changes", note }))} />
-        : <Progress macs={macs} act={act} job={active} mac={macs.find((m) => m.id === active.mac_id)} busy={busy} onStop={() => stop(active)} />)
+        : <Progress state={state} macs={macs} act={act} job={active} mac={macs.find((m) => m.id === active.mac_id)} busy={busy} onStop={() => stop(active)} />)
       : job?.status === "failed" && !pick.job ? <Failed job={job} busy={busy} last={done[0]?.number} onLast={() => setPick({ job: done[0].id })} onAgain={() => act("again", () => send("again", { job_id: job.id }))} onNew={() => setWriting(true)} />
         : shown ? <Ready key={shown.id} macs={macs} nova={nova} job={shown} files={results} notes={notes} email={d.accounts?.find((a) => a.id === folder?.account_id)?.email} next={shown.id === done[0]?.id ? next : null} busy={busy} time={time} seek={look} act={act} />
           : <Brief nova={nova} bytes={bytes} onConnect={() => setJoining(true)} macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} />;

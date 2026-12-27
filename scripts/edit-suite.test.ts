@@ -12,6 +12,7 @@ import { eventsFor } from "../server/phase9/aiFix/wakeEvents";
 import { scopedMcpTools } from "../server/phase9/claudeMcp";
 import { placeOf, room } from "../src/studio-os/editSuite/novaRules";
 import { EDIT_SUITE } from "../server/mysql/ddl";
+import { about, farOf, ORDER } from "../src/studio-os/editSuite/progress";
 import { clock, size, STEPS } from "../src/studio-os/editSuite/data";
 
 test("a Mac takes a job only with room for three times the footage and 10 GB more, and its editor ready", () => {
@@ -170,4 +171,16 @@ test("what is no video is not taken for one", async () => {
   const read = (b: Buffer) => (from: number, to: number) => Promise.resolve(b.subarray(from, to + 1));
   for (const b of [Buffer.from("hello, this is text and not a video"), Buffer.alloc(64), Buffer.from([0, 0, 0, 16, ...Buffer.from("ftypisom"), 0, 0, 0, 0])]) assert.equal(await readClip(read(b), b.length), null);
   assert.deepEqual([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }, { width: 1000, height: 1000 }, { width: 1440, height: 1080 }].map(shapeOf), ["16:9", "9:16", "1:1", null]);
+});
+
+test("how far an edit is: real counts and earlier edits only, no invented time", () => {
+  const t0 = Date.parse("2027-01-05T10:00:00Z"), ago = (s: number) => new Date(t0 - s * 1000).toISOString(), usual = Object.fromEntries(ORDER.map((k) => [k, 100]));
+  const build = { status: "editing", stage: "build", done: 5, total: 10, steps: { build: { from: ago(50) } } };
+  const known = farOf(build, usual, t0), first = farOf(build, {}, t0);
+  assert.equal(known.pct, 56); assert.equal(known.stepLeft, 50); assert.equal(known.left, 350);
+  assert.equal(first.stepLeft, 50); assert.equal(first.left, null);
+  assert.deepEqual([farOf({ ...build, done: null, total: null }, {}, t0).stepLeft, farOf({ ...build, status: "waiting_for_approval", stage: "approve" }, usual, t0).left], [null, null]);
+  assert.equal(farOf({ ...build, status: "queued", stage: null, steps: {} }, usual, t0).pct, 0);
+  assert.equal(farOf({ ...build, status: "ready", stage: "save" }, usual, t0).pct, 100);
+  assert.deepEqual([about(20), about(130), about(4000)], ["20 sec", "2 min", "1 h 7 min"]);
 });

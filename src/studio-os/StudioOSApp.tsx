@@ -94,6 +94,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { PrismDock } from "./components/PrismDock";
 import { GenWatcher } from "./components/GenWatcher";
 import { PushKeeper } from "./components/PushKeeper";
+import { EditMark } from "./editSuite/Marks";
 import { RenderDeck } from "./components/RenderDeck";
 import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
@@ -396,12 +397,12 @@ const StudioOSShell: React.FC<{
 
   const newInquiries = useNewInquiryCount();
 
-  type NavItem = { id: StudioRoute; label: string; icon: React.ReactNode; badge?: string; urgent?: boolean; group: string; matches?: StudioRoute[] };
+  type NavItem = { id: StudioRoute; label: string; icon: React.ReactNode; badge?: string; mark?: React.ReactNode; urgent?: boolean; group: string; matches?: StudioRoute[] };
   const navItems: NavItem[] = [
     // My work — tasks and messages
     { group: "My work", id: "today", label: "Today", icon: <CalendarCheck2 className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: clientUnread > 0 ? String(clientUnread) : undefined, urgent: clientUnread > 0 },
     { group: "My work", id: "workspace", label: "Workspace", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
-    { group: "My work", id: "edit_suite", label: "Edit Suite", icon: <Clapperboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
+    { group: "My work", id: "edit_suite", label: "Edit Suite", mark: isOwner ? <EditMark /> : undefined, icon: <Clapperboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "table", label: "Tasks", matches: ["board", "table"], icon: <Kanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "mail", label: "Mail", icon: <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: mailCount > 0 ? String(mailCount) : undefined },
     { group: "My work", id: "drive", label: "Drive", icon: <HardDrive className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
@@ -451,7 +452,7 @@ const StudioOSShell: React.FC<{
       window.removeEventListener("sos:search", search); window.removeEventListener("sos:quick-add", add);
     };
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  const prismGroups = navGroups.map(g => ({ group: g.group, items: g.items.map(item => ({ id: item.id, label: item.label, icon: item.icon, badge: item.badge, active: item.matches ? item.matches.includes(route) : route === item.id, run: () => selectRoute(item.id) })) }));
+  const prismGroups = navGroups.map(g => ({ group: g.group, items: g.items.map(item => ({ id: item.id, label: item.label, icon: item.icon, badge: item.badge, mark: item.mark, active: item.matches ? item.matches.includes(route) : route === item.id, run: () => selectRoute(item.id) })) }));
   const prismShortcuts = [
     { id: "today", label: "Today", icon: <CalendarCheck2 />, active: route === "today", dot: clientUnread > 0 ? "New client updates" : undefined, run: () => selectRoute("today") },
     { id: "workspace", label: "Work", icon: <Kanban />, active: route === "workspace" || route === "board" || route === "table", run: () => selectRoute("workspace") },
@@ -546,6 +547,7 @@ const StudioOSShell: React.FC<{
                         <WorkspaceCount value={item.badge ?? null} width="2ch" />
                       </span>
                     )}
+                    {item.mark && (railCompact ? <EditMark tight /> : item.mark)}
                     {railCompact && item.urgent && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B42318] sos-pulse-badge" aria-hidden />}
                   </button>
                 );
