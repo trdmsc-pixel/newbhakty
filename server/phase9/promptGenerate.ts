@@ -9,6 +9,8 @@
  *
  * Responses from MCP tools are parsed defensively (structuredContent first, then JSON in text).
  */
+import { isFuser } from "./fuser.js";
+import { approvedFuserPlan, fuserRunJob, planFuser, submitFuser } from "./fuserRun.js";
 import { isRunway, runwayArgs, runwayCatalog, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
 import type { Express, Request, Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
@@ -367,6 +369,23 @@ export function registerPromptGenerateRoutes(app: Express) {
     }
     res.json({ removed: removed.length, removed_items: removed, files_deleted: deleted, kept_in_use: kept, skipped_changed: skipped, cleanup_failed });
   });
+  app.post("/api/studio-os/prompts/fuser-plan", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    const { data: p } = await sb.from("studio_prompts").select("*").eq("id", String(req.body?.prompt_id || "")).maybeSingle();
+    if (!p) return res.status(404).json({ error: "Prompt not found." });
+    if (p.generation && /^(queued|processing|submitting|finalizing)$/.test(p.generation.status)) return res.status(409).json({ error: "Already generating." });
+    const srv = await findServer(sb,p);
+    if (!srv || !isFuser(srv)) return res.status(400).json({error:"Select Fuser first."});
+    try {
+      const plan = await planFuser((tool,args)=>mcpCall(srv.id,tool,args),srv.id,p, async r => {
+        const url = r.mirror_url || r.url!;
+        return isOwnFile(url) ? url : mirrorRef(sb,url,p.project_id,r.type).catch(()=>url);
+      });
+      return res.json({ plan_token:plan.token, credits:plan.credits, canvas_url:plan.url, warnings:plan.warnings, mapping:plan.mapping });
+    } catch(e:any) { return res.status(400).json({error:e.message || "Fuser could not prepare this run."}); }
+  });
   app.post("/api/studio-os/prompts/generate", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     return generateImpl(req, res);
@@ -527,6 +546,20 @@ export function registerPromptGenerateRoutes(app: Express) {
         if (!jobId) return fail(`Submitted to Descript, but no job id came back: ${textOf(out).slice(0, 240)}`);
         await setGen({ status: "queued", tool: "prompt_project_agent", phase: "agent", job_ids: [jobId], previews: [], params: { model: s.model || "auto" }, project_id: findKey(out, /^project_id$/), project_url: findKey(out, /^project_url$/), balance_before: null, balance_tool: null }, { status: "generating" });
         return res.json({ ok: true, job_ids: [jobId] });
+      }
+
+      if (isFuser(server)) {
+        const plan = approvedFuserPlan(p,server.id,String(req.body?.fuser_plan || ""),Number(req.body?.max_credits));
+        // Preserve canvas context if submission's response is lost; never blindly start another run.
+        let jobId: string;
+        try { jobId = await submitFuser((tool,args)=>mcpCall(server.id,tool,args),plan); }
+        catch (e:any) {
+          const error = "Fuser submission could not be confirmed. Check its prepared canvas before trying again. " + (e.message || "");
+          await setGen({status:"failed",error,tool:"run_start",canvas_id:plan.canvasId,node_id:plan.nodeId,project_url:plan.url,quoted_credits:plan.credits});
+          return res.status(502).json({error});
+        }
+        await setGen({status:"queued",tool:"run_start",job_ids:[jobId],previews:[],params:{model:p.settings.model,duration:p.settings.duration},canvas_id:plan.canvasId,node_id:plan.nodeId,project_url:plan.url,quoted_credits:plan.credits,balance_before:null,balance_tool:null},{status:"generating"});
+        return res.json({ok:true,job_ids:[jobId]});
       }
 
       // Runway: generate_video / generate_image only, Runway-shaped inputs, references refused rather than dropped.
@@ -869,7 +902,13 @@ export async function pollPrompt(sb: any, promptId: string, wait: boolean): Prom
       const isHf = /higgsfield/i.test(g.server || "");
       const isPv = /pixverse/i.test(g.server || "");
       let jobs: Job[];
-      if (isRunway({ name: g.server })) {
+      let fuserCharge: number | undefined;
+      if (g.tool === "run_start" && g.canvas_id && g.node_id) {
+        waited = hold > 0;
+        const job = fuserRunJob(await mcpCall(g.server_id,"run_get",{canvasId:g.canvas_id,runId:g.job_ids[0],waitSeconds:Math.min(10,hold)}),g.job_ids[0],g.node_id);
+        fuserCharge = job.credits;
+        jobs = [job];
+      } else if (isRunway({ name: g.server })) {
         // get_task takes only { id } (additionalProperties: false)
         jobs = await Promise.all(g.job_ids.map(async (id: string) => runwayTask(await mcpCall(g.server_id, "get_task", { id }), id, payloads, textOf, MEDIA_URL) as Job));
       } else if (isPv) {
@@ -898,7 +937,7 @@ export async function pollPrompt(sb: any, promptId: string, wait: boolean): Prom
       const status = sum.status;
       const next = { ...g, status, previews, jobs, percent: sum.percent, percent_live: sum.percent_live, error: sum.error, finalizing_since: sum.finalizing_since ?? null, updated_at: new Date().toISOString() };
       const update: Record<string, unknown> = { generation: next };
-      if (status === "completed" && /kreator|runway/i.test(g.server || "")) {
+      if (status === "completed" && (/kreator|runway/i.test(g.server || "") || g.tool === "run_start")) {
         const kept = await Promise.all(previews.map((u) => mirrorRef(sb, u, p.project_id, p.kind === "image" ? "image" : "video").catch(() => u)));
         previews.splice(0, previews.length, ...kept);
         next.previews = previews;
@@ -907,8 +946,9 @@ export async function pollPrompt(sb: any, promptId: string, wait: boolean): Prom
         update.status = "generated";
         // Each result carries what made it: engine and model now, the measured credits a moment later.
         const have = new Set((p.results || []).map((r: any) => r.url));
-        const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
-        const meta = { tool: g.server || undefined, model: g.model_id || g.params?.model || undefined };
+        const add = previews.filter((u) => !have.has(u)).map((url) => ({ url, kind: g.tool === "run_start" ? p.kind : /\.(mp4|mov|webm|m3u8)/i.test(url) ? "video" : "image", note: `${g.server} · ${g.params?.model || ""}`.trim(), at: new Date().toISOString() }));
+        if (fuserCharge != null) (next as any).credits_used = fuserCharge;
+        const meta = { tool: g.server || undefined, model: g.model_id || g.params?.model || undefined, ...(fuserCharge != null ? { credits:fuserCharge } : {}) };
         update.results = [...(p.results || []), ...add.map((r: any) => ({ ...r, ...meta }))].slice(-24);
       } else if (status === "failed") update.status = "ready";
       // Save the finished file first: every open screen gets it at once, and the credit check can't hold it back.

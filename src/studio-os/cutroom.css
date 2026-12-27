@@ -1,0 +1,214 @@
+/* Cutroom — a media-first edit suite. An opt-in theme, independent of the shared
+   Workspace styles. Direction: quiet, exact, cinematic; graphited control panels,
+   a single warm slate accent and the actual generated frame as the rich moment.
+   Informed by Unslop (Damir Sokolovsky, https://github.com/heydamir/unslop).
+   All existing component logic, semantics, breakpoints and actions are retained. */
+.studio-os-root[data-sos-theme="cutroom"] {
+  --sos-canvas: #f1f2f0; --sos-canvas-gradient: #f1f2f0;
+  --sos-surface: #fcfcfb; --sos-surface-2: #e8eae7; --sos-border: #d6d9d4;
+  --sos-text-1: #202320; --sos-text-2: #505750; --sos-text-3: #646b64;
+  --sos-ink: #202320; --sos-ink-text: #fff;
+  --sos-primary: #76582e; --sos-primary-fill: #76582e; --sos-on-primary: #fff;
+  --sos-brand: #76582e; --sos-violet-soft: #eee7da;
+  --sos-grad: var(--sos-primary-fill); --sos-grad-x: var(--sos-primary-fill); --sos-soft-grad: var(--sos-surface-2);
+  --sos-accent-1: #76582e; --sos-accent-2: #8a8276; --sos-accent-3: #b7aca0;
+  --sos-aura-1: transparent; --sos-aura-2: transparent; --sos-aura-3: transparent; --sos-aura-opacity: 0;
+  --sos-glow: transparent; --sos-card-spot: transparent; --sos-card-edge: var(--sos-border);
+  --sos-select: #e0d3bc; --sos-shadow: none; --sos-shadow-hover: none;
+  --fx-c1: transparent; --fx-c2: transparent; --fx-c3: transparent;
+  --rail-bg: #e8eae7; --rail-surface: #f4f5f3; --rail-surface-2: #dfe2de;
+  --rail-border: #d1d5d0; --rail-text-1: #202320; --rail-text-2: #505750; --rail-text-3: #646b64;
+  --rail-primary: #76582e; --rail-ink: #76582e; --rail-ink-text: #fff;
+  --sos-r-sm: 6px; --sos-r-md: 8px; --sos-r-lg: 12px; --sos-r-pill: 8px;
+  --sos-dur-fast: 120ms; --sos-dur: 160ms; --sos-dur-slow: 220ms;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--sos-canvas) !important;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="cutroom"] {
+  --sos-canvas: #141615; --sos-canvas-gradient: #141615;
+  --sos-surface: #202321; --sos-surface-2: #2b2e2b; --sos-border: #383d38;
+  --sos-text-1: #f1f2ef; --sos-text-2: #c2c7c0; --sos-text-3: #a1a9a0;
+  --sos-ink: #e8e9e5; --sos-ink-text: #141615;
+  --sos-primary: #d7b87e; --sos-primary-fill: #d7b87e; --sos-on-primary: #1b1a17;
+  --sos-brand: #d7b87e; --sos-violet-soft: #363126;
+  --sos-accent-1: #d7b87e; --sos-accent-2: #8a9088; --sos-accent-3: #737a73;
+  --sos-select: #5e4e32;
+  --rail-bg: #171a18; --rail-surface: #202321; --rail-surface-2: #2b2e2b;
+  --rail-border: #383d38; --rail-text-1: #f1f2ef; --rail-text-2: #c2c7c0; --rail-text-3: #a1a9a0;
+  --rail-primary: #d7b87e; --rail-ink: #d7b87e; --rail-ink-text: #1b1a17;
+}
+/* Neutral chrome and solid surfaces. The aura preference is remembered but is
+   intentionally visually dormant in Cutroom. */
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-aura-bg,.sos-orb) { display: none; }
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-display,.sos-num) { font-family: inherit; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-gradient-text { color: var(--sos-text-1) !important; background: none !important; }
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-topbar,.sos-shell-rail) {
+  background: var(--sos-surface) !important; box-shadow: none !important; backdrop-filter: none !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-card,.sos-panel,.sos-tile) { border-radius: 12px; box-shadow: none; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-card::before { opacity: 0 !important; }
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-pill-btn,.sos-jelly) { border-radius: 8px !important; box-shadow: none !important; }
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-pill-btn,.sos-jelly):hover { transform: none; }
+.studio-os-root[data-sos-theme="cutroom"] :is(.sos-pill-btn,.sos-jelly)::after { display:none; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-panel-full { background: var(--sos-canvas); border-radius: 0; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-theme-menu { background: var(--sos-surface); }
+/* Picker can scroll on short displays with the added palette, only when present. */
+.sos-theme-menu:has([data-theme-id="cutroom"]) { max-height: calc(100dvh - 24px); overflow-y: auto; }
+
+/* Workspace only: retain the established responsive drawers, but replace the
+   floating-card composition with aligned workbench rails and a generous viewer. */
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide {
+  --ws-r: 10px; --ws-r-sm: 8px; --ws-hi: transparent; --ws-edge: var(--sos-border);
+  --ws-shadow: none; --ws-glow: transparent; --ws-gloss: none;
+  --ws-panel: var(--sos-surface); --ws-well: var(--sos-surface-2); --ws-alt: var(--sos-primary);
+  --ws-gap: 12px;
+  --sos-text-2: #505750; --sos-text-3: #646b64;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="cutroom"] .sos-workspace-wide { --sos-text-2: #c2c7c0; --sos-text-3: #a1a9a0; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-header {
+  padding: 12px 16px; border-bottom: 1px solid var(--sos-border); gap: 12px;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-head-title h1 {
+  font-size: clamp(20px,2vw,28px); font-weight: 600; letter-spacing: -.018em;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-head-title p { font-size: 13px; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-card {
+  background: var(--sos-surface) !important; border: 1px solid var(--sos-border) !important;
+  border-radius: 10px !important; box-shadow: none !important; backdrop-filter: none !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-filter-bar,.sos-ws-pager) {
+  padding: 8px; gap: 8px; border-radius: 8px;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-page-highlight {
+  background-image: none !important; box-shadow: none !important; border-radius: 6px !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-page-chip,.sos-ws-drawer-action,.sos-ws-drawer-actions,.sos-ws-categories,.sos-ws-sticky-tools,.sos-ws-hero-add) { border-radius: 6px !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-prompt-number { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-side-pane,.sos-ws-filter-bar) .uppercase { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-side-pane,.sos-ws-filter-bar) :is(button,input,select) { border-radius: 6px !important; box-shadow: none !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide aside.sos-card,
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide [data-ai-target="mcp"] { padding: 12px; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-proj-title { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-prompt-title {
+  background: none; border: none; padding: 4px 0; text-align: start; text-shadow: none; box-shadow: none;
+  font-size: clamp(17px,2.2cqi,24px); line-height: 1.3; font-weight: 600; letter-spacing: -.01em;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide article[data-ai-target^="prompt:"] { padding: 12px; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-prompt-heading { gap: 8px; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-prompt-actions,.sos-ws-stage-tools) > button {
+  border-radius: 6px !important; color: var(--sos-text-2) !important; background: var(--sos-surface-2) !important;
+  border: 1px solid var(--sos-border) !important; box-shadow: none !important; filter: none; backdrop-filter: none !important;
+  transition: background-color 120ms ease, color 120ms ease; transform: none !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-prompt-actions,.sos-ws-stage-tools) > button:hover { background: var(--sos-border) !important; color: var(--sos-text-1) !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-status {
+  border-radius: 5px !important; box-shadow: none !important; font-weight: 600; height: 24px !important; padding-inline: 8px !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-status:not([data-status="processing"]):not([data-status="generating"]) { animation: none; }
+/* Source and tags read as production metadata, not attention-seeking badges. */
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-prompt-source,.sos-ws-tag) { border-radius: 4px !important; box-shadow: none !important; background: var(--sos-surface-2) !important; color: var(--sos-text-2) !important; font-weight: 500; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-tag.is-more { color: var(--sos-primary) !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide [data-ai-refs] { margin-top: 12px; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide [data-ai-text] {
+  margin-top: 12px; padding: 16px; border-radius: 8px; background: var(--sos-surface-2) !important;
+  box-shadow: none; border-color: var(--sos-border);
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-prompt-text { font-weight: 400; line-height: 1.68; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.ws-cta,.sos-ws-stage-approve) {
+  border-radius: 7px !important; background: var(--sos-primary-fill) !important; color: var(--sos-on-primary) !important;
+  box-shadow: none !important; text-shadow: none; font-weight: 600; transform: none !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .ws-cta:hover:not(:disabled),
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-approve:hover { filter: brightness(.93); }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.ws-cta,.sos-ws-status)::after { display: none; }
+/* Viewer: a true matte frame with its identity, title and actions outside the image.
+   All original gallery controls stay mounted and accessible; no overlay obscures artwork. */
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage {
+  background: var(--sos-surface); overflow: visible; border-radius: 8px; box-shadow: none;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-top {
+  position: static !important; padding: 0 0 10px !important; z-index: auto;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-identifiers > * {
+  box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-top .sos-ws-prompt-identifiers > span:first-child {
+  color: var(--sos-text-2) !important; background: none !important; padding-inline: 0 4px !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media {
+  border-radius: 6px !important; background: #090a09; border: 1px solid #0b0c0b;
+  box-shadow: none !important; max-height: min(72vh,900px);
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media :is(.sos-ws-stage-scrim,.sos-media-backdrop),
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media::after { display: none !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media img:not(.sos-media-backdrop) { object-fit: contain !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-foot {
+  position: static !important; pointer-events: auto; padding: 12px 0 0 !important;
+  display: flex; flex-wrap: wrap !important; flex-direction: row; align-items: center; gap: 12px;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-title[data-size] {
+  flex: 1 1 240px !important; min-width: 0; color: var(--sos-text-1) !important; font-size: clamp(16px,1.9cqi,22px);
+  font-weight: 600; text-align: start; padding: 0; background: none !important; box-shadow: none !important;
+  border: 0; text-shadow: none; backdrop-filter: none; white-space: normal; text-wrap: pretty;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-title-main { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-title-eyebrow { text-transform: none; letter-spacing: .02em; color: var(--sos-text-3) !important; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-side {
+  flex: 1 1 auto; min-width: 0; flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 8px;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-tools { opacity: 1; margin: 0; flex-wrap: wrap; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-meta {
+  color: var(--sos-text-3) !important; background: none !important; padding: 0; text-shadow: none; font-variant-numeric: tabular-nums;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-bar { border-top: 1px solid var(--sos-border); margin-top: 12px; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-arrow { border-radius: 6px; background: #171a18d9; backdrop-filter: none; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-wrap.is-reveal .sos-ws-stage-media { animation: none; }
+/* Media-first wide layout — only on desktops where the existing two rails are shown. */
+@media (min-width: 1400px) {
+  .studio-os-root[data-sos-theme="cutroom"] .sos-panel-full > div > main:has(.sos-workspace-wide) { max-width: 2560px; padding-inline: 20px; }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide[data-ws-section="studio"] .sos-ws-panes {
+    grid-template-columns: minmax(220px, 260px) minmax(0,1fr) minmax(245px, 300px); gap: 12px;
+  }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-side-pane > * + * { margin-top: 12px !important; }
+}
+@media (min-width: 2000px) {
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide[data-ws-section="studio"] .sos-ws-panes {
+    grid-template-columns: minmax(250px, 292px) minmax(0,1fr) minmax(280px, 340px);
+  }
+}
+@container ws-stage (max-width: 560px) {
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-foot { align-items: stretch; flex-direction: column; gap: 8px; }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-title[data-size] { flex: none !important; }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage .sos-ws-stage-side { flex: none; width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 767px) {
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-header { padding: 8px 0; }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide article[data-ai-target^="prompt:"] { padding: 8px; }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide [data-ai-text] { padding: 12px; }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media { max-height: min(60vh,500px); }
+}
+/* Keep keyboard focus visible and the existing semantic live-render animations.
+   Decorative hover lifts are suppressed; no event handlers or media controls change. */
+.studio-os-root[data-sos-theme="cutroom"] :is(button,a,input,select,textarea):focus-visible { outline: 2px solid var(--sos-primary) !important; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-stage-wrap,.sos-ws-stage-media,.sos-ws-status,.ws-cta) { animation: none !important; transition: none !important; }
+}
+/* Preserve the measured frame ratio at the wider Cutroom height limit, including
+   portrait assets. Controls and title remain outside the frame on every device. */
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media {
+  width: min(100%, calc(min(900px, 72vh) * var(--ws-ar-n, 1.7778))); max-height: none;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-title button,
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-title .sos-ws-title-eyebrow { text-align: start; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-generated-spec { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-genstage {
+  background: #151715 !important; border: 1px solid #393d38; border-radius: 8px; box-shadow: none !important;
+}
+.studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-gen-blob,.sos-ws-gen-sweep,.sos-ws-gen-grain,.sos-ws-gen-halo) { display: none !important; }
+@media (max-width: 767px) {
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-media {
+    width: min(100%, calc(min(500px, 60vh) * var(--ws-ar-n, 1.7778))); max-height: none;
+  }
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide :is(.sos-ws-stage-tools,.sos-ws-prompt-actions) > button,
+  .studio-os-root[data-sos-theme="cutroom"] .sos-workspace-wide .sos-ws-stage-approve { min-width: 44px; min-height: 44px; }
+}

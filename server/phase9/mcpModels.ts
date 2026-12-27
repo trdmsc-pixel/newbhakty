@@ -19,7 +19,7 @@ import { isRunway, runwayCatalog, runwayRefWarnings } from "./runway.js";
 import { fuserBalance, fuserCatalog, fuserSpent, isFuser } from "./fuser.js";
 
 type Found = {
-  model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean;
+  model_id: string; label?: string; kind?: "video" | "image" | "agent"; limits?: Record<string, number>; frames?: boolean; roles?: string[];
   duration_min?: number; duration_max?: number; duration_options?: number[]; resolutions?: string[]; aspect_ratios?: string[];
   credits_per_second?: Record<string, number>; notes?: string; via: string;
   /** Runs without credits on this MCP: Higgsfield "Unlimited" (supports_unlim), PixVerse "Relax" (off_peak). null = known not to. */
@@ -471,7 +471,7 @@ export async function syncModels(serverId: string) {
     ? tools.find((t) => t.name === "models_list" && hasCursor(t))
       || tools.find((t) => t.name === "models_explore" && hasCursor(t) && t.inputSchema?.properties?.action?.enum?.includes("list"))
     : null;
-  let partialCatalog = false;
+  let partialCatalog = fz && report.errors.length > 0;
   if (paged) {
     const scans = await Promise.all(catalogCalls(paged).slice(0, 2).map(async (args) => {
       const maxLimit = num(paged.inputSchema?.properties?.limit?.maximum);
@@ -584,21 +584,23 @@ export async function syncModels(serverId: string) {
     if (f.duration_max) fields.duration_max = f.duration_max;
     if (f.resolutions?.length) fields.resolutions = f.resolutions;
     if (f.aspect_ratios?.length) fields.aspect_ratios = f.aspect_ratios;
-    if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
+    if (fz && f.model_id !== "FalMuseVideoNode") fields.credits_per_second = {};
+    else if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
     if (f.notes) fields.notes = f.notes;
     if (f.limits) fields.limits = f.limits;
+    if (f.roles) fields.roles = f.roles;
     if (f.frames != null) fields.frames = f.frames;
     if (f.free_mode !== undefined) fields.free_mode = f.free_mode;
     if (f.aspect_unverified) fields.aspect_unverified = f.aspect_unverified;
     if (have.has(f.model_id)) {
       // Seeded / Claude rows keep their hand-checked numbers; only fill what the MCP adds on top.
       const src = have.get(f.model_id);
-      const patch = src === "seed" || src === "claude" ? { synced_at: now, ...(f.free_mode !== undefined ? { free_mode: f.free_mode } : {}) } : fields;
-      await sb.from("studio_mcp_models").update(patch).eq("server_id", serverId).eq("model_id", f.model_id);
-      updated++;
+      const patch = !fz && (src === "seed" || src === "claude") ? { synced_at: now, ...(f.free_mode !== undefined ? { free_mode: f.free_mode } : {}) } : fields;
+      const { error } = await sb.from("studio_mcp_models").update(patch).eq("server_id", serverId).eq("model_id", f.model_id);
+      if (error) { report.errors.push("Could not update " + f.model_id + ": " + error.message); partialCatalog = true; } else updated++;
     } else {
-      await sb.from("studio_mcp_models").insert({ server_id: serverId, model_id: f.model_id, label: f.label || nice(f.model_id), kind: f.kind || "video", limits: {}, source: "mcp", position: pos++, ...fields });
-      added++;
+      const { error } = await sb.from("studio_mcp_models").insert({ server_id: serverId, model_id: f.model_id, label: f.label || nice(f.model_id), kind: f.kind || "video", limits: {}, source: "mcp", position: pos++, ...fields });
+      if (error) { report.errors.push("Could not add " + f.model_id + ": " + error.message); partialCatalog = true; } else added++;
     }
   }
   let removed = 0;
@@ -792,6 +794,7 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
 
   // Fuser: the node's catalog price (per second, per resolution, or a flat "from" price per run).
   if (isFuser(srv, tools)) {
+    if (s.model !== "FalMuseVideoNode") return out(null, undefined, "The selected Fuser variant, options and media are priced by an exact graph quote before generation.");
     const r = row?.credits_per_second || {};
     const key = res || "";
     const per = num(r[key] ?? r[key.toLowerCase()] ?? r.default);

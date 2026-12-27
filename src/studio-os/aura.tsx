@@ -46,8 +46,6 @@ export function useStoredString<T extends string>(key: string, fallback: T, allo
  *  `prev` paints the picker's mini preview for light (l) and dark (d). */
 type Prev = { bg: string; card: string; fill: string; acc: string; line: string };
 export const THEMES = [
-  { id: "cutting", name: "Cutting Room", note: "New Workspace layout · quiet graphite", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
-    prev: { l: { bg: "#F6F6F5", card: "#FFFFFF", fill: "#1E1E1D", acc: "#D2482A", line: "#E2E2DF" }, d: { bg: "#141415", card: "#1C1C1E", fill: "#E9E7E2", acc: "#FF7D5C", line: "#333336" } } },
   { id: "signal", name: "Signal Deck", note: "Console layout · mono · signal glow", dots: ["#0f0f10", "#FFD23F", "#FF5A1F"],
     prev: { l: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" }, d: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" } } },
   { id: "liquid", name: "Liquid Glass", note: "Frosted glass · rainbow aura", dots: ["#16132a", "#7254f5", "#5fd4d0"],
@@ -64,11 +62,24 @@ export const THEMES = [
   { id: "yamuna", name: "Yamuna", note: "Midnight river · cyan", dots: ["#08131F", "#0E8FBF", "#3B5BDB"],
     prev: { l: { bg: "#EEF3F7", card: "#FFFFFF", fill: "#0E7EA8", acc: "#3B5BDB", line: "#DDE6EE" }, d: { bg: "#050B12", card: "#0e1924", fill: "#0B78A3", acc: "#22D3EE", line: "#1b2a38" } } },
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
-export type ThemeId = (typeof THEMES)[number]["id"];
-export const STUDIO_THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
-export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "signal" && id !== "cutting");
-/** Admin keeps the themes it had; Cutting Room is made for Studio OS. */
-export const ADMIN_THEMES = THEMES.filter((t) => t.id !== "cutting");
+/** Cutroom is a Studio OS-only palette and media-first Workspace layout. The shared
+ *  admin and client-portal palette catalog stays unchanged. */
+export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Edit suite · media first", dots: ["#151615", "#c9aa71", "#777b75"],
+  prev: { l: { bg: "#F1F2F0", card: "#FCFCFB", fill: "#76582E", acc: "#B7ACA0", line: "#D4D7D2" }, d: { bg: "#141615", card: "#202321", fill: "#D7B87E", acc: "#737A73", line: "#343A35" } } } as const;
+/** Light Table: Studio OS only, with its own Workspace layout (components/CuttingRoom.tsx). Its id stays "cutting". */
+export const LIGHT_TABLE_THEME = { id: "cutting", name: "Light Table", note: "New Workspace layout · quiet graphite", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
+  prev: { l: { bg: "#F6F6F5", card: "#FFFFFF", fill: "#1E1E1D", acc: "#D2482A", line: "#E2E2DF" }, d: { bg: "#141415", card: "#1C1C1E", fill: "#E9E7E2", acc: "#FF7D5C", line: "#333336" } } } as const;
+export const STUDIO_THEMES = [LIGHT_TABLE_THEME, CUTROOM_THEME, ...THEMES] as const;
+export type ThemeId = (typeof STUDIO_THEMES)[number]["id"];
+export const STUDIO_THEME_IDS = STUDIO_THEMES.map((t) => t.id) as ThemeId[];
+export const THEME_IDS = THEMES.map(t => t.id).filter(id => id !== "signal");
+/** Light Table's typeface is only fetched by people who use the theme. */
+export function useThemeFont(theme: ThemeId) {
+  useEffect(() => {
+    if (theme !== "cutting" || document.getElementById("sos-light-table-font")) return;
+    document.head.appendChild(Object.assign(document.createElement("link"), { id: "sos-light-table-font", rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" }));
+  }, [theme]);
+}
 /** The theme that also swaps the Studio OS layout (rail, dock, console workspace). It replaced Prism. */
 export const LAYOUT_THEME = "signal" as const;
 // Anyone who had Prism picked moves to Signal Deck.
@@ -250,10 +261,10 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           </div>
           {setTheme && !lockTheme && (
             <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
-              {THEMES.filter(t => allowPrism || (t.id !== "signal" && t.id !== "cutting")).map((t) => {
+              {STUDIO_THEMES.filter(t => allowPrism || (t.id !== "signal" && t.id !== "cutting")).map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" || t.id === "cutting" ? " is-feature" : ""}`} data-theme-id={t.id}
+                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" || t.id === "cutting" || t.id === "cutroom" ? " is-feature" : ""}`} data-theme-id={t.id}
                     onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root, t.id === "signal" || theme === "signal")}>
                     <span className="sos-theme-prev" aria-hidden style={{ background: pv.bg }}>
                       <span className="sos-theme-prev-card" style={{ background: pv.card, borderColor: pv.line }}>

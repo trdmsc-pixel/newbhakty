@@ -1,4 +1,4 @@
-/** The Cutting Room's shot list: every shot sorted by what it needs next, so the first thing in the list is the next thing to do. */
+/** The Light Table's shot list: every shot sorted by what it needs next, so the first thing in the list is the next thing to do. */
 export type ShotState = "draft" | "ready" | "submitting" | "queued" | "processing" | "finalizing" | "generating" | "generated" | "approved" | "failed";
 export type ShotGroupId = "you" | "running" | "ready" | "draft" | "approved";
 export interface ShotIn { id: string; state: ShotState; takes: number; fixWaiting?: boolean }

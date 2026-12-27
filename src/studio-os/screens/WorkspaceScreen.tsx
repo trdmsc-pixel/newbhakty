@@ -1240,7 +1240,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                   ]} />
   );
 
-  /* ---- Cutting Room: the shots as its list, reel and sheet need them ---- */
+  /* ---- Light Table: the shots as its list, reel and sheet need them ---- */
   const fixIds = new Set(aiFix.requests.filter(needsMe).map((r) => r.prompt_id));
   const takesOf = useMemo(() => { const m = new Map<string, LibItem[]>(); if (cut) for (const it of library) m.set(it.promptId, [...(m.get(it.promptId) || []), it]); return m; }, [cut, library]);
   const cutShots: CutShot[] = cut ? pPrompts.map((p) => {
@@ -1652,7 +1652,7 @@ const PromptSkeleton: React.FC = () => (
 const PromptPager: React.FC<{
   prompts: PromptRow[]; view: "pages" | "list"; setView: (v: "pages" | "list") => void; page: number; dir: number;
   go: (n: number, d?: number) => void; render: (p: PromptRow) => React.ReactNode;
-  /** Cutting Room: its own shot list replaces the bar, its sheet replaces the list, and keys follow the order on screen. */
+  /** Light Table: its own shot list replaces the bar, its sheet replaces the list, and keys follow the order on screen. */
   bare?: boolean; order?: number[]; sheet?: React.ReactNode;
 }> = ({ prompts, view, setView, page, dir, go, render, bare, order, sheet }) => {
   const reduce = useReducedMotion();
@@ -1922,14 +1922,14 @@ const PromptCard: React.FC<{
   // Credits move when a job finishes — re-read that MCP's balance so every chip is current.
   useEffect(() => { if (gen?.server_id && (gen.status === "completed" || gen.status === "failed")) refreshBalance(gen.server_id); }, [gen?.status, gen?.server_id]);
   useEffect(() => (live ? watchGen(p.id, (r) => onAnswer.current(r)) : undefined), [live, p.id]);
-  const start = async (kiryu?: { conversation_id: string; max_credits: number }) => {
+  const start = async (kiryu?: { conversation_id: string; max_credits: number }, fuser?: { fuser_plan: string; max_credits: number }) => {
     if (!canGenerate()) return;
     prevRun.current = gen || p.generation || null;
     setGenRaw({ server_id: gen?.server_id || "", server: gen?.server || "", params: gen?.params, status: "submitting", started_at: new Date().toISOString(), previews: [], percent: 0, percent_live: false });
     try {
       if (await pendingSave.current === false) throw new Error("Your last change couldn't be saved, so nothing was started. Try again.");
       if (kiryu) await studioApi("/api/studio-os/prompts/kiryu", { body: { prompt_id: p.id, action: "run", ...kiryu } });
-      else await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id } });
+      else await studioApi("/api/studio-os/prompts/generate", { body: { prompt_id: p.id, ...fuser } });
       setGenRaw((g) => (g && g.status === "submitting" ? { ...g, status: "queued" } : g));
       window.dispatchEvent(new Event("sos:gen-started"));
     } catch (e: any) {
@@ -2007,7 +2007,9 @@ const PromptCard: React.FC<{
     return () => { gone = true; timers.forEach(clearTimeout); };
   }, [genLive, gen?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const genShow = genLive || hold || (sawLive.current && gen?.status === "completed");
-  const model = modelById(p.settings?.model);
+  const {servers:refServers,rows:refModels}=useMcpCatalog();
+  const refServer=refServers.find(s=>s.id===p.settings?.mcp);
+  const model = (refServer && /fuser/i.test(refServer.name+" "+refServer.url) ? modelsFor(refServer,refModels,p.kind).find(m=>m.id===p.settings?.model) : undefined)||modelById(p.settings?.model);
   const refs = p.references || [];
   const canAddFromMedia = refs.length === 0 && library.length > 0;
   const openReferenceMedia = () => startTransition(() => setPicker({ mode: "add" }));
@@ -2209,7 +2211,7 @@ const PromptCard: React.FC<{
       {heroItem && !genShow && runBar}
       {(
         <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
-          <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={() => start()} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
+          <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={(fuser) => start(undefined, fuser)} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} disabled={blocked} aria-describedby={blocked ? previewHintId : undefined} onClick={() => { if (canGenerate()) copy(p.id + ":c", claudeGenerate(p)); }}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
@@ -2252,7 +2254,7 @@ const PromptCard: React.FC<{
 };
 
 /* ---------- direct MCP generation ---------- */
-const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: boolean; canGenerate: () => boolean; hintId: string; onStart: () => void; onKiryu: (k: { conversation_id: string; max_credits: number }) => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, blocked, canGenerate, hintId, onStart, onKiryu, copied, copy, onPatch }) => {
+const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: boolean; canGenerate: () => boolean; hintId: string; onStart: (fuser?: { fuser_plan: string; max_credits: number }) => void; onKiryu: (k: { conversation_id: string; max_credits: number }) => void; copied: string | null; copy: (k: string, t: string) => void; onPatch: (c: Partial<PromptRow>) => void }> = ({ p, gen, blocked, canGenerate, hintId, onStart, onKiryu, copied, copy, onPatch }) => {
   const { servers, rows, verified } = useMcpCatalog();
   const server = servers.find((s) => s.id === p.settings?.mcp) || servers.find((s) => p.tool !== "any" && toolFor(s.name) === p.tool) || servers[0];
   const models = modelsFor(server, rows, p.kind);
@@ -2267,8 +2269,24 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: 
   const free = p.settings?.free && m?.freeMode ? m.freeMode : null;
   // A provider estimate (published / verified rates) is never shown as a quote; "Estimate unavailable" beats a local guess.
   const cost = free ? null : exact?.credits != null ? { total: exact.credits, exact: !exact.estimate, basis: exact.basis } : exact?.estimate ? null : table ? { total: table.total, exact: false, basis: undefined as string | undefined } : null;
+  const isFuser = /fuser\.studio/i.test(server?.url || "") || /^fuser$/i.test(server?.name || "");
+  const [fuserPlanning,setFuserPlanning] = useState(false);
   const go = async () => {
-    if (!server || !verified || !canGenerate()) return;
+    if (!server || !verified || !canGenerate() || fuserPlanning) return;
+    if (isFuser) {
+      if (!m?.fuserSchema) { await askConfirm({ title:"Sync Fuser models", confirmLabel:"OK", message:"This model needs its live socket metadata. Sync Fuser models first." }); return; }
+      if (!await askConfirm({title:`Prepare ${p.code} on Fuser?`,confirmLabel:"Get exact quote",message:"Fuser will receive your prompt and ordered compatible media references and prepare a canvas. Nothing renders and no credits are spent until you confirm the exact quote."})) return;
+      setFuserPlanning(true);
+      try {
+        const plan = await studioApi<{plan_token:string;credits:number;warnings?:string[];mapping?:Array<{key:string;socket:string}>}>("/api/studio-os/prompts/fuser-plan",{body:{prompt_id:p.id}});
+        if (!await askConfirm({title:`Generate ${p.code} on Fuser?`,confirmLabel:`Generate · ${plan.credits} credits`,icon:"sparkles",tone:"primary",message:`Fuser quoted exactly ${plan.credits} credits for this prepared ${m.label} generation. It will refuse a higher price or a changed node list.
+
+${(plan.mapping||[]).map(a=>"@"+a.key+" → "+a.socket).join("\n")}${plan.warnings?.length?"\n\n"+plan.warnings.join("\n"):""}`})) return;
+        if (canGenerate()) onStart({fuser_plan:plan.plan_token,max_credits:plan.credits});
+      } catch(e:any) { await askConfirm({title:"Fuser couldn't prepare this",confirmLabel:"OK",message:e.message || "Quote failed. No credits were spent."}); }
+      finally {setFuserPlanning(false);}
+      return;
+    }
     const what = `${m?.label || p.settings?.model || "model"}${p.kind === "video" ? ` · ${secs}s` : ""}${p.settings?.resolution ? ` · ${p.settings.resolution}` : ""}`;
     if (!await askConfirm({ title: `Generate ${p.code} on ${server.name}?`, confirmLabel: "Generate", icon: "sparkles", tone: "primary", message: `${what}${free ? `\n${free === "unlimited" ? "Runs on your Higgsfield Unlimited — no credits. If Unlimited isn't active, it stops instead of charging." : "Runs in PixVerse Relax mode (off-peak queue) — slower; fewer or no credits depending on your plan."}` : cost ? `\n${cost.exact ? "" : "About "}${cost.total} ${m?.unit || "credits"} from your ${server.name} account${cost.exact ? " (quoted by " + server.name + ")" : ` (estimate${cost.basis ? ": " + cost.basis : ""})`}.` : `\nEstimate unavailable${exact?.note ? " — " + exact.note.replace(/^Estimate unavailable\s*[—-]\s*/, "") : ""}. The real cost is measured after it finishes.`}${exact?.warnings?.length ? `\n\n⚠ ${exact.warnings.join("\n⚠ ")}\nStudio OS will refuse this run — nothing is sent or charged.` : ""}\n\nReferences are sent to ${server.name} first.` })) return;
     if (canGenerate()) onStart();
@@ -2324,9 +2342,9 @@ const GenerateButton: React.FC<{ p: PromptRow; gen: Generation | null; blocked: 
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
     {kiryuBtn}
-    <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || !server || !verified} onClick={go} icon={busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+    <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || fuserPlanning || !server || !verified} onClick={go} icon={busy || fuserPlanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
-      {busy ? <span className="sos-tabular">{busyPct != null ? `Generating ${Math.round(busyPct)}%` : `${busyLabel}…`}</span> : `Generate${server ? ` on ${server.name}` : ""}`}
+      {busy ? <span className="sos-tabular">{busyPct != null ? `Generating ${Math.round(busyPct)}%` : `${busyLabel}…`}</span> : fuserPlanning ? "Preparing Fuser quote…" : `Generate${server ? ` on ${server.name}` : ""}`}
       {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
       {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>

@@ -41,7 +41,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
 import { WorkspaceCount } from "./components/WorkspaceCount";
 import { readDisplayCache, writeDisplayCache } from "./components/scopedDisplayCache";
 import { useAuthUid } from "./prompts/workspaceRestore";
@@ -99,6 +99,7 @@ import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import "./studio-os.css";
 import "./themes.css";
+import "./cutroom.css";
 import "./touch-scroll.css";
 import "./liquid-glass.css";
 import "./theme-fx.css";
@@ -156,12 +157,7 @@ const StudioOSShell: React.FC<{
   React.useLayoutEffect(() => { document.documentElement.classList.add("sos-app"); return () => document.documentElement.classList.remove("sos-app"); }, []);
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
-  // Cutting Room's typeface is only fetched by people who use the theme.
-  useEffect(() => {
-    if (theme !== "cutting" || document.getElementById("sos-cutting-font")) return;
-    const l = Object.assign(document.createElement("link"), { id: "sos-cutting-font", rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" });
-    document.head.appendChild(l);
-  }, [theme]);
+  useThemeFont(theme);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const [density, setDensity] = useStoredString<Density>("tcs_studio_os_density", "comfortable", DENSITIES);
@@ -476,7 +472,7 @@ const StudioOSShell: React.FC<{
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
       }}>Skip to main content</a>
-      <AuraBackdrop on={aura && !prism && theme !== "cutting"} />
+      <AuraBackdrop on={aura && !prism && theme !== "cutting" && theme !== "cutroom"} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
         {/* Desktop sidebar */}

@@ -3,6 +3,8 @@
  * (models_explore, Dec 2026). `hf` is the model id passed to Higgsfield's generate_video/generate_image.
  * Reference media go to the MCP as medias: [{ role, value: <Higgsfield media_id> }].
  */
+import { decodeFuserSchema, type FuserSchema } from "./fuserSchema.js";
+
 export type RefType = "image" | "video" | "audio";
 export type RefRole = "image_references" | "start_image" | "end_image" | "video_references" | "audio_references";
 
@@ -19,6 +21,7 @@ export interface ModelSpec {
   frames?: boolean; // supports start_image / end_image
   verified: boolean;
   note?: string;
+  fuserSchema?: FuserSchema;
 }
 
 export const MODELS: ModelSpec[] = [
@@ -58,6 +61,7 @@ export function specFromRow(r: McpModelRow, via: string): ModelSpec & { options?
     frames: r.frames,
     verified: known,
     note: r.notes || undefined,
+    fuserSchema: decodeFuserSchema(r.roles),
     options: r.duration_options,
     aspects: r.aspect_ratios?.length ? r.aspect_ratios : undefined,
     aspectsUnverified: r.aspect_unverified?.length ? r.aspect_unverified : undefined,
@@ -76,6 +80,7 @@ export function creditsFor(cps: Record<string, number> | undefined, resolution: 
 }
 
 export interface PromptRef {
+  fuser_socket?: string; // explicit Fuser node input role, never used by other connectors
   key: string; // image1, video2, audio1 — how the prompt mentions it
   type: RefType;
   role?: RefRole; // image: image_references (default) | start_image | end_image

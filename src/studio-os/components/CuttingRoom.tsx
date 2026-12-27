@@ -1,5 +1,5 @@
 /**
- * The Workspace layout of the "Cutting Room" theme: an editor's light table.
+ * The Workspace layout of the "Light Table" theme: an editor's light table.
  *   Reel  — every shot of the project as one small frame, in order; the colour says where it stands.
  *   Shots — the list, sorted by what each shot needs next (lib/shotOrder). On narrow screens it lies down as a strip.
  *   Sheet — all shots as a contact sheet.
