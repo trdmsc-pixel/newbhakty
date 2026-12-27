@@ -15,7 +15,7 @@ import { studioVideoPreview } from "./studioVideoPreview";
 import { groupShots, nextForYou, type ShotGroup, type ShotIn, type ShotPlace } from "../lib/shotOrder";
 import "./cutting-room.css";
 
-export interface CutShot extends ShotIn { code: string; title: string; kind: "image" | "video"; percent?: number | null; frame?: LibItem }
+export interface CutShot extends ShotIn { code: string; title: string; kind: "image" | "video"; percent?: number | null; beat?: string; frame?: LibItem }
 
 /** One loop drawn by hand: it overshoots its own start, like a wax pencil does. */
 export const PencilCircle: React.FC = () => (
@@ -60,7 +60,7 @@ const Row: React.FC<{ shot: CutShot; place: ShotPlace; open: boolean; onOpen: ()
     <span className="cut-row-frame"><ShotFrame shot={shot} />{place.group === "approved" && <PencilCircle />}</span>
     <span className="cut-row-text">
       <span className="cut-row-title">{shot.title}</span>
-      <span className="cut-row-note"><span className="cut-code">{short(shot.code)}</span>{place.group === "running" && shot.percent ? `${place.reason} ${Math.round(shot.percent)}%` : place.reason}</span>
+      <span className="cut-row-note"><span className="cut-code">{short(shot.code)}{shot.beat && ` B${shot.beat}`}</span>{place.group === "running" && shot.percent ? `${place.reason} ${Math.round(shot.percent)}%` : place.reason}</span>
     </span>
   </button>
 );
@@ -138,7 +138,7 @@ export const CutSheet: React.FC<{ shots: CutShot[]; groups: ShotGroup[]; sort: C
       <button key={s.id} type="button" className="cut-cell" data-group={p.group} data-last={s.id === openId ? "" : undefined} onClick={() => onOpen(p.index)}>
         <span className="cut-cell-frame"><ShotFrame shot={s} width={320} />{p.group === "approved" && <PencilCircle />}</span>
         <span className="cut-row-title">{s.title}</span>
-        <span className="cut-row-note"><span className="cut-code">{short(s.code)}</span>{p.reason}</span>
+        <span className="cut-row-note"><span className="cut-code">{short(s.code)}{s.beat && ` B${s.beat}`}</span>{p.reason}</span>
       </button>
     );
   };

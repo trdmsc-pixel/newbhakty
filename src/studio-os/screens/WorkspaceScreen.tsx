@@ -28,7 +28,7 @@ import { studioApi } from "../api";
 import { StudiosPanel } from "../components/StudiosPanel";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
 import { ThemedSelect } from "../components/ThemedSelect";
-import { MediaPicker, mediaName, MediaTab, EditableTitle, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
+import { splitPromptTitle, MediaPicker, mediaName, MediaTab, EditableTitle, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
@@ -1245,7 +1245,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const takesOf = useMemo(() => { const m = new Map<string, LibItem[]>(); if (cut) for (const it of library) m.set(it.promptId, [...(m.get(it.promptId) || []), it]); return m; }, [cut, library]);
   const cutShots: CutShot[] = cut ? pPrompts.map((p) => {
     const mine = [...(takesOf.get(p.id) || [])].sort((a, b) => a.index - b.index);
-    return { id: p.id, code: p.code, title: p.title, kind: p.kind, state: shownStatus(p as any) as CutShot["state"], takes: mine.length, fixWaiting: fixIds.has(p.id), percent: (p.generation as any)?.percent,
+    const { eyebrow, main } = splitPromptTitle(p.title || "");
+    return { id: p.id, code: p.code, title: main || p.title, beat: /BEAT (\d+)/.exec(eyebrow)?.[1], kind: p.kind, state: shownStatus(p as any) as CutShot["state"], takes: mine.length, fixWaiting: fixIds.has(p.id), percent: (p.generation as any)?.percent,
       frame: [...mine].reverse().find((x) => x.hub_asset_id) || [...mine].reverse().find((x) => x.ref) || mine[mine.length - 1] };
   }) : [];
   const cutGroups = cut ? groupShots(cutShots) : [];
@@ -2031,7 +2032,7 @@ const PromptCard: React.FC<{
   const saveRun = (c: Partial<PromptRow>) => track(onPatch(c) as any);
   const rename = (title: string) => { void onPatch({ title }); };
   const runBar = (
-    <RunSettings key={p.id} row={p as any} label={heroItem ? "Next run" : undefined} locked={live || restoringVersion} running={live} modelName={modelName} onSave={saveRun as any}>
+    <RunSettings inline={cut} key={p.id} row={p as any} label={heroItem ? "Next run" : undefined} locked={live || restoringVersion} running={live} modelName={modelName} onSave={saveRun as any}>
       {!heroItem && tagList.length > 0 && (
         <span className={`sos-run-tags${tagsOpen ? " is-open" : ""}`}>
           {(tagsOpen ? tagList : tagList.slice(0, 1)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
@@ -2057,46 +2058,7 @@ const PromptCard: React.FC<{
         </div>
       </div>
   );
-  return (
-    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
-      initial={false}
-      className="sos-card sos-ws-seq p-3.5 sm:p-4 md:p-5 group"
-      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
-    >
-      <div className="sos-ws-prompt-card">
-      {(!heroItem || genShow) && heading}
-
-      </div>
-
-      {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {!heroItem && runBar}
-      {!heroItem && (tagList.length > 0 || canAddFromMedia) && <PhoneExtras key={p.id + ":x"} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
-      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
-      {heroItem && !genShow && (
-        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
-          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: heading, title: p.title, onRename: rename, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
-            const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
-            if (!a) return null;
-            const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
-            return <button type="button" className={`sos-ws-mark ${st.cls}`} onClick={() => onOpenHub?.(a)} title={`${a.name} — open in the Creative Hub`}>{a.portal_visible ? <Send className="w-3 h-3" /> : <Layers className="w-3 h-3" />}{st.label}</button>;
-          }, meta: (it, idx, total, measured: ResultSpec | undefined) => {
-            const matchedRun = gen?.previews?.includes(it.url) ? gen.params : undefined;
-            const spec = resolveResultSpec(it, measured, matchedRun, p.settings);
-            return <span className="sos-ws-generated-spec">{cut ? (formatResultSpec(spec) || "Size unknown").replace(/ SECONDS/, "s").replace(/(\d)P\b/, "$1p") : formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
-          } }} />
-      )}
-      {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
-      {heroItem && (tagList.length > 0 || canAddFromMedia) && (
-        <div className="sos-ws-hero-meta">
-          {tagList.length > 0 && <span className="sos-ws-hero-tags">
-            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
-            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
-          </span>}
-          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
-        </div>
-      )}
-      {/* Failed / finished notes (the live run itself plays inside the stage above). */}
-      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
+  const refsEl = <>
       {refs.length > 0 ? (
         <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => {
           const re = (w: Words) => ({ prompt: remapMentions(w.prompt, map), negative: remapMentions(w.negative, map) });
@@ -2106,22 +2068,8 @@ const PromptCard: React.FC<{
       ) : library.length > 0 && !heroItem && (
         <div className="sos-ws-standalone-add-media mt-3 flex justify-center"><button type="button" onClick={openReferenceMedia} className="sos-ws-ref-media sos-pill-btn h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}><Plus className="w-3.5 h-3.5" /> Add references from media</button></div>
       )}
-      <AnimatePresence>{picker && (
-        <MediaPicker items={library} used={refs.map((r) => r.url || "")}
-          title={picker.mode === "swap" ? `Swap @${picker.key} for…` : "Add references from media"}
-          onClose={() => setPicker(null)}
-          onPick={(it) => {
-            const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
-            const label = mediaName(it).name;
-            const old = picker.mode === "swap" ? refs.find((r) => r.key === picker.key) : undefined;
-            // Same type keeps its @key, so the prompt's mentions stay valid.
-            const ref: PromptRef = { key: old && old.type === type ? old.key : nextKey(old ? refs.filter((r) => r.key !== old.key) : refs, type), type, url: it.url, label, source: "studio" };
-            if (type === "image") ref.role = old?.role || "image_references";
-            const next = old ? refs.map((r) => (r.key === old.key ? ref : r)) : [...refs, ref];
-            onPatch({ references: next });
-            if (picker.mode === "swap") setPicker(null);
-          }} />
-      )}</AnimatePresence>
+  </>;
+  const wordsEl = <>
       {words ? (
         <div data-ai-editor="inline" className="sos-inline-edit mt-3" onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); finishWords(); }
@@ -2180,44 +2128,17 @@ const PromptCard: React.FC<{
         )}
         </>
       )}
-
-
-      {results.length > 0 && !heroItem && (
-        <div id={`results-${p.id}`}><ResultsGallery
-          items={library.filter((it) => it.promptId === p.id)}
-          aspect={p.settings?.aspect}
-          onUpdate={onUpdateResult} onRemove={onRemoveResult}
-        /></div>
-      )}
-
-      {results.length > 0 && onApprove && !heroItem && (
-        <div className="@container/result-approval mt-3 rounded-2xl px-3 py-2.5" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
-          <div className="flex min-w-0 flex-row items-center gap-2.5">
-            <div className="flex min-w-0 flex-1 items-start gap-2">
-              <BookImage className="mt-1 w-4 h-4 shrink-0" style={{ color: "#0F9F8F" }} />
-              {hubAssets.length ? (
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{hubAssets.map((a) => <HubChip key={a.id} a={a} onOpen={() => onOpenHub?.(a)} wrap />)}</div>
-              ) : (
-                <p className="min-w-0 text-[12px] leading-snug" style={{ color: "var(--sos-text-2)" }}><span className="hidden @min-[32rem]/result-approval:inline">Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</span><span className="@min-[32rem]/result-approval:hidden">Happy with it?</span></p>
-              )}
-            </div>
-            <button type="button" onClick={onApprove} className="min-h-9 w-auto shrink-0 px-3.5 rounded-full text-[12px] font-semibold text-white whitespace-nowrap inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg,#0F766E,#0E7490)" }}>
-              <Check className="w-3.5 h-3.5 shrink-0" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {heroItem && !genShow && runBar}
+  </>;
+  const actionsEl = <>
       {(
         <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
           <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={(fuser) => start(undefined, fuser)} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} disabled={blocked} aria-describedby={blocked ? previewHintId : undefined} onClick={() => { if (canGenerate()) copy(p.id + ":c", claudeGenerate(p)); }}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
-          <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p))}>
+          {!cut && <Btn size="sm" icon={copied === p.id + ":p" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} onClick={() => copy(p.id + ":p", shown ? (shown.negative ? `${shown.text}\n\nNegative: ${shown.negative}` : shown.text) : fullText(p))}>
             {copied === p.id + ":p" ? "Copied" : shown ? "Copy preview" : "Copy prompt"}
-          </Btn>
+          </Btn>}
           {(tool ? [tool] : Object.values(TOOLS)).map((t) => (
             <a key={t.label} href={t.href} target="_blank" rel="noreferrer" className="sos-pill-btn sos-shimmer h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5" style={{ background: "transparent", color: "var(--sos-text-2)", boxShadow: "inset 0 0 0 1px var(--sos-border)" }}>
               <span className="relative z-[3] inline-flex items-center gap-1">{t.label} <ExternalLink className="w-3 h-3" /></span>
@@ -2247,6 +2168,101 @@ const PromptCard: React.FC<{
               )}
             </AnimatePresence>
           </div>
+        </div>
+      )}
+  </>;
+  return (
+    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
+      initial={false}
+      className="sos-card sos-ws-seq p-3.5 sm:p-4 md:p-5 group"
+      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
+    >
+      <div className="sos-ws-prompt-card">
+      {(!heroItem || genShow) && heading}
+
+      </div>
+
+      {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
+      {!heroItem && !cut && runBar}
+      {!heroItem && (tagList.length > 0 || canAddFromMedia) && <PhoneExtras key={p.id + ":x"} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
+      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+      {heroItem && !genShow && (
+        <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
+          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: heading, title: p.title, onRename: rename, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+            const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
+            if (!a) return null;
+            const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
+            return <button type="button" className={`sos-ws-mark ${st.cls}`} onClick={() => onOpenHub?.(a)} title={`${a.name} — open in the Creative Hub`}>{a.portal_visible ? <Send className="w-3 h-3" /> : <Layers className="w-3 h-3" />}{st.label}</button>;
+          }, meta: (it, idx, total, measured: ResultSpec | undefined) => {
+            const matchedRun = gen?.previews?.includes(it.url) ? gen.params : undefined;
+            const spec = resolveResultSpec(it, measured, matchedRun, p.settings);
+            return <span className="sos-ws-generated-spec">{cut ? (formatResultSpec(spec) || "Size unknown").replace(/ SECONDS/, "s").replace(/(\d)P\b/, "$1p") : formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
+          } }} />
+      )}
+      {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
+      {heroItem && (tagList.length > 0 || canAddFromMedia) && (
+        <div className="sos-ws-hero-meta">
+          {tagList.length > 0 && <span className="sos-ws-hero-tags">
+            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
+          </span>}
+          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
+        </div>
+      )}
+      {/* Failed / finished notes (the live run itself plays inside the stage above). */}
+      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
+      {!cut && refsEl}
+      <AnimatePresence>{picker && (
+        <MediaPicker items={library} used={refs.map((r) => r.url || "")}
+          title={picker.mode === "swap" ? `Swap @${picker.key} for…` : "Add references from media"}
+          onClose={() => setPicker(null)}
+          onPick={(it) => {
+            const type: RefType = isVideoUrl(it.url, it.kind) ? "video" : "image";
+            const label = mediaName(it).name;
+            const old = picker.mode === "swap" ? refs.find((r) => r.key === picker.key) : undefined;
+            // Same type keeps its @key, so the prompt's mentions stay valid.
+            const ref: PromptRef = { key: old && old.type === type ? old.key : nextKey(old ? refs.filter((r) => r.key !== old.key) : refs, type), type, url: it.url, label, source: "studio" };
+            if (type === "image") ref.role = old?.role || "image_references";
+            const next = old ? refs.map((r) => (r.key === old.key ? ref : r)) : [...refs, ref];
+            onPatch({ references: next });
+            if (picker.mode === "swap") setPicker(null);
+          }} />
+      )}</AnimatePresence>
+      {!cut && wordsEl}
+
+
+      {results.length > 0 && !heroItem && (
+        <div id={`results-${p.id}`}><ResultsGallery
+          items={library.filter((it) => it.promptId === p.id)}
+          aspect={p.settings?.aspect}
+          onUpdate={onUpdateResult} onRemove={onRemoveResult}
+        /></div>
+      )}
+
+      {results.length > 0 && onApprove && !heroItem && (
+        <div className="@container/result-approval mt-3 rounded-2xl px-3 py-2.5" style={{ background: hubAssets.length ? "color-mix(in srgb, #14B8A6 9%, transparent)" : "var(--sos-surface-2)" }}>
+          <div className="flex min-w-0 flex-row items-center gap-2.5">
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <BookImage className="mt-1 w-4 h-4 shrink-0" style={{ color: "#0F9F8F" }} />
+              {hubAssets.length ? (
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{hubAssets.map((a) => <HubChip key={a.id} a={a} onOpen={() => onOpenHub?.(a)} wrap />)}</div>
+              ) : (
+                <p className="min-w-0 text-[12px] leading-snug" style={{ color: "var(--sos-text-2)" }}><span className="hidden @min-[32rem]/result-approval:inline">Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</span><span className="@min-[32rem]/result-approval:hidden">Happy with it?</span></p>
+              )}
+            </div>
+            <button type="button" onClick={onApprove} className="min-h-9 w-auto shrink-0 px-3.5 rounded-full text-[12px] font-semibold text-white whitespace-nowrap inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg,#0F766E,#0E7490)" }}>
+              <Check className="w-3.5 h-3.5 shrink-0" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {heroItem && !genShow && !cut && runBar}
+      {!cut && actionsEl}
+      {cut && (
+        <div className="cut-under">
+          <div className="cut-words">{refsEl}{wordsEl}</div>
+          <div className="cut-run">{!(heroItem && genShow) && runBar}{actionsEl}</div>
         </div>
       )}
     </motion.article>

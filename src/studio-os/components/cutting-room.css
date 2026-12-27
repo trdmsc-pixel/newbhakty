@@ -133,7 +133,8 @@
 .cut-take .cut-frame { height: 54px; margin-bottom: 4px; opacity: 0.62; transition: opacity 150ms var(--cut-ease); }
 .cut-take[aria-current="true"] { color: var(--sos-text-1); }
 .cut-take:is([aria-current="true"], :hover) .cut-frame { opacity: 1; }
-.cut-take[aria-current="true"] .cut-frame { outline: 2px solid var(--sos-text-1); outline-offset: 2px; }
+.cut-take[aria-current="true"] .cut-frame { position: relative; }
+.cut-take[aria-current="true"] .cut-frame::after { content: ""; position: absolute; inset: 0; z-index: 2; border: 2px solid var(--sos-text-1); border-radius: inherit; box-shadow: inset 0 0 0 2px var(--sos-canvas); pointer-events: none; }
 .cut-take .cut-pencil { inset: -4px -5px auto; width: calc(100% + 10px); height: 62px; }
 .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-dots { display: none !important; }
 .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-mark.is-latest { display: none; }
@@ -142,13 +143,73 @@
 .studio-os-root .sos-workspace-wide[data-cut] .cut-acts :is(.sos-jelly, .sos-pill-btn) { height: 36px; padding: 0 10px; background-color: transparent !important; color: var(--sos-text-2) !important; }
 .studio-os-root .sos-workspace-wide[data-cut] .cut-acts .items-baseline { display: none; }
 
-/* ---------- wide screens: the frame on the left, the words that made it on the right ---------- */
-@media (min-width: 1700px) {
-  .cut-panes[data-cut-view="pages"] article.sos-ws-seq[data-hero] { display: grid; grid-template-columns: minmax(0, 1fr) 420px; column-gap: 24px; align-items: start; grid-auto-rows: min-content; }
-  .cut-panes[data-cut-view="pages"] article.sos-ws-seq[data-hero] > * { grid-column: 2; }
-  .cut-panes[data-cut-view="pages"] article.sos-ws-seq[data-hero] > .sos-ws-stage-wrap { grid-column: 1; grid-row: 1 / span 40; }
-  .cut-panes[data-cut-view="pages"] article.sos-ws-seq[data-hero] > .sos-ws-stage-wrap + * { margin-top: 0; }
+/* ---------- the frame takes the full width; its name, its tools and its words sit under it ---------- */
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage { display: flex; flex-direction: column; overflow: visible !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-media { order: 0; width: 100%; max-height: min(62dvh, 900px); }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-foot { order: 1; position: static; display: flex; align-items: center; gap: 12px 24px; padding: 16px 0 0 !important; cursor: default; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-top { order: 2; position: static; padding: 8px 0 0 !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-title { flex: 1 1 0; min-width: 0; padding: 0 !important; background: none !important; backdrop-filter: none !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-title-eyebrow { display: block; margin: 0 0 2px; font-size: 13px; line-height: 18px; text-transform: lowercase !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-title-eyebrow::first-letter { text-transform: uppercase; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-side { flex: none; flex-direction: row; align-items: center; gap: 4px 12px; width: auto; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-tools { opacity: 1 !important; display: flex; gap: 0; margin: 0; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-meta { font-size: 13px; color: var(--sos-text-3); }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage :is(.sos-ws-stage-tools, .sos-ws-prompt-actions) > button { width: 36px; height: 36px; border: 0 !important; border-radius: 9px !important; background: transparent !important; color: var(--sos-text-2) !important; backdrop-filter: none !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-prompt-identifiers > * { height: 24px; padding: 0 !important; border: 0 !important; background: none !important; color: var(--sos-text-2) !important; font-size: 13px !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-prompt-identifiers { gap: 16px; }
+@media (hover: hover) { .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage :is(.sos-ws-stage-tools, .sos-ws-prompt-actions) > button:hover { background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; } }
+
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage :is(.sos-ws-stage-tools, .sos-ws-prompt-actions) > button { box-shadow: none !important; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-prompt-identifiers { align-items: center; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-prompt-identifiers > * { display: inline-flex; align-items: center; line-height: 24px; }
+.studio-os-root .sos-workspace-wide[data-cut] .cut-takes { padding-inline: 0; }
+
+@media (max-width: 767px) {
+  .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-foot { align-items: stretch; gap: 4px; }
+  .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-title { margin-inline: 0; text-align: start; }
+  .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-side { width: 100%; padding: 0; }
+  .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-meta { display: block; flex: 1 0 100%; }
+  .studio-os-root .sos-workspace-wide[data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-tools { margin-inline-start: -12px; }
 }
+
+.cut-under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--cut-line); }
+.cut-words, .cut-run { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.studio-os-root .cut-under :is([data-ai-refs], [data-ai-text], [data-ai-editor], .sos-run, .sos-ws-card-actions, [id][role="region"]) { margin: 0 !important; border-top: 0; padding-top: 0; }
+.studio-os-root .sos-workspace-wide .cut-under [data-ai-text] { padding: 16px 60px 16px 16px !important; background: var(--sos-surface) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
+@media (min-width: 1100px) { .cut-under { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-revision-sticker { position: static; display: inline-flex; height: 20px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none !important; color: var(--sos-text-3) !important; font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-revision-sticker > span { display: inline-block; text-transform: lowercase; letter-spacing: 0; }
+.studio-os-root .sos-workspace-wide[data-cut] .sos-ws-revision-sticker > span::first-letter { text-transform: uppercase; }
+
+/* ---------- the run bar: six cells that say what they are; pressing one opens its options inside the bar ---------- */
+.studio-os-root .cut-run .sos-run-card { border: 0; border-radius: 12px !important; background: var(--sos-surface) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
+.cut-run .sos-run-label { display: none !important; }
+.studio-os-root .cut-run .sos-run-bar { min-height: 56px; }
+.studio-os-root .cut-run .sos-run-seg { position: relative; justify-content: flex-start; gap: 6px; min-height: 56px; padding: 24px 12px 8px; border-color: var(--cut-line); font-size: 14px; line-height: 20px; font-weight: 500; }
+.cut-run .sos-run-seg::before { position: absolute; top: 8px; left: 12px; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--sos-text-3); }
+.cut-run .sos-run-seg[data-part="type"]::before { content: "Type"; }
+.cut-run .sos-run-seg[data-part="engine"]::before { content: "Run on"; }
+.cut-run .sos-run-seg[data-part="model"]::before { content: "Model"; }
+.cut-run .sos-run-seg[data-part="aspect"]::before { content: "Shape"; }
+.cut-run .sos-run-seg[data-part="length"]::before { content: "Length"; }
+.cut-run .sos-run-seg[data-part="quality"]::before { content: "Quality"; }
+.studio-os-root .cut-run .sos-run-seg .sos-run-chev { margin-left: auto; }
+.studio-os-root .cut-run .sos-run-seg[aria-expanded="true"] { color: var(--sos-text-1); background: var(--sos-surface-2); }
+.sos-run-drawer { overflow: hidden; background: var(--sos-surface-2); }
+.studio-os-root .sos-run-pop.is-inline { position: static; z-index: auto; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none !important; }
+.is-inline .sos-run-body { max-height: 320px; padding: 8px; }
+.is-inline .sos-run-opt { border-radius: 8px; }
+.is-inline .sos-run-opt[aria-pressed="true"] { background: var(--sos-surface); }
+.is-inline[data-part="model"] .sos-run-list, .is-inline[data-part="engine"] .sos-run-list { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.is-inline .sos-run-tile { border-radius: 9px; background: var(--sos-surface); }
+.is-inline .sos-run-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--sos-text-1); }
+.cut-run .sos-run-meter { height: 3px; }
+
+/* one main button across the column; the other ways to run it are quiet and share one row */
+.studio-os-root .cut-run .sos-ws-card-actions { gap: 4px; }
+.cut-run .sos-ws-card-actions > span:first-child { flex: 1 1 100%; display: flex; gap: 8px; margin-bottom: 4px; }
+.studio-os-root .sos-workspace-wide .cut-run .ws-cta { flex: 1; height: 44px; justify-content: center; border-radius: 10px !important; background: var(--sos-primary-fill) !important; color: var(--sos-on-primary) !important; font-size: 14px; box-shadow: none !important; }
+.studio-os-root .cut-run .sos-ws-card-actions > :is(a, button), .studio-os-root .cut-run .sos-ws-card-actions > .ml-auto button { height: 36px; padding: 0 10px; border-radius: 9px !important; background: transparent !important; box-shadow: none !important; color: var(--sos-text-2) !important; font-size: 13px; font-weight: 500; }
 
 /* ---------- narrow screens: the list lies down as a film strip ---------- */
 @media (max-width: 1099px) {

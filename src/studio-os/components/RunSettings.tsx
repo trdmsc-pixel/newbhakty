@@ -97,7 +97,7 @@ const CostLine: React.FC<{ server: McpServerLite; model?: RunSpec; row: RunRow; 
   );
 };
 
-export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boolean; running?: boolean; modelName: (id: string) => string; onSave: (c: RunPatch) => void | Promise<unknown>; children?: React.ReactNode }> = ({ row, label, locked, running, modelName, onSave, children }) => {
+export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boolean; running?: boolean; modelName: (id: string) => string; onSave: (c: RunPatch) => void | Promise<unknown>; children?: React.ReactNode; /** The options open inside the bar and push the page down, instead of floating over it. */ inline?: boolean }> = ({ row, label, locked, running, modelName, onSave, children, inline }) => {
   const { servers, rows, reload } = useMcpCatalog();
   const phone = usePhone();
   const s = row.settings || {};
@@ -252,6 +252,7 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
     <label className="sos-run-search"><Search aria-hidden /><input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models" aria-label="Search models" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
       onKeyDown={(e) => { if (e.key === "Enter" && found[0]) { pickModel(found[0]); if (!phone) close(); } }} /></label>
   );
+  const drawer = inline && !phone;
   const host = typeof document !== "undefined" ? document.querySelector(".studio-os-root") || document.body : null;
 
   return (
@@ -276,6 +277,17 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
           </React.Fragment>))}
         {children}
       </div>
+      {drawer && <AnimatePresence initial={false}>
+        {open && cur && (
+          <motion.div key="drawer" className="sos-run-drawer" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onAnimationComplete={() => pop.current?.closest(".sos-run-card")?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
+            onKeyDown={(e) => { if (e.key.startsWith("Arrow")) e.stopPropagation(); }}>
+            <div ref={pop} id={popId} role="dialog" aria-label={`Choose ${PART[open].name.toLowerCase()}`} tabIndex={-1} className="sos-run-pop is-inline" data-part={open}>
+              {search}
+              <div className="sos-run-body">{body}</div>
+            </div>
+          </motion.div>)}
+      </AnimatePresence>}
       {model?.fuserSchema && fuserControls(model.fuserSchema).length>0 && <details className="px-3 py-2 text-xs" style={{borderTop:"1px solid var(--sos-border)"}}>
         <summary className="cursor-pointer">Fuser model options · {model.label}</summary>
         <div className="grid grid-cols-2 gap-2 py-2">
@@ -299,7 +311,7 @@ export const RunSettings: React.FC<{ row: RunRow; label?: string; locked?: boole
         <p className="sos-run-note" role="status"><span>{note.text}</span>
           {note.undo && <button type="button" onClick={() => { void onSave(note.undo!); setNote(null); }}><Undo2 aria-hidden />Undo</button>}
           <button type="button" aria-label="Dismiss" onClick={() => setNote(null)}><X aria-hidden /></button></p>)}
-      {host && createPortal(
+      {host && !drawer && createPortal(
         <AnimatePresence>
           {open && cur && (phone || pos) && (
             <motion.div key={phone ? "sheet" : open} className={phone ? "sos-run-layer" : undefined} data-no-swipe initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}
