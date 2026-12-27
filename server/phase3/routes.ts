@@ -240,7 +240,7 @@ export function registerPhase3Routes(app: Express) {
       const invoiceTerms=draftIntent?studioInvoiceTerms(question):[];
       emit({type:"progress",stage:"reading_records"});
       const evidence=await loadStudioGemmaEvidence(sb,question,parsed.data.area,parsed.data.projectCode,parsed.data.includeConfidential);
-      const outside=(await lookedUp(parsed.data.question!)).found;
+      const outside=(await lookedUp(parsed.data.question!,"gemma")).found;
       const matchedClient="invoiceClient" in evidence?evidence.invoiceClient:undefined;
       if(draftIntent&&!invoiceTerms.length){
         const name=matchedClient?" for "+matchedClient:"";
