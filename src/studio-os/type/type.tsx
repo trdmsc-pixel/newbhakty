@@ -7,9 +7,11 @@ import "./type.css";
 export type Font = { name: string; /** the weights Google Fonts has, as its address wants them */ w: string };
 export const WEIGHTS = ["lighter", "auto", "bolder"] as const;
 export const SIZES = ["s", "auto", "l"] as const;
+export const SUBSIZES = ["xs", "s", "auto", "l", "xl"] as const;
+export type SubSize = (typeof SUBSIZES)[number];
 export type Weight = (typeof WEIGHTS)[number];
 export type Size = (typeof SIZES)[number];
-export type TypeLook = { text?: Font; title?: Font; head?: Weight; sub?: Weight; body?: Weight; size?: Size };
+export type TypeLook = { text?: Font; title?: Font; head?: Weight; sub?: Weight; body?: Weight; size?: Size; subsize?: SubSize };
 export type TypeLooks = Partial<Record<ThemeId, TypeLook>>;
 
 const KEY = "tcs_studio_os_type", CSS = "https://fonts.googleapis.com/css2?family=";
@@ -28,7 +30,7 @@ export function readLooks(raw: string | null): TypeLooks {
     if (!all || typeof all !== "object") return {};
     for (const [id, v] of Object.entries(all as Record<string, Record<string, unknown>>)) {
       if (!v || typeof v !== "object") continue;
-      out[id] = JSON.parse(JSON.stringify({ text: font(v.text), title: font(v.title), head: one(v.head, WEIGHTS), sub: one(v.sub, WEIGHTS), body: one(v.body, WEIGHTS), size: one(v.size, SIZES) }));
+      out[id] = JSON.parse(JSON.stringify({ text: font(v.text), title: font(v.title), head: one(v.head, WEIGHTS), sub: one(v.sub, WEIGHTS), body: one(v.body, WEIGHTS), size: one(v.size, SIZES), subsize: one(v.subsize, SUBSIZES) }));
     }
     return out as TypeLooks;
   } catch { return {}; }
@@ -49,7 +51,7 @@ export function useTypeLooks(theme: ThemeId) {
   const save = (next: TypeLooks) => { setLooks(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ } };
   const attrs = {
     "data-type-text": look?.text ? "" : undefined, "data-type-title": look?.title || look?.text ? "" : undefined,
-    "data-type-head": look?.head, "data-type-sub": look?.sub, "data-type-body": look?.body, "data-type-size": look?.size,
+    "data-type-head": look?.head, "data-type-sub": look?.sub, "data-type-body": look?.body, "data-type-size": look?.size, "data-type-subsize": look?.subsize,
   };
   const vars = {
     ...(look?.text && { "--type-text": `"${look.text.name}", ${FALLBACK}` }),

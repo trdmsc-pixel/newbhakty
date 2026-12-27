@@ -91,6 +91,8 @@ import { StackedAvatars } from "./components/StatusChip";
 import { StudioRoute } from "./types";
 import { GlobalSearch } from "./components/GlobalSearch";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { startFlow } from "./flow/flow";
+import "./flow/flow.css";
 import { PrismDock } from "./components/PrismDock";
 import { GenWatcher } from "./components/GenWatcher";
 import { PushKeeper } from "./components/PushKeeper";
@@ -163,6 +165,7 @@ const StudioOSShell: React.FC<{
   } = useStudioOS();
   // Page-level scroll rules (touch-scroll.css) apply only while Studio OS is open.
   React.useLayoutEffect(() => { document.documentElement.classList.add("sos-app"); return () => document.documentElement.classList.remove("sos-app"); }, []);
+  useEffect(() => startFlow(), []);
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", DEFAULT_THEME, STUDIO_THEME_IDS);
   useThemeFont(theme);
@@ -489,7 +492,7 @@ const StudioOSShell: React.FC<{
   return (
     <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast, surfaces, setSurfaces, relief, setRelief, type: typing.looks, setType: typing.save, touch, toggleTouch: dock ? toggleTouch : undefined }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={touch ? "comfortable" : density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-relief={reliefFor(relief, theme)} {...typing.attrs} style={typing.vars} data-sos-dock={dock ? "" : undefined} data-sos-touch={touch ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-relief={reliefFor(relief, theme)} {...typing.attrs} style={typing.vars} data-sos-dock={dock ? "" : undefined} data-sos-touch={touch ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <a href="#sos-main-content" className="sos-skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();

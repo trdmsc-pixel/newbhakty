@@ -21,6 +21,8 @@ import { registerMcpAuthRoutes } from "./server/phase9/mcpAuth.js";
 import { registerPromptGenerateRoutes } from "./server/phase9/promptGenerate.js";
 import { registerPushRoutes } from "./server/pushRoutes.js";
 import { registerEditSuiteRoutes } from "./server/editSuite/routes.js";
+import { registerCalendarRoutes } from "./server/calendar/routes.js";
+import { registerConnectorRoutes } from "./server/connectors/routes.js";
 import { registerStudioDriveRoutes } from "./server/phase9/drive.js";
 import { registerMcpModelRoutes } from "./server/phase9/mcpModels.js";
 import { registerPremiereEditCatalog } from "./server/phase9/premiereEditCatalog.js";
@@ -292,6 +294,8 @@ app.use((req, res, next) => {
   registerPromptGenerateRoutes(app);
   registerPushRoutes(app);
   registerStudioDriveRoutes(app);
+  registerCalendarRoutes(app);
+  registerConnectorRoutes(app);
   registerEditSuiteRoutes(app);
   registerMcpModelRoutes(app);
   registerPremiereEditCatalog(app);

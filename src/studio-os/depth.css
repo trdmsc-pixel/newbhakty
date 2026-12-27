@@ -7,29 +7,29 @@
 
 /* pressed in: shade under the upper edge, light on the lower lip */
 .studio-os-root[data-sos-relief="depth"] {
-  --d-panel: inset 0 1px 2px rgba(var(--d-dark), .1), inset 0 4px 12px -6px rgba(var(--d-dark), .14), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-panel: inset 0 1px 2px rgba(var(--d-dark), .1), inset 0 4px 12px -6px rgba(var(--d-dark), .14), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi), var(--fl-glow);
   --d-key: inset 0 1px 2px rgba(var(--d-dark), .16), inset 0 3px 6px -3px rgba(var(--d-dark), .16), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
-  --d-main: inset 0 2px 4px rgba(0, 0, 0, .3), inset 0 -1px 0 rgba(255, 255, 255, .16), 0 1px 0 var(--d-hi), var(--d-glow);
+  --d-main: inset 0 2px 4px rgba(0, 0, 0, .3), inset 0 -1px 0 rgba(255, 255, 255, .16), 0 1px 0 var(--d-hi), var(--d-glow), var(--fl-key);
   --d-well: inset 0 2px 4px rgba(var(--d-dark), .2), inset 0 5px 10px -5px rgba(var(--d-dark), .22), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
   --d-on: inset 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .14);
   --d-panel-bg: color-mix(in srgb, var(--sos-surface) 97%, var(--sos-text-1)); --d-key-bg: color-mix(in srgb, var(--sos-surface) 94%, var(--sos-text-1));
 }
 .studio-os-root.studio-os-dark[data-sos-relief="depth"], .studio-os-root[data-sos-theme="signal"][data-sos-relief="depth"] {
-  --d-panel: inset 0 1px 3px rgba(0, 0, 0, .5), inset 0 6px 14px -8px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-panel: inset 0 1px 3px rgba(0, 0, 0, .5), inset 0 6px 14px -8px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi), var(--fl-glow);
   --d-key: inset 0 1px 3px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
   --d-well: inset 0 2px 5px rgba(0, 0, 0, .7), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
   --d-panel-bg: color-mix(in srgb, var(--sos-surface) 88%, #000); --d-key-bg: color-mix(in srgb, var(--sos-surface) 95%, #fff);
 }
 /* standing up: light on the upper edge, a soft shadow on the page */
 .studio-os-root[data-sos-relief="raised"] {
-  --d-panel: inset 0 1px 0 var(--d-hi), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .06), 0 10px 24px -10px rgba(var(--d-dark), .16);
+  --d-panel: inset 0 1px 0 var(--d-hi), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .06), 0 10px 24px -10px rgba(var(--d-dark), .16), var(--fl-glow);
   --d-key: inset 0 1px 0 var(--d-hi), inset 0 -1px 0 rgba(var(--d-dark), .06), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .12), 0 3px 6px -2px rgba(var(--d-dark), .14);
-  --d-main: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .2), 0 1px 2px rgba(var(--d-dark), .22), 0 4px 10px -3px rgba(var(--d-dark), .3), var(--d-glow);
+  --d-main: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .2), 0 1px 2px rgba(var(--d-dark), .22), 0 4px 10px -3px rgba(var(--d-dark), .3), var(--d-glow), var(--fl-key);
   --d-well: inset 0 1px 3px rgba(var(--d-dark), .14), inset 0 0 0 1px var(--d-hair); --d-on: var(--d-key);
   --d-panel-bg: var(--sos-surface); --d-key-bg: var(--sos-surface);
 }
 .studio-os-root.studio-os-dark[data-sos-relief="raised"], .studio-os-root[data-sos-theme="signal"][data-sos-relief="raised"] {
-  --d-panel: inset 0 1px 0 var(--d-hi), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(0, 0, 0, .3), 0 12px 28px -10px rgba(0, 0, 0, .55); --d-key: inset 0 1px 0 rgba(255, 255, 255, .11), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(0, 0, 0, .4), 0 4px 8px -3px rgba(0, 0, 0, .5);
+  --d-panel: inset 0 1px 0 var(--d-hi), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(0, 0, 0, .3), 0 12px 28px -10px rgba(0, 0, 0, .55), var(--fl-glow); --d-key: inset 0 1px 0 rgba(255, 255, 255, .11), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(0, 0, 0, .4), 0 4px 8px -3px rgba(0, 0, 0, .5);
   --d-panel-bg: color-mix(in srgb, var(--sos-surface) 97%, #fff); --d-key-bg: color-mix(in srgb, var(--sos-surface) 95%, #fff);
 }
 

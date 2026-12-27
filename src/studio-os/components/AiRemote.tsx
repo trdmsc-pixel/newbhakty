@@ -1,5 +1,7 @@
 // Runs the UI actions ChatGPT / Claude / Gemini send through the connector's studio_ui tool, on the owner's
 // open Studio OS, and writes back what happened. One open window claims each command; visible windows go first.
+import { aimConnectors } from "../connectors/Connectors";
+import { aimSettings } from "./SettingsIndex";
 import { useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { AI_SOURCES } from "./PromptRevisions";
@@ -58,14 +60,15 @@ async function run(c: Cmd): Promise<string> {
   switch (c.action) {
     case "open_screen": route(a.screen); return `Opened ${a.screen.replace(/_/g, " ")}.`;
     case "workspace_tab":
+      if (a.tab === "settings") { aimSettings("workspace"); route("settings"); return "Opened Settings, Workspace."; }
       route("workspace"); await wait(250);
       try { localStorage.setItem("sos-ws-section", a.tab); } catch { /* */ }
       window.dispatchEvent(new CustomEvent("sos:ws-section", { detail: a.tab }));
       return `Switched the workspace to ${({ studio: "Prompt Studio", files: "Files", analytics: "Analytics", settings: "Settings" } as any)[a.tab] || a.tab}.`;
     case "settings_section":
-      route("workspace"); await wait(250);
-      try { localStorage.setItem("sos-ws-settings-sec", a.section); localStorage.setItem("sos-ws-section", "settings"); } catch { /* */ }
-      window.dispatchEvent(new CustomEvent("sos:ws-section", { detail: "settings" }));
+      if (a.section === "mcp") { aimSettings("connectors"); aimConnectors("media"); route("settings"); return "Opened Settings, Connectors."; }
+      try { localStorage.setItem("sos-ws-settings-sec", a.section); } catch { /* */ }
+      aimSettings("workspace"); route("settings");
       await wait(150); window.dispatchEvent(new CustomEvent("sos:ws-settings-sec", { detail: a.section }));
       return `Opened workspace Settings → ${a.section}.`;
     case "open_project": window.dispatchEvent(new CustomEvent("sos:open-project-code", { detail: a.code })); return `Opened project ${String(a.code).toUpperCase()}.`;

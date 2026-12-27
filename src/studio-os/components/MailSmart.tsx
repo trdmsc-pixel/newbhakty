@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { CalendarClock, CalendarPlus, Check, CircleAlert, Loader2, Sparkles, Video } from "lucide-react";
 import { ThemedSelect } from "../../components/ThemedSelect";
+import { useCalendar } from "../today/calendar";
 import { calendarUrl, clockOf, dayOf, smartAct, smartLook, smartPlan, untilText, whenText, type SmartMail } from "../today/agenda";
 import { fieldValue } from "./mailLater";
 
@@ -21,6 +22,7 @@ export function smartBadge(s: SmartMail | null | undefined, unread: boolean): { 
 
 export const MailSmart: React.FC<{ row: Row; planning: boolean; setPlanning: (on: boolean) => void; onChange: (s: SmartMail | null) => void; toast: Toast }> = ({ row, planning, setPlanning, onChange, toast }) => {
   const s = row.smart || null, [busy, setBusy] = useState(""), [, tick] = useState(0);
+  const cal = useCalendar();
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
   const run = async (name: string, f: () => Promise<SmartMail | null>, said?: string | ((s: SmartMail | null) => string), undo?: () => Promise<SmartMail | null>) => {
     setBusy(name);
@@ -52,7 +54,7 @@ export const MailSmart: React.FC<{ row: Row; planning: boolean; setPlanning: (on
           {meeting && <button type="button" onClick={() => setPlanning(true)}>{meeting.starts_at ? "Change time" : "Choose a time"}</button>}
           {meeting?.starts_at && <button type="button" onClick={() => fill(`Hi ${first},\n\n${exact} works for me. See you then.`)}>Reply to confirm</button>}
           {meeting && <button type="button" onClick={() => fill(`Hi ${first},\n\n${meeting.starts_at ? `${exact} does not work for me. ` : ""}Could we do `)}>Suggest another time</button>}
-          {meeting?.starts_at && <a href={calendarUrl(meeting)} target="_blank" rel="noopener noreferrer">Add to Google Calendar</a>}
+          {meeting?.starts_at && (cal.connected && cal.settings.meetings && sure ? <span className="ms-more">Goes to Google Calendar by itself</span> : <a href={calendarUrl(meeting)} target="_blank" rel="noopener noreferrer">Add to Google Calendar</a>)}
           {!meeting && !off && <button type="button" data-main disabled={Boolean(busy)} onClick={() => void run("done", () => smartAct(s!.id, "done"), "Marked as done", () => smartAct(s!.id, "undone"))}><Check aria-hidden />Done</button>}
           {!meeting && <button type="button" onClick={() => setPlanning(true)}>Schedule a meeting</button>}
           {meeting && <button type="button" disabled={Boolean(busy)} onClick={() => void run("off", () => smartAct(meeting.id, "dismiss"), "Removed from your day", () => smartAct(meeting.id, "restore", meeting.state || undefined))}>{sure ? "Remove" : "Not a meeting"}</button>}

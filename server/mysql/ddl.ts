@@ -113,8 +113,29 @@ export const EDIT_SUITE: Schema = {
     indexes: [],
   },
 };
+/** Google Calendar: the one connected account with the owner's own events for the next weeks, and which task, date or meeting stands behind each event we made. Seen by the owner only. */
+export const CALENDAR: Schema = {
+  studio_calendar: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "email", type: "text", notNull: true }, { name: "secret_id", type: "uuid", notNull: false }, { name: "calendar_id", type: "text", notNull: false }, { name: "zone", type: "text", notNull: false }, { name: "settings", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "calendars", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "events", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "active", type: "boolean", notNull: true, default: "true" }, { name: "needs_reconnect", type: "boolean", notNull: true, default: "false" }, { name: "last_error", type: "text", notNull: false }, { name: "synced_at", type: TIME, notNull: false }, { name: "claimed_at", type: TIME, notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_calendar_pkey", kind: "p", columns: ["id"] }],
+    indexes: [],
+  },
+  studio_calendar_links: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "kind", type: "text", notNull: true }, { name: "ref_id", type: "text", notNull: true }, { name: "event_id", type: "text", notNull: true }, { name: "hash", type: "text", notNull: false }, { name: "sent", type: "text", notNull: false }, { name: "slot_from", type: TIME, notNull: false }, { name: "slot_to", type: TIME, notNull: false }, { name: "state", type: "text", notNull: true, default: "'on'::text" }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_calendar_links_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_calendar_links_ref", unique: true, method: "btree", keys: ["kind", "ref_id"] }, { name: "studio_calendar_links_event", method: "btree", keys: ["event_id"] }],
+  },
+};
+/** Outside services the owner connected by their MCP address. The sign-in is one sealed text that never leaves the server. */
+export const CONNECTORS: Schema = {
+  studio_connectors: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "slug", type: "text", notNull: false }, { name: "name", type: "text", notNull: true }, { name: "url", type: "text", notNull: true }, { name: "enabled", type: "boolean", notNull: true, default: "true" }, { name: "secret", type: "text", notNull: false }, { name: "signed_in", type: "boolean", notNull: true, default: "false" }, { name: "way", type: "text", notNull: false }, { name: "account", type: "text", notNull: false }, { name: "tools", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "ai_tools", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "last_error", type: "text", notNull: false }, { name: "connected_at", type: TIME, notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_connectors_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_connectors_url", unique: true, method: "btree", keys: ["url"] }],
+  },
+};
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, studio_mail_smart: MAIL_SMART, ...EDIT_SUITE };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, studio_mail_smart: MAIL_SMART, ...EDIT_SUITE, ...CALENDAR, ...CONNECTORS };
 /** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
 export const LIVE = [
   "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",

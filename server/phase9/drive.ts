@@ -23,6 +23,7 @@
  */
 import type { Express, Request, Response } from "express";
 import { extractBearerToken, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
+import { calendarReturn } from "../calendar/google.js";
 import { baseUrlFromRequest, signState, verifyState } from "../phase3/gmail.js";
 
 export const DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive"];
@@ -42,7 +43,7 @@ async function refreshDriveToken(refresh: string): Promise<string> {
   if (!r.ok || !j.access_token) throw new Error(`Google refresh failed: ${j.error || r.status} ${j.error_description || ""}`.trim());
   return j.access_token;
 }
-const redirectUri = (req: Request) => env("GOOGLE_DRIVE_REDIRECT_URI") || `${baseUrlFromRequest(req)}/api/studio-os/drive/callback`;
+export const redirectUri = (req: Request) => env("GOOGLE_DRIVE_REDIRECT_URI") || `${baseUrlFromRequest(req)}/api/studio-os/drive/callback`;
 
 async function owner(req: Request, res: Response) {
   const v = await verifyOwnerJwt(extractBearerToken(req));
@@ -105,6 +106,8 @@ export function registerStudioDriveRoutes(app: Express) {
 
   app.get("/api/studio-os/drive/callback", async (req: Request, res: Response) => {
     const back = (status: string, detail?: string) => res.redirect(302, `/studio-os/drive?drive=${encodeURIComponent(status)}${detail ? `&detail=${encodeURIComponent(detail.replace(/[^\w .:/@-]/g, "").slice(0, 160))}` : ""}`);
+    const said = verifyState(String(req.query.state || "")); // Calendar comes back to the same address, which Google already knows
+    if (said?.kind === "calendar") return calendarReturn(req, res, redirectUri(req));
     if (req.query.error) return back("denied", String(req.query.error));
     const state = verifyState(String(req.query.state || ""));
     if (!state || state.kind !== "drive") return back("expired");

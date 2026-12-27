@@ -21,7 +21,7 @@ import { modelsFor, useMcpCatalog } from "./PromptComposer";
 import { EASE } from "../motion";
 import { DECK_ASPECTS, DECK_DEFAULTS, DECK_RESOLUTIONS, kindDefaults, normalizeDeckPrefs, type DeckKind, type DeckPrefs, type DeckPreset, type GenDefaults } from "../workspacePrefs";
 
-export type DeckSection = "studio" | "files" | "analytics" | "settings";
+export type DeckSection = "studio" | "files" | "analytics";
 
 /* ---------- prefs: studio-wide in studio_settings.workspace_prefs (MCP-editable), cached locally ---------- */
 export type { DeckPrefs, DeckPreset, GenDefaults } from "../workspacePrefs";
@@ -83,7 +83,6 @@ export const DeckTabs: React.FC<{ value: DeckSection; onChange: (s: DeckSection)
     { id: "studio", n: "01", label: "Prompt Studio", icon: <Wand2 className="w-3.5 h-3.5" /> },
     { id: "files", n: "02", label: "Files", icon: value === "files" ? <FolderOpen className="w-3.5 h-3.5" /> : <Folder className="w-3.5 h-3.5" />, extra: String(files) },
     { id: "analytics", n: "03", label: "Analytics", icon: <BarChart3 className="w-3.5 h-3.5" />, extra: `${pct}%` },
-    { id: "settings", n: "04", label: "Settings", icon: <Settings2 className="w-3.5 h-3.5" /> },
   ];
   return (
     <div role="tablist" aria-label="Workspace sections" className="flex items-center gap-1.5 overflow-x-auto max-w-full py-1 px-0.5" style={{ scrollbarWidth: "none" }}>
@@ -101,7 +100,6 @@ export const SECTION_NOTE: Record<DeckSection, string> = {
   studio: "Prompt Studio · Pick a project, work its prompts, generate through your MCPs.",
   files: "Files · Manage plates, patch @references into prompts, and approve to Hub.",
   analytics: "Analytics · Episode velocity, MCP throughput and the live render queue.",
-  settings: "Settings · MCP connectors, generation defaults, presets and studio automation.",
 };
 
 /* ================= FILES ================= */
@@ -526,12 +524,11 @@ export const AnalyticsView: React.FC<{
 /* ================= SETTINGS ================= */
 const ASPECTS = DECK_ASPECTS;
 const RESOS = DECK_RESOLUTIONS;
-export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpPanel: React.ReactNode }> = ({ toast, mcpPanel }) => {
+export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void }> = ({ toast }) => {
   const saved = useDeckPrefs();
   const { servers, rows } = useMcpCatalog();
   const [d, setD] = useState<DeckPrefs>(saved);
-  const [sec, setSec] = useState(() => { try { return localStorage.getItem("sos-ws-settings-sec") || "sync"; } catch { return "sync"; } });
-  const [ping, setPing] = useState<Record<string, number | "down" | "…">>({});
+  const [sec, setSec] = useState(() => { try { const v = localStorage.getItem("sos-ws-settings-sec"); return v && ["sync", "gen", "glow", "ai"].includes(v) ? v : "gen"; } catch { return "gen"; } });
   const [presetName, setPresetName] = useState("");
   // AI control saves instantly on its own; it must never reset (or be reverted by) the unsaved draft.
   const strip = (x: DeckPrefs) => JSON.stringify({ ...x, aiControl: null });
@@ -553,14 +550,6 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
   const resos = model?.resolutions?.length ? model.resolutions : RESOS;
   const engineName = (id: string) => servers.find((s) => s.id === id)?.name || "Any MCP";
 
-  const pingAll = async () => {
-    setPing(Object.fromEntries(servers.map((s) => [s.id, "…"])));
-    await Promise.all(servers.map(async (s) => {
-      const t0 = performance.now(); const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 6000);
-      try { await fetch(s.url, { method: "GET", mode: "no-cors", cache: "no-store", signal: ctl.signal }); setPing((p) => ({ ...p, [s.id]: Math.round(performance.now() - t0) })); }
-      catch { setPing((p) => ({ ...p, [s.id]: "down" })); } finally { clearTimeout(to); }
-    }));
-  };
   const Toggle = ({ k, title, body }: { k: "autoSync" | "halos" | "autoLock" | "motion" | "aiCursor" | "aiGlow" | "aiFollow"; title: string; body: string }) => (
     <div className="flex items-center justify-between gap-4 px-3.5 py-3 rounded-[12px]" style={{ boxShadow: "0 0 0 1px var(--deck-ln)" }}>
       <div><p className="text-[13.5px] font-semibold deck-up" style={{ color: "var(--sos-text-1)" }}>{title}</p><p className="text-[12.5px] mt-0.5 max-w-xl" style={{ color: "var(--sos-text-2)" }}>{body}</p></div>
@@ -568,10 +557,9 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
     </div>
   );
   const nav = [
-    { id: "sync", label: "MCP sync & AI control", icon: <Radio className="w-3.5 h-3.5" /> },
-    { id: "gen", label: "Generation matrix", icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-    { id: "mcp", label: "MCP connectors", icon: <Zap className="w-3.5 h-3.5" /> },
-    { id: "glow", label: "Glow & halos", icon: <Sparkles className="w-3.5 h-3.5" /> },
+    { id: "gen", label: "New prompts", icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
+    { id: "sync", label: "Sync and AI control", icon: <Radio className="w-3.5 h-3.5" /> },
+    { id: "glow", label: "Glow and motion", icon: <Sparkles className="w-3.5 h-3.5" /> },
     { id: "ai", label: "AI presence", icon: <Bot className="w-3.5 h-3.5" /> },
   ];
   const go = (id: string) => { setSec(id); try { localStorage.setItem("sos-ws-settings-sec", id); } catch {} };
@@ -586,34 +574,8 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
     <button type="button" className={`deck-tab !h-9 ${tone === "o" && on ? "deck-tab-o" : ""}`} aria-selected={on} onClick={onClick}>{children}</button>
   );
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_290px] 2xl:grid-cols-[260px_minmax(0,1fr)_310px] gap-4 items-start">
-      <div className="space-y-4 lg:sticky lg:top-[88px]">
-        <aside className="deck-card p-3">
-          <p className="deck-cap px-2 pb-1.5">Settings sections</p>
-          <div className="space-y-1">{nav.map((n) => <button key={n.id} type="button" className="deck-row text-[13px]" aria-current={sec === n.id} onClick={() => go(n.id)}><span className="inline-flex items-center gap-2">{n.icon}{n.label}</span></button>)}</div>
-        </aside>
-        <aside className="deck-card p-3.5">
-          <p className="deck-cap">Quick studio presets</p>
-          <p className="text-[12px] mt-1" style={{ color: "var(--sos-text-3)" }}>Load a complete generation setup in one tap.</p>
-          <div className="mt-2.5 space-y-1.5">
-            {d.presets.length === 0 && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No presets yet — set the generation matrix, then save it here.</p>}
-            {d.presets.map((p) => (
-              <div key={p.id} className="group relative">
-                <button type="button" onClick={() => applyPreset(p)} className="deck-row !block !py-2.5" aria-current={d.preset === p.id}>
-                  <p className="text-[13px] font-semibold" style={{ color: d.preset === p.id ? "var(--deck-acc-text)" : "var(--sos-text-1)" }}>{p.name}</p>
-                  <p className="deck-mono text-[11px]" style={{ color: "var(--sos-text-3)" }}>{p.kind === "image" ? "Image" : "Video"} · {engineName(p.engine)}{p.model ? ` · ${p.model}` : ""} · {p.aspect} · {p.resolution}</p>
-                </button>
-                <button type="button" aria-label={`Delete ${p.name}`} onClick={() => { const next = { ...d, presets: d.presets.filter((x) => x.id !== p.id), preset: d.preset === p.id ? "" : d.preset }; setD(next); setDeckPrefs({ ...next, aiControl: readDeckPrefs().aiControl }); }}
-                  className="absolute top-2 right-2 w-6 h-6 rounded grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ color: "var(--sos-danger-text)" }}><Trash2 className="w-3.5 h-3.5" /></button>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2.5 flex gap-1.5">
-            <input className="deck-input !pl-3 !h-9" value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Preset name" />
-            <button type="button" className="deck-btn !h-9 shrink-0" onClick={savePreset}><Plus className="w-4 h-4" /> Save</button>
-          </div>
-        </aside>
-      </div>
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_296px] gap-4 items-start">
+      <nav aria-label="Workspace settings" className="xl:col-span-2 flex gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>{nav.map((n) => <button key={n.id} type="button" className="deck-row !w-auto shrink-0 min-h-11 text-[14px]" aria-current={sec === n.id} onClick={() => go(n.id)}><span className="inline-flex items-center gap-2">{n.icon}{n.label}</span></button>)}</nav>
 
       <AnimatePresence mode="wait" initial={false}>
       <motion.section key={sec} className="min-w-0 space-y-4" initial={d.motion ? { opacity: 0, y: 10, filter: "blur(4px)" } : false} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={d.motion ? { opacity: 0, y: -6, filter: "blur(3px)" } : undefined} transition={{ duration: 0.24, ease: EASE }}>
@@ -657,32 +619,10 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
           </AnimatePresence>
         </div>
 
-        <div id="deck-set-mcp" hidden={sec !== "mcp"} data-ai-target="mcp" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-3">
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div><p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Connected MCP endpoints ({servers.length})</p><p className="deck-mono text-[11.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>Add, edit, pause and sync your generation MCPs.</p></div>
-            <button type="button" className="deck-btn" onClick={pingAll} disabled={!servers.length}><Radio className="w-4 h-4" /> Ping all</button>
-          </div>
-          {servers.length > 0 && (
-            <div className="grid sm:grid-cols-2 gap-2">
-              {servers.map((s) => {
-                const p = ping[s.id];
-                return (
-                  <div key={s.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[12px]" style={{ boxShadow: `0 0 0 1px ${p === "down" ? "color-mix(in srgb, var(--sos-danger-text) 50%, transparent)" : "color-mix(in srgb, var(--sos-ok-text) 40%, var(--deck-ln))"}` }}>
-                    <div className="min-w-0"><p className="text-[13px] font-semibold truncate deck-mono" style={{ color: "var(--sos-text-1)" }}>{s.name}</p>
-                      <p className="deck-mono text-[11px] truncate" style={{ color: "var(--sos-text-3)" }}>{s.url.replace(/^https?:\/\//, "").split("/")[0]}{typeof p === "number" ? ` · ${p}ms` : p === "…" ? " · pinging" : ""}</p></div>
-                    <span className={`deck-chip ${p === "down" ? "r" : "g"}`}>{p === "down" ? "No answer" : typeof p === "number" ? "Reachable" : "Ready"}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div className="pt-1">{mcpPanel}</div>
-        </div>
-
         <div id="deck-set-glow" hidden={sec !== "glow"} className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
           <p className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Glow &amp; halos</p>
           <Toggle k="halos" title="Status glow & halos" body="Glow on buttons, tabs, chips and status badges across the workspace. Off for a flat, quiet look." />
-          <Toggle k="motion" title="Fluid section transitions" body="Animate between Prompt Studio, Files, Analytics and Settings." />
+          <Toggle k="motion" title="Fluid section transitions" body="Animate between Prompt Studio, Files and Analytics." />
         </div>
 
         <div id="deck-set-ai" hidden={sec !== "ai"} data-ai-target="settings" className="deck-card p-4 md:p-5 scroll-mt-4 space-y-2.5">
@@ -695,7 +635,29 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
       </motion.section>
       </AnimatePresence>
 
-      <aside className="deck-card p-4 space-y-3 lg:col-span-2 xl:col-span-1 xl:sticky xl:top-[88px]" style={{ boxShadow: "0 0 0 1px color-mix(in srgb, var(--deck-acc) 40%, var(--deck-ln))" }}>
+      <div className="space-y-4 min-w-0">
+        <aside className="deck-card p-3.5">
+          <p className="deck-cap">Quick studio presets</p>
+          <p className="text-[12px] mt-1" style={{ color: "var(--sos-text-3)" }}>Load a complete generation setup in one tap.</p>
+          <div className="mt-2.5 space-y-1.5">
+            {d.presets.length === 0 && <p className="text-[12px]" style={{ color: "var(--sos-text-3)" }}>No presets yet — set the generation matrix, then save it here.</p>}
+            {d.presets.map((p) => (
+              <div key={p.id} className="group relative">
+                <button type="button" onClick={() => applyPreset(p)} className="deck-row !block !py-2.5" aria-current={d.preset === p.id}>
+                  <p className="text-[13px] font-semibold" style={{ color: d.preset === p.id ? "var(--deck-acc-text)" : "var(--sos-text-1)" }}>{p.name}</p>
+                  <p className="deck-mono text-[11px]" style={{ color: "var(--sos-text-3)" }}>{p.kind === "image" ? "Image" : "Video"} · {engineName(p.engine)}{p.model ? ` · ${p.model}` : ""} · {p.aspect} · {p.resolution}</p>
+                </button>
+                <button type="button" aria-label={`Delete ${p.name}`} onClick={() => { const next = { ...d, presets: d.presets.filter((x) => x.id !== p.id), preset: d.preset === p.id ? "" : d.preset }; setD(next); setDeckPrefs({ ...next, aiControl: readDeckPrefs().aiControl }); }}
+                  className="absolute top-2 right-2 w-6 h-6 rounded grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ color: "var(--sos-danger-text)" }}><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2.5 flex gap-1.5">
+            <input className="deck-input !pl-3 !h-9" value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Preset name" />
+            <button type="button" className="deck-btn !h-9 shrink-0" onClick={savePreset}><Plus className="w-4 h-4" /> Save</button>
+          </div>
+        </aside>
+      <aside className="deck-card p-4 space-y-3" style={{ boxShadow: "0 0 0 1px color-mix(in srgb, var(--deck-acc) 40%, var(--deck-ln))" }}>
         <div className="flex items-center justify-between"><p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Active config</p><span className={`deck-chip ${dirty ? "o" : "y"}`}>{dirty ? "Unsaved" : "Saved"}</span></div>
         <div className="rounded-[12px] p-3 deck-mono text-[12px] space-y-1.5" style={{ boxShadow: "0 0 0 1px var(--deck-ln)" }}>
           {curPreset && <p className="font-bold" style={{ color: "var(--deck-acc-text)" }}>{curPreset.name}</p>}
@@ -717,6 +679,7 @@ export const SettingsView: React.FC<{ toast?: (m: string, k?: any) => void; mcpP
         <button type="button" className="deck-btn w-full" onClick={() => setD({ ...DECK_DEFAULTS, presets: d.presets })}>Reset to defaults</button>
         <p className="text-[11px]" style={{ color: "var(--sos-text-3)" }}>Saved for the whole studio and used in every theme. Nova and Claude can change these through the Studio OS connector.</p>
       </aside>
+      </div>
     </div>
   );
 };

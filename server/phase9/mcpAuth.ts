@@ -18,7 +18,7 @@ import crypto from "crypto";
 import { getEnv, getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { baseUrlFromRequest } from "../phase3/gmail.js";
 
-const PROTOCOL = "2025-06-18";
+export const PROTOCOL = "2025-06-18";
 const CLIENT_NAME = "Studio OS — The Chanting Studio";
 
 /* ---------- sealing ---------- */
@@ -56,7 +56,7 @@ async function getJson(url: string) {
   }
 }
 
-async function discover(serverUrl: string) {
+export async function discover(serverUrl: string) {
   const u = new URL(serverUrl);
   let resourceMetaUrl = "";
   try {
@@ -95,11 +95,16 @@ async function discover(serverUrl: string) {
     registration_endpoint: (as.registration_endpoint as string) || null,
     resource: (prm?.resource as string) || serverUrl,
     scopes: (prm?.scopes_supported as string[]) || (as.scopes_supported as string[]) || [],
+    /** What this service asks for itself; its sign-in server may know many more. */
+    asks: (prm?.scopes_supported as string[]) || [],
+    offline: Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access"),
+    /** It reads who we are from our own address, so no registration is needed. */
+    byAddress: as.client_id_metadata_document_supported === true,
     pkce: (as.code_challenge_methods_supported as string[]) || ["S256"],
   };
 }
 
-async function register(endpoint: string, redirectUri: string) {
+export async function register(endpoint: string, redirectUri: string) {
   const r = await fetch(endpoint, {
     method: "POST",
     signal: AbortSignal.timeout(8000),
@@ -118,7 +123,7 @@ async function register(endpoint: string, redirectUri: string) {
   return { client_id: j.client_id as string, client_secret: (j.client_secret as string) || null };
 }
 
-async function tokenRequest(endpoint: string, body: Record<string, string>, clientSecret?: string | null) {
+export async function tokenRequest(endpoint: string, body: Record<string, string>, clientSecret?: string | null) {
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   if (clientSecret) headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(body.client_id)}:${encodeURIComponent(clientSecret)}`).toString("base64")}`;
   const r = await fetch(endpoint, { method: "POST", headers, body: new URLSearchParams(body), signal: AbortSignal.timeout(10000) });
@@ -127,7 +132,7 @@ async function tokenRequest(endpoint: string, body: Record<string, string>, clie
   return j as { access_token: string; refresh_token?: string; expires_in?: number; scope?: string; id_token?: string };
 }
 
-function labelFrom(tok: { id_token?: string; scope?: string }) {
+export function labelFrom(tok: { id_token?: string; scope?: string }) {
   try {
     if (tok.id_token) {
       const p = JSON.parse(Buffer.from(tok.id_token.split(".")[1], "base64url").toString());
@@ -136,6 +141,14 @@ function labelFrom(tok: { id_token?: string; scope?: string }) {
   } catch {}
   return null;
 }
+
+/** Who we are, for services that read it from an address instead of a registration. Holds nothing private. */
+export const clientAddress = (redirect: string) => `${new URL(redirect).origin}/api/studio-os/connectors/client.json`;
+export const clientDocument = (origin: string) => ({
+  client_id: `${origin}/api/studio-os/connectors/client.json`, client_name: CLIENT_NAME, client_uri: origin, application_type: "web",
+  redirect_uris: [`${origin}/api/studio-os/connectors/callback`, `${origin}/api/studio-os/mcp-auth/callback`],
+  grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none",
+});
 
 /* ---------- token access ---------- */
 type Auth = { token: string; url: string; header?: string };
@@ -206,7 +219,11 @@ async function readRpc(r: globalThis.Response, id: number) {
 export async function mcpCall(serverId: string, tool: string, args: Record<string, unknown>) {
   const auth = await accessTokenFor(serverId);
   if (!auth) throw Object.assign(new Error("Not signed in to this MCP."), { status: 401 });
-  const base = { "content-type": "application/json", accept: "application/json, text/event-stream", ...authHeader(auth) };
+  return speak(auth, tool, args);
+}
+/** One question to an MCP service: say hello, ask, say goodbye. */
+export async function speak(auth: { token: string; url: string; header?: string }, tool: string, args: Record<string, unknown>) {
+  const base = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(auth.token ? authHeader(auth) : {}) };
   const init = await fetch(auth.url, {
     method: "POST",
     headers: base,
@@ -255,10 +272,13 @@ export function registerMcpAuthRoutes(app: Express) {
       let clientId = existing?.client_id as string | undefined;
       let clientSecret = unseal(existing?.client_secret_sealed);
       if (!clientId || existing?.redirect_uri !== ru || existing?.issuer !== meta.issuer) {
+        if (!meta.registration_endpoint && meta.byAddress) { clientId = clientAddress(ru); clientSecret = null; }
+        else {
         if (!meta.registration_endpoint) throw new Error("This MCP doesn't allow automatic app registration.");
         const reg = await register(meta.registration_endpoint, ru);
         clientId = reg.client_id;
         clientSecret = reg.client_secret;
+        }
       }
       await sb.from("studio_mcp_connections").upsert({
         server_id: serverId,

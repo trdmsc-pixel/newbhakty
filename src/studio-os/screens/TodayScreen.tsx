@@ -25,7 +25,9 @@ import { useOpenUpdate } from "../components/useOpenUpdate";
 import { BreathingRing, CompleteCheck, EASE, SwipeRow, TickDigits } from "../motion";
 import type { StudioTask } from "../types";
 import { editFace, edits, openEdit, useEdits, useTick } from "../editSuite/watch";
-import { calendarUrl, openMail, smartAct, untilText, useAgenda, whenText, type SmartMail } from "../today/agenda";
+import { clashes, useCalendar, withGoogle } from "../today/calendar";
+import { FitDay } from "../today/FitDay";
+import { clockOf, calendarUrl, openMail, smartAct, untilText, useAgenda, whenText, type SmartMail } from "../today/agenda";
 import { DayLine, meetingItem, type DayItem } from "../today/DayLine";
 import { Mark, useLook, type Kind } from "../today/marks";
 import "../today/today.css";
@@ -82,7 +84,7 @@ export const TodayScreen: React.FC = () => {
   const openUpdate = useOpenUpdate();
   const [now, setNow] = useState(() => new Date());
   const [showAll, setShowAll] = useState(false), [allAsks, setAllAsks] = useState(false);
-  const look = useLook(), agenda = useAgenda(), cuts = useEdits(), fresh = useUnseenInquiries();
+  const look = useLook(), agenda = useAgenda(), cal = useCalendar(isOwner), cuts = useEdits(), fresh = useUnseenInquiries();
   useTick(isOwner && cuts.runs.some((r) => !edits.over(r)));
 
   const [finance, setFinance] = useState<{ overdue: number; toConfirm: number } | null>(null);
@@ -222,9 +224,9 @@ export const TodayScreen: React.FC = () => {
   const brief = useMemo(() => generateBriefSummary({ projects, gates, tasks, clients, settings, holidays, today: now }), [projects, gates, tasks, clients, settings, holidays, now]);
 
   // ---- What comes from the other sections --------------------------------------
-  const meetings = isOwner ? agenda.meetings : [], urgent = isOwner ? agenda.urgent : [], timed = meetings.filter((m) => m.starts_at);
+  const meetings: (SmartMail & { google?: string })[] = isOwner ? withGoogle(agenda.meetings, cal.events) : [], urgent = isOwner ? agenda.urgent : [], timed = meetings.filter((m) => m.starts_at);
   const runs = isOwner ? cuts.runs.map((run) => ({ run, face: editFace(run, cuts), project: projectOf(run.project_id) })) : [];
-  const toMail = (m: SmartMail) => openMail({ account: m.account, thread_id: m.thread_id });
+  const toMail = (m: SmartMail & { google?: string }) => m.google ? void window.open(m.google, "_blank", "noopener") : openMail({ account: m.account, thread_id: m.thread_id });
   const tell = (p: Promise<unknown>, said: string, back?: () => Promise<unknown>) => void p.then(() => pushToast(said, "info", back ? { label: "Undo", onClick: () => void back().catch(() => pushToast("Could not undo", "warn")) } : undefined), (e: any) => pushToast(e?.message || "That did not work", "warn"));
   const episodeOf = (n: number) => (n ? `episode ${n}` : "whole project");
   const unreadUpdates = updates.filter((u) => !u.read_at);
@@ -232,6 +234,7 @@ export const TodayScreen: React.FC = () => {
   const ago = (iso: string | null) => (iso ? formatDistanceToNowStrict(parseISO(iso), { addSuffix: true }) : "");
 
   const asks: Ask[] = [
+    ...clashes(meetings, now.getTime()).slice(0, 2).map(([a, b]): Ask => ({ id: `clash-${a.id}-${b.id}`, kind: "meeting", tone: "warn", rank: 1, title: `${a.title} and ${b.title} overlap`, sub: whenText(b), open: () => toMail(b.google ? b : a), main: { label: "Look", run: () => toMail(b.google ? b : a) } })),
     ...meetings.filter((m) => m.state === "booked" && m.starts_at && !m.all_day && Date.parse(m.starts_at) - now.getTime() < 60 * 60_000 && Date.parse(m.ends_at || m.starts_at) > now.getTime()).map((m): Ask => ({ id: m.id, kind: "meeting", tone: "hot", rank: 0, title: m.title || "Meeting", sub: [m.who, m.place].filter(Boolean).join(", "), when: untilText(m, now.getTime()), open: () => toMail(m), main: m.link ? { label: "Join", href: m.link } : { label: "Open", run: () => toMail(m) } })),
     ...urgent.map((m): Ask => ({ id: m.id, kind: "urgent", tone: "hot", rank: 1, title: m.why || m.summary || m.subject || "Urgent email", sub: [m.who, projectOf(m.project_id || undefined)?.code].filter(Boolean).join(", "), when: ago(m.message_at), open: () => toMail(m), main: { label: "Open", run: () => toMail(m) }, more: { label: "Done", run: () => tell(smartAct(m.id, "done"), "Marked as done", () => smartAct(m.id, "undone")) } })),
     ...runs.filter((r) => ["you", "failed", "done"].includes(r.face.state)).map(({ run, face, project }): Ask => ({ id: run.id, kind: "edit", tone: face.state === "failed" ? "hot" : face.state === "done" ? "ok" : "warn", rank: face.state === "done" ? 6 : 2, title: `${project?.code || "Edit"} ${episodeOf(run.episode)}: ${face.line.toLowerCase()}`, sub: face.by, when: ago(run.finished_at), open: () => openEdit(run, () => setRoute("edit_suite")), main: { label: face.state === "done" ? "Watch" : face.state === "you" ? "Read plan" : "Open", run: () => { if (face.state === "done") edits.clear([run.id]); openEdit(run, () => setRoute("edit_suite")); } }, more: edits.over(run) ? { label: "Seen", run: () => edits.clear([run.id]) } : undefined })),
@@ -250,6 +253,7 @@ export const TodayScreen: React.FC = () => {
   const sameDay = (iso: string) => format(parseISO(iso), "yyyy-MM-dd") === todayIso;
   const dayItems: DayItem[] = [
     ...timed.filter((m) => !m.all_day && sameDay(m.starts_at!)).map((m) => meetingItem(m, () => toMail(m))),
+    ...cal.slots.filter((s) => sameDay(s.from)).flatMap((s): DayItem[] => { const t = tasks.find((x) => x.id === s.id); return t ? [{ id: `slot-${t.id}`, kind: "task", from: Date.parse(s.from), to: Date.parse(s.to), title: t.title, sub: t.status === "done" ? "done" : clockOf(s.from), past: t.status === "done" || Date.parse(s.to) < now.getTime(), open: () => (t.project_id ? openProject(t.project_id) : setRoute("tasks")) }] : []; }),
     ...runs.filter((r) => r.face.state === "live").map(({ run, face, project }): DayItem => { const began = Math.min(...Object.values((run.steps || {}) as Record<string, { from: string }>).map((s) => Date.parse(s.from)).filter(Number.isFinite), now.getTime()); return { id: run.id, kind: "edit", from: Math.max(began, new Date(todayIso + "T00:00").getTime()), to: now.getTime() + (face.far.left || 0) * 1000, title: `${project?.code || "Edit"} ${episodeOf(run.episode)}`, sub: [`${face.far.pct}%`, face.left].filter(Boolean).join(", "), open: () => openEdit(run, () => setRoute("edit_suite")) }; }),
   ];
   const ahead = timed.filter((m) => !sameDay(m.starts_at!) || m.all_day || Date.parse(m.ends_at || m.starts_at!) > now.getTime()).slice(0, 5), later = timed.find((m) => !sameDay(m.starts_at!)) || null;
@@ -303,6 +307,7 @@ export const TodayScreen: React.FC = () => {
       </header>
 
       <DayLine look={look} items={dayItems} now={now} closes={closes} next={later} onNext={toMail} />
+      {isOwner && <FitDay cal={cal} pushToast={pushToast} waiting={queue.length + nowTasks.length} />}
 
       <nav className="sos-card td-doors" aria-label="The studio now">
         {doors.map((d) => <button key={d.name} type="button" data-hot={d.hot || undefined} onClick={d.go}><Mark kind={d.kind} look={look} /><span><small>{d.name}</small><b>{d.n}</b> <em>{d.line}</em></span></button>)}
@@ -503,11 +508,11 @@ export const TodayScreen: React.FC = () => {
         {/* Side column */}
         <div className="td-side">
           {isOwner && <Card title="Meetings ahead" right={<Count n={ahead.length} />}>
-            {ahead.length === 0 ? <p className="td-none">Meetings found in your mail show here, with a reminder before each</p> : (
+            {ahead.length === 0 ? <p className="td-none">{cal.connected ? "Nothing ahead in your mail or Google Calendar" : "Meetings found in your mail show here, with a reminder before each"}</p> : (
               <ul className="td-list">{ahead.map((m) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => toMail(m)}><time dateTime={m.starts_at!}><b>{format(parseISO(m.starts_at!), "d")}</b>{format(parseISO(m.starts_at!), "MMM")}</time><span><b>{m.title}</b><small>{[whenText(m), m.state === "asked" ? "not confirmed" : untilText(m, now.getTime()) || m.who].filter(Boolean).join(", ")}</small></span></button>
-                  {m.link ? <a className="td-btn" href={m.link} target="_blank" rel="noopener noreferrer">Join</a> : <a className="td-btn" data-quiet href={calendarUrl(m)} target="_blank" rel="noopener noreferrer" aria-label={`Add ${m.title} to Google Calendar`}>Calendar</a>}
+                  {m.link ? <a className="td-btn" href={m.link} target="_blank" rel="noopener noreferrer">Join</a> : !m.google && !(cal.connected && cal.settings.meetings) && <a className="td-btn" data-quiet href={calendarUrl(m)} target="_blank" rel="noopener noreferrer" aria-label={`Add ${m.title} to Google Calendar`}>Calendar</a>}
                 </li>
               ))}</ul>
             )}

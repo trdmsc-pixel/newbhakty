@@ -27,6 +27,7 @@ export const AI_AREAS: AiArea[] = [
   { id: "ws.settings", group: "Workspace", label: "Workspace settings & presets", body: "Change generation defaults, presets and the workspace toggles (this AI control list is never editable by an AI).", tools: ["get_workspace_settings", "update_workspace_settings", "manage_workspace_presets"] },
   { id: "ws.analytics", group: "Workspace", label: "Analytics", body: "Read the Analytics tab.", tools: ["get_workspace_analytics"] },
   { id: "ws.mcp", group: "Workspace", label: "Generation MCP servers", body: "List, ping and edit the generation MCP servers (never delete).", tools: ["manage_mcp_server", "ping_mcp_servers", "list_studios"] },
+  { id: "ws.apps", group: "Workspace", label: "Connectors", body: "Use the tools you ticked for AIs in Settings, Connectors.", tools: ["list_connectors", "use_connector"] },
   { id: "ws.navigate", group: "Workspace", label: "Move around the workspace", body: "Open a project or prompt and switch Prompt Studio, Files, Analytics, Settings and their sections on your screen.", screen: "workspace" },
   // Studio OS sections
   { id: "today", group: "Studio OS", label: "Today", body: "Open your Today screen.", screen: "today" },

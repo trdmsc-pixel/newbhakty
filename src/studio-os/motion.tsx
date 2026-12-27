@@ -2,7 +2,8 @@
  * Studio OS motion toolkit — calm, tactile, fast (150–240ms ease-out).
  * Every primitive honours prefers-reduced-motion.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { screenIn } from "./flow/flow";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { Check, Clock } from "lucide-react";
 import "./components/workspace-navigation.css";
@@ -11,9 +12,12 @@ export const EASE = [0.22, 1, 0.36, 1] as const;
 export const FAST = { duration: 0.2, ease: EASE };
 
 /** Restart a short CSS reveal only on true route changes; never hold two screens alive. */
-export const ScreenTransition: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => (
-  <div key={id} className="sos-route-reveal" data-studio-screen={id}>{children}</div>
-);
+const Screen: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => {
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (at.current ? screenIn(at.current) : undefined), []);
+  return <div ref={at} className="sos-route-reveal" data-studio-screen={id}>{children}</div>;
+};
+export const ScreenTransition: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => <Screen key={id} id={id}>{children}</Screen>;
 
 /** Sliding active indicator for pills / segmented controls (shared layoutId). */
 export const ActivePill: React.FC<{ layoutId: string; className?: string; style?: React.CSSProperties }> = ({ layoutId, className = "", style }) => {

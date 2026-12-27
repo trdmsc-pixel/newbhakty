@@ -1,0 +1,46 @@
+/* Sideways fingers belong to the app, up and down stay with the browser, so scrolling never waits for the page. */
+@media (any-pointer: coarse) {
+  #sos-main-content, #sos-main-content :is(.overflow-y-auto, .sos-ws-center-pane) { touch-action: pan-y pinch-zoom; }
+  html.sos-app:has(.studio-os-root) { overflow-x: clip; }
+}
+.sos-route-reveal, [data-prism-rail] .sos-route-reveal { animation: none; }
+/* Lists that scroll inside the page keep their own layer, so only they are drawn again. */
+@media (any-pointer: coarse) { #sos-main-content :is(.ml-rows, .ml-read, .dv-scroll, .sos-ws-center-pane) { -webkit-overflow-scrolling: touch; will-change: scroll-position; } }
+
+/* ---------- spacing, one step more ---------- */
+.studio-os-root[data-sos-density="tightest"] { --spacing: .13rem; }
+[data-sos-density="tightest"] :is(.sos-ws-center-pane) :is(.space-y-3, .space-y-4) > :not(:last-child) { margin-block-end: 6px; }
+[data-sos-density="tightest"] .sos-workspace-wide article.sos-card[data-ai-target^="prompt:"] { padding: 8px 10px 10px; } [data-sos-density="tightest"] .sos-workspace-wide .sos-ws-filter { min-height: 36px; } [data-sos-density="tightest"] .sos-workspace-wide .sos-ws-prompt-text { line-height: 1.42 !important; }
+.studio-os-root[data-sos-density="tight"]:not([data-sos-touch]) { --fl-gap: 12px; --fl-pad: 14px; --fl-row: 44px; --fl-page: 16px; } .studio-os-root[data-sos-density="tightest"]:not([data-sos-touch]) { --fl-gap: 8px; --fl-pad: 10px; --fl-row: 38px; --fl-page: 12px; }
+/* the touch layout keeps targets a finger can hit: 44px is the least */
+.studio-os-root[data-sos-touch][data-sos-density="compact"] { --spacing: .225rem; --fl-gap: 12px; --fl-pad: 14px; --fl-row: 60px; --fl-page: 12px; }
+.studio-os-root[data-sos-touch][data-sos-density="tight"] { --spacing: .2rem; --fl-gap: 8px; --fl-pad: 12px; --fl-row: 52px; --fl-page: 10px; }
+.studio-os-root[data-sos-touch][data-sos-density="tightest"] { --spacing: .18rem; --fl-gap: 6px; --fl-pad: 8px; --fl-row: 46px; --fl-page: 6px; }
+.studio-os-root:is([data-sos-density="tight"], [data-sos-density="tightest"], [data-sos-touch][data-sos-density="compact"]) {
+  & #sos-main-content.sos-shell-main { padding-inline: var(--fl-page) !important; padding-top: var(--fl-gap) !important; }
+  & :is(.td, .td-main, .td-side, .es, .ml, .dv, .cn, .es-cols) { gap: var(--fl-gap); }
+  & #sos-main-content :is(.sos-card.p-6, .sos-card.p-5, .cn-group, .td-card) { padding: var(--fl-pad); }
+  & :is(.td-ask, .td-list li > button, .cn-row, .cn-row > button:first-child, .dv[data-layout="list"] .dv-file, .td-doors button) { min-height: var(--fl-row); }
+  & :is(.td-ask, .td-list li > button, .td-doors button) { padding-block: 4px; }
+  & .cn-row > button:first-child { padding-block: 6px; }
+  & .ml-row.ml-row { min-height: calc(var(--fl-row) + 16px); }
+}
+[data-sos-touch]:is([data-sos-density="compact"], [data-sos-density="tight"], [data-sos-density="tightest"]) #sos-main-content :is(button, [role="button"], a.td-btn, select, input:not([type="checkbox"], [type="radio"], [type="range"])).h-12, [data-sos-touch]:is([data-sos-density="tight"], [data-sos-density="tightest"]) #sos-main-content :is(.h-10, .h-11):is(button, a, input, select) { min-height: 44px; }
+
+/* pictures on buttons stay as large as ever; only the space around them goes */
+:is([data-sos-density="tight"], [data-sos-density="tightest"], [data-sos-touch][data-sos-density]) #sos-main-content svg:is(.w-3\.5) { width: 14px; height: 14px; } :is([data-sos-density="tight"], [data-sos-density="tightest"], [data-sos-touch][data-sos-density]) #sos-main-content svg.w-4 { width: 16px; height: 16px; } :is([data-sos-density="tight"], [data-sos-density="tightest"], [data-sos-touch][data-sos-density]) #sos-main-content svg.w-5 { width: 20px; height: 20px; }
+
+/* the bars around the page keep their size */
+[data-sos-touch] :is(.sos-topbar, .prism-dock-layer, .tu-over, .sos-theme-menu, .sos-account-menu) { --spacing: .25rem; }
+
+/* ---------- subheading size: card titles, names and labels, each in step with its own size ---------- */
+.studio-os-root[data-type-subsize] #sos-main-content :is(h3, h4, h5, b, p.font-semibold, p.font-medium):not(h1 *, h2 *, h3 *, h4 *, h5 *, b *, p.font-semibold *, p.font-medium *, [data-own-font] *, .cn-tile *) { zoom: var(--fl-sub); }
+.studio-os-root[data-type-subsize="xs"] { --fl-sub: .84; } .studio-os-root[data-type-subsize="s"] { --fl-sub: .92; } .studio-os-root[data-type-subsize="l"] { --fl-sub: 1.1; } .studio-os-root[data-type-subsize="xl"] { --fl-sub: 1.22; }
+
+/* ---------- a little light under things ---------- */
+.studio-os-root { --fl-glow: 0 16px 36px -22px color-mix(in srgb, var(--sos-primary-fill) 42%, transparent); --fl-key: 0 6px 18px -8px color-mix(in srgb, var(--sos-primary-fill) 48%, transparent); }
+.studio-os-root:is(.studio-os-dark, [data-sos-theme="signal"]) { --fl-glow: 0 16px 40px -22px color-mix(in srgb, var(--sos-primary-fill) 34%, transparent); }
+.studio-os-root[data-sos-fx="off"] { --fl-glow: 0 0 #0000; --fl-key: 0 0 #0000; }
+.studio-os-root:not([data-sos-relief]) .prism-dock-bar { box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .28), var(--fl-glow); }
+/* The Workspace on a phone already runs its cards to the edge. */
+@media (max-width: 767px) { .studio-os-root:is([data-sos-density="tight"], [data-sos-density="tightest"], [data-sos-touch][data-sos-density="compact"]) #sos-main-content.sos-shell-main:has(.sos-workspace-wide) { padding-inline: 16px !important; } }

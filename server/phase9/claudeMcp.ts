@@ -25,6 +25,7 @@ import { MCP_INVOICE_CONFIG_TOOLS, callMcpInvoiceConfig } from "./mcpInvoiceConf
 import { MCP_MONEY_VIEW_TOOLS, callMcpMoneyView } from "./mcpMoneyViews.js";
 import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
+import { MCP_CONNECTOR_TOOLS, callConnectorTool } from "../connectors/aiTools.js";
 import { MCP_CONTROL_TOOLS, assertAiAllowed, callMcpControl } from "./mcpControl.js";
 import { withActivity } from "./aiActivity.js";
 import { MCP_EDIT_TOOLS, callEditTool, isEditTool } from "../editSuite/nova.js";
@@ -993,6 +994,8 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   list_revision_requests: "workspace.read",
   get_prompt_context: "workspace.read",
   list_studios: "workspace.read",
+  list_connectors: "workspace.read",
+  use_connector: "workspace.write",
   studio_list_workspace_records: "workspace.read",
   upsert_client: "workspace.write",
   create_project: "workspace.write",
@@ -1068,7 +1071,7 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
 /** The edit order tools are Nova's alone, so other AIs do not even see them. */
 export function scopedMcpTools(scopes: readonly string[], aiKey?: string) {
   const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...(aiKey === "chatgpt" || aiKey === "gemini" ? MCP_EDIT_TOOLS : []), ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONNECTOR_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...(aiKey === "chatgpt" || aiKey === "gemini" ? MCP_EDIT_TOOLS : []), ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
     const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
@@ -1094,6 +1097,7 @@ async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, lab
   if (MCP_MONEY_VIEW_TOOLS.some((t) => t.name === name)) return callMcpMoneyView(sb, name, args);
   if (MCP_WORKSPACE_TOOLS.some((t) => t.name === name)) return callMcpWorkspace(sb, name, args);
   if (MCP_DECK_TOOLS.some((t) => t.name === name)) return callMcpDeck(sb, name, args);
+  if (MCP_CONNECTOR_TOOLS.some((t) => t.name === name)) return callConnectorTool(name, args);
   if (MCP_CONTROL_TOOLS.some((t) => t.name === name)) return callMcpControl(sb, name, args, label);
   if (isMoneyTool(name)) return callMoneyTool(sb, name, args);
   return callTool(sb, name, args, label);
@@ -1167,12 +1171,12 @@ export function registerClaudeMcpRoutes(app: Express) {
         case "ping":
           return reply({});
         case "tools/list":
-          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS] });
+          return reply({ tools: [...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONNECTOR_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS] });
         case "tools/call": {
           const name = String(msg.params?.name || "");
-          if (![...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS].some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
+          if (![...TOOLS, ...MONEY_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONNECTOR_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS].some((t) => t.name === name)) return fail(-32602, `Unknown tool ${name}`);
           try {
-            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => (await assertAiAllowed(sb, "Claude", name, msg.params?.arguments || {}), isMoneyTool(name)) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : isFixTool(name) ? fixTool(sb, name, msg.params?.arguments || {}, "claude") : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : MCP_CONTROL_TOOLS.some((t) => t.name === name) ? callMcpControl(sb, name, msg.params?.arguments || {}, "Claude") : callTool(sb, name, msg.params?.arguments || {}));
+            const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => (await assertAiAllowed(sb, "Claude", name, msg.params?.arguments || {}), isMoneyTool(name)) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : isFixTool(name) ? fixTool(sb, name, msg.params?.arguments || {}, "claude") : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : MCP_CONNECTOR_TOOLS.some((t) => t.name === name) ? callConnectorTool(name, msg.params?.arguments || {}) : MCP_CONTROL_TOOLS.some((t) => t.name === name) ? callMcpControl(sb, name, msg.params?.arguments || {}, "Claude") : callTool(sb, name, msg.params?.arguments || {}));
             if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
             return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
           } catch (err: any) {

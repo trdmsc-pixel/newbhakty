@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Loader2, PhoneCall, X } from "lucide-react";
 import { aimSettings } from "./SettingsIndex";
+import { aimConnectors } from "../connectors/Connectors";
 import type { AiOption } from "./useAiFix";
 import { isBusyMail, loadAis, mailAi, useMailAi, type MailAiRequest } from "./useMailAi";
 import "./MailAi.css";
@@ -40,7 +41,7 @@ export const MailAi: React.FC<{
       {!r ? (<>
         <header><b>Call an AI</b><span>It reads {threadId ? "this conversation" : "your note"} and the project, then writes. You send it</span><button type="button" className="mai-x" aria-label="Close" onClick={() => setOpen(false)}><X aria-hidden /></button></header>
         {!ais ? <p className="mai-line"><Loader2 className="animate-spin" aria-hidden /> Looking for your AIs</p> : !list.some(useful) ? (
-          <p className="mai-line">No AI can be called yet <button type="button" className="mai-link" onClick={() => { aimSettings("connectors"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); }}>Set one up in Settings</button></p>
+          <p className="mai-line">No AI can be called yet <button type="button" className="mai-link" onClick={() => { aimSettings("connectors"); aimConnectors("ais"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); }}>Set one up in Settings</button></p>
         ) : (<>
           <div className="mai-who" role="radiogroup" aria-label="Which AI">
             {list.map((a) => <button key={a.key} type="button" role="radio" aria-checked={ai?.key === a.key} disabled={!useful(a)} title={a.reason || (useful(a) ? undefined : "Needs set-up in Settings")} onClick={() => { setKey(a.key); try { localStorage.setItem("sos-fix-ai", a.key); } catch { /* */ } }}>{a.name}{!useful(a) ? <small>{a.state === "blocked" ? "Off" : "Not set up"}</small> : a.state !== "ready" && <small>Comes by itself</small>}</button>)}

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { isMatte, STUDIO_THEMES, FX_PREFS, TouchSwitch, WorkspacePicker, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type Relief, type TextSize, type ThemeId } from "../aura";
-import { FontPicker, SIZES, WEIGHTS, type TypeLook, type TypeLooks } from "../type/type";
+import { FontPicker, SIZES, SUBSIZES, WEIGHTS, type TypeLook, type TypeLooks } from "../type/type";
 
 type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces; relief?: Relief; type?: TypeLooks };
 
@@ -94,8 +94,8 @@ export const AppearanceSettings: React.FC = () => {
           seg("Aura background", t.aura ? "on" : "off", [{ v: "off", label: "Off" }, { v: "on", label: "On" }] as const, (v) => (v === "on") !== t.aura && themeChange(t.toggleAura, root())))}
         {t.setFx && row("Effects", t.fx === "auto" ? `Auto picks ${t.fxLevel === "full" ? "Full" : "Light"}${t.fxReason ? ` (${t.fxReason})` : ""} for this device.` : "Glass blur, cursor light and glow.",
           seg("Effects", t.fx, FX_PREFS.map((v) => ({ v, label: v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off" })), t.setFx))}
-        {t.setDensity && row("Density", "Tight fits the most on a tablet or phone.",
-          seg("Density", t.density, [{ v: "comfortable", label: "Comfortable" }, { v: "compact", label: "Compact" }, { v: "tight", label: "Tight" }] as const, t.setDensity))}
+        {t.setDensity && row("Density", "Tightest fits the most on a tablet or phone.",
+          seg("Density", t.density, [{ v: "comfortable", label: "Comfortable" }, { v: "compact", label: "Compact" }, { v: "tight", label: "Tight" }, { v: "tightest", label: "Tightest" }] as const, t.setDensity))}
         {t.setTextSize && row("Text size", "Scales the page content; menus keep their size.",
           seg("Text size", t.textSize, [{ v: "xs", label: <span className="text-[10px]" aria-label="Smallest">A</span> }, { v: "s", label: <span className="text-[12px]">A</span> }, { v: "m", label: <span className="text-[14px]">A</span> }, { v: "l", label: <span className="text-[16px]">A</span> }, { v: "xl", label: <span className="text-[18px]">A</span> }] as const, t.setTextSize))}
         {t.setRelief && row("3D effect", t.relief === "auto" ? (isMatte(t.theme) || t.theme === "cutroom" ? "Auto uses depth in this workspace." : "Auto keeps this workspace's own look.") : "Panels and buttons, in every workspace.",
@@ -118,6 +118,8 @@ export const AppearanceSettings: React.FC = () => {
             seg(name, type[k] || "auto", WEIGHTS.map((v) => ({ v, label: <span style={{ fontWeight: v === "lighter" ? 400 : v === "bolder" ? 700 : 500 }}>{v === "lighter" ? "Less bold" : v === "bolder" ? "Bold" : "Normal"}</span> })), (v) => setType({ [k]: v === "auto" ? undefined : v })))}</React.Fragment>)}
           {row("Heading size", "Fits itself to phone, tablet and desktop.",
             seg("Heading size", type.size || "auto", SIZES.map((v) => ({ v, label: v === "s" ? "Small" : v === "l" ? "Large" : "Normal" })), (v) => setType({ size: v === "auto" ? undefined : v })))}
+          {row("Subheading size", "Card titles, names and labels.",
+            seg("Subheading size", type.subsize || "auto", SUBSIZES.map((v) => ({ v, label: <span style={{ fontSize: { xs: 11, s: 13, auto: 15, l: 17, xl: 19 }[v] }} aria-label={{ xs: "Smallest", s: "Small", auto: "Normal", l: "Large", xl: "Largest" }[v]}>A</span> })), (v) => setType({ subsize: v === "auto" ? undefined : v })))}
         </div>
       )}
 

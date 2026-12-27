@@ -35,6 +35,10 @@ const novaWaits = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_sch
 /** Workspace media still on its way to Drive, after a restart or a pause. */
 const savesWait = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_edit_saves'"))
   && tx.has("SELECT 1 FROM studio_edit_saves WHERE state IN ('waiting','looking') OR (state='saving' AND claimed_at < UTC_TIMESTAMP(6) - INTERVAL 16 MINUTE)");
+/** Google Calendar: every five minutes, or within a minute when a task, date or meeting changed here. */
+const calendarWaits = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_calendar'"))
+  && tx.has(`SELECT 1 FROM studio_calendar c WHERE c.active=1 AND c.needs_reconnect=0 AND (c.synced_at IS NULL OR c.synced_at < UTC_TIMESTAMP(6) - INTERVAL 290 SECOND
+    OR EXISTS (SELECT 1 FROM studio_tasks t WHERE t.updated_at > c.synced_at) OR EXISTS (SELECT 1 FROM studio_projects p WHERE p.updated_at > c.synced_at) OR EXISTS (SELECT 1 FROM studio_gates g WHERE g.updated_at > c.synced_at))`);
 /** A promise due within three hours: one reminder per 18 hours. */
 export async function promises(tx: Tx): Promise<void> {
   const list = await tx.ask(`SELECT t.\`key\` k, t.promised_to_name n, t.title, IFNULL(p.is_confidential,0)=1 OR IFNULL(c.is_confidential,0)=1 hidden FROM studio_tasks t LEFT JOIN studio_projects p ON p.id=t.project_id LEFT JOIN studio_clients c ON c.id=p.client_id
@@ -46,6 +50,7 @@ export async function promises(tx: Tx): Promise<void> {
 export const JOBS: Job[] = [
   { name: "gmail-sync", due: every(15), path: "/api/cron/gmail-sync" },
   { name: "mail-smart", due: every(5), path: "/api/cron/mail-smart" },
+  { name: "calendar", due: every(1), path: "/api/cron/calendar", when: calendarWaits },
   { name: "meetings", due: every(1), when: remindersWait, work: reminders },
   { name: "push", due: every(1), path: "/api/cron/push", when: pushWaits },
   { name: "client-mail", due: every(1), path: "/api/studio-os/portal-notify/flush?by=server", when: clientMailWaits },

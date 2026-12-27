@@ -1,6 +1,6 @@
 /** Settings as an index and one open section, so nothing sits at the end of a long scroll. The last open section is remembered for this visit. */
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bell, Bot, Cable, CalendarDays, Database, Download, Gauge, Mail, Palette, Search, Smartphone, Users, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Cable, CalendarDays, Database, Download, Gauge, Kanban, Mail, Palette, Search, Smartphone, Users, Wallet, type LucideIcon } from "lucide-react";
 import "./settings-index.css";
 
 export const SETTINGS = [
@@ -11,7 +11,8 @@ export const SETTINGS = [
   { id: "team", label: "Team", note: "People and what they can see", words: "members roles invite access", icon: Users, owner: true },
   { id: "money", label: "Money", note: "Currency and rates", words: "invoice bank exchange fees", icon: Wallet, owner: true },
   { id: "inputs", label: "Mail and automatic inputs", note: "Gmail, briefs, daily jobs", words: "gmail connect reconnect signature whatsapp automation email accounts", icon: Mail, owner: true },
-  { id: "connectors", label: "Connections", note: "Generators and outside tools", words: "mcp higgsfield kling connector api servers gemini nova claude chatgpt call antigravity", icon: Cable, owner: true },
+  { id: "connectors", label: "Connectors", note: "Google, generators, other services", words: "connections google calendar gmail drive notion canva plugins custom sync credits models mcp higgsfield kling connector api servers gemini nova claude chatgpt call antigravity", icon: Cable, owner: true },
+  { id: "workspace", label: "Workspace", note: "Defaults, presets, AI presence", words: "prompt studio generation image video engine model aspect resolution preset auto sync glow motion cursor follow phone layout", icon: Kanban },
   { id: "ai", label: "AI control", note: "What each AI may do", words: "nova claude gemini permissions", icon: Bot, owner: true },
   { id: "storage", label: "Storage", note: "Files and space used", words: "disk files usage", icon: Database, owner: true },
   { id: "export", label: "Export data", note: "Take a copy of everything", words: "download backup csv json", icon: Download, owner: true },
@@ -28,10 +29,11 @@ export const SettingsIndex: React.FC<{ owner: boolean; children: React.ReactNode
   const list = SETTINGS.filter((s) => owner || !("owner" in s));
   const [open, setOpen] = useState<string>(() => {
     if (new URLSearchParams(window.location.search).has("gmail")) return "inputs";
+    if (["calendar", "connector"].some((k) => new URLSearchParams(window.location.search).has(k))) return "connectors";
     try { const k = sessionStorage.getItem(KEY); if (list.some((s) => s.id === k)) return k!; } catch { /* private mode */ }
     return "appearance";
   });
-  const [inside, setInside] = useState(() => new URLSearchParams(window.location.search).has("gmail")); // phones: index first, then the section
+  const [inside, setInside] = useState(() => ["gmail", "calendar", "connector"].some((k) => new URLSearchParams(window.location.search).has(k))); // phones: index first, then the section
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([open]));
   const [find, setFind] = useState("");
   const go = (id: string) => { setOpen(id); setInside(true); setSeen((s) => new Set(s).add(id)); try { sessionStorage.setItem(KEY, id); } catch { /* private mode */ } window.scrollTo({ top: 0 }); };

@@ -459,7 +459,7 @@
 /* ---------- Appearance preferences (Settings → Appearance) ---------- */
 /* Density: Tailwind v4 derives every padding/gap/margin from --spacing, so one token tightens the whole UI. */
 .studio-os-root[data-sos-density="compact"] { --spacing: 0.21rem; }
-.studio-os-root[data-sos-density="tight"] { --spacing: 0.17rem; }
+.studio-os-root[data-sos-density="tight"] { --spacing: 0.16rem; }
 /* Text size scales the content pane only (rail, menus and dialogs stay put, so popover maths is unaffected).
    zoom also scales dvh lengths, so anything inside that should fill the window divides 100dvh by --sos-zoom. */
 .studio-os-root[data-sos-text="xs"] #sos-main-content { zoom: 0.84; --sos-zoom: 0.84; }

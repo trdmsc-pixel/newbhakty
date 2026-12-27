@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { studioApi } from "../api";
 
-export interface SmartMail {
+export interface SmartMail { /** Its page in Google Calendar, when it came from there. */ google?: string;
   id: string; account: string; thread_id: string; subject: string | null; who: string | null; who_email: string | null; project_id: string | null; hidden: boolean; summary: string | null;
   urgent: boolean; why: string | null; reply: boolean; state: "booked" | "asked" | "off" | "cancelled" | null; title: string | null; starts_at: string | null; ends_at: string | null; all_day: boolean;
   place: string | null; link: string | null; note: string | null; source: "invite" | "ai" | "owner" | null; repeats: string | null; remind: number; seen_at: string | null; done_at: string | null; message_at: string | null; upcoming: boolean; pressing: boolean;

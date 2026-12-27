@@ -1,9 +1,11 @@
+import { Connectors } from "../connectors/Connectors";
+import { WorkspaceSettings } from "../components/WorkspaceSettings";
 import { StudioActionOverflow, confirmStudioDestruction, logStudioDestruction } from "../components/StudioActionOverflow";
 import React, { useEffect, useState } from "react";
 import { studioApi } from "../api";
 import { AnimatePresence, motion } from "motion/react";
 import { AutomationSettings } from "../components/AutomationSettings";
-import { StudioMcpConsent, StudioMcpSettings } from "../components/StudioMcpSettings";
+import { StudioMcpConsent, } from "../components/StudioMcpSettings";
 import { AppearanceSettings } from "../components/AppearanceSettings";
 import { SettingsIndex, SettingsSection } from "../components/SettingsIndex";
 import { getMcpConsentId } from "../mcpConsent";
@@ -242,10 +244,11 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
 
       <SettingsIndex owner={isOwner}>
       <SettingsSection id="appearance"><AppearanceSettings /></SettingsSection>
+      <SettingsSection id="workspace"><WorkspaceSettings toast={pushToast} /></SettingsSection>
 
       {isOwner && (
         <>
-      <SettingsSection id="connectors"><StudioMcpSettings /></SettingsSection>
+      <SettingsSection id="connectors"><Connectors toast={pushToast} /></SettingsSection>
       <SettingsSection id="ai"><AiControlCard /></SettingsSection>
       {/* Forecast & Calibration Form */}
       <SettingsSection id="forecast"><form onSubmit={handleSave} className="sos-card p-6 space-y-5">

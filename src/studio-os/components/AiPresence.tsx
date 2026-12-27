@@ -1,5 +1,6 @@
 // Live AI presence in the top bar: shows when ChatGPT / Claude / Gemini is working in Studio OS
 // through the connector, with a feed of what each one did. Click an entry to jump to it.
+import { aimSettings } from "./SettingsIndex";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -24,9 +25,8 @@ export function openAiTarget(e: Pick<AiEvent, "target_type" | "target_key">) {
     window.dispatchEvent(new CustomEvent("sos:route", { detail: "workspace" }));
     window.dispatchEvent(new Event("sos:pending-focus"));
   } else if (e.target_type === "settings") {
-    try { localStorage.setItem("sos-ws-section", "settings"); } catch { /* */ }
-    window.dispatchEvent(new CustomEvent("sos:route", { detail: "workspace" }));
-    window.dispatchEvent(new CustomEvent("sos:ws-section", { detail: "settings" }));
+    aimSettings("workspace");
+    window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" }));
   } else if (e.target_type === "project" && e.target_key) {
     window.dispatchEvent(new CustomEvent("sos:open-project-code", { detail: e.target_key }));
   }

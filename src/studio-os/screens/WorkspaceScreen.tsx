@@ -25,7 +25,9 @@ import { useRunQuote } from "../components/useRunQuote";
 import { Btn, CopyTextButton, MentionEditor, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
 import { creditsFor, higgsfieldPayload, modelById, nextKey, remapMentions, type PromptRef, type RefType } from "../prompts/models";
 import { studioApi } from "../api";
-import { StudiosPanel } from "../components/StudiosPanel";
+import { usePhoneWorkspacePrefs } from "../components/WorkspaceSettings";
+import { aimSettings } from "../components/SettingsIndex";
+import { aimConnectors } from "../connectors/Connectors";
 import { fmtCredits, refreshBalance, useMcpBalances } from "../components/mcpBalance";
 import { ThemedSelect } from "../components/ThemedSelect";
 import { splitPromptTitle, MediaPicker, mediaName, MediaTab, EditableTitle, ResultsGallery, aspectCss, aspectNum, StudioPreviewLink, VideoPoster, type LibItem, type MediaResult } from "../components/MediaLibrary";
@@ -55,7 +57,7 @@ import { nextGeneratedIndex } from "../prompts/promptMarkers";
 import "./WorkspaceStage.css";
 import "./WorkspaceSolid.css";
 import { WorkspaceFilters } from "../components/WorkspaceFilters";
-import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
+import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
 import { CutReel, CutSheet, CutShots, PencilCircle, ShotFrame, groupShots, visibleOrder, type CutShot, type CutSort } from "../components/CuttingRoom";
 import { isMatte, useTheme } from "../aura";
 import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
@@ -190,39 +192,6 @@ export const WorkspaceScreen: React.FC<{ workspaceOnly?: boolean }> = ({ workspa
   return <WorkspaceForAccount key={uid || "no-account"} uid={uid} workspaceOnly={workspaceOnly} />;
 };
 
-const PHONE_DENSITIES = ["compact", "comfortable", "roomy"] as const;
-const PHONE_TEXT_SIZES = ["small", "default", "large"] as const;
-const phonePref = <T extends string,>(key: string, choices: readonly T[], fallback: T): T => {
-  try { const v = localStorage.getItem(key); return choices.find((x) => x === v) ?? fallback; }
-  catch { return fallback; }
-};
-function usePhoneWorkspacePrefs() {
-  const [density, setDensityRaw] = useState(() => phonePref("sos-ws-phone-density", PHONE_DENSITIES, "comfortable"));
-  const [textSize, setTextSizeRaw] = useState(() => phonePref("sos-ws-phone-text", PHONE_TEXT_SIZES, "default"));
-  return {
-    density, textSize,
-    setDensity(value: typeof density) { setDensityRaw(value); try { localStorage.setItem("sos-ws-phone-density", value); } catch {} },
-    setTextSize(value: typeof textSize) { setTextSizeRaw(value); try { localStorage.setItem("sos-ws-phone-text", value); } catch {} },
-  };
-}
-const PhoneWorkspaceAppearance: React.FC<{ prefs: ReturnType<typeof usePhoneWorkspacePrefs> }> = ({ prefs }) => (
-  <section className="sos-card sos-ws-phone-appearance" aria-labelledby="sos-ws-phone-appearance-title">
-    <h2 id="sos-ws-phone-appearance-title">Phone layout</h2>
-    <p>Only affects Workspace on this device. Tap targets keep their size.</p>
-    <label>Spacing
-      <select value={prefs.density} onChange={(e) => prefs.setDensity(e.target.value as typeof prefs.density)}>
-        <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="roomy">Roomy</option>
-      </select>
-    </label>
-    <label>Text size
-      <select value={prefs.textSize} onChange={(e) => prefs.setTextSize(e.target.value as typeof prefs.textSize)}>
-        <option value="small">Small</option><option value="default">Default</option><option value="large">Large</option>
-      </select>
-    </label>
-    <output>Preview: Your prompt text looks like this.</output>
-  </section>
-);
-
 const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null }> = ({ workspaceOnly, uid }) => {
   const { projects, clients, tasks, openProject: openStudioProject, toggleTaskDone, pushToast, isOwner, initialStudioDataPending } = useStudioOS();
   const countsStartedAt = React.useRef(performance.now());
@@ -258,7 +227,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     try { const u = readStoredUidSync(); const st = u ? readSelection(u) : null; return st?.projectId || localStorage.getItem("sos-workspace-project"); } catch { return null; }
   });
   const [tab, setTab] = useState<"prompts" | "media" | "tasks" | "archived" | "bin">("prompts");
-  const [section, setSectionRaw] = useState<DeckSection>(() => { try { return (localStorage.getItem("sos-ws-section") as DeckSection) || "studio"; } catch { return "studio"; } });
+  const [section, setSectionRaw] = useState<DeckSection>(() => { try { const s = localStorage.getItem("sos-ws-section") as DeckSection; return ["studio", "files", "analytics"].includes(s) ? s : "studio"; } catch { return "studio"; } });
   const [aiFocus, setAiFocus] = useState<{ id: string; project: string } | null>(null); // AI-feed jump in progress
   const setSection = (s: DeckSection) => { setSectionRaw(s); try { localStorage.setItem("sos-ws-section", s); } catch {} };
   const deckPrefs = useDeckPrefs();
@@ -576,7 +545,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const [pendingTick, setPendingTick] = useState(0);
   useEffect(() => {
     const bump = () => setPendingTick((n) => n + 1);
-    const sec = (e: Event) => { const s = (e as CustomEvent).detail; if (s) setSection(s); };
+    const sec = (e: Event) => { const s = (e as CustomEvent).detail; if (["studio", "files", "analytics"].includes(s)) setSection(s); };
     window.addEventListener("sos:pending-focus", bump); window.addEventListener("sos:ws-section", sec);
     return () => { window.removeEventListener("sos:pending-focus", bump); window.removeEventListener("sos:ws-section", sec); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -869,7 +838,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
   const [mView, setMView] = useState<"prompts" | "project" | "tools">("prompts");
   const [sheet, setSheet] = useState(false);
-  const [mcpSheet, setMcpSheet] = useState(false);
+  const toConnectors = () => { aimSettings("connectors"); aimConnectors("media"); window.dispatchEvent(new CustomEvent("sos:route", { detail: "settings" })); };
   const [claudeOpen, setClaudeOpen] = useState(false);
   // Horizontal scrollers fade at the edge that has more to scroll (like the episode bar).
   useEffect(() => {
@@ -947,7 +916,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           </span>
         </button>
         <IconAct label="New prompt" tone="primary" onClick={() => { if (where === "tablet") setSection("studio"); setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
-        {where === "phone" && <IconAct label="MCP connectors" onClick={() => setMcpSheet(true)}><Plug className="w-[18px] h-[18px]" /></IconAct>}
+        {where === "phone" && <IconAct label="MCP connectors" onClick={() => toConnectors()}><Plug className="w-[18px] h-[18px]" /></IconAct>}
         <div className="sos-ws-drawer-actions" role="group" aria-label="Workspace assistants">
           {section === "studio" && fixAct()}
           {section === "studio" && drawerAct("script")}
@@ -1165,7 +1134,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       <option value="studio">Prompt Studio</option>
       <option value="files">Files{projectCountsKnown ? ` (${mediaCount})` : ""}</option>
       <option value="analytics">Analytics</option>
-      <option value="settings">Settings</option>
     </ThemedSelect>
   );
   const [wideHead, setWideHead] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
@@ -1182,17 +1150,12 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           onOpen={(it) => { setSection("studio"); goToPrompt(it); }} onApprove={(it) => setApproveFor({ id: it.promptId, index: it.index })}
           onAddSample={(id, url, label) => { const p = projectAll.find((x) => x.id === id); if (!p) return Promise.resolve(false); return patch(id, { results: [...(p.results || []), { url, at: new Date().toISOString(), label: label || undefined, ref: true, kind: isVideoUrl(url) ? "video" : "image", tool: "library" } as any] }); }}
           toast={pushToast} />
-      </>) : section === "analytics" ? (
+      </>) : (
         <AnalyticsView prompts={projectAll as unknown as DeckPrompt[]} epPrompts={projectAll.filter(inEp) as unknown as DeckPrompt[]} ep={series ? (ep as any) : "all"} epCount={epCount} series={!!series} hub={hub.assets} tasks={pTasks.length}
           project={current as any} onOpenEpisode={(e) => { if (series) setEp(e as EpisodeSel); setSection("studio"); setTab("prompts"); }} onOpenPrompt={(id) => { setSection("studio"); setTab("prompts"); focusPrompt(id); }} />
-      ) : (
-        <>
-          {phonePage && <PhoneWorkspaceAppearance prefs={phonePrefs} />}
-          <SettingsView toast={pushToast} mcpPanel={<StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} />} />
-        </>
       )}
     </DeckPane>
-  ) : <>{phonePage && section === "settings" && <PhoneWorkspaceAppearance prefs={phonePrefs} />}<div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div></>;
+  ) : <><div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div></>;
 
   const pushedBy = <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />;
   const refresh = <>{isOwner && <AutoSave />}<RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} /></>;
@@ -1250,7 +1213,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           {current && section === "studio" && fixAct()}
           {current && section === "studio" && drawerAct("script")}
           {current && drawerAct("claude")}
-          <button type="button" className="sos-ws-drawer-action" onClick={() => setMcpSheet(true)} aria-haspopup="dialog" aria-label="Connectors" title="MCP connectors"><Plug className="w-4 h-4" /></button>
+          <button type="button" className="sos-ws-drawer-action" onClick={toConnectors} aria-label="Connectors" title="MCP connectors"><Plug className="w-4 h-4" /></button>
           {refresh}
           {current && <button type="button" className="cut-new" onClick={() => { gridRef.current?.querySelector(".sos-ws-center-pane")?.scrollTo(0, 0); setSection("studio"); setTab("prompts"); setView("pages"); setAdding(true); }}><Plus aria-hidden="true" />New prompt</button>}
         </div>
@@ -1284,7 +1247,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         {/* Tablet: one header row for project switching and sections. Desktop keeps its left column. */}
         <div className="sos-ws-head-navigation sos-ws-tablet-only hidden md:flex min-w-0 flex-[2] justify-center">
           <div className="sos-ws-head-projects sos-card min-w-0 max-w-full p-1 flex items-center gap-1 !rounded-[18px]">
-            <button type="button" onClick={() => setMcpSheet(true)} className="shrink-0 h-10 pl-2.5 pr-3 rounded-[14px] inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }} aria-label="MCP connectors" title="MCP connectors">
+            <button type="button" onClick={() => toConnectors()} className="shrink-0 h-10 pl-2.5 pr-3 rounded-[14px] inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ background: "var(--sos-soft-grad)", color: "var(--sos-primary)" }} aria-label="MCP connectors" title="MCP connectors">
               <Plug className="w-4 h-4" /><span className="hidden lg:inline">MCPs</span>
             </button>
             <span className="w-px h-6 mx-0.5 shrink-0" style={{ background: "var(--sos-border)" }} />
@@ -1351,24 +1314,6 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {mcpSheet && (
-          <motion.div className={`${cut ? "" : "min-[1400px]:hidden "}fixed inset-0 z-[70] flex items-end md:items-start md:justify-center md:pt-24 md:px-6`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0" style={{ background: "rgba(10,10,18,.45)" }} onClick={() => setMcpSheet(false)} />
-            <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 320 }}
-              drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, i) => { if (i.offset.y > 90 || i.velocity.y > 600) setMcpSheet(false); }}
-              className="relative w-full md:max-w-[520px] max-h-[86vh] md:max-h-[78vh] rounded-t-[26px] md:rounded-[26px] flex flex-col" style={{ background: "var(--sos-canvas, var(--sos-surface))", boxShadow: "0 -20px 60px -20px rgba(0,0,0,.35)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-              <div className="pt-2.5 pb-1 grid place-items-center"><span className="w-10 h-1.5 rounded-full" style={{ background: "var(--sos-border)" }} /></div>
-              <div className="px-4 pb-1 flex items-center justify-between">
-                <p className="text-[16px] font-bold" style={{ color: "var(--sos-text-1)" }}>MCP connectors</p>
-                <button type="button" onClick={() => setMcpSheet(false)} className="w-9 h-9 rounded-full grid place-items-center" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>
-              </div>
-              <div className="flex-1 overflow-y-auto px-3 pb-4"><StudiosPanel vertical isOwner={Boolean(isOwner)} pushToast={pushToast} /></div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Tablet / phone: project details live in a drawer instead of a column */}
       {current && (
           <div className={`sos-ws-claude-shell ${cut ? "" : "min-[1400px]:hidden "}fixed inset-0 z-[65]`} hidden={!claudeOpen}>
@@ -1414,7 +1359,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         {cut && tab === "prompts" && pPrompts.length > 0 && <CutShots shots={cutShots} groups={cutGroups} openId={cutOpen} onOpen={openShot} sort={cutSort} onSort={setCutSort} view={view} onView={setView} />}
         {/* Left — connectors + projects (desktop) */}
         {!cut && <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
-          <McpSummary onManage={() => setSection("settings")} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
+          <McpSummary onManage={toConnectors} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
           <aside className="sos-card p-4">
             <button type="button" onClick={toggleList} aria-expanded={listOpen} aria-controls="sos-ws-desk-projects" className="w-full flex items-center gap-2 py-1 rounded-xl text-left" style={{ color: "var(--sos-text-3)" }}>
               <span className="flex-1 text-[10.5px] font-bold uppercase tracking-[0.12em]">Projects</span>
