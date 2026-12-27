@@ -44,6 +44,7 @@ export const JOBS: Job[] = [
   { name: "mail-later", due: every(1), path: "/api/cron/mail-later", when: mailWaits },
   { name: "drive-auto", due: every(1), path: "/api/cron/drive-auto", when: autoWaits },
   { name: "drive-saves", due: every(1), path: "/api/cron/drive-saves", when: savesWait },
+  { name: "drive-originals", due: daily(22, 10), path: "/api/cron/drive-originals" },
   { name: "promises", due: every(15), work: promises },
   { name: "brief", due: daily(2, 0), path: "/api/cron/brief" },
   { name: "forecast", due: daily(3, 45), path: "/api/cron/forecast" },

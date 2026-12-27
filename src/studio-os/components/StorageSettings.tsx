@@ -3,6 +3,7 @@ import { ChevronDown, HardDrive, RefreshCw, TriangleAlert } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
+import { DriveRoom } from "../editSuite/DriveRoom";
 import { ThemedSelect } from "../../components/ThemedSelect";
 
 type StoredFile = { bucket: string; path: string; size: number; at: string };
@@ -76,7 +77,7 @@ export const StorageSettings: React.FC = () => {
           <h3 className="sos-display text-[18px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
             <HardDrive className="w-4 h-4" style={{ color: "var(--sos-primary)" }} /> Storage
           </h3>
-          <p className="text-[13px] mt-0.5" style={{ color: "var(--sos-text-2)" }}>Files are kept on Hostinger. Supabase keeps only the database and sign-in.</p>
+          <p className="text-[13px] mt-0.5" style={{ color: "var(--sos-text-2)" }}>Files, the database and sign-in are kept on Hostinger</p>
         </div>
         <button type="button" onClick={() => void load()} disabled={busy} aria-label="Refresh storage" className="shrink-0 w-11 h-11 rounded-[12px] inline-flex items-center justify-center disabled:opacity-50" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}>
           <RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} />
@@ -99,6 +100,7 @@ export const StorageSettings: React.FC = () => {
             {db && <Meter label="Supabase database" used={db.db_bytes} limit={DB_LIMIT} />}
             {db && <Meter label="Old files in Supabase" used={db.file_bytes} limit={FILE_LIMIT} />}
           </div>
+          <DriveRoom size={size} onFreed={() => void load()} />
           <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left text-[14px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
             All files <ChevronDown className={`w-5 h-5 transition-transform ${open ? "rotate-180" : ""}`} style={{ color: "var(--sos-text-3)" }} />
           </button>

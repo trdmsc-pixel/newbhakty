@@ -21,6 +21,7 @@ import { extractBearerToken, verifyOwnerJwt } from "../studioOsRoutes.js";
 import { signState, verifyState } from "../phase3/gmail.js";
 import { accessToken } from "../phase9/drive.js";
 import { locate, mimeOf } from "../files/store.js";
+import * as room from "./space.js";
 import { ownFile } from "../../src/lib/fileUrls.js";
 import type { Tx } from "../mysql/store.js";
 import * as jobs from "./jobs.js";
@@ -115,6 +116,10 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
     if (!["media", "raw", "assets", "references"].includes(part) || (urls && !urls.length) || (!urls && part !== "media")) throw new No(400, "Choose a file first.");
     return shelf.save({ project: uuid(b.project_id), urls, part, episode: episodeOf(b.episode), account: b.account_id ? uuid(b.account_id) : undefined });
   },
+  /** Compares Workspace originals with their Drive copies. Removes nothing. */
+  "space-check": (b) => room.check(b.fresh === true),
+  /** Removes originals from Hostinger that were just checked. */
+  "space-free": (b) => { const k = (["pictures", "videos"] as const).filter((x) => b.kinds?.includes?.(x)); if (!k.length || b.sure !== true) throw new No(400, "Choose what to remove."); return room.free(k); },
   /** Switches auto save on or off for every project, and says which Google account new projects use. */
   auto: (b) => { if (typeof b.on !== "boolean") throw new No(400, "Say on or off."); return shelf.setAuto({ on: b.on, account: b.account_id ? uuid(b.account_id) : undefined }); },
   /** A file that is already in Drive: a shortcut to it, so nothing is copied. */
@@ -277,6 +282,8 @@ export function registerEditSuiteRoutes(app: Express) {
   app.get(`${base}/saves`, owner(async (req) => { const project = uuid(req.query.project); return { saves: await shelf.saves(project), folder: (await shelf.rootOf(project)) || null }; }));
   app.get(`${base}/auto`, owner(() => shelf.auto()));
   app.all("/api/cron/drive-auto", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); try { res.json({ ok: true, files: await shelf.autoSave() }); } catch (e: any) { console.error("Auto save:", String(e?.message || e).slice(0, 200)); res.status(500).json({ error: "Auto save did not run." }); } });
+  app.get(`${base}/space`, owner(() => room.space()));
+  app.all("/api/cron/drive-originals", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); try { res.json({ ok: true, ...(await room.watch()) }); } catch (e: any) { console.error("Drive originals:", String(e?.message || e).slice(0, 200)); res.status(500).json({ error: "The Drive originals were not looked at." }); } });
   app.all("/api/cron/drive-saves", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); void shelf.carryOn(); res.json({ ok: true }); });
   app.get(`${base}/words`, owner(async (req) => {
     const v = await work(async (tx) => { const x = await tx.get(V, uuid(req.query.version)), j = x && ((await tx.get(J, x.job_id)) as Job | null); return x?.kind === "subtitles" && j ? { file: x.drive_file_id as string, account: j.account_id, size: Number(x.size) } : null; });

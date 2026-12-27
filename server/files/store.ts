@@ -5,6 +5,7 @@
  * `studio-private/files/<bucket>/<path>`   the files
  * `studio-private/previews/…`              small copies, made when first asked for
  * `studio-private/uploads/…`               uploads still arriving
+ * `studio-private/away/<bucket>/<path>.json` the original is kept in Google Drive only; this note says where
  *
  * A file that is still only in the old store (Supabase) is fetched once, on first use, and kept here.
  */
@@ -73,7 +74,60 @@ async function place(tmp: string, dest: string, replace: boolean) {
 export async function save(bucket: string, p: string, body: Buffer, replace = false) {
   const dest = need(bucket, p), tmp = tmpFile();
   await mkdirFor(tmp);
-  try { await fsp.writeFile(tmp, body, { mode: 0o600 }); await place(tmp, dest, replace); } finally { await fsp.rm(tmp, { force: true }); }
+  if (!replace && await away(bucket, p)) throw new Error("The resource already exists");
+  try { await fsp.writeFile(tmp, body, { mode: 0o600 }); await place(tmp, dest, replace); await forgetAway(bucket, p); } finally { await fsp.rm(tmp, { force: true }); }
+}
+
+// ---- originals that are kept in Google Drive only ----
+export type Away = { size: number; md5: string; account: string; file: string; at: string };
+const noteOf = (bucket: string, p: string) => { need(bucket, p); return root("away", bucket, ...`${p}.json`.split("/")); };
+/** Opens an original in Drive. Set by the part that knows Google, so this file does not have to. */
+export const far: { open: null | ((a: Away, range?: string, signal?: AbortSignal) => Promise<globalThis.Response>) } = { open: null };
+export async function away(bucket: string, p: string): Promise<Away | null> {
+  if (!safe(bucket, p)) return null;
+  try { const a = JSON.parse(await fsp.readFile(noteOf(bucket, p), "utf8")); return a?.file && a?.md5 && a.size > 0 ? a : null; } catch (e: any) { if (e?.code === "ENOENT" || e?.code === "ENOTDIR") return null; throw e; }
+}
+export const isHere = async (bucket: string, p: string) => { const f = safe(bucket, p); return Boolean(f) && await sizeOf(f!) != null; };
+/** Writes down where the original is, then removes it from this disk. The small copies stay. */
+export async function sendAway(bucket: string, p: string, a: Away) {
+  const note = noteOf(bucket, p), tmp = tmpFile();
+  await mkdirFor(tmp); await mkdirFor(note);
+  const f = await fsp.open(tmp, "w", 0o600);
+  try { await f.writeFile(JSON.stringify(a)); await f.sync(); } finally { await f.close(); }
+  await fsp.rename(tmp, note);
+  if ((await away(bucket, p))?.file !== a.file) throw new Error("The note could not be written, so the original stays.");
+  await fsp.rm(need(bucket, p));
+}
+export const forgetAway = (bucket: string, p: string) => fsp.rm(noteOf(bucket, p), { force: true });
+export async function listAway(): Promise<(Away & { bucket: string; path: string })[]> {
+  const out: (Away & { bucket: string; path: string })[] = [];
+  const walk = async (bucket: string, dir: string, rel: string) => {
+    for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [] as fs.Dirent[])) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) await walk(bucket, path.join(dir, e.name), r);
+      else if (e.name.endsWith(".json")) { const p = r.slice(0, -5), a = await away(bucket, p).catch(() => null); if (a) out.push({ ...a, bucket, path: p }); }
+    }
+  };
+  for (const b of Object.keys(BUCKETS)) await walk(b, root("away", b), "");
+  return out;
+}
+const fetching = new Map<string, Promise<void>>();
+/** Brings an original back from Drive, only when it arrives whole. */
+export function bringBack(bucket: string, p: string, a: Away): Promise<void> {
+  const id = `${bucket}/${p}`, busy = fetching.get(id); if (busy) return busy;
+  const job = (async () => {
+    if (!far.open) throw new Error("Google Drive is not ready.");
+    const r = await far.open(a, undefined, AbortSignal.timeout(900_000));
+    if (!r.ok || !r.body) { void r.body?.cancel(); throw new Error(`Google Drive did not send the original (${r.status}).`); }
+    const tmp = tmpFile(), hash = crypto.createHash("md5"); let n = 0;
+    await mkdirFor(tmp);
+    try {
+      await pipeline(Readable.fromWeb(r.body as any), new Transform({ transform(c, _e, done) { n += c.length; hash.update(c); done(null, c); } }), fs.createWriteStream(tmp, { mode: 0o600 }));
+      if (n !== a.size || hash.digest("hex") !== a.md5) throw new Error("The original from Google Drive is not the same file.");
+      const dest = need(bucket, p); await mkdirFor(dest); await fsp.rename(tmp, dest);
+    } finally { await fsp.rm(tmp, { force: true }); }
+  })().finally(() => fetching.delete(id));
+  fetching.set(id, job); return job;
 }
 
 // ---- the old store (read once, delete only when a person deletes the file) ----
@@ -117,6 +171,8 @@ export async function locate(bucket: string, p: string): Promise<string | null> 
   const f = safe(bucket, p);
   if (!f) return null;
   if (await sizeOf(f) != null) return f;
+  const a = await away(bucket, p);
+  if (a) { await bringBack(bucket, p, a); return f; }
   return await pull(bucket, p) ? f : null;
 }
 export async function md5(bucket: string, p: string): Promise<{ size: number; md5: string } | null> {
@@ -142,7 +198,7 @@ export async function remove(bucket: string, paths: string[]): Promise<{ name: s
     if (!r.ok && r.status !== 404) throw new Error("The file could not be deleted everywhere, so nothing was changed. Please try again.");
   }
   const gone: { name: string }[] = [];
-  for (const p of paths) { await dropLocal(bucket, p); gone.push({ name: p }); }
+  for (const p of paths) { await forgetAway(bucket, p); await dropLocal(bucket, p); gone.push({ name: p }); }
   return gone;
 }
 
@@ -202,10 +258,14 @@ async function shrink(src: string, out: string, w: number) {
 
 /** A smaller copy of a picture, or the picture itself when it can't be made. */
 export async function preview(bucket: string, p: string, width: number): Promise<string | null> {
-  const src = await locate(bucket, p);
-  if (!src || !PICTURE.test(p)) return src;
+  if (!safe(bucket, p)) return null;
+  if (!PICTURE.test(p)) return locate(bucket, p);
   const w = WIDTHS.find((x) => x >= width) || 2400;
   const at = (x: number) => root("previews", bucket, ...p.split("/"), `${x}.webp`), out = at(w);
+  // The original may be in Drive only: its largest small copy is enough to make any smaller one.
+  const gone = !await isHere(bucket, p) && await away(bucket, p), large = at(KEEP[0]);
+  const src = gone && await sizeOf(large) != null ? large : await locate(bucket, p);
+  if (!src) return null;
   if (await sizeOf(out) != null) return out;
   let job = making.get(out);
   if (!job) {
@@ -229,6 +289,12 @@ const READY = [1280, 480, 160], SHOWN = new Set(["studio-review", "images"]);
 export async function prepare(bucket: string, p: string) {
   if (SHOWN.has(bucket) && PICTURE.test(p)) for (const w of READY) await preview(bucket, p, w).catch(() => null);
 }
+/** The small copies an original leaves behind. True when all of them are there. */
+const KEEP = [2400, 1280, 480, 160];
+export async function keepPreviews(bucket: string, p: string): Promise<boolean> {
+  for (const w of KEEP) { const f = await preview(bucket, p, w).catch(() => null); if (!f || !f.endsWith(`${w}.webp`) || !f.includes(`${path.sep}previews${path.sep}`)) return false; }
+  return true;
+}
 /** The same for pictures that arrived earlier, for as long as given. */
 export async function prepareAll(ms: number) {
   const stop = Date.now() + ms;
@@ -241,7 +307,7 @@ export async function receive(who: string, u: { bucket: string; path: string; id
   const part = root("uploads", `${crypto.createHash("sha256").update(`${who}|${u.id}|${u.bucket}/${u.path}|${u.total}`).digest("hex")}.part`);
   await mkdirFor(part);
   const have = await sizeOf(part) ?? 0;
-  if (u.offset === 0 && !have && await sizeOf(dest) != null) throw new Error("The resource already exists");
+  if (u.offset === 0 && !have && (await sizeOf(dest) != null || await away(u.bucket, u.path))) throw new Error("The resource already exists");
   if (u.offset !== have) {
     // The last part was stored but its answer was lost: the file may already be in place.
     if (!have && u.offset && await sizeOf(dest) === u.total) return { received: u.total, done: true };

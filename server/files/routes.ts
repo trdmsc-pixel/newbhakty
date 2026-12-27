@@ -1,9 +1,10 @@
 /** Web addresses of the file store: upload, private links, delete, and the owner's Storage page. */
 import crypto from "crypto";
+import { Readable } from "stream";
 import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { BUCKETS, dropLocal, dropOld, linkOk, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
+import { away, BUCKETS, dropLocal, dropOld, far, isHere, linkOk, listAway, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
 const known = new Map<string, { at: number; who: Promise<Access | null> }>();
@@ -50,9 +51,12 @@ function mayWrite(a: Access, bucket: string, p: string): boolean {
   return bucket === "client-uploads" && a.clients.has(p.split("/")[0]);
 }
 
+const VIDEO = /\.(mp4|m4v|mov|webm)$/i;
 const PICTURE_FULL = /[\\/]files[\\/][^\\/]+[\\/].*\.(jpe?g|png|webp|avif)$/i;
 async function send(res: Response, bucket: string, p: string, o: { width?: number; download?: string; cache: string }) {
-  const file = o.width ? await preview(bucket, p, o.width) : await locate(bucket, p);
+  // A clip whose original is in Drive only is passed on as it arrives, so it starts without waiting for all of it.
+  const there = VIDEO.test(p) && !await isHere(bucket, p) ? await away(bucket, p) : null;
+  const file = there ? p : o.width ? await preview(bucket, p, o.width) : await locate(bucket, p);
   if (!file) { res.setHeader("Cache-Control", "no-store"); return res.status(404).json({ error: "This file is not in storage." }); }
   // The full picture sent because no small copy could be made: don't let anyone keep it as the small one.
   if (o.width && PICTURE_FULL.test(file)) o.cache = "private, max-age=60";
@@ -67,6 +71,19 @@ async function send(res: Response, bucket: string, p: string, o: { width?: numbe
   if (o.download || (!plain && type !== "image/svg+xml")) {
     const name = o.download || p.split("/").pop()!;
     headers["Content-Disposition"] = `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`;
+  }
+  if (there) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(res.req.headers.range || "")), ask = Boolean(m && (m[1] || m[2]));
+    const from = ask ? (m![1] ? Number(m![1]) : Math.max(0, there.size - Number(m![2]))) : 0, to = ask && m![1] && m![2] ? Math.min(Number(m![2]), there.size - 1) : there.size - 1;
+    if (from > to) return void res.status(416).set("Content-Range", `bytes */${there.size}`).end();
+    res.set({ ...headers, "Accept-Ranges": "bytes", "Content-Length": String(to - from + 1), ETag: `"${there.md5}"`, ...(ask ? { "Content-Range": `bytes ${from}-${to}/${there.size}` } : {}) });
+    if (res.req.method === "HEAD") return void res.status(ask ? 206 : 200).end();
+    const stop = new AbortController(); res.on("close", () => stop.abort());
+    const r = await far.open?.(there, `bytes=${from}-${to}`, stop.signal).catch((e) => { if (stop.signal.aborted) return null; throw e; });
+    if (stop.signal.aborted) return;
+    if (!r?.body || !(r.status === 206 || (r.status === 200 && from === 0 && to === there.size - 1))) { void r?.body?.cancel(); for (const h of res.getHeaderNames()) res.removeHeader(h); return void res.status(502).set("Cache-Control", "no-store").json({ error: "This clip is kept in Google Drive, which did not send it. Try again in a few minutes." }); }
+    res.status(ask ? 206 : 200); Readable.fromWeb(r.body as any).on("error", () => res.destroy()).pipe(res);
+    return;
   }
   res.sendFile(file, { headers, dotfiles: "allow", cacheControl: false, lastModified: true }, (e: any) => {
     if (e && !res.headersSent) res.status(e.status || 500).json({ error: "The file could not be read." });
@@ -200,7 +217,7 @@ export function registerFileRoutes(app: Express) {
       const { data, error } = await sb.rpc("studio_os_old_files");
       if (error) throw new Error(error.message);
       const all = (data as { bucket: string; path: string; size: number; etag: string }[]).filter((f) => f.bucket !== "site-media");
-      const have = new Map((await listFiles()).map((f) => [`${f.bucket}/${f.path}`, f.size]));
+      const have = new Map([...(await listAway()), ...(await listFiles())].map((f) => [`${f.bucket}/${f.path}`, f.size]));
       const result = { total: all.length, copied: 0, bytes: 0, verified: 0, left: 0, problems: [] as string[] };
       for (const f of all) {
         const id = `${f.bucket}/${f.path}`, print = /^[0-9a-f]{32}$/.test(f.etag) ? f.etag : "";
