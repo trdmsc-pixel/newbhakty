@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react";
 import { format, formatDistanceToNowStrict, isThisYear, isToday, parseISO } from "date-fns";
 import {
-  Archive, ArrowLeft, Bookmark, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning,
+  AlarmClock, Archive, ArrowLeft, Bookmark, CalendarClock, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning,
   Paperclip, PenSquare, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, SquareCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
@@ -10,6 +10,8 @@ import { studioApi } from "../api";
 import { supabase } from "../../lib/supabase";
 import { ComposeModal, loadMailAccounts, MailAccountInfo, signatureOptions } from "../components/ComposeModal";
 import { postMail, sendSoon, type CarryFile, type ComposeStart } from "../components/mailCompose";
+import { cancelLater, laterText, type LaterRow } from "../components/mailLater";
+import { LaterPicker } from "../components/LaterPicker";
 import { askPrompt } from "../../components/ConfirmDialog";
 import { gmailThreadUrl } from "../InboxContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -37,6 +39,9 @@ interface ThreadRow {
   needs_reply: boolean;
   project: { id: string; code: string; emoji: string } | null;
   tasks: Array<{ id: string; key: string; title: string }>;
+  /** Waiting to go out, or to come back. */
+  later?: LaterRow | null;
+  came_back?: string | null;
 }
 
 interface ThreadMessage {
@@ -77,7 +82,9 @@ const FOLDERS: Array<{ id: Filter; label: string; icon: LucideIcon; gap?: boolea
   { id: "needs_reply", label: "Needs reply", icon: Reply },
   { id: "has_task", label: "Has a task", icon: SquareCheck },
   { id: "starred", label: "Starred", icon: Star, gap: true },
+  { id: "snoozed", label: "Snoozed", icon: AlarmClock },
   { id: "sent", label: "Sent", icon: Send },
+  { id: "scheduled", label: "Scheduled", icon: CalendarClock },
   { id: "drafts", label: "Drafts", icon: FileText },
   { id: "archive", label: "Archive", icon: Archive },
   { id: "spam", label: "Spam", icon: MailWarning },
@@ -100,6 +107,11 @@ const ease = [0.22, 1, 0.36, 1] as const;
 // switching tabs is instant. Lists refresh in the background every 10 minutes.
 // ---------------------------------------------------------------------------
 const REFRESH_MS = 10 * 60 * 1000;
+/** An open email counts as read after this long. */
+const READ_AFTER = 3000;
+/** Read here moments ago: a list that was asked for earlier may still call these unread. */
+const justRead = new Map<string, number>();
+const stillRead = (t: ThreadRow) => (justRead.get(dkeyOf(t)) || 0) > Date.now() - 60_000;
 type ListEntry = { threads: ThreadRow[]; errors: string[]; at: number; next?: Record<string, string> | null };
 interface Folders { unread: Record<string, number>; labels: { name: string; unread: number; accounts: string[] }[] }
 let foldersCache: Folders | null = null;
@@ -120,7 +132,7 @@ function fetchList(filter: Filter, account: string, q: string): Promise<ListEntr
   if (q) params.set("q", q);
   const p = studioApi<{ threads: ThreadRow[]; errors: string[]; next?: Record<string, string> | null }>(`/api/studio-os/mail/threads?${params}`)
     .then((res) => {
-      const entry = { threads: res.threads, errors: res.errors || [], at: Date.now(), next: res.next };
+      const entry = { threads: res.threads.map((t) => (t.unread && stillRead(t) ? { ...t, unread: false } : t)), errors: res.errors || [], at: Date.now(), next: res.next };
       listCache.set(key, entry);
       listeners.forEach((l) => l());
       return entry;
@@ -222,9 +234,12 @@ export const MailScreen: React.FC = () => {
   const [selected, setSelected] = useState<ThreadRow | null>(null);
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const close = () => { setSelected(null); setDetail(null); };
   const [compose, setCompose] = useState<ComposeStart | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [labelsFor, setLabelsFor] = useState<"open" | "picked" | null>(null);
+  const [snoozeFor, setSnoozeFor] = useState<"open" | "picked" | null>(null);
+  const keepUnread = useRef("");
   const searchBox = useRef<HTMLInputElement>(null);
   const reader = useRef<HTMLElement>(null);
   const showing = useRef("");
@@ -289,14 +304,14 @@ export const MailScreen: React.FC = () => {
   const openDraft = async (t: ThreadRow) => {
     setDetailLoading(true);
     try {
-      const d = await studioApi<any>(`/api/studio-os/mail/draft?${new URLSearchParams({ account: t.account, thread_id: t.thread_id })}`);
-      setCompose({ title: "Draft", account: t.account, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, draftId: d.draft_id, threadId: d.in_reply_to ? d.thread_id : undefined, inReplyTo: d.in_reply_to, references: d.references, carry: d.carry, signature: "none" });
+      const d = await studioApi<any>(`/api/studio-os/mail/draft?${new URLSearchParams({ account: t.account, thread_id: t.thread_id, ...(t.later?.draft_id ? { draft_id: t.later.draft_id } : {}) })}`);
+      setCompose({ title: d.later ? "Scheduled email" : "Draft", later: d.later, account: t.account, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, draftId: d.draft_id, threadId: d.in_reply_to ? d.thread_id : undefined, inReplyTo: d.in_reply_to, references: d.references, carry: d.carry, signature: "none" });
     } catch (err: any) { pushToast(err?.message || "Could not open the draft", "warn"); }
     finally { setDetailLoading(false); }
   };
   const openThread = async (t: ThreadRow) => {
-    if (filter === "drafts" && t.message_count === 1) return void openDraft(t);
-    setSelected(t); setLabelsFor(null);
+    if (filter === "scheduled" || (filter === "drafts" && t.message_count === 1)) return void openDraft(t);
+    setSelected(t); setLabelsFor(null); setSnoozeFor(null); keepUnread.current = "";
     requestAnimationFrame(() => reader.current?.scrollTo?.({ top: 0 }));
     const kept = detailCache.get(dkeyOf(t));
     setDetail(kept || null); setDetailLoading(!kept);
@@ -305,23 +320,35 @@ export const MailScreen: React.FC = () => {
       detailCache.set(dkeyOf(t), d);
       if (detailCache.size > 80) detailCache.delete(detailCache.keys().next().value as string);
       setSelected((now) => { if (now && rowKey(now) === rowKey(t)) setDetail(d); return now; });
-      if (t.unread && accounts.find((a) => a.email === t.account)?.can_modify) {
-        studioApi("/api/studio-os/mail/modify", { body: { account: t.account, thread_id: t.thread_id, action: "read" } }).catch(() => {});
-        patchRows([t], { unread: false });
-      }
     } catch (err: any) { pushToast(err?.message || "Couldn't open this email", "warn"); }
     finally { setDetailLoading(false); }
   };
   const patchRows = (rows: ThreadRow[], change: Partial<ThreadRow> | ((t: ThreadRow) => Partial<ThreadRow>)) => {
     const keys = new Set(rows.map(rowKey)), f = (t: ThreadRow) => (keys.has(rowKey(t)) ? { ...t, ...(typeof change === "function" ? change(t) : change) } : t);
     setThreads((prev) => prev.map(f)); setSelected((s) => (s ? f(s) : s));
+    for (const [k, e] of listCache) if (e.threads.some((t) => keys.has(rowKey(t)))) listCache.set(k, { ...e, threads: e.threads.map(f) });
   };
+
+  // An unread email becomes read, here and in Gmail, once it has been open for a few seconds.
+  const readKey = selected?.unread && detail && rowKey(detail) === rowKey(selected) ? dkeyOf(selected) : "";
+  useEffect(() => {
+    const t = selected, acct = accounts.find((a) => a.email === t?.account);
+    if (!readKey || !t || !acct || keepUnread.current === rowKey(t)) return;
+    const timer = window.setTimeout(() => {
+      if (!acct.can_modify) return pushToast(`Reconnect ${acct.email} in Settings so mail you read here is also read in Gmail`, "warn");
+      justRead.set(dkeyOf(t), Date.now()); patchRows([t], { unread: false });
+      studioApi("/api/studio-os/mail/modify", { body: { account: t.account, thread_id: t.thread_id, action: "read" } }).then(loadFolders, (e: any) => {
+        justRead.delete(dkeyOf(t)); keepUnread.current = rowKey(t); patchRows([t], { unread: true }); pushToast(e?.message || "Gmail did not mark this as read", "warn");
+      });
+    }, READ_AFTER);
+    return () => window.clearTimeout(timer);
+  }, [readKey, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** One action for the open conversation or for everything ticked. Moves leave the list at once and can be taken back. */
   const act = async (action: Action, rows: ThreadRow[], label?: string) => {
     if (!rows.length) return;
     const keys = new Set(rows.map(rowKey)), before = threads;
-    const leaves = action === "trash" || action === "spam" || (action === "archive" && ["important", "all", "unread"].includes(filter)) || (action === "inbox" && filter === "archive") || (action === "untrash" && filter === "trash") || (action === "notspam" && filter === "spam") || (action === "unlabel" && filter === `label:${label}`) || (action === "unstar" && filter === "starred");
+    const leaves = action === "trash" || action === "spam" || (action === "archive" && ["important", "all", "unread", "snoozed"].includes(filter)) || (action === "inbox" && ["archive", "snoozed"].includes(filter)) || (action === "untrash" && filter === "trash") || (action === "notspam" && filter === "spam") || (action === "unlabel" && filter === `label:${label}`) || (action === "unstar" && filter === "starred");
     const change = (t: ThreadRow): Partial<ThreadRow> => action === "read" || action === "unread" ? { unread: action === "unread" } : action === "star" || action === "unstar" ? { starred: action === "star" } : action === "important" || action === "unimportant" ? { important: action === "important" }
       : action === "label" ? { labels: [...new Set([...(t.labels || []), label!])] } : action === "unlabel" ? { labels: (t.labels || []).filter((l) => l !== label) } : {};
     if (leaves) {
@@ -330,6 +357,7 @@ export const MailScreen: React.FC = () => {
       if (selected && keys.has(rowKey(selected))) { const after = window.matchMedia("(min-width: 1024px)").matches && rows.length === 1 ? rest[Math.min(at, rest.length - 1)] : undefined; if (after && filter !== "drafts") void openThread(after); else { setSelected(null); setDetail(null); } }
     } else patchRows(rows, change);
     setPicked(new Set());
+    if (action === "unread" || action === "read") for (const t of rows) { if (action === "read") justRead.set(dkeyOf(t), Date.now()); else { justRead.delete(dkeyOf(t)); keepUnread.current = rowKey(t); } }
     for (const t of rows) detailCache.delete(dkeyOf(t));
     if (!leaves && selected && keys.has(rowKey(selected))) setDetail((d) => (d ? { ...d, ...change(selected) } as ThreadDetail : d));
     try {
@@ -340,6 +368,25 @@ export const MailScreen: React.FC = () => {
       for (const k of listCache.keys()) if (k !== listKey(filter, account, q)) listCache.delete(k);
       loadFolders();
     } catch (err: any) { setThreads(before); pushToast(err?.message || "Gmail update failed", "warn"); }
+  };
+
+  const refreshAll = () => { for (const k of listCache.keys()) if (k !== listKey(filter, account, q)) listCache.delete(k); loadFolders(); };
+  const snooze = async (rows: ThreadRow[], at: Date) => {
+    if (!rows.length) return;
+    const keys = new Set(rows.map(rowKey)), before = threads, leaves = ["important", "all", "unread"].includes(filter);
+    setSnoozeFor(null); setPicked(new Set());
+    if (leaves) { setThreads(before.filter((t) => !keys.has(rowKey(t)))); if (selected && keys.has(rowKey(selected))) close(); }
+    try {
+      const r = await studioApi<{ ids: string[]; failed: number }>("/api/studio-os/mail/snooze", { body: { until: at.toISOString(), threads: rows.map((t) => ({ account: t.account, thread_id: t.thread_id, subject: t.subject.slice(0, 400) })) } });
+      if (r.failed) pushToast(`${r.failed} could not be snoozed`, "warn");
+      pushToast(`Comes back ${laterText(at)}`, "info", { label: "Undo", onClick: () => { cancelLater(r.ids).then(() => { refreshAll(); void load(true); }).catch((e: any) => pushToast(e?.message || "Could not undo", "warn")); } });
+      refreshAll(); if (!leaves || r.failed) void load(true);
+    } catch (err: any) { setThreads(before); pushToast(err?.message || "Could not snooze", "warn"); }
+  };
+  const stopSending = async (rows: ThreadRow[]) => {
+    const ids = rows.map((t) => t.later?.id).filter((x): x is string => Boolean(x));
+    if (!ids.length) return;
+    try { await cancelLater(ids); pushToast("Not scheduled any more. Look in Drafts", "info"); setPicked(new Set()); refreshAll(); void load(true); } catch (err: any) { pushToast(err?.message || "Could not take it back", "warn"); void load(true); }
   };
 
   const people = useMemo(() => {
@@ -360,18 +407,17 @@ export const MailScreen: React.FC = () => {
       carry: m.attachments.filter((a) => a.attachment_id).map((a): CarryFile => ({ message_id: m.id, attachment_id: a.attachment_id!, filename: a.filename, mimeType: a.mimeType, size: a.size })),
     });
   };
-  const close = () => { setSelected(null); setDetail(null); };
 
   // Gmail's own keys, so the hands already know them.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     const el = e.target as HTMLElement;
-    if (e.metaKey || e.ctrlKey || e.altKey || compose || labelsFor || el.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || compose || labelsFor || snoozeFor || el.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
     const at = selected ? threads.findIndex((t) => rowKey(t) === rowKey(selected)) : -1, one = selected ? [selected] : pickedRows;
     const run: Record<string, () => void> = {
       j: () => threads[at + 1] && void openThread(threads[at + 1]), k: () => at > 0 && void openThread(threads[at - 1]), u: close, Escape: close,
       c: () => setCompose({}), e: () => void act("archive", one), "#": () => void act("trash", one), "!": () => void act("spam", one),
-      s: () => void act(one[0]?.starred ? "unstar" : "star", one), U: () => void act("unread", one), l: () => one.length && setLabelsFor(selected ? "open" : "picked"),
+      s: () => void act(one[0]?.starred ? "unstar" : "star", one), U: () => void act("unread", one), l: () => one.length && setLabelsFor(selected ? "open" : "picked"), b: () => { if (one.length && !inTrash && !inSpam && filter !== "scheduled") setSnoozeFor(selected ? "open" : "picked"); },
       x: () => selected && toggle(selected), f: forward, r: () => window.dispatchEvent(new CustomEvent("sos-mail-reply", { detail: "reply" })), a: () => window.dispatchEvent(new CustomEvent("sos-mail-reply", { detail: "all" })),
     };
     const go = run[e.key];
@@ -384,7 +430,7 @@ export const MailScreen: React.FC = () => {
 
   const labels = folders?.labels || [];
   const go = (id: Filter) => { setFilter(id); close(); };
-  const count = (id: Filter) => (id === "all" ? folders?.unread.all : id === "spam" ? folders?.unread.spam : id === "drafts" ? folders?.unread.drafts : 0) || 0;
+  const count = (id: Filter) => (id === "all" ? folders?.unread.all : id === "spam" ? folders?.unread.spam : ["drafts", "snoozed", "scheduled"].includes(id) ? folders?.unread[id] : 0) || 0;
   const inTrash = filter === "trash" || Boolean(detail?.in_trash), inSpam = filter === "spam" || Boolean(detail?.in_spam);
   const newLabel = async () => {
     const acct = account || accounts[0]?.email, name = (await askPrompt("Name the label"))?.trim();
@@ -395,7 +441,7 @@ export const MailScreen: React.FC = () => {
     const star = rows.length > 0 && rows.every((t) => t.starred), unread = rows.some((t) => t.unread), imp = rows.length > 0 && rows.every((t) => t.important);
     return (<>
       {inTrash ? <Tool icon={Undo2} label="Restore" words onClick={() => void act("untrash", rows)} /> : inSpam ? <Tool icon={Inbox} label="Not spam" words onClick={() => void act("notspam", rows)} /> : <>
-        {filter === "archive" ? <Tool icon={Inbox} label="Move to inbox" words={words} onClick={() => void act("inbox", rows)} /> : <Tool icon={Archive} label="Archive" words={words} onClick={() => void act("archive", rows)} />}
+        {filter === "scheduled" ? <Tool icon={Undo2} label="Do not send" words onClick={() => void stopSending(rows)} /> : filter === "archive" || filter === "snoozed" ? <Tool icon={Inbox} label="Move to inbox" words={words} onClick={() => void act("inbox", rows)} /> : <Tool icon={Archive} label="Archive" words={words} onClick={() => void act("archive", rows)} />}
         <Tool icon={Trash2} label="Trash" words={words} onClick={() => void act("trash", rows)} />
         <Tool icon={MailWarning} label="Report spam" onClick={() => void act("spam", rows)} />
       </>}
@@ -404,6 +450,10 @@ export const MailScreen: React.FC = () => {
       <Tool icon={Bookmark} label={imp ? "Not important" : "Mark important"} on={imp} onClick={() => void act(imp ? "unimportant" : "important", rows)} />
     </>);
   };
+  const snoozeMenu = (which: "open" | "picked", rows: ThreadRow[]) => !inTrash && !inSpam && filter !== "scheduled" && (
+    <span className="ml-pop"><Tool icon={AlarmClock} label="Snooze" onClick={() => { setLabelsFor(null); setSnoozeFor(snoozeFor === which ? null : which); }} />
+      {snoozeFor === which && <Pop onClose={() => setSnoozeFor(null)}><LaterPicker title="Bring it back" onPick={(at) => void snooze(rows, at)} /></Pop>}</span>
+  );
   const labelMenu = (rows: ThreadRow[]) => (
     <LabelMenu all={labels.map((l) => l.name)} on={(l) => rows.length > 0 && rows.every((t) => t.labels?.includes(l))} onClose={() => setLabelsFor(null)}
       onPick={(l, has) => { void act(has ? "unlabel" : "label", rows, l); }} />
@@ -445,7 +495,7 @@ export const MailScreen: React.FC = () => {
         <div className="ml-bar">
           {pickedRows.length ? (<>
             <button type="button" className="ml-tick" data-on aria-label="Clear selection" onClick={() => setPicked(new Set())}><X /></button>
-            <b>{pickedRows.length} selected</b><span className="ml-space" />{moves(pickedRows)}
+            <b>{pickedRows.length} selected</b><span className="ml-space" />{moves(pickedRows)}{snoozeMenu("picked", pickedRows)}
             <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "picked" ? null : "picked")} />{labelsFor === "picked" && labelMenu(pickedRows)}</span>
           </>) : (<>
             <b>{submittedQuery ? `Results for “${submittedQuery}”` : folderName(filter)}</b>
@@ -459,10 +509,10 @@ export const MailScreen: React.FC = () => {
         <ul className="ml-rows" aria-busy={loading}>
           {loading && !threads.length && <li className="ml-empty"><Loader2 className="animate-spin" aria-label="Loading mail" /></li>}
           {!loading && !threads.length && (
-            <li className="ml-empty"><Mail aria-hidden /><b>{accounts.length ? (q ? "Nothing matches" : `Nothing in ${folderName(filter)}`) : "No Gmail account connected"}</b><span>{accounts.length ? (q ? "Try fewer words, or a name or address" : "New mail appears here by itself") : "Connect one in Settings"}</span></li>
+            <li className="ml-empty"><Mail aria-hidden /><b>{accounts.length ? (q ? "Nothing matches" : filter === "snoozed" ? "Nothing snoozed" : filter === "scheduled" ? "Nothing scheduled" : `Nothing in ${folderName(filter)}`) : "No Gmail account connected"}</b><span>{accounts.length ? (q ? "Try fewer words, or a name or address" : filter === "snoozed" ? "Snooze an email and it comes back to the inbox at the time you choose" : filter === "scheduled" ? "Write an email and choose Send later" : "New mail appears here by itself") : "Connect one in Settings"}</span></li>
           )}
           {threads.map((t) => {
-            const on = selected && rowKey(selected) === rowKey(t), who = t.to_name && (filter === "sent" || filter === "drafts") ? `To ${t.to_name}` : t.from_name;
+            const on = selected && rowKey(selected) === rowKey(t), who = t.to_name && ["sent", "drafts", "scheduled"].includes(filter) ? `To ${t.to_name}` : t.from_name;
             return (
               <li key={rowKey(t)} className="ml-row" data-on={on || undefined} data-unread={t.unread || undefined} data-picked={picked.has(rowKey(t)) || undefined}>
                 <button type="button" className="ml-tick" data-on={picked.has(rowKey(t)) || undefined} role="checkbox" aria-checked={picked.has(rowKey(t))} aria-label={`Select ${t.subject}`} onClick={() => toggle(t)}><span aria-hidden>{(who.replace(/^To /, "")[0] || "?").toUpperCase()}</span></button>
@@ -471,8 +521,10 @@ export const MailScreen: React.FC = () => {
                   <time dateTime={t.date || undefined}>{shortDate(t.date)}</time>
                   <span className="ml-subject">{t.important && <Bookmark aria-label="Important" />}{t.subject}</span>
                   <span className="ml-snippet">{t.snippet}</span>
-                  {(t.project || t.tasks.length > 0 || t.needs_reply || Boolean(t.labels?.length)) && (
+                  {(t.later || t.came_back || t.project || t.tasks.length > 0 || t.needs_reply || Boolean(t.labels?.length)) && (
                     <span className="ml-tags">
+                      {t.later && <i data-tone="when">{t.later.kind === "send" ? "Goes out" : "Back"} {laterText(t.later.due_at)}</i>}
+                      {t.came_back && <i data-tone="when">Back from snooze</i>}
                       {t.needs_reply && <i data-tone="ask">Reply owed</i>}
                       {t.project && <i>{t.project.code}</i>}
                       {t.tasks.length > 0 && <i>{t.tasks.length} task{t.tasks.length > 1 ? "s" : ""}</i>}
@@ -481,7 +533,7 @@ export const MailScreen: React.FC = () => {
                   )}
                 </button>
                 <span className="ml-quick">
-                  {!inTrash && !inSpam && <><Tool icon={Archive} label="Archive" onClick={() => void act("archive", [t])} /><Tool icon={Trash2} label="Trash" onClick={() => void act("trash", [t])} /></>}
+                  {!inTrash && !inSpam && filter !== "scheduled" && <><Tool icon={Archive} label="Archive" onClick={() => void act("archive", [t])} /><Tool icon={Trash2} label="Trash" onClick={() => void act("trash", [t])} /></>}
                   <Tool icon={Star} label={t.starred ? "Remove star" : "Star"} on={t.starred} onClick={() => void act(t.starred ? "unstar" : "star", [t])} />
                 </span>
               </li>
@@ -497,7 +549,7 @@ export const MailScreen: React.FC = () => {
         ) : (<>
           <div className="ml-bar ml-read-bar">
             <Tool icon={ArrowLeft} label="Back to the list" className="ml-back" onClick={close} />
-            {moves([selected])}
+            {moves([selected])}{snoozeMenu("open", [selected])}
             <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "open" ? null : "open")} />{labelsFor === "open" && labelMenu([selected])}</span>
             <span className="ml-space" />
             <Tool icon={ListPlus} label="Create task" onClick={() => openQuickAdd(`${selected.subject}, reply to ${selected.from_name}${selected.project ? ` #${selected.project.code}` : ""}`)} />
@@ -513,7 +565,7 @@ export const MailScreen: React.FC = () => {
         </>)}
       </section>
 
-      <AnimatePresence>{compose && <ComposeModal initial={compose} people={people} onClose={() => setCompose(null)} onReopen={setCompose} onDone={() => { listCache.delete(listKey("drafts", account, "")); listCache.delete(listKey("sent", account, "")); void load(true); loadFolders(); }} />}</AnimatePresence>
+      <AnimatePresence>{compose && <ComposeModal initial={compose} people={people} onClose={() => setCompose(null)} onReopen={setCompose} onDone={() => { listCache.delete(listKey("drafts", account, "")); listCache.delete(listKey("sent", account, "")); listCache.delete(listKey("scheduled", account, "")); void load(true); loadFolders(); }} />}</AnimatePresence>
     </div>
   );
 };
@@ -521,6 +573,17 @@ export const MailScreen: React.FC = () => {
 const Tool: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; on?: boolean; busy?: boolean; words?: boolean; className?: string }> = ({ icon: Icon, label, onClick, on, busy, words, className = "" }) => (
   <button type="button" className={`ml-tool ${className}`} data-on={on || undefined} data-words={words || undefined} aria-label={label} title={label} onClick={onClick}><Icon aria-hidden className={busy ? "animate-spin" : undefined} />{words && <span>{label}</span>}</button>
 );
+
+const Pop: React.FC<{ onClose: () => void; children: React.ReactNode }> = ({ onClose, children }) => {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const f = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.parentElement?.contains(e.target as Node)) onClose(); };
+    box.current?.querySelector("button")?.focus();
+    document.addEventListener("pointerdown", f); document.addEventListener("keydown", f);
+    return () => { document.removeEventListener("pointerdown", f); document.removeEventListener("keydown", f); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="ml-menu ml-when" ref={box}>{children}</div>;
+};
 
 const LabelMenu: React.FC<{ all: string[]; on: (l: string) => boolean; onPick: (l: string, has: boolean) => void; onClose: () => void }> = ({ all, on, onPick, onClose }) => {
   const [find, setFind] = useState("");
@@ -584,7 +647,8 @@ const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: Mai
   const [files, setFiles] = useState<File[]>([]);
   const acct = accounts.find((a) => a.email === detail.account);
   const [signature, setSignature] = useState(acct?.has_signature ? detail.account : "default");
-  const [busy, setBusy] = useState<"ai" | "draft" | null>(null);
+  const [busy, setBusy] = useState<"ai" | "draft" | "later" | null>(null);
+  const [timing, setTiming] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null);
   const real = detail.messages.filter((m) => !m.draft), lastInbound = [...real].reverse().find((m) => !m.sent) || real[real.length - 1];
   const onlySent = Boolean(lastInbound?.sent);
@@ -605,16 +669,20 @@ const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: Mai
     } catch (err: any) { pushToast(err?.message || "AI draft unavailable", "warn"); } finally { setBusy(null); }
   };
   const subject = lastInbound?.subject || row.subject, references = [lastInbound?.references, lastInbound?.message_id_header].filter(Boolean).join(" ") || undefined;
-  const submit = async (mode: "send" | "draft") => {
+  const submit = async (mode: "send" | "draft" | "later", at?: Date) => {
     if (!body.trim()) return pushToast("Write a reply first", "warn");
     const text = body, sentFiles = files;
-    const message = { account: detail.account, to, cc: everyone ? cc : [], subject, body: text, thread_id: detail.thread_id, in_reply_to: lastInbound?.message_id_header || undefined, references, signature, mode, project_id: row.project?.id };
+    const message = { account: detail.account, to, cc: everyone ? cc : [], subject, body: text, thread_id: detail.thread_id, in_reply_to: lastInbound?.message_id_header || undefined, references, signature, mode, send_at: at?.toISOString(), project_id: row.project?.id };
     if (mode === "send") {
       setBody(""); setFiles([]);
       return sendSoon(() => postMail(message, sentFiles, []), pushToast, { undo: () => { setBody(text); setFiles(sentFiles); }, sent: onSent });
     }
     setBusy(mode);
-    try { await postMail(message, files, []); pushToast("Saved to Gmail drafts", "success"); setBody(""); setFiles([]); } catch (err: any) { pushToast(err?.message || "Couldn't save", "warn"); } finally { setBusy(null); }
+    try {
+      const id = (await postMail(message, files, [])).later?.id;
+      if (at && id) { pushToast(`Goes out ${laterText(at)}`, "success", { label: "Undo", onClick: () => { cancelLater([id]).then(() => { pushToast("Not scheduled. The reply is in Drafts", "info"); onSent(); }).catch((e: any) => pushToast(e?.message || "Could not take it back", "warn")); } }); onSent(); } else pushToast("Saved to Gmail drafts", "success");
+      setBody(""); setFiles([]); setTiming(false);
+    } catch (err: any) { pushToast(err?.message || "Couldn't save", "warn"); } finally { setBusy(null); }
   };
   return (
     <div className="ml-reply">
@@ -634,8 +702,10 @@ const QuickReply: React.FC<{ detail: ThreadDetail; row: ThreadRow; accounts: Mai
         <ThemedSelect aria-label="Signature" value={signature} onChange={(e) => setSignature(e.target.value)} className="ml-account">{signatureOptions(accounts).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</ThemedSelect>
         <span className="ml-space" />
         <button type="button" className="ml-ai" disabled={Boolean(busy)} onClick={() => void submit("draft")}>{busy === "draft" ? <Loader2 className="animate-spin" /> : <FileText aria-hidden />} Save draft</button>
+        <Tool icon={CalendarClock} label="Send later" busy={busy === "later"} onClick={() => { if (acct && !acct.can_send) return pushToast("Reconnect this account in Settings to allow sending", "warn"); setTiming(!timing); }} />
         <button type="button" className="ml-compose" disabled={Boolean(busy) || (acct && !acct.can_send)} title={acct && !acct.can_send ? "Reconnect this account in Settings to allow sending" : "Ctrl or Cmd + Enter"} onClick={() => void submit("send")}><Send aria-hidden /> Send</button>
       </div>
+      {timing && <div className="lt-box"><LaterPicker title="When should it go out?" busy={Boolean(busy)} onPick={(at) => void submit("later", at)} /></div>}
     </div>
   );
 };

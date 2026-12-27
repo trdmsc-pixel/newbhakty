@@ -241,6 +241,15 @@ export class GmailClient {
     return null;
   }
 
+  getDraft(id: string): Promise<any> {
+    return this.get(`/drafts/${id}`, { format: "full" });
+  }
+
+  /** Sends a draft. Gmail removes the draft when it goes, so the same one can never go twice. */
+  sendDraft(id: string) {
+    return this.post(`/drafts/send`, { id });
+  }
+
   sendRaw(raw: string, threadId?: string) {
     return this.post(`/messages/send`, { raw, ...(threadId ? { threadId } : {}) });
   }

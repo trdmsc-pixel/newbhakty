@@ -19,6 +19,9 @@ async function pushWaits(tx: Tx): Promise<boolean> {
 /** Is an email to a client waiting, past its minute of grace? Daily digests go with the morning run. */
 const clientMailWaits = (tx: Tx) => tx.has(`SELECT 1 FROM studio_portal_notifications n JOIN studio_clients c ON c.id=n.client_id
     WHERE n.email_status='pending' AND n.created_at < UTC_TIMESTAMP(6) - INTERVAL 60 SECOND AND IFNULL(c.email_pref,'instant')<>'digest'`);
+/** An email to send at its time, or a conversation that comes back now. The table is made the first time either is used. */
+const mailWaits = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_mail_later'"))
+  && tx.has("SELECT 1 FROM studio_mail_later WHERE (status='waiting' AND due_at<=UTC_TIMESTAMP(6)) OR (status='working' AND claimed_at<UTC_TIMESTAMP(6)-INTERVAL 5 MINUTE)");
 /** A promise due within three hours: one reminder per 18 hours. */
 export async function promises(tx: Tx): Promise<void> {
   const list = await tx.ask(`SELECT t.\`key\` k, t.promised_to_name n, t.title, IFNULL(p.is_confidential,0)=1 OR IFNULL(c.is_confidential,0)=1 hidden FROM studio_tasks t LEFT JOIN studio_projects p ON p.id=t.project_id LEFT JOIN studio_clients c ON c.id=p.client_id
@@ -31,6 +34,7 @@ export const JOBS: Job[] = [
   { name: "gmail-sync", due: every(15), path: "/api/cron/gmail-sync" },
   { name: "push", due: every(1), path: "/api/cron/push", when: pushWaits },
   { name: "client-mail", due: every(1), path: "/api/studio-os/portal-notify/flush?by=server", when: clientMailWaits },
+  { name: "mail-later", due: every(1), path: "/api/cron/mail-later", when: mailWaits },
   { name: "promises", due: every(15), work: promises },
   { name: "brief", due: daily(2, 0), path: "/api/cron/brief" },
   { name: "forecast", due: daily(3, 45), path: "/api/cron/forecast" },

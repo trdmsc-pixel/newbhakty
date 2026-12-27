@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { HardDrive, Loader2, Paperclip, Send, Trash2, X } from "lucide-react";
+import { CalendarClock, HardDrive, Loader2, Paperclip, Send, Trash2, X } from "lucide-react";
 import { fileSize, postMail, sendSoon, splitEmails, type ComposeStart } from "./mailCompose";
+import { cancelLater, laterText } from "./mailLater";
+import { LaterPicker } from "./LaterPicker";
 import { studioApi } from "../api";
 import { useStudioOS } from "../StudioOSContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -64,7 +66,8 @@ export const ComposeModal: React.FC<{
   const [subject, setSubject] = useState(initial?.subject || "");
   const [body, setBody] = useState(initial?.body || "");
   const [signature, setSignature] = useState(initial?.signature || "account");
-  const [busy, setBusy] = useState<"send" | "draft" | null>(null);
+  const [busy, setBusy] = useState<"send" | "draft" | "later" | null>(null);
+  const [timing, setTiming] = useState(false), waits = initial?.later;
 
   useEffect(() => {
     loadMailAccounts()
@@ -78,11 +81,11 @@ export const ComposeModal: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const submit = async (mode: "send" | "draft") => {
+  const submit = async (mode: "send" | "draft" | "later", at?: Date) => {
     const toList = splitEmails(to);
-    if (!from || (mode === "send" && !toList.length)) return pushToast("Choose a From account and at least one recipient", "warn");
-    if (mode === "send" && !body.trim()) return pushToast("Write a message first", "warn");
-    const message = { account: from, to: toList, cc: splitEmails(cc), bcc: splitEmails(bcc), subject, body, signature, mode, project_id: initial?.projectId, draft_id: initial?.draftId, thread_id: initial?.threadId, in_reply_to: initial?.inReplyTo || undefined, references: initial?.references || undefined };
+    if (!from || (mode !== "draft" && !toList.length)) return pushToast("Choose a From account and at least one recipient", "warn");
+    if (mode !== "draft" && !body.trim()) return pushToast("Write a message first", "warn");
+    const message = { account: from, to: toList, cc: splitEmails(cc), bcc: splitEmails(bcc), subject, body, signature, mode, send_at: at?.toISOString(), project_id: initial?.projectId, draft_id: initial?.draftId, thread_id: initial?.threadId, in_reply_to: initial?.inReplyTo || undefined, references: initial?.references || undefined };
     if (mode === "send" && onReopen) {
       const now: ComposeStart = { ...initial, to, cc, bcc, subject, body, account: from, signature, files, carry };
       sendSoon(() => postMail(message, files, carry), pushToast, { undo: () => onReopen(now), sent: onDone });
@@ -90,14 +93,19 @@ export const ComposeModal: React.FC<{
     }
     setBusy(mode);
     try {
-      await postMail(message, files, carry);
-      pushToast(mode === "send" ? "Email sent" : "Saved to Gmail drafts", "success");
+      const r = await postMail(message, files, carry), id = r.later?.id;
+      if (at && id) pushToast(`Goes out ${laterText(at)}`, "success", { label: "Undo", onClick: () => { cancelLater([id]).then(() => { pushToast("Not scheduled. The email is in Drafts", "info"); onDone?.(); }).catch((e: any) => pushToast(e?.message || "Could not take it back", "warn")); } });
+      else pushToast(mode === "send" ? "Email sent" : "Saved to Gmail drafts", "success");
       onDone?.(); onClose();
     } catch (err: any) {
       pushToast(err?.message || "Couldn't send", "warn");
     } finally {
       setBusy(null);
     }
+  };
+  const stop = async () => {
+    try { await cancelLater([waits!.id]); pushToast("Not scheduled any more. The email is in Drafts", "info"); onDone?.(); onClose(); }
+    catch (err: any) { pushToast(err?.message || "Could not take it back", "warn"); }
   };
   const discard = async () => {
     try { await studioApi("/api/studio-os/mail/draft-delete", { body: { account: from, draft_id: initial!.draftId } }); pushToast("Draft discarded", "info"); onDone?.(); onClose(); }
@@ -135,6 +143,7 @@ export const ComposeModal: React.FC<{
             <X className="w-4 h-4" />
           </button>
         </div>
+        {waits && <p className="lt-note"><span>Goes out {laterText(waits.due_at)}, also if you close this</span><button type="button" onClick={() => void stop()}>Do not send</button></p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label className="block">
             <span className="block text-[12px] font-semibold mb-1" style={{ color: "var(--sos-text-2)" }}>From</span>
@@ -185,13 +194,17 @@ export const ComposeModal: React.FC<{
             Reconnect {fromAcct.email} in Settings to allow sending — you can still save a draft.
           </p>
         )}
+        {timing && <div className="lt-box"><LaterPicker title={waits ? "Choose a new time" : "When should it go out?"} busy={Boolean(busy)} onPick={(at) => void submit("later", at)} /></div>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {initial?.draftId && <button type="button" disabled={Boolean(busy)} onClick={() => void discard()} className="mr-auto h-11 px-3 text-[13px] font-medium inline-flex items-center gap-2" style={{ color: "var(--sos-danger-text)" }}><Trash2 className="w-4 h-4" /> Discard draft</button>}
           <button type="button" disabled={Boolean(busy)} onClick={() => submit("draft")} className="sos-pill-btn h-11 px-5 text-[14px] font-medium border disabled:opacity-50 inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
             {busy === "draft" && <Loader2 className="w-4 h-4 animate-spin" />} Save Draft
           </button>
+          <button type="button" aria-expanded={timing} disabled={Boolean(busy) || (fromAcct && !fromAcct.can_send)} onClick={() => setTiming(!timing)} className="sos-pill-btn h-11 px-4 text-[14px] font-medium border disabled:opacity-50 inline-flex items-center gap-2" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}>
+            {busy === "later" ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarClock className="w-4 h-4" />} {waits ? "Change time" : "Send later"}
+          </button>
           <button type="button" disabled={Boolean(busy) || (fromAcct && !fromAcct.can_send)} onClick={() => submit("send")} className="sos-pill-btn h-11 px-6 text-[14px] font-semibold text-[var(--sos-on-primary)] disabled:opacity-50 inline-flex items-center gap-2" style={{ background: "var(--sos-primary-fill)" }}>
-            {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Send
+            {busy === "send" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} {waits ? "Send now" : "Send"}
           </button>
         </div>
       </motion.div>

@@ -5,6 +5,7 @@ import { cleanEmailBody, draft as aiDraft } from "../../lib/ai/index.js";
 import { extractBearerToken, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
 import { GmailAuthError, GmailClient, parseAddress, refreshAccessToken } from "../phase3/gmail.js";
 import { labelNames, mailQuery, registerMailMore, wrapWithFiles, type MailFile } from "./mailMore.js";
+import * as later from "./mailLater.js";
 import { feeNumbersFor, isConfidential, loadStudioCtx } from "../phase3/studioData.js";
 
 // ---------------------------------------------------------------------------
@@ -62,7 +63,7 @@ export async function gmailFor(sb: SupabaseClient, acct: Account): Promise<Gmail
   }
 }
 
-const canModify = (a: Account) => !a.granted_scopes || /gmail\.modify|mail\.google\.com/.test(a.granted_scopes);
+export const canModify = (a: Account) => !a.granted_scopes || /gmail\.modify|mail\.google\.com/.test(a.granted_scopes);
 export const canSend = (a: Account) => !a.granted_scopes || /gmail\.send|mail\.google\.com/.test(a.granted_scopes);
 
 export function header(msg: any, name: string): string {
@@ -166,7 +167,23 @@ async function signatureFor(sb: SupabaseClient, all: Account[], choice: string, 
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
+/** After an email has gone out: the reply is no longer owed, and the studio's history says so. */
+export async function noteSent(sb: SupabaseClient, account: string, threadId: string | null | undefined, subject: string, projectId?: string | null) {
+  const now = new Date().toISOString();
+  if (threadId) {
+    const { data: th } = await sb.from("studio_email_threads").select("id, reply_owed_task_id").eq("gmail_account", account).eq("thread_id", threadId).maybeSingle();
+    if (th) {
+      await sb.from("studio_email_threads").update({ needs_reply: false, last_from: "studio", last_message_at: now, draft_id: null, draft_message_id: null }).eq("id", th.id);
+      if (th.reply_owed_task_id) await sb.from("studio_tasks").update({ status: "done", completed_at: now }).eq("id", th.reply_owed_task_id);
+    } else if (projectId) {
+      await sb.from("studio_email_threads").upsert({ gmail_account: account, thread_id: threadId, subject: subject.slice(0, 300), project_id: projectId, last_from: "studio", last_message_at: now, needs_reply: false }, { onConflict: "gmail_account,thread_id" });
+    }
+  }
+  await sb.from("studio_activity_log").insert({ actor: "member", actor_name: "Shyam", entity_type: "email", entity_id: projectId || null, action: `sent email from ${account}: ${subject.slice(0, 120)}` });
+}
+
 export function registerMailRoutes(app: Express) {
+  later.registerMailLater(app, { owner, accounts, gmailFor, canModify, canSend, noteSent });
   registerMailMore(app, { owner, accounts, gmailFor, canModify });
   app.get("/api/studio-os/mail/accounts", async (req, res) => {
     const sb = await owner(req, res);
@@ -227,6 +244,7 @@ export function registerMailRoutes(app: Express) {
     const { data: projects } = await sb.from("studio_projects").select("id, code, emoji, title");
     const projectById = new Map((projects || []).map((p: any) => [p.id, p]));
 
+    const set = await later.open(), aside = filter === "snoozed" || filter === "scheduled";
     const out: any[] = [];
     const errors: string[] = [];
     await Promise.all(
@@ -234,7 +252,9 @@ export function registerMailRoutes(app: Express) {
         try {
           const gmail = await gmailFor(sb, a);
           let ids: string[] = [];
-          if (filter === "needs_reply" || filter === "has_task") {
+          const mine = set.filter((l) => l.account === a.email);
+          if (aside) ids = mine.filter((l) => l.status !== "done" && l.kind === (filter === "snoozed" ? "snooze" : "send")).map((l) => l.thread_id);
+          else if (filter === "needs_reply" || filter === "has_task") {
             ids = (known || [])
               .filter((k: any) => k.gmail_account === a.email)
               .filter((k: any) => (filter === "needs_reply" ? k.needs_reply && k.last_from === "client" : taskFor(a.email, k.thread_id).length > 0 || k.reply_owed_task_id))
@@ -246,6 +266,8 @@ export function registerMailRoutes(app: Express) {
             if (q === null) return; // a label this account does not have
             const found = await gmail.listThreads(q, 25, from?.[a.email]);
             ids = (found.threads || []).map((t) => t.id);
+            // A conversation that came back belongs near the top, however old its last email is.
+            if (!from && !search && ["all", "important", "unread"].includes(filter)) ids = [...new Set([...mine.filter((l) => l.status === "done").map((l) => l.thread_id), ...ids])];
             if (found.nextPageToken) next[a.email] = found.nextPageToken;
           }
           const metas = await Promise.all(ids.map((id) => gmail.getThreadSummary(id).catch(() => null)));
@@ -255,6 +277,8 @@ export function registerMailRoutes(app: Express) {
             const last = msgs[msgs.length - 1];
             const first = msgs[0];
             const labels = new Set<string>(msgs.flatMap((m: any) => m.labelIds || []));
+            const back = mine.find((l) => l.thread_id === t.id && l.status === "done"), wait = mine.find((l) => l.thread_id === t.id && l.status !== "done" && (!aside || l.kind === (filter === "snoozed" ? "snooze" : "send")));
+            if (back && ["all", "important", "unread"].includes(filter) && !search && (!labels.has("INBOX") || (filter === "unread" && !labels.has("UNREAD")))) continue;
             const k: any = knownMap.get(`${a.email}:${t.id}`);
             const project = k?.project_id ? projectById.get(k.project_id) : null;
             const from = parseAddress(header(last, "From"));
@@ -276,6 +300,8 @@ export function registerMailRoutes(app: Express) {
               needs_reply: Boolean(k?.needs_reply && k?.last_from === "client"),
               project: project ? { id: project.id, code: project.code, emoji: project.emoji } : null,
               tasks: taskFor(a.email, t.id),
+              later: wait ? { id: wait.id, kind: wait.kind, due_at: wait.due_at, draft_id: wait.draft_id } : null,
+              came_back: back && !wait ? back.due_at : null,
             });
           }
         } catch (err: any) {
@@ -283,7 +309,8 @@ export function registerMailRoutes(app: Express) {
         }
       })
     );
-    out.sort((x, y) => (y.date || "").localeCompare(x.date || ""));
+    const at = (x: any) => (x.came_back && x.came_back > (x.date || "") ? x.came_back : x.date || "");
+    out.sort(aside ? (x, y) => String(x.later?.due_at).localeCompare(String(y.later?.due_at)) : (x, y) => at(y).localeCompare(at(x)));
     res.json({ threads: out, errors, next: Object.keys(next).length ? next : null });
   });
 
@@ -375,8 +402,9 @@ export function registerMailRoutes(app: Express) {
     in_reply_to: z.string().max(500).optional(),
     references: z.string().max(4000).optional(),
     signature: z.string().max(200).default("account"), // "account" | "default" | "none" | <account email>
-    mode: z.enum(["send", "draft"]).default("send"),
+    mode: z.enum(["send", "draft", "later"]).default("send"),
     project_id: z.string().uuid().optional(),
+    send_at: later.WHEN.optional(),
   });
   app.post("/api/studio-os/mail/send", async (req, res) => {
     const sb = await owner(req, res);
@@ -384,11 +412,16 @@ export function registerMailRoutes(app: Express) {
     const parsed = sendSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: "Check the recipients and message." });
     const b = parsed.data;
-    if (b.mode === "send" && !b.to.length) return res.status(400).json({ error: "Add at least one recipient." });
+    if (b.mode === "later" && !later.soonEnough(b.send_at)) return res.status(400).json({ error: "Choose a time from one minute to one year from now." });
+    if (b.mode !== "draft" && !b.to.length) return res.status(400).json({ error: "Add at least one recipient." });
     const all = await accounts(sb);
     const acct = all.find((a) => a.email === b.account);
     if (!acct) return res.status(404).json({ error: "Account not connected." });
-    if (b.mode === "send" && !canSend(acct)) return res.status(403).json({ error: "Reconnect this account to allow sending (new Gmail permission)." });
+    if (b.mode !== "draft" && !canSend(acct)) return res.status(403).json({ error: "Reconnect this account to allow sending (new Gmail permission)." });
+
+    // This draft may be waiting for its time: from here on only the new version counts.
+    let old: later.Later | null = null;
+    if (b.draft_id) try { old = await later.stopSending(acct.email, b.draft_id); } catch (e: any) { return res.status(409).json({ error: e?.message || "This email could not be changed." }); }
 
     const sig = await signatureFor(sb, all, b.signature, acct);
     const text = sig ? `${b.body.trimEnd()}\n\n--\n${sig.text}` : b.body;
@@ -401,39 +434,15 @@ export function registerMailRoutes(app: Express) {
       for (const c of b.carry) files.push({ filename: c.filename, mimeType: c.mimeType, data: await gmail.getAttachment(c.message_id, c.attachment_id) });
       if (files.reduce((n, f) => n + f.data.length, 0) > 24_000_000) return res.status(413).json({ error: "Attachments are over 24 MB. Share a Drive link instead." });
       const raw = buildMime({ from: acct.email, to: b.to, cc: b.cc, bcc: b.bcc, subject, text, html, inReplyTo: b.in_reply_to, references: b.references, files });
-      const result = b.mode === "draft" ? await gmail.draftRaw(raw, b.thread_id) : await gmail.sendRaw(raw, b.thread_id);
+      const result = b.mode !== "send" ? await gmail.draftRaw(raw, b.thread_id) : await gmail.sendRaw(raw, b.thread_id);
+      const due = b.mode === "later" ? await later.sendAt({ account: acct.email, thread_id: result?.message?.threadId || b.thread_id || "", draft_id: result.id, subject, project_id: b.project_id || null, due_at: b.send_at! }) : null;
+      old = null;
       // The new copy is safe in Gmail; only now does the old draft go.
       if (b.draft_id) await gmail.deleteDraft(b.draft_id).catch(() => {});
-      if (b.mode === "send") {
-        const threadId = b.thread_id || result?.threadId;
-        // Studio-side bookkeeping: reply sent → no longer owed.
-        if (threadId) {
-          const { data: th } = await sb
-            .from("studio_email_threads")
-            .select("id, reply_owed_task_id")
-            .eq("gmail_account", acct.email)
-            .eq("thread_id", threadId)
-            .maybeSingle();
-          if (th) {
-            await sb.from("studio_email_threads").update({ needs_reply: false, last_from: "studio", last_message_at: new Date().toISOString(), draft_id: null, draft_message_id: null }).eq("id", th.id);
-            if (th.reply_owed_task_id) await sb.from("studio_tasks").update({ status: "done", completed_at: new Date().toISOString() }).eq("id", th.reply_owed_task_id);
-          } else if (b.project_id) {
-            await sb.from("studio_email_threads").upsert(
-              { gmail_account: acct.email, thread_id: threadId, subject: subject.slice(0, 300), project_id: b.project_id, last_from: "studio", last_message_at: new Date().toISOString(), needs_reply: false },
-              { onConflict: "gmail_account,thread_id" }
-            );
-          }
-        }
-        await sb.from("studio_activity_log").insert({
-          actor: "member",
-          actor_name: "Shyam",
-          entity_type: "email",
-          entity_id: b.project_id || null,
-          action: `sent email from ${acct.email}: ${subject.slice(0, 120)}`,
-        });
-      }
-      res.json({ ok: true, mode: b.mode, thread_id: result?.threadId || result?.message?.threadId || b.thread_id || null });
+      if (b.mode === "send") await noteSent(sb, acct.email, b.thread_id || result?.threadId, subject, b.project_id);
+      res.json({ ok: true, mode: b.mode, later: due, thread_id: result?.threadId || result?.message?.threadId || b.thread_id || null });
     } catch (err: any) {
+      if (old) await later.goOn(old.id).catch(() => {}); // nothing changed: the earlier version still goes at its time
       res.status(502).json({ error: err?.message || "Gmail send failed." });
     }
   });

@@ -11,13 +11,13 @@ import mysql, { type Pool } from "mysql2/promise";
 import { WebSocketServer } from "ws";
 import { privateDir } from "./hostSecrets.js";
 import { CONNECTION } from "./mysql/copy.js";
-import type { Schema } from "./mysql/ddl.js";
+import { createMissing, type Schema } from "./mysql/ddl.js";
 import { readKey, saveKey } from "./mysql/functions/keys.js";
 import { Gateway } from "./mysql/gateway.js";
 import { SERVER } from "./mysql/auth.js";
 import { carryBack, mirror } from "./mysql/mirror.js";
 import { whoIs } from "./mysql/rules.js";
-import { transact } from "./mysql/store.js";
+import { transact, type Tx } from "./mysql/store.js";
 import schemaFile from "./mysql/schema.json" with { type: "json" };
 import viewsFile from "./mysql/views.json" with { type: "json" };
 import { sendSignInMail } from "./signInMail.js";
@@ -72,6 +72,15 @@ function gateway(): Gateway {
     pool: getPool(), schema, views, publicKey: getEnv("VITE_SUPABASE_ANON_KEY") || getEnv("SUPABASE_ANON_KEY"), serverKey: getEnv("SUPABASE_SERVICE_ROLE_KEY"), secret: getEnv("STUDIO_DATABASE_SECRET"), origin: home(), mail: sendSignInMail,
     callJob: async (p, token) => { await direct(`${home()}${p}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(120_000) }); },
   }));
+}
+
+const made = new Map<string, Promise<unknown>>();
+/** Work on one of the server's private tables, which pages can never ask for. Only while the studio's own database is in use. */
+export async function privateWork<T>(table: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+  if (!ownDatabase() || waiting()) throw new Error("This is not available right now. Please try again in a minute.");
+  if (!made.has(table)) { const p = getPool().query(createMissing(table)); p.catch(() => made.delete(table)); made.set(table, p); }
+  await made.get(table);
+  return transact(gateway().engine, SERVER, work);
 }
 
 /** Pages reach the own database at this site's address; the server's own code reaches it without leaving the process. */

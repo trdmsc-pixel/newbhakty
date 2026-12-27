@@ -1,0 +1,17 @@
+/* The list of times for "Send later" and "Snooze". */
+.lt-pick { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; font-size: 13px; color: var(--sos-text-1); }
+.lt-pick > b { padding: 4px 8px; font-weight: 500; color: var(--sos-text-2); }
+.lt-pick > button { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; padding: 0 8px; border-radius: 9px; text-align: left; }
+.lt-pick small { font-size: 12px; color: var(--sos-text-2); } .lt-pick > button small { white-space: nowrap; }
+.lt-pick > small { padding: 0 8px; }
+.lt-pick :is(button, input):focus-visible { outline: 2px solid var(--sos-primary); outline-offset: -2px; }
+.lt-own { display: flex; min-width: 0; gap: 6px; margin-top: 4px; }
+.lt-own input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border-radius: 9px; font-size: 14px; color: var(--sos-text-1); background: var(--sos-surface-2); color-scheme: light; }
+.studio-os-dark .lt-own input { color-scheme: dark; }
+.lt-own button { flex: none; height: 44px; padding: 0 14px; border-radius: 9px; font-weight: 600; color: var(--sos-on-primary); background: var(--sos-primary-fill); }
+.lt-pick button:disabled { opacity: .5; }
+.lt-box { padding: 8px; border-radius: 14px; background: var(--sos-surface-2); }
+.lt-box .lt-own input { background: var(--sos-surface); }
+.lt-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 4px 4px 4px 14px; border-radius: 14px; font-size: 13px; background: var(--sos-surface-2); color: var(--sos-text-1); }
+.lt-note button { min-height: 40px; padding: 0 12px; font-weight: 600; color: var(--sos-primary); }
+@media (hover: hover) { .lt-pick > button:hover { background: var(--sos-surface-2); } .lt-box .lt-pick > button:hover { background: var(--sos-surface); } }

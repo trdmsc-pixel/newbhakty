@@ -3,6 +3,7 @@ import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { type GmailClient } from "../phase3/gmail.js";
+import * as later from "./mailLater.js";
 import { walk, header, htmlToText, type Account } from "./mail.js";
 
 export interface MailFile { filename: string; mimeType: string; data: Buffer }
@@ -94,6 +95,7 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
         });
       } catch { /* an account that needs a new sign-in shows in the list itself */ }
     }));
+    for (const l of await later.open()) if (l.status !== "done" && (!only || l.account === only)) { const k = l.kind === "snooze" ? "snoozed" : "scheduled"; unread[k] = (unread[k] || 0) + 1; }
     res.json({ unread, labels: [...labels.values()].sort((a, b) => a.name.localeCompare(b.name)) });
   });
 
@@ -127,6 +129,8 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
     if (list.some((t) => !all.some((a) => a.email === t.account))) return res.status(404).json({ error: "Account not connected." });
     const shut = all.find((a) => !canModify(a) && list.some((t) => t.account === a.email));
     if (shut) return res.status(403).json({ error: "Reconnect this account to allow read/archive changes (new Gmail permission)." });
+    // Before a conversation goes to the trash, an email waiting in it must stop: Gmail could still send it.
+    if (action === "trash") try { await later.forget(list, true); } catch (e: any) { return res.status(409).json({ error: e?.message || "Please try again in a minute." }); }
     let failed = 0, why = "";
     await Promise.all(all.map(async (a) => {
       const mine = list.filter((t) => t.account === a.email);
@@ -146,6 +150,7 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
         }
       } catch (err: any) { failed += mine.length; why = err?.message || why; }
     }));
+    if (["archive", "inbox", "spam"].includes(action)) await later.forget(list, false).catch(() => {}); // moved by hand: no longer put aside
     if (failed === list.length) return res.status(502).json({ error: why || "Gmail update failed." });
     res.json({ ok: true, changed: list.length - failed, failed });
   });
@@ -179,12 +184,13 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
     const a = await account(sb, req.query.account, res);
     if (!a) return;
     try {
-      const d = await (await gmailFor(sb, a)).draftOf(String(req.query.thread_id));
+      const gmail = await gmailFor(sb, a), one = THREAD.safeParse(req.query.draft_id);
+      const d = one.success ? await gmail.getDraft(one.data).catch((e: any) => { if (e?.status === 404) return null; throw e; }) : await gmail.draftOf(String(req.query.thread_id));
       if (!d) return res.status(404).json({ error: "This draft is no longer in Gmail." });
       const m = d.message, acc = { plain: "", html: "", attachments: [] as any[] };
       walk(m.payload, acc);
       res.json({
-        draft_id: d.id, thread_id: m.threadId, to: header(m, "To"), cc: header(m, "Cc"), bcc: header(m, "Bcc"), subject: header(m, "Subject"), body: (acc.plain || htmlToText(acc.html)).slice(0, 50_000),
+        draft_id: d.id, thread_id: m.threadId, later: (await later.open()).find((l) => l.kind === "send" && l.draft_id === d.id && l.account === a.email) || null, to: header(m, "To"), cc: header(m, "Cc"), bcc: header(m, "Bcc"), subject: header(m, "Subject"), body: (acc.plain || htmlToText(acc.html)).slice(0, 50_000),
         in_reply_to: header(m, "In-Reply-To"), references: header(m, "References"),
         carry: acc.attachments.filter((x) => x.attachment_id).map((x) => ({ message_id: m.id, attachment_id: x.attachment_id, filename: x.filename, mimeType: x.mimeType, size: x.size })),
       });
@@ -198,7 +204,7 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
     if (!b.success) return res.status(400).json({ error: "Invalid request." });
     const a = await account(sb, b.data.account, res);
     if (!a) return;
-    try { await (await gmailFor(sb, a)).deleteDraft(b.data.draft_id); res.json({ ok: true }); }
+    try { await later.stopSending(a.email, b.data.draft_id); await (await gmailFor(sb, a)).deleteDraft(b.data.draft_id); res.json({ ok: true }); }
     catch (err: any) { res.status(502).json({ error: err?.message || "Could not discard the draft." }); }
   });
 }

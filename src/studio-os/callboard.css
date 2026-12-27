@@ -93,7 +93,7 @@
   [data-sos-theme="callboard"] .ml { grid-template-columns: 172px 336px minmax(0, 1fr); border-bottom: 1px solid var(--cut-line); }
   [data-sos-theme="callboard"] .ml > :not(.ml-top) { border-top: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .ml-rail { padding: 12px 12px 12px 0; }
   [data-sos-theme="callboard"] .ml-list { border-inline: 1px solid var(--cut-line); }
-  [data-sos-theme="callboard"] .ml-rows { padding: 0; } [data-sos-theme="callboard"] .ml-row { border-radius: 0; border-top: 1px solid var(--cut-line); }
+  [data-sos-theme="callboard"] .ml-rows { padding: 0; } [data-sos-theme="callboard"] .ml-row { margin: 0; border-radius: 0; border-top: 1px solid var(--cut-line); }
   [data-sos-theme="callboard"] .ml-read { position: relative; padding: 0 24px; }
   [data-sos-theme="callboard"] .ml-read-bar { background: var(--sos-surface); box-shadow: none; margin-inline: -24px; padding-inline: 16px; }
 }

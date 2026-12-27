@@ -42,8 +42,14 @@ const JOBS: Table = {
   constraints: [{ name: "studio_jobs_pkey", kind: "p", columns: ["id"] }],
   indexes: [{ name: "studio_jobs_name_key", unique: true, method: "btree", keys: ["name"] }],
 };
+/** Emails that go out later (kept as Gmail drafts; only the time stands here) and conversations put aside until later. */
+const LATER: Table = {
+  columns: [{ name: "id", type: "uuid", notNull: true }, { name: "kind", type: "text", notNull: true }, { name: "account", type: "text", notNull: true }, { name: "thread_id", type: "text", notNull: true }, { name: "draft_id", type: "text", notNull: false }, { name: "subject", type: "text", notNull: false }, { name: "project_id", type: "uuid", notNull: false }, { name: "due_at", type: TIME, notNull: true }, { name: "status", type: "text", notNull: true, default: "'waiting'::text" }, { name: "tries", type: "integer", notNull: true, default: "0" }, { name: "claimed_at", type: TIME, notNull: false }, { name: "note", type: "text", notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+  constraints: [{ name: "studio_mail_later_pkey", kind: "p", columns: ["id"] }],
+  indexes: [{ name: "studio_mail_later_due", method: "btree", keys: ["status", "due_at"] }, { name: "studio_mail_later_thread", method: "btree", keys: ["account", "thread_id"] }],
+};
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER };
 /** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
 export const LIVE = [
   "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",
@@ -167,6 +173,9 @@ export function foreignKeys(name: string, t: Table): string[] {
   return t.constraints.filter((k) => k.kind === "f").map((k) =>
     `ALTER TABLE ${q(name)} ADD CONSTRAINT ${q(short(k.name))} FOREIGN KEY (${k.columns.map(q).join(", ")}) REFERENCES ${q(k.refTable!)} (${k.refColumns!.map(q).join(", ")})${ON_DELETE[k.onDelete || "a"]}`);
 }
+
+/** For a table that came later: makes it only where it is missing, and never touches one that exists. */
+export const createMissing = (name: string) => createTable(name, PRIVATE[name], PRIVATE).replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ");
 
 export function createAll(schema: Schema): string[] {
   const all: Schema = { ...PRIVATE, ...schema };
