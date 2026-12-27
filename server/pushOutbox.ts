@@ -27,10 +27,19 @@ export function outboxMessages(rows: Row[], confidentialCodes: Set<string>): Out
   return [{ title: `${all.length} updates in Studio OS`, body: [...all.slice(0, 3).map((m) => m.title), `+${all.length - 3} more`].join("\n"), url: "/studio-os", tag: `notes-${rows[0].id}` }];
 }
 
+/** A meeting does not wait for the morning: its reminders go out at any hour, each on its own, and never late. */
+async function drainMeetings(sb: SupabaseClient): Promise<void> {
+  const { data } = await sb.from("studio_notifications").select("id").eq("sent_push", false).eq("kind", "meeting_soon").is("read_at", null).gte("created_at", new Date(Date.now() - 15 * 60_000).toISOString()).limit(10);
+  if (!data?.length) return;
+  const { data: rows } = await sb.from("studio_notifications").update({ sent_push: true }).in("id", data.map((r) => r.id)).eq("sent_push", false).select("id,kind,title,body,url");
+  for (const n of (rows || []) as Row[]) await sendWebPushToAll(sb, { title: n.title, body: n.body || "", url: named(n), tag: `note-${n.id}` }, { ignoreQuietHours: true });
+}
+
 export async function drainOutbox(sb: SupabaseClient): Promise<{ sent: number; waiting?: number }> {
+  await drainMeetings(sb).catch((e) => console.error("[push] meetings", e?.message));
   if (inQuietHours()) return { sent: 0 };
   const since = new Date(Date.now() - 24 * 3600_000).toISOString();
-  const { data, error } = await sb.from("studio_notifications").select("id").eq("sent_push", false).neq("kind", "test_push").is("read_at", null).gte("created_at", since).limit(100);
+  const { data, error } = await sb.from("studio_notifications").select("id").eq("sent_push", false).not("kind", "in", "(test_push,meeting_soon)").is("read_at", null).gte("created_at", since).limit(100);
   if (error) throw new Error(error.message);
   if (!data?.length) return { sent: 0 };
   // Claim first, so two callers never push the same one twice.

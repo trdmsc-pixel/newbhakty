@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { endOfWeek, parseISO, startOfWeek } from "date-fns";
-import { Check, Loader2, Lock, UserPlus, Users, X } from "lucide-react";
+import { Check, Loader2, Lock, UserPlus, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
 import { StackedAvatars } from "./StatusChip";
@@ -238,10 +238,10 @@ export const TeamLoadCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
     .sort((a, b) => b.pct - a.pct);
 
   return (
-    <section className="sos-card p-5 md:p-6 space-y-4" aria-label="Team load this week">
+    <section className="sos-card p-5 space-y-4" aria-label="Team load this week">
       <div className="flex items-center justify-between">
-        <h2 className="sos-display text-[18px] font-semibold flex items-center gap-2" style={{ color: "var(--sos-text-1)" }}>
-          <Users className="w-4 h-4" style={{ color: "var(--sos-primary)" }} /> Team load
+        <h2 className="sos-display text-[16px] leading-6 font-medium" style={{ color: "var(--sos-text-1)" }}>
+          Team load
         </h2>
         <span className="text-[12px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>
           {weekStart.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – {weekEnd.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
@@ -257,7 +257,7 @@ export const TeamLoadCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{m.name}</span>
-                  <span className="sos-tabular shrink-0" style={{ color: over ? "#B45309" : "var(--sos-text-2)" }}>
+                  <span className="sos-tabular shrink-0" style={{ color: over ? "var(--sos-warn-text)" : "var(--sos-text-2)" }}>
                     {planned}h / {capacity}h
                   </span>
                 </div>

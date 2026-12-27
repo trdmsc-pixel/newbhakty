@@ -6,6 +6,7 @@ import { extractBearerToken, getServiceSupabase, verifyOwnerJwt } from "../studi
 import { GmailAuthError, GmailClient, parseAddress, refreshAccessToken } from "../phase3/gmail.js";
 import { labelNames, mailQuery, registerMailMore, wrapWithFiles, type MailFile } from "./mailMore.js";
 import * as later from "./mailLater.js";
+import { pressing, registerMailSmart, smartAnswered, smartRows, taskThreads, upcoming, type Smart } from "./mailSmart.js";
 import { feeNumbersFor, isConfidential, loadStudioCtx } from "../phase3/studioData.js";
 
 // ---------------------------------------------------------------------------
@@ -164,6 +165,19 @@ async function signatureFor(sb: SupabaseClient, all: Account[], choice: string, 
   return { text: acct.signature_text, html: acct.signature_html || textToHtml(acct.signature_text) };
 }
 
+/** Which conversations belong in which smart folder: one rule for the lists, the inbox and the numbers. */
+export function bucket(known: any[], smart: Smart[], tasks: Map<string, unknown[]>) {
+  const of = <T extends { thread_id: string }>(list: T[], account: string, who: (x: T) => string) => list.filter((x) => who(x) === account).map((x) => x.thread_id), mine = (r: Smart) => r.account;
+  const b = {
+    needs_reply: (a: string) => [...new Set([...of(known.filter((k) => k.needs_reply && k.last_from === "client"), a, (k: any) => k.gmail_account), ...of(smart.filter((r) => r.reply && !r.done_at), a, mine)])],
+    has_task: (a: string) => [...tasks.keys()].filter((k) => k.startsWith(`${a}:`)).map((k) => k.slice(a.length + 1)).filter((t) => /^[\w-]{1,64}$/.test(t)),
+    meetings: (a: string) => of(smart.filter((r) => upcoming(r)), a, mine),
+    urgent: (a: string) => of(smart.filter((r) => pressing(r)), a, mine),
+    any: (a: string, thread: string) => [b.needs_reply, b.has_task, b.meetings, b.urgent].some((f) => f(a).includes(thread)),
+  };
+  return b;
+}
+
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
@@ -171,6 +185,7 @@ async function signatureFor(sb: SupabaseClient, all: Account[], choice: string, 
 export async function noteSent(sb: SupabaseClient, account: string, threadId: string | null | undefined, subject: string, projectId?: string | null) {
   const now = new Date().toISOString();
   if (threadId) {
+    await smartAnswered([{ account, thread_id: threadId }]);
     const { data: th } = await sb.from("studio_email_threads").select("id, reply_owed_task_id").eq("gmail_account", account).eq("thread_id", threadId).maybeSingle();
     if (th) {
       await sb.from("studio_email_threads").update({ needs_reply: false, last_from: "studio", last_message_at: now, draft_id: null, draft_message_id: null }).eq("id", th.id);
@@ -184,6 +199,7 @@ export async function noteSent(sb: SupabaseClient, account: string, threadId: st
 
 export function registerMailRoutes(app: Express) {
   later.registerMailLater(app, { owner, accounts, gmailFor, canModify, canSend, noteSent });
+  registerMailSmart(app, { owner, accounts, gmailFor, canModify });
   registerMailMore(app, { owner, accounts, gmailFor, canModify });
   app.get("/api/studio-os/mail/accounts", async (req, res) => {
     const sb = await owner(req, res);
@@ -230,17 +246,12 @@ export function registerMailRoutes(app: Express) {
     const { data: known } = await sb
       .from("studio_email_threads")
       .select("gmail_account, thread_id, client_id, project_id, needs_reply, last_from, reply_owed_task_id, summary")
-      .in("gmail_account", targets.map((t) => t.email).length ? targets.map((t) => t.email) : ["-"]);
+      .in("gmail_account", targets.map((t) => t.email).length ? targets.map((t) => t.email) : ["-"])
+      .order("last_message_at", { ascending: false });
     const knownMap = new Map((known || []).map((k: any) => [`${k.gmail_account}:${k.thread_id}`, k]));
-    const { data: openTasks } = await sb
-      .from("studio_tasks")
-      .select("id, key, title, source_ref, status")
-      .like("source_ref", "gmail:%")
-      .neq("status", "done")
-      .is("archived_at", null)
-      .limit(500);
-    const taskFor = (acct: string, threadId: string) =>
-      (openTasks || []).filter((t: any) => String(t.source_ref).startsWith(`gmail:${acct}:${threadId}`)).map((t: any) => ({ id: t.id, key: t.key, title: t.title }));
+    const [tasks, smart] = await Promise.all([taskThreads(sb), smartRows()]), smartOf = new Map(smart.map((r) => [`${r.account}:${r.thread_id}`, r]));
+    const taskFor = (acct: string, threadId: string) => tasks.get(`${acct}:${threadId}`) || [];
+    const owed = bucket(known || [], smart, tasks);
     const { data: projects } = await sb.from("studio_projects").select("id, code, emoji, title");
     const projectById = new Map((projects || []).map((p: any) => [p.id, p]));
 
@@ -255,13 +266,8 @@ export function registerMailRoutes(app: Express) {
           let ids: string[] = [];
           const mine = set.filter((l) => l.account === a.email);
           if (aside) ids = mine.filter((l) => l.status !== "done" && l.kind === (filter === "snoozed" ? "snooze" : "send")).map((l) => l.thread_id);
-          else if (filter === "needs_reply" || filter === "has_task") {
-            ids = (known || [])
-              .filter((k: any) => k.gmail_account === a.email)
-              .filter((k: any) => (filter === "needs_reply" ? k.needs_reply && k.last_from === "client" : taskFor(a.email, k.thread_id).length > 0 || k.reply_owed_task_id))
-              .map((k: any) => k.thread_id)
-              .slice(0, 30);
-          } else {
+          else if (filter === "needs_reply" || filter === "has_task" || filter === "meetings") ids = owed[filter](a.email).slice(0, 60);
+          else {
             const names = await labelNames(a.id, gmail);
             const q = mailQuery(filter, search, names);
             if (q === null) return; // a label this account does not have
@@ -271,9 +277,15 @@ export function registerMailRoutes(app: Express) {
             if (!from && !search && ["all", "important", "unread"].includes(filter)) ids = [...new Set([...mine.filter((l) => l.status === "done").map((l) => l.thread_id), ...ids])];
             // The inbox opens with everything unread, also what is older than its first page.
             if (opening) ids = [...new Set([...((await gmail.listThreads("in:inbox is:unread", 25)).threads || []).map((t) => t.id), ...ids])];
+            // ...and with everything the other folders hold, so nothing is only there.
+            if (opening) ids = [...new Set([...ids, ...[...owed.meetings(a.email), ...owed.urgent(a.email), ...owed.needs_reply(a.email), ...owed.has_task(a.email)].slice(0, 40)])];
+            if (filter === "important" && !search && !from) ids = [...new Set([...owed.meetings(a.email), ...owed.urgent(a.email), ...ids])];
             if (found.nextPageToken) next[a.email] = found.nextPageToken;
           }
-          const metas = await Promise.all(ids.map((id) => gmail.getThreadSummary(id).catch(() => null)));
+          const metas: any[] = []; let lost = 0;
+          // A few at a time and once more after a pause: Gmail refuses too many questions at once, and an email must not go missing for that.
+          for (let i = 0; i < ids.length; i += 15) metas.push(...(await Promise.all(ids.slice(i, i + 15).map((id) => gmail.getThreadSummary(id).catch(async (e: any) => { if (e?.status === 404) return null; await new Promise((r) => setTimeout(r, 900)); return gmail.getThreadSummary(id).catch(() => { lost++; return null; }); })))));
+          if (lost) errors.push(`${a.email}: ${lost} did not load. Press Refresh`);
           for (const t of metas) {
             if (!t) continue;
             const msgs = t.messages || [];
@@ -282,7 +294,11 @@ export function registerMailRoutes(app: Express) {
             const labels = new Set<string>(msgs.flatMap((m: any) => m.labelIds || []));
             const back = mine.find((l) => l.thread_id === t.id && l.status === "done"), wait = mine.find((l) => l.thread_id === t.id && l.status !== "done" && (!aside || l.kind === (filter === "snoozed" ? "snooze" : "send")));
             if (back && ["all", "important", "unread"].includes(filter) && !search && (!labels.has("INBOX") || (filter === "unread" && !labels.has("UNREAD")))) continue;
-            const k: any = knownMap.get(`${a.email}:${t.id}`);
+            const k: any = knownMap.get(`${a.email}:${t.id}`), s = smartOf.get(`${a.email}:${t.id}`), answered = (last?.labelIds || []).includes("SENT");
+            if (["needs_reply", "has_task", "meetings", "important", "all"].includes(filter) && !search && (labels.has("TRASH") || labels.has("SPAM"))) continue;
+            if (filter === "needs_reply" && answered) continue; // answered in Gmail itself
+            // Put away by hand stays away, until something new arrives in it.
+            if ((filter === "all" || filter === "important") && !search && !back && !labels.has("INBOX") && !(owed.any(a.email, t.id) && labels.has("UNREAD"))) continue;
             const project = k?.project_id ? projectById.get(k.project_id) : null;
             const from = parseAddress(header(last, "From"));
             out.push({
@@ -301,7 +317,8 @@ export function registerMailRoutes(app: Express) {
               labels: (await labelNames(a.id, gmail)).filter((l) => labels.has(l.id)).map((l) => l.name),
               to_name: labels.has("SENT") || labels.has("DRAFT") ? parseAddress(header(last, "To").split(",")[0]).name || parseAddress(header(last, "To").split(",")[0]).email : "",
               message_count: msgs.length,
-              needs_reply: Boolean(k?.needs_reply && k?.last_from === "client"),
+              needs_reply: !answered && Boolean((k?.needs_reply && k?.last_from === "client") || (s?.reply && !s.done_at)),
+              smart: s ? { ...s, upcoming: upcoming(s), pressing: pressing(s) } : null,
               project: project ? { id: project.id, code: project.code, emoji: project.emoji } : null,
               tasks: taskFor(a.email, t.id),
               later: wait ? { id: wait.id, kind: wait.kind, due_at: wait.due_at, draft_id: wait.draft_id } : null,
@@ -314,7 +331,7 @@ export function registerMailRoutes(app: Express) {
       })
     );
     const at = (x: any) => (x.came_back && x.came_back > (x.date || "") ? x.came_back : x.date || "");
-    out.sort(aside ? (x, y) => String(x.later?.due_at).localeCompare(String(y.later?.due_at)) : (x, y) => Number(y.top) - Number(x.top) || at(y).localeCompare(at(x)));
+    out.sort(filter === "meetings" ? (x, y) => String(x.smart?.starts_at || "9").localeCompare(String(y.smart?.starts_at || "9")) : aside ? (x, y) => String(x.later?.due_at).localeCompare(String(y.later?.due_at)) : (x, y) => Number(y.top) - Number(x.top) || at(y).localeCompare(at(x)));
     res.json({ threads: out, errors, next: Object.keys(next).length ? next : null });
   });
 
@@ -350,7 +367,7 @@ export function registerMailRoutes(app: Express) {
       });
       const labels = new Set<string>((t.messages || []).flatMap((m: any) => m.labelIds || []));
       res.json({ thread_id: t.id, account: acct.email, important: labels.has("IMPORTANT"), unread: labels.has("UNREAD"), starred: labels.has("STARRED"), in_inbox: labels.has("INBOX"), in_trash: labels.has("TRASH"), in_spam: labels.has("SPAM"),
-        labels: (await labelNames(acct.id, await gmailFor(sb, acct))).filter((l) => labels.has(l.id)).map((l) => l.name), messages });
+        labels: (await labelNames(acct.id, await gmailFor(sb, acct))).filter((l) => labels.has(l.id)).map((l) => l.name), messages, smart: ((s) => (s ? { ...s, upcoming: upcoming(s), pressing: pressing(s) } : null))((await smartRows()).find((r) => r.account === acct.email && r.thread_id === t.id)) });
     } catch (err: any) {
       res.status(err?.status === 404 ? 404 : 502).json({ error: err?.message || "Could not load thread." });
     }

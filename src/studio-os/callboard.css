@@ -148,3 +148,9 @@
 
 /* ---------- Settings: the index is the first sheet ---------- */
 @media (min-width: 900px) { [data-sos-theme="callboard"] .set { grid-template-columns: 280px minmax(0, 1fr); gap: 0; border-top: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .set-index { top: 104px; padding: 16px 16px 0 0; } [data-sos-theme="callboard"] .set-open { max-width: none; min-height: calc(100dvh - 230px); padding: 16px 0 16px 24px; border-left: 1px solid var(--cut-line); } [data-sos-theme="callboard"] .set-open > div > .sos-card { padding: 0 !important; box-shadow: none !important; max-width: 920px; } }
+
+/* Phones and tablets: the sheet runs from edge to edge, and what lies on it uses the full width. */
+.studio-os-root[data-sos-theme="callboard"][data-sos-dock] .sos-shell-main { width: 100% !important; margin-inline: 0; border-radius: 0; padding: 16px 12px 112px !important; background: var(--sos-surface); }
+[data-sos-theme="callboard"][data-sos-dock] .sos-topbar { padding-inline: 12px; }
+@media (min-width: 768px) { .studio-os-root[data-sos-theme="callboard"][data-sos-dock] .sos-shell-main { padding-inline: 20px !important; } [data-sos-theme="callboard"][data-sos-dock] .sos-topbar { padding-inline: 20px; } }
+@media (max-width: 767px) { [data-sos-theme="callboard"][data-sos-dock] .td > .sos-card, [data-sos-theme="callboard"][data-sos-dock] .td-cols .sos-card { margin-inline: -12px; border-radius: 0 !important; border-inline: 0 !important; } [data-sos-theme="callboard"][data-sos-dock] .td { overflow-x: clip; margin-inline: -12px; padding-inline: 12px; } }

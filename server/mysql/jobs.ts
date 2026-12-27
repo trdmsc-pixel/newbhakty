@@ -1,5 +1,6 @@
 /** Timed work, at the same times as today. Any server process may do it; the database makes sure only one does. */
 import { SERVER } from "./auth.js";
+import { reminders, remindersWait } from "../phase6/mailRemind.js";
 import { ownerMember } from "./hooks.js";
 import { transact, type Shop, type Tx } from "./store.js";
 
@@ -14,6 +15,7 @@ async function pushWaits(tx: Tx): Promise<boolean> {
   return (await tx.has(`SELECT 1 FROM studio_prompts WHERE JSON_UNQUOTE(JSON_EXTRACT(generation,'$.status')) IN ('submitting','queued','processing','finalizing') AND archived_at IS NULL
       AND JSON_TYPE(JSON_EXTRACT(generation,'$.job_ids'))='ARRAY' AND JSON_LENGTH(generation,'$.job_ids')>0 AND updated_at > UTC_TIMESTAMP(6) - INTERVAL 6 HOUR`))
     || (await tx.has("SELECT 1 FROM studio_render_push WHERE JSON_LENGTH(state,'$.runs')>0"))
+    || (await tx.has("SELECT 1 FROM studio_notifications WHERE sent_push=0 AND kind='meeting_soon' AND read_at IS NULL AND created_at > UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE"))
     || (hour >= 8 && hour <= 21 && (await tx.has("SELECT 1 FROM studio_notifications WHERE sent_push=0 AND kind<>'test_push' AND read_at IS NULL AND created_at > UTC_TIMESTAMP(6) - INTERVAL 24 HOUR")));
 }
 /** Is an email to a client waiting, past its minute of grace? Daily digests go with the morning run. */
@@ -43,6 +45,8 @@ export async function promises(tx: Tx): Promise<void> {
 }
 export const JOBS: Job[] = [
   { name: "gmail-sync", due: every(15), path: "/api/cron/gmail-sync" },
+  { name: "mail-smart", due: every(5), path: "/api/cron/mail-smart" },
+  { name: "meetings", due: every(1), when: remindersWait, work: reminders },
   { name: "push", due: every(1), path: "/api/cron/push", when: pushWaits },
   { name: "client-mail", due: every(1), path: "/api/studio-os/portal-notify/flush?by=server", when: clientMailWaits },
   { name: "mail-later", due: every(1), path: "/api/cron/mail-later", when: mailWaits },

@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { type GmailClient } from "../phase3/gmail.js";
 import * as later from "./mailLater.js";
-import { walk, header, htmlToText, type Account } from "./mail.js";
+import { smartAnswered, smartRows, smartSeen, taskThreads } from "./mailSmart.js";
+import { bucket, walk, header, htmlToText, type Account } from "./mail.js";
 
 export interface MailFile { filename: string; mimeType: string; data: Buffer }
 export interface MailLabel { id: string; name: string }
@@ -82,9 +83,15 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
     if (!sb) return;
     const only = typeof req.query.account === "string" ? req.query.account : "";
     const unread: Record<string, number> = {}, labels = new Map<string, { name: string; unread: number; accounts: string[] }>();
+    const [{ data: known }, smart, tasks] = await Promise.all([sb.from("studio_email_threads").select("gmail_account, thread_id, needs_reply, last_from").eq("needs_reply", true).eq("last_from", "client"), smartRows(), taskThreads(sb)]), b = bucket(known || [], smart, tasks);
     await Promise.all((await accounts(sb)).filter((a) => !only || a.email === only).map(async (a) => {
       try {
-        const gmail = await gmailFor(sb, a), mine = (await labelNames(a.id, gmail)).slice(0, 40);
+        const gmail = await gmailFor(sb, a);
+        // How many in each smart folder nobody has opened yet.
+        const [fresh, vital] = await Promise.all([gmail.listThreads("is:unread -in:trash -in:spam", 500), gmail.listThreads("in:inbox is:unread is:important", 100)].map((p) => p.then((r) => new Set((r.threads || []).map((t) => t.id)), () => new Set<string>())));
+        for (const f of ["needs_reply", "has_task", "meetings"] as const) unread[f] = (unread[f] || 0) + b[f](a.email).filter((t) => fresh.has(t)).length;
+        unread.important = (unread.important || 0) + new Set([...vital, ...[...b.meetings(a.email), ...b.urgent(a.email)].filter((t) => fresh.has(t))]).size;
+        const mine = (await labelNames(a.id, gmail)).slice(0, 40);
         const [inbox, spam, drafts, ...rest] = await Promise.all([gmail.label("INBOX"), gmail.label("SPAM"), gmail.label("DRAFT"), ...mine.map((l) => gmail.label(l.id).catch(() => null))]);
         unread.all = (unread.all || 0) + (inbox.threadsUnread || 0);
         unread.spam = (unread.spam || 0) + (spam.threadsUnread || 0);
@@ -151,6 +158,8 @@ export function registerMailMore(app: Express, { owner, accounts, gmailFor, canM
       } catch (err: any) { failed += mine.length; why = err?.message || why; }
     }));
     if (["archive", "inbox", "spam"].includes(action)) await later.forget(list, false).catch(() => {}); // moved by hand: no longer put aside
+    if (action === "read") await smartSeen(list);
+    if (action === "unimportant" || action === "trash" || action === "spam") await smartAnswered(list);
     if (failed) console.warn(`[mail] Gmail refused "${action}" for ${failed}: ${why.slice(0, 160)}`);
     if (failed === list.length) return res.status(502).json({ error: why || "Gmail update failed." });
     res.json({ ok: true, changed: list.length - failed, failed });

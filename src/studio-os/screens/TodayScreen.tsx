@@ -1,17 +1,18 @@
 import { moneySummary } from "../components/money/data";
 /**
- * Today — one calm, ranked view of the day.
- * 1. Client updates (live from the portal; chime + glow; only when new)
- * 2. Now (WIP-limited) with a slim focus timer
- * 3. Up next — one smart queue: client changes → overdue → replies owed →
- *    promises due → due today → urgent
- * Side: deadlines, waiting on clients, 7-day load.
+ * Today — the studio's call sheet. Everything that happens elsewhere meets here.
+ * 1. The day by the hour: meetings from Mail, edits from Edit Suite, the time now
+ * 2. The studio in one line: Mail, Edit Suite, Projects, Clients, Money
+ * 3. Needs you: one ranked list from every section, urgent first
+ * 4. Now (WIP-limited) with a slim focus timer, then Up next — one smart queue:
+ *    client changes → overdue → replies owed → promises due → due today → urgent
+ * Side: meetings ahead, edits under way, deadlines, waiting on clients, 7-day load.
  */
 import { useUnseenInquiries } from "../inquiries";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { addDays, differenceInCalendarDays, format, formatDistanceToNowStrict, parseISO } from "date-fns";
-import { ArrowRight, Bell, BellOff, Check, Copy, Hourglass, MessageSquare, Moon, Pause, Play, Plus, RotateCcw, Search, Square } from "lucide-react";
+import { ArrowRight, Bell, BellOff, Copy, Moon, Pause, Play, Plus, RotateCcw, Search, Square } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { generateBriefSummary } from "../forecastEngine";
 import { PlanningEmpty, PlanningLink, PlanningRowsSkeleton, planningAction, planningLinkStyle } from "../components/PlanningStates";
@@ -23,37 +24,32 @@ import { CLIENT_FOCUS_KEY, useClientPulse } from "../components/ClientPulse";
 import { useOpenUpdate } from "../components/useOpenUpdate";
 import { BreathingRing, CompleteCheck, EASE, SwipeRow, TickDigits } from "../motion";
 import type { StudioTask } from "../types";
+import { editFace, edits, openEdit, useEdits, useTick } from "../editSuite/watch";
+import { calendarUrl, openMail, smartAct, untilText, useAgenda, whenText, type SmartMail } from "../today/agenda";
+import { DayLine, meetingItem, type DayItem } from "../today/DayLine";
+import { Mark, useLook, type Kind } from "../today/marks";
+import "../today/today.css";
 
 type QueueTag = "client" | "overdue" | "reply" | "promise" | "today" | "urgent";
-const TAG: Record<QueueTag, { label: string; bg: string; fg: string; rank: number }> = {
-  client: { label: "Client change", bg: "#FDECEC", fg: "#B42318", rank: 0 },
-  overdue: { label: "Overdue", bg: "#FDECEC", fg: "#B42318", rank: 1 },
-  reply: { label: "Reply owed", bg: "#EAF1FF", fg: "#1D4FD8", rank: 2 },
-  promise: { label: "Promise", bg: "#FFF3E0", fg: "#9A4A00", rank: 3 },
-  today: { label: "Due today", bg: "var(--sos-violet-soft)", fg: "var(--sos-primary)", rank: 4 },
-  urgent: { label: "Urgent", bg: "#FFF3E0", fg: "#9A4A00", rank: 5 },
+const TAG: Record<QueueTag, { label: string; tone?: "hot" | "warn"; rank: number }> = {
+  client: { label: "Client change", tone: "hot", rank: 0 },
+  overdue: { label: "Overdue", tone: "hot", rank: 1 },
+  reply: { label: "Reply owed", rank: 2 },
+  promise: { label: "Promise", tone: "warn", rank: 3 },
+  today: { label: "Due today", rank: 4 },
+  urgent: { label: "Urgent", tone: "warn", rank: 5 },
 };
 
 const Card: React.FC<{ title: string; right?: React.ReactNode; className?: string; children: React.ReactNode }> = ({ title, right, className, children }) => (
-  <section className={`sos-card p-5 md:p-6 ${className || ""}`}>
-    <div className="flex items-center justify-between gap-2 mb-4">
-      <h2 className="sos-display text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
-        {title}
-      </h2>
-      {right}
-    </div>
+  <section className={`sos-card td-card ${className || ""}`}>
+    <div className="td-card-head"><h2 className="sos-display">{title}</h2>{right}</div>
     {children}
   </section>
 );
+const Count: React.FC<{ n: number; hot?: boolean }> = ({ n, hot }) => <span className="td-count" data-hot={(hot && n > 0) || undefined}>{n}</span>;
 
-const Count: React.FC<{ n: number; tone?: "red" | "plain" }> = ({ n, tone = "plain" }) => (
-  <span
-    className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full sos-tabular"
-    style={tone === "red" && n ? { background: "#FDECEC", color: "#B42318" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-2)" }}
-  >
-    {n}
-  </span>
-);
+/** One line of "Needs you", whichever section it comes from. */
+interface Ask { id: string; kind: Kind; tone?: "hot" | "ok" | "warn"; rank: number; title: string; sub: string; when?: string; open: () => void; main?: { label: string; run?: () => void; href?: string }; more?: { label: string; run: () => void } }
 
 export const TodayScreen: React.FC = () => {
   const {
@@ -85,7 +81,9 @@ export const TodayScreen: React.FC = () => {
   const { updates, unread, markRead, markAllRead, soundOn, setSoundOn } = useClientPulse();
   const openUpdate = useOpenUpdate();
   const [now, setNow] = useState(() => new Date());
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(false), [allAsks, setAllAsks] = useState(false);
+  const look = useLook(), agenda = useAgenda(), cuts = useEdits(), fresh = useUnseenInquiries();
+  useTick(isOwner && cuts.runs.some((r) => !edits.over(r)));
 
   const [finance, setFinance] = useState<{ overdue: number; toConfirm: number } | null>(null);
   const fy = now.getFullYear() - (now.getMonth() < 3 ? 1 : 0);
@@ -104,7 +102,7 @@ export const TodayScreen: React.FC = () => {
 
   // Keep relative times and the closing countdown fresh.
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000);
+    const t = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(t);
   }, []);
   const todayIso = format(now, "yyyy-MM-dd");
@@ -129,13 +127,13 @@ export const TodayScreen: React.FC = () => {
         note = t.promised_to_name ? `from ${t.promised_to_name}` : "from the portal";
       } else if (dueDays !== null && dueDays < 0 && t.status !== "waiting_on_client") {
         tag = "overdue";
-        note = `${Math.abs(dueDays)}d late`;
+        note = `${Math.abs(dueDays)} days late`;
       } else if (t.type === "reply_owed") {
         tag = "reply";
-        note = `${t.promised_to_name || "Client"} · ${age}d`;
+        note = `${t.promised_to_name || "Client"}, ${age} days`;
       } else if (t.type === "promise" && dueDays !== null && dueDays <= 2) {
         tag = "promise";
-        note = `to ${t.promised_to_name || "client"} · ${dueDays === 0 ? "today" : dueDays === 1 ? "tomorrow" : format(parseISO(due!), "EEE d MMM")}`;
+        note = `to ${t.promised_to_name || "client"}, ${dueDays === 0 ? "today" : dueDays === 1 ? "tomorrow" : format(parseISO(due!), "EEE d MMM")}`;
       } else if (dueDays === 0 || t.do_date === todayIso) {
         tag = "today";
       } else if (t.priority === "urgent" && t.status !== "waiting_on_client") {
@@ -223,17 +221,57 @@ export const TodayScreen: React.FC = () => {
 
   const brief = useMemo(() => generateBriefSummary({ projects, gates, tasks, clients, settings, holidays, today: now }), [projects, gates, tasks, clients, settings, holidays, now]);
 
-  const hour = now.getHours();
-  const greeting = hour < 12 ? "Good morning, Shyam" : hour < 17 ? "Good afternoon, Shyam" : "Good evening, Shyam";
-  const headline = initialStudioDataPending ? "Your priorities at a glance." : (() => {
-    const bits: string[] = [];
-    if (unread) bits.push(`${unread} new client update${unread > 1 ? "s" : ""}`);
-    else if (clientChanges) bits.push(`${clientChanges} client change${clientChanges > 1 ? "s" : ""} to do`);
-    const overdue = queue.filter((q) => q.tag === "overdue").length;
-    if (overdue) bits.push(`${overdue} overdue`);
-    const d = deadlines[0];
-    if (d) bits.push(`${d.project.code} due ${d.daysLeft < 0 ? `${Math.abs(d.daysLeft)}d ago` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft}d`}`);
-    return bits.length ? bits.join(" · ") : "All calm. Pick what matters and go.";
+  // ---- What comes from the other sections --------------------------------------
+  const meetings = isOwner ? agenda.meetings : [], urgent = isOwner ? agenda.urgent : [], timed = meetings.filter((m) => m.starts_at);
+  const runs = isOwner ? cuts.runs.map((run) => ({ run, face: editFace(run, cuts), project: projectOf(run.project_id) })) : [];
+  const toMail = (m: SmartMail) => openMail({ account: m.account, thread_id: m.thread_id });
+  const tell = (p: Promise<unknown>, said: string, back?: () => Promise<unknown>) => void p.then(() => pushToast(said, "info", back ? { label: "Undo", onClick: () => void back().catch(() => pushToast("Could not undo", "warn")) } : undefined), (e: any) => pushToast(e?.message || "That did not work", "warn"));
+  const episodeOf = (n: number) => (n ? `episode ${n}` : "whole project");
+  const unreadUpdates = updates.filter((u) => !u.read_at);
+  const projectFromUpdate = (title: string) => projects.find((p) => title.toUpperCase().startsWith(`${p.code.toUpperCase()} `));
+  const ago = (iso: string | null) => (iso ? formatDistanceToNowStrict(parseISO(iso), { addSuffix: true }) : "");
+
+  const asks: Ask[] = [
+    ...meetings.filter((m) => m.state === "booked" && m.starts_at && !m.all_day && Date.parse(m.starts_at) - now.getTime() < 60 * 60_000 && Date.parse(m.ends_at || m.starts_at) > now.getTime()).map((m): Ask => ({ id: m.id, kind: "meeting", tone: "hot", rank: 0, title: m.title || "Meeting", sub: [m.who, m.place].filter(Boolean).join(", "), when: untilText(m, now.getTime()), open: () => toMail(m), main: m.link ? { label: "Join", href: m.link } : { label: "Open", run: () => toMail(m) } })),
+    ...urgent.map((m): Ask => ({ id: m.id, kind: "urgent", tone: "hot", rank: 1, title: m.why || m.summary || m.subject || "Urgent email", sub: [m.who, projectOf(m.project_id || undefined)?.code].filter(Boolean).join(", "), when: ago(m.message_at), open: () => toMail(m), main: { label: "Open", run: () => toMail(m) }, more: { label: "Done", run: () => tell(smartAct(m.id, "done"), "Marked as done", () => smartAct(m.id, "undone")) } })),
+    ...runs.filter((r) => ["you", "failed", "done"].includes(r.face.state)).map(({ run, face, project }): Ask => ({ id: run.id, kind: "edit", tone: face.state === "failed" ? "hot" : face.state === "done" ? "ok" : "warn", rank: face.state === "done" ? 6 : 2, title: `${project?.code || "Edit"} ${episodeOf(run.episode)}: ${face.line.toLowerCase()}`, sub: face.by, when: ago(run.finished_at), open: () => openEdit(run, () => setRoute("edit_suite")), main: { label: face.state === "done" ? "Watch" : face.state === "you" ? "Read plan" : "Open", run: () => { if (face.state === "done") edits.clear([run.id]); openEdit(run, () => setRoute("edit_suite")); } }, more: edits.over(run) ? { label: "Seen", run: () => edits.clear([run.id]) } : undefined })),
+    ...meetings.filter((m) => (!m.starts_at || Date.parse(m.ends_at || m.starts_at) > now.getTime()) && (m.state === "asked" || (m.note && m.state === "booked"))).map((m): Ask => ({ id: `ask-${m.id}`, kind: "meeting", tone: "warn", rank: 3, title: m.note && m.state === "booked" ? m.note : `${m.who || "Someone"} asks to meet`, sub: [m.title, m.starts_at ? whenText(m) : "no time yet"].filter(Boolean).join(", "), open: () => toMail(m), main: m.state === "asked" && m.starts_at ? { label: "Confirm", run: () => tell(smartAct(m.id, "confirm"), "In your day, with reminders. Reply from Mail to tell them") } : { label: "Choose a time", run: () => toMail(m) }, more: { label: "Not a meeting", run: () => tell(smartAct(m.id, "dismiss"), "Removed", () => smartAct(m.id, "restore", m.state || undefined)) } })),
+    ...unreadUpdates.map((u): Ask => {
+      const proj = projectFromUpdate(u.title), message = u.kind === "portal_message", clientId = u.url?.match(/[?&]client=([0-9a-f-]{36})/)?.[1];
+      const reply = message && clientId ? () => { markRead(u.id); try { sessionStorage.setItem(CLIENT_FOCUS_KEY, clientId); } catch { /* ignore */ } setRoute("clients"); } : null;
+      return { id: u.id, kind: u.kind === "portal_approval" ? "approved" : "client", tone: u.kind === "portal_approval" ? "ok" : "hot", rank: u.kind === "portal_approval" ? 5 : 4, title: u.title.replace(" — ", ": "), sub: u.body || "Client portal", when: ago(u.created_at), open: () => void openUpdate(u), main: reply ? { label: "Reply", run: reply } : { label: proj ? `Open ${proj.code}` : "Open", run: () => void openUpdate(u) }, more: { label: "Seen", run: () => markRead(u.id) } };
+    }),
+    ...(isOwner && fresh.length ? [((): Ask => { const f = fresh[0], who = f.contact?.name || f.client?.name || "Someone", org = f.client?.organisation && f.client.organisation !== who ? ` from ${f.client.organisation}` : ""; return { id: "inquiries", kind: "inquiry", tone: "warn", rank: 2, title: fresh.length === 1 ? `New inquiry: ${who}${org}` : `${fresh.length} new inquiries, latest ${who}${org}`, sub: f.brief || "Website inquiry", open: () => setRoute("inquiries"), main: { label: "Review", run: () => setRoute("inquiries") } }; })()] : []),
+    ...(isOwner && finance && (finance.overdue > 0 || finance.toConfirm > 0) ? [{ id: "money", kind: "money", tone: finance.overdue ? "warn" : undefined, rank: 5, title: [finance.overdue ? `${finance.overdue} overdue ${finance.overdue === 1 ? "invoice" : "invoices"}` : "", finance.toConfirm ? `${finance.toConfirm} ${finance.toConfirm === 1 ? "payment" : "payments"} to confirm` : ""].filter(Boolean).join(", "), sub: "Billing", open: () => setRoute("invoices"), main: { label: "Review", run: () => setRoute("invoices") } } as Ask] : []),
+  ].sort((p, q) => p.rank - q.rank);
+  const shownAsks = allAsks ? asks : asks.slice(0, 6);
+
+  const closes = useMemo(() => { const [h, m] = settings.studio_closes_at.split(":").map(Number), d = new Date(now); d.setHours(h || 21, m || 30, 0, 0); return d; }, [settings.studio_closes_at, todayIso]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sameDay = (iso: string) => format(parseISO(iso), "yyyy-MM-dd") === todayIso;
+  const dayItems: DayItem[] = [
+    ...timed.filter((m) => !m.all_day && sameDay(m.starts_at!)).map((m) => meetingItem(m, () => toMail(m))),
+    ...runs.filter((r) => r.face.state === "live").map(({ run, face, project }): DayItem => { const began = Math.min(...Object.values((run.steps || {}) as Record<string, { from: string }>).map((s) => Date.parse(s.from)).filter(Number.isFinite), now.getTime()); return { id: run.id, kind: "edit", from: Math.max(began, new Date(todayIso + "T00:00").getTime()), to: now.getTime() + (face.far.left || 0) * 1000, title: `${project?.code || "Edit"} ${episodeOf(run.episode)}`, sub: [`${face.far.pct}%`, face.left].filter(Boolean).join(", "), open: () => openEdit(run, () => setRoute("edit_suite")) }; }),
+  ];
+  const ahead = timed.filter((m) => !sameDay(m.starts_at!) || m.all_day || Date.parse(m.ends_at || m.starts_at!) > now.getTime()).slice(0, 5), later = timed.find((m) => !sameDay(m.starts_at!)) || null;
+
+  const active = projects.filter((p) => p.status === "active").length, risky = projects.filter((p) => p.status === "active" && (p.health === "late" || p.health === "at_risk")).length;
+  const editing = runs.filter((r) => ["live", "wait", "you"].includes(r.face.state)), leading = editing[0];
+  const doors: { kind: Kind; name: string; n: string; line: string; hot?: boolean; go: () => void }[] = [
+    ...(isOwner ? [
+      { kind: "mail" as Kind, name: "Mail", n: String(agenda.ready ? agenda.replies : "–"), line: urgent.length ? `to answer, ${urgent.length} urgent` : "to answer", hot: urgent.length > 0, go: () => setRoute("mail") },
+      { kind: "edit" as Kind, name: "Edit Suite", n: String(editing.length), line: leading ? (leading.face.state === "live" ? `running, ${leading.face.far.pct}%` : leading.face.line.toLowerCase()) : "in the edit", hot: leading?.face.state === "you", go: () => setRoute("edit_suite") },
+    ] : []),
+    { kind: "project", name: "Projects", n: String(active), line: risky ? `active, ${risky} at risk` : "active", hot: risky > 0, go: () => setRoute("projects") },
+    { kind: "waiting", name: "Clients", n: String(waiting.length), line: "waiting on them", go: () => setRoute("clients") },
+    { kind: "task", name: "Tasks", n: String(queue.length + nowTasks.length), line: "for today", hot: queue.some((q) => q.tag === "overdue"), go: () => setRoute("table") },
+  ];
+  const headline = initialStudioDataPending ? "Getting the day together" : (() => {
+    const bits: string[] = [], n = timed.filter((m) => sameDay(m.starts_at!)).length, late = queue.filter((q) => q.tag === "overdue").length, d = deadlines[0];
+    if (n) bits.push(`${n} meeting${n > 1 ? "s" : ""}`);
+    if (asks.length) bits.push(`${asks.length} need${asks.length > 1 ? "" : "s"} you`);
+    if (late) bits.push(`${late} overdue`);
+    if (d && d.daysLeft <= 7) bits.push(`${d.project.code} due ${d.daysLeft < 0 ? `${Math.abs(d.daysLeft)} days ago` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft} day${d.daysLeft > 1 ? "s" : ""}`}`);
+    return bits.length ? bits.join(", ") : "Nothing waits for you";
   })();
 
   // ---- Timer --------------------------------------------------------------------
@@ -243,205 +281,68 @@ export const TodayScreen: React.FC = () => {
   const ss = String(timerSeconds % 60).padStart(2, "0");
   const timerVisible = timerRunning || timerSeconds > 0;
 
-  const projectFromUpdate = (title: string) => projects.find((p) => title.toUpperCase().startsWith(`${p.code.toUpperCase()} `));
-  const unreadUpdates = updates.filter((u) => !u.read_at);
-
   return (
-    <div className="space-y-5">
-      <InquiryAlert onOpen={() => setRoute("inquiries")} />
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium mb-0.5" style={{ color: "var(--sos-text-3)" }}>
-            {format(now, "EEEE, d MMMM")}
-          </p>
-          <h1 className="sos-display text-[30px] md:text-[36px] font-semibold tracking-[-0.02em] leading-tight" style={{ color: "var(--sos-text-1)" }}>
-            {greeting}
-          </h1>
-          <p className="text-[15px] mt-1" style={{ color: unread || clientChanges ? "#B42318" : "var(--sos-text-2)" }}>
-            {headline}
-          </p>
+    <div className="td" data-look={look}>
+      <header className="td-top">
+        <div>
+          <h1 className="sos-display">{format(now, "EEEE, d MMMM")}</h1>
+          <p role="status">{headline}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          <button type="button" className={planningAction} style={planningLinkStyle}
-            onClick={() => window.dispatchEvent(new Event("sos:palette-open"))} aria-label="Open command palette" aria-keyshortcuts="Meta+K Control+K">
-            <Search size={16} aria-hidden="true" /> Jump to…
-          </button>
-          <button
-            type="button"
-            aria-label="Copy morning brief"
-            disabled={initialStudioDataPending}
+        <div className="td-tools">
+          <button type="button" className="td-btn" onClick={() => window.dispatchEvent(new Event("sos:palette-open"))} aria-label="Open command palette" aria-keyshortcuts="Meta+K Control+K"><Search aria-hidden />Jump to</button>
+          <button type="button" className="td-btn" aria-label="Copy morning brief" title="Copy the 07:30 brief (confidential projects masked)" disabled={initialStudioDataPending}
             onClick={async () => {
               try {
                 if (!navigator.clipboard) throw new Error("Clipboard unavailable");
                 await navigator.clipboard.writeText(brief.briefText);
                 pushToast("Morning brief copied", "info");
-              } catch {
-                pushToast("Could not copy the morning brief", "warn");
-              }
-            }}
-            className="sos-pill-btn min-h-11 px-3.5 text-[12px] font-medium border inline-flex items-center gap-1.5"
-            style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }}
-            title="Copy the 07:30 brief (confidential projects masked)"
-          >
-            <Copy className="w-3.5 h-3.5" /> Brief
-          </button>
-          <button
-            type="button"
-            onClick={() => setEveningShutdownOpen(true)}
-            className="sos-pill-btn inline-flex items-center gap-2 px-4 min-h-11"
-            style={{ background: shutdownWindow ? "var(--sos-primary-fill)" : "var(--sos-ink)", color: shutdownWindow ? "#FFFFFF" : "var(--sos-ink-text)" }}
-          >
-            <Moon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span className="text-[13px] font-medium sos-tabular">{closesInText}</span>
-          </button>
+              } catch { pushToast("Could not copy the morning brief", "warn"); }
+            }}><Copy aria-hidden />Brief</button>
+          <button type="button" className="td-btn" data-main={shutdownWindow || undefined} onClick={() => setEveningShutdownOpen(true)}><Moon aria-hidden />{closesInText}</button>
         </div>
-      </div>
+      </header>
 
-      {isOwner && finance && (finance.overdue > 0 || finance.toConfirm > 0) && (
-        <div className="sos-card flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <p className="text-sm" style={{ color: "var(--sos-text-2)" }}>
-            <strong style={{ color: "var(--sos-text-1)" }}>Billing attention</strong>
-            {" · "}{[finance.overdue ? finance.overdue + " overdue " + (finance.overdue === 1 ? "invoice" : "invoices") : "", finance.toConfirm ? finance.toConfirm + " " + (finance.toConfirm === 1 ? "payment" : "payments") + " to confirm" : ""].filter(Boolean).join(" · ")}
-          </p>
-          <PlanningLink route="invoices">Review invoices</PlanningLink>
-        </div>
-      )}
+      <DayLine look={look} items={dayItems} now={now} closes={closes} next={later} onNext={toMail} />
 
-
-      {/* 1. Client updates — only when something new arrived */}
-      <AnimatePresence initial={false}>
-        {unreadUpdates.length > 0 && (
-          <motion.section
-            key="client-updates"
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8, transition: { duration: 0.18 } }}
-            transition={{ duration: 0.24, ease: EASE }}
-            className="sos-card p-5 md:p-6 sos-priority-glow"
-            style={{ borderColor: "#F3B8B2" }}
-            aria-live="polite"
-          >
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-full flex items-center justify-center bg-[#FDECEC] text-[#B42318]">
-                  <Bell className="w-4 h-4 sos-ring-bell" />
-                </span>
-                <h2 className="sos-display text-[20px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
-                  Client updates
-                </h2>
-                <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-[#B42318] text-white sos-pulse-badge">{unreadUpdates.length} new</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button type="button" onClick={() => setSoundOn(!soundOn)} className="size-11 rounded-full flex items-center justify-center" style={{ color: "var(--sos-text-3)" }} aria-label={soundOn ? "Mute the update chime" : "Turn the update chime on"} title={soundOn ? "Chime on" : "Chime off"}>
-                  {soundOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-                </button>
-                <button type="button" onClick={markAllRead} className="sos-pill-btn min-h-11 px-3 text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
-                  Mark all seen
-                </button>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <AnimatePresence initial={false}>
-                {unreadUpdates.map((u) => {
-                  const proj = projectFromUpdate(u.title);
-                  const approved = u.kind === "portal_approval";
-                  const isMessage = u.kind === "portal_message";
-                  const clientId = u.url?.match(/[?&]client=([0-9a-f-]{36})/)?.[1];
-                  return (
-                    <motion.div
-                      key={u.id}
-                      layout
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, height: 0, transition: { duration: 0.2 } }}
-                      className="flex items-start gap-3 p-3.5 rounded-[16px] cursor-pointer transition-transform hover:-translate-y-0.5"
-                      style={{ background: approved ? "#E7F7EE" : isMessage ? "var(--sos-violet-soft)" : "#FFF6F5" }}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openUpdate(u)}
-                      onKeyDown={(e) => e.key === "Enter" && openUpdate(u)}
-                    >
-                      <span className="mt-0.5 w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white" style={{ background: approved ? "var(--sos-green)" : isMessage ? "var(--sos-primary-fill)" : "#B42318" }}>
-                        {approved ? <Check className="w-4 h-4" /> : <MessageSquare className="w-3.5 h-3.5" />}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[14px] font-semibold leading-snug" style={{ color: "var(--sos-text-1)" }}>
-                          {u.title}
-                        </p>
-                        {u.body && (
-                          <p className="text-[13px] mt-0.5 line-clamp-2" style={{ color: "var(--sos-text-2)" }}>
-                            {u.body}
-                          </p>
-                        )}
-                        <p className="text-[11px] mt-1" style={{ color: "var(--sos-text-3)" }}>
-                          {formatDistanceToNowStrict(parseISO(u.created_at), { addSuffix: true })}
-                        </p>
-                      </div>
-                      <div className="flex flex-col sm:flex-row gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                        {isMessage && clientId && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              markRead(u.id);
-                              try {
-                                sessionStorage.setItem(CLIENT_FOCUS_KEY, clientId);
-                              } catch {
-                                /* ignore */
-                              }
-                              setRoute("clients");
-                            }}
-                            className="sos-pill-btn h-8 px-3 text-[12px] font-semibold text-white"
-                            style={{ background: "var(--sos-primary-fill)" }}
-                          >
-                            Reply
-                          </button>
-                        )}
-                        {proj && !isMessage && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              openUpdate(u);
-                            }}
-                            className="sos-pill-btn h-8 px-3 text-[12px] font-semibold text-white"
-                            style={{ background: "var(--sos-ink)" }}
-                          >
-                            Open {proj.code}
-                          </button>
-                        )}
-                        <button type="button" onClick={() => markRead(u.id)} className="sos-pill-btn h-8 px-3 text-[12px] font-medium border" style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-2)", background: "var(--sos-surface)" }}>
-                          Seen
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-            </div>
-          </motion.section>
-        )}
-      </AnimatePresence>
+      <nav className="sos-card td-doors" aria-label="The studio now">
+        {doors.map((d) => <button key={d.name} type="button" data-hot={d.hot || undefined} onClick={d.go}><Mark kind={d.kind} look={look} /><span><small>{d.name}</small><b>{d.n}</b> <em>{d.line}</em></span></button>)}
+      </nav>
 
       {initialStudioDataPending ? (
-        <div className="grid gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-8"><PlanningRowsSkeleton label="today’s priorities" rows={5} /></div>
-          <div className="lg:col-span-4" aria-hidden="true"><PlanningRowsSkeleton label="deadlines" rows={3} /></div>
+        <div className="td-cols">
+          <div className="td-main"><PlanningRowsSkeleton label="today’s priorities" rows={5} /></div>
+          <div className="td-side" aria-hidden="true"><PlanningRowsSkeleton label="deadlines" rows={3} /></div>
         </div>
-      ) : <div className="prism-today-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Main column */}
-        <div className="lg:col-span-8 space-y-5">
+      ) : <div className="td-cols">
+        <div className="td-main">
+          {/* 1. Needs you — one list from every section */}
+          <Card title="Needs you" right={<span className="td-head-tools"><Count n={asks.length} hot />
+            {unreadUpdates.length > 0 && <button type="button" className="td-link" onClick={markAllRead}>Mark updates seen</button>}
+            <button type="button" className="td-icon" onClick={() => setSoundOn(!soundOn)} aria-label={soundOn ? "Mute the update chime" : "Turn the update chime on"} title={soundOn ? "Chime on" : "Chime off"}>{soundOn ? <Bell aria-hidden /> : <BellOff aria-hidden />}</button></span>}>
+            {asks.length === 0 ? <p className="td-none">Nothing waits for you. Mail, client feedback and edits show here the moment they do</p> : (
+              <ul className="td-asks" aria-live="polite">
+                <AnimatePresence initial={false}>
+                  {shownAsks.map((x) => (
+                    <motion.li key={x.id} layout="position" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} transition={{ duration: 0.2, ease: EASE }} data-tone={x.tone}>
+                      <button type="button" className="td-ask" onClick={x.open}><Mark kind={x.kind} look={look} tone={x.tone} /><span><b>{x.title}</b><small>{[x.when, x.sub].filter(Boolean).join(", ")}</small></span></button>
+                      <span className="td-does">
+                        {x.more && <button type="button" className="td-btn" data-quiet onClick={x.more.run}>{x.more.label}</button>}
+                        {x.main?.href ? <a className="td-btn" data-main={x.tone === "hot" || undefined} href={x.main.href} target="_blank" rel="noopener noreferrer">{x.main.label}</a> : x.main && <button type="button" className="td-btn" onClick={x.main.run}>{x.main.label}</button>}
+                      </span>
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
+              </ul>
+            )}
+            {asks.length > 6 && <button type="button" className="td-link td-all" onClick={() => setAllAsks(!allAsks)}>{allAsks ? "Show less" : `Show all ${asks.length}`}</button>}
+          </Card>
+
           {/* 2. Now */}
           <Card
             title="Now"
             right={
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[12px] font-semibold sos-tabular" style={{ background: "var(--sos-violet-soft)", color: "var(--sos-primary)" }}>
-                  {nowTasks.length} / {settings.wip_limit}
-                </span>
-                <button type="button" onClick={() => setQuickAddOpen(true)} className="sos-pill-btn inline-flex items-center gap-1.5 px-3.5 min-h-11 text-[13px] font-semibold text-[var(--sos-on-primary)]" style={{ background: "var(--sos-primary-fill)" }}>
-                  <Plus className="w-4 h-4" /> Add
-                </button>
-              </div>
+              <span className="td-head-tools"><span className="td-count">{nowTasks.length} of {settings.wip_limit}</span>
+                <button type="button" onClick={() => setQuickAddOpen(true)} className="td-btn"><Plus aria-hidden />Add task</button></span>
             }
           >
             {/* Slim focus timer — only while timing */}
@@ -454,7 +355,7 @@ export const TodayScreen: React.FC = () => {
                   transition={{ duration: 0.2, ease: EASE }}
                   className="overflow-hidden"
                 >
-                  <div className="mb-3 flex items-center gap-3 px-3.5 py-2.5 rounded-[16px]" style={{ background: timerRunning ? "#E7F7EE" : "var(--sos-surface-2)" }}>
+                  <div className="td-timer" data-on={timerRunning || undefined}>
                     <span className="relative w-2.5 h-2.5 shrink-0">
                       <span className="absolute inset-0 rounded-full" style={{ background: timerRunning ? "var(--sos-green)" : "var(--sos-text-3)" }} />
                       <BreathingRing active={timerRunning} />
@@ -463,15 +364,15 @@ export const TodayScreen: React.FC = () => {
                       <TickDigits value={hh} />:<TickDigits value={mm} />:<TickDigits value={ss} />
                     </span>
                     <span className="text-[13px] truncate flex-1 min-w-0" style={{ color: "var(--sos-text-2)" }}>
-                      {timerTask ? `${timerTask.key} · ${timerTask.title}` : "Focus"}
+                      {timerTask ? `${timerTask.key}, ${timerTask.title}` : "Focus"}
                     </span>
-                    <button type="button" onClick={toggleTimer} className="size-11 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: "var(--sos-green)" }} aria-label={timerRunning ? "Pause" : "Resume"}>
+                    <button type="button" onClick={toggleTimer} className="td-icon" aria-label={timerRunning ? "Pause" : "Resume"}>
                       {timerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
                     </button>
-                    <button type="button" onClick={resetTimer} className="size-11 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Reset timer">
+                    <button type="button" onClick={resetTimer} className="td-icon" aria-label="Reset timer">
                       <RotateCcw className="w-4 h-4" />
                     </button>
-                    <button type="button" onClick={stopTimer} className="size-11 rounded-full flex items-center justify-center shrink-0" style={{ color: "var(--sos-text-2)" }} aria-label="Stop and log time">
+                    <button type="button" onClick={stopTimer} className="td-icon" aria-label="Stop and log time">
                       <Square className="w-4 h-4" />
                     </button>
                   </div>
@@ -507,30 +408,30 @@ export const TodayScreen: React.FC = () => {
                             updateTask(task.id, { is_in_now: false });
                             pushToast(`${task.key} moved out of Now`, "info");
                           }}
-                          className="sos-tile p-3.5 md:p-4 flex items-center gap-3"
-                          
+                          className="td-task"
                         >
                           <CompleteCheck label={`Complete ${task.title}`} onComplete={() => toggleTaskDone(task.id)} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <button type="button" onClick={() => proj && openProject(proj.id)} className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: "var(--sos-surface)", color: "var(--sos-text-2)" }}>
-                                {proj?.emoji} {task.key}
+                              <button type="button" onClick={() => proj && openProject(proj.id)} className="td-key">
+                                {task.key}
                               </button>
-                              {fromClient && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FDECEC] text-[#B42318]">Client change</span>}
+                              {fromClient && <span className="td-tag" data-tone="hot">Client change</span>}
                               <TaskStatusSelect status={task.status} compact onChange={(next) => (next === "done" ? toggleTaskDone(task.id) : updateTask(task.id, { status: next }))} />
-                              <span className="text-[12px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>~{task.estimate_hours}h</span>
+                              <span className="text-[12px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{task.estimate_hours} h</span>
                             </div>
-                            <p className="text-[15px] font-semibold mt-1 leading-snug" style={{ color: "var(--sos-text-1)" }}>
+                            <p className="td-title">
                               {task.title}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => (timing ? toggleTimer() : startTimerForTask(task.id))}
-                            className="sos-pill-btn shrink-0 inline-flex items-center gap-1.5 px-3 h-9 text-[12px] font-semibold"
-                            style={timing ? { background: "var(--sos-green)", color: "#FFFFFF" } : { background: "var(--sos-surface)", color: "var(--sos-text-1)", border: "1px solid var(--sos-border)" }}
+                            className="td-btn"
+                            aria-label={timing ? `Pause ${task.title}` : `Start ${task.title}`}
+                            data-on={timing || undefined}
                           >
-                            {timing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                            {timing ? <Pause aria-hidden /> : <Play aria-hidden />}
                             <span className="hidden sm:inline">{timing ? "Focusing" : "Start"}</span>
                           </button>
                         </SwipeRow>
@@ -543,7 +444,7 @@ export const TodayScreen: React.FC = () => {
           </Card>
 
           {/* 3. Up next — one ranked queue */}
-          <Card title="Up next" right={<Count n={queue.length} tone={clientChanges ? "red" : "plain"} />}>
+          <Card title="Up next" right={<Count n={queue.length} hot={clientChanges > 0} />}>
             {queue.length === 0 ? (
               <PlanningEmpty compact title="No urgent work in the queue"
                 hint="You’re caught up on what needs attention today."
@@ -562,21 +463,16 @@ export const TodayScreen: React.FC = () => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0, height: 0, transition: { duration: 0.18 } }}
-                        className={`flex items-center gap-3 px-3 py-2.5 rounded-[14px] ${tag === "client" ? "sos-priority-glow" : ""}`}
-                        style={{ background: tag === "client" ? "#FFF6F5" : "var(--sos-surface-2)" }}
+                        className="td-task"
                       >
                         <CompleteCheck label={tag === "reply" ? `Mark replied: ${task.title}` : `Complete ${task.title}`} onComplete={() => toggleTaskDone(task.id)} />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                            <span className="font-semibold px-2 py-0.5 rounded-full" style={{ background: t.bg, color: t.fg }}>
-                              {t.label}
-                            </span>
-                            <button type="button" onClick={() => proj && openProject(proj.id)} className="font-semibold" style={{ color: "var(--sos-text-3)" }}>
-                              {proj?.emoji} {task.key}
-                            </button>
-                            {note && <span style={{ color: "var(--sos-text-3)" }}>· {note}</span>}
+                          <div className="td-meta">
+                            <span className="td-tag" data-tone={t.tone}>{t.label}</span>
+                            <button type="button" onClick={() => proj && openProject(proj.id)} className="td-key">{task.key}</button>
+                            {note && <span>{note}</span>}
                           </div>
-                          <p className="text-[14px] font-medium leading-snug mt-0.5 line-clamp-2 md:line-clamp-1" style={{ color: "var(--sos-text-1)" }} title={task.title}>
+                          <p className="td-title" title={task.title}>
                             {task.title}
                           </p>
                         </div>
@@ -584,18 +480,18 @@ export const TodayScreen: React.FC = () => {
                           type="button"
                           disabled={nowFull}
                           onClick={() => toggleTaskInNow(task.id)}
-                          className="sos-pill-btn shrink-0 h-8 px-2.5 md:px-3 text-[12px] font-semibold border disabled:opacity-40 inline-flex items-center gap-1"
-                          style={{ borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" }}
+                          className="td-btn"
+                          aria-label={`Move ${task.title} into Now`}
                           title={nowFull ? `Now is full (${settings.wip_limit})` : "Move into Now"}
                         >
-                          <span className="hidden sm:inline">Now</span> <ArrowRight className="w-3 h-3" />
+                          <span className="hidden sm:inline">Now</span><ArrowRight aria-hidden />
                         </button>
                       </motion.div>
                     );
                   })}
                 </AnimatePresence>
                 {queue.length > 7 && (
-                  <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-11 text-[13px] font-medium" style={{ color: "var(--sos-primary)" }}>
+                  <button type="button" onClick={() => setShowAll((v) => !v)} className="td-link td-all">
                     {showAll ? "Show less" : `Show all ${queue.length}`}
                   </button>
                 )}
@@ -605,75 +501,54 @@ export const TodayScreen: React.FC = () => {
         </div>
 
         {/* Side column */}
-        <div className="lg:col-span-4 space-y-5">
+        <div className="td-side">
+          {isOwner && <Card title="Meetings ahead" right={<Count n={ahead.length} />}>
+            {ahead.length === 0 ? <p className="td-none">Meetings found in your mail show here, with a reminder before each</p> : (
+              <ul className="td-list">{ahead.map((m) => (
+                <li key={m.id}>
+                  <button type="button" onClick={() => toMail(m)}><time dateTime={m.starts_at!}><b>{format(parseISO(m.starts_at!), "d")}</b>{format(parseISO(m.starts_at!), "MMM")}</time><span><b>{m.title}</b><small>{[whenText(m), m.state === "asked" ? "not confirmed" : untilText(m, now.getTime()) || m.who].filter(Boolean).join(", ")}</small></span></button>
+                  {m.link ? <a className="td-btn" href={m.link} target="_blank" rel="noopener noreferrer">Join</a> : <a className="td-btn" data-quiet href={calendarUrl(m)} target="_blank" rel="noopener noreferrer" aria-label={`Add ${m.title} to Google Calendar`}>Calendar</a>}
+                </li>
+              ))}</ul>
+            )}
+          </Card>}
+
+          {editing.length > 0 && <Card title="In the edit" right={<Count n={editing.length} />}>
+            <ul className="td-list">{editing.slice(0, 4).map(({ run, face, project }) => (
+              <li key={run.id}><button type="button" onClick={() => openEdit(run, () => setRoute("edit_suite"))}><Mark kind="edit" look={look} tone={face.state === "you" ? "warn" : undefined} />
+                <span><b>{project?.code} {episodeOf(run.episode)}</b><small>{[face.line, face.left].filter(Boolean).join(", ")}</small><i className="td-bar" aria-hidden><i style={{ transform: `scaleX(${face.far.pct / 100})` }} /></i></span><em>{face.far.pct}%</em></button></li>
+            ))}</ul>
+          </Card>}
+
           <Card title="Deadlines" right={<Count n={deadlines.length} />}>
-            <div className="space-y-1.5">
-              {deadlines.length === 0 && <PlanningEmpty compact title="No hard deadlines" hint="Add a deadline from a project when a delivery date is confirmed." action={<PlanningLink route="projects">Browse projects</PlanningLink>} />}
-              {deadlines.map(({ project, daysLeft }) => {
-                const color = project.health === "late" || daysLeft < 0 ? "#B42318" : project.health === "at_risk" || daysLeft <= 3 ? "#9A4A00" : "#17663F";
+            {deadlines.length === 0 ? <PlanningEmpty compact title="No hard deadlines" hint="Add a deadline from a project when a delivery date is confirmed" action={<PlanningLink route="projects" className="td-link">Browse projects</PlanningLink>} /> : (
+              <ul className="td-list">{deadlines.map(({ project, daysLeft }) => {
+                const tone = project.health === "late" || daysLeft < 0 ? "hot" : project.health === "at_risk" || daysLeft <= 3 ? "warn" : undefined;
                 return (
-                  <button key={project.id} type="button" onClick={() => openProject(project.id)} className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-[14px] hover:brightness-[0.98]" style={{ background: "var(--sos-surface-2)" }}>
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>
-                        {project.emoji} {project.code} <span className="font-normal" style={{ color: "var(--sos-text-3)" }}>· {project.title}</span>
-                      </span>
-                      {project.health === "late" && project.forecast_date && (
-                        <span className="block text-[11px]" style={{ color: "#B42318" }}>Forecast {format(parseISO(project.forecast_date), "d MMM")}</span>
-                      )}
-                    </span>
-                    <span className="text-right shrink-0">
-                      <span className="block text-[15px] font-bold sos-tabular" style={{ color }}>
-                        {daysLeft < 0 ? `${Math.abs(daysLeft)}d late` : daysLeft === 0 ? "Today" : `${daysLeft}d`}
-                      </span>
-                      <span className="block text-[11px] sos-tabular" style={{ color: "var(--sos-text-3)" }}>{format(parseISO(project.hard_deadline!), "d MMM")}</span>
-                    </span>
-                  </button>
+                  <li key={project.id}><button type="button" onClick={() => openProject(project.id)}>
+                    <time dateTime={project.hard_deadline!} data-tone={tone}><b>{format(parseISO(project.hard_deadline!), "d")}</b>{format(parseISO(project.hard_deadline!), "MMM")}</time>
+                    <span><b>{project.title}</b><small>{project.code}{project.health === "late" && project.forecast_date ? `, forecast ${format(parseISO(project.forecast_date), "d MMM")}` : ""}</small></span>
+                    <em data-tone={tone}>{daysLeft < 0 ? `${Math.abs(daysLeft)} days late` : daysLeft === 0 ? "Today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"}`}</em>
+                  </button></li>
                 );
-              })}
-            </div>
-          </Card>
-
-          <Card title="Waiting on clients" right={<Hourglass className="w-4 h-4 text-[#9A4A00]" strokeWidth={1.75} />}>
-            {waiting.length === 0 ? (
-              <p className="text-[13px]" style={{ color: "var(--sos-text-3)" }}>Nothing blocked on clients.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {waiting.map((w) => (
-                  <button key={w.id} type="button" onClick={() => openProject(w.projectId)} className="w-full text-left flex items-center gap-2 px-3 py-2.5 rounded-[14px]" style={{ background: "#FFF8EE" }}>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{w.label}</span>
-                      <span className="block text-[12px] truncate" style={{ color: "#9A4A00" }}>{w.who}</span>
-                    </span>
-                    <span className="text-[12px] font-semibold sos-tabular shrink-0" style={{ color: w.days >= 3 ? "#B42318" : "#9A4A00" }}>
-                      {w.days ? `${w.days}d` : "new"}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              })}</ul>
             )}
           </Card>
 
-          <Card title="Next 7 days">
-            <div className="flex items-center justify-between text-[13px] mb-2">
-              <span style={{ color: "var(--sos-text-2)" }}>Planned vs available</span>
-              <span className="font-semibold sos-tabular" style={{ color: load.overloaded ? "#9A4A00" : "var(--sos-text-1)" }}>
-                {load.planned}h / {load.available}h
-              </span>
-            </div>
-            <div className="h-3 w-full rounded-full overflow-hidden" style={{ background: "var(--sos-surface-2)" }}>
-              <div className={`h-full rounded-full transition-all duration-300 ${load.overloaded ? "sos-stripe-amber" : "sos-stripe-green"}`} style={{ width: `${load.pct}%` }} />
-            </div>
-            {load.overloaded && load.candidate && (
-              <div className="mt-3 p-3 rounded-[14px] bg-[#FFF3E0] text-[#9A5200] text-[12px] space-y-2">
-                <p>
-                  Over by {Math.round((load.planned - load.available) * 10) / 10}h. Move <strong>{load.candidate.key}</strong> ({load.candidate.estimate_hours}h) to next week?
-                </p>
-                <button type="button" onClick={() => moveTaskToNextWeek(load.candidate!.id)} className="sos-pill-btn inline-flex items-center gap-1 px-3 h-7 text-[11px] font-bold bg-[#9A4A00] text-white">
-                  Move it <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
+          <Card title="Waiting on clients" right={<Count n={waiting.length} />}>
+            {waiting.length === 0 ? <p className="td-none">Nothing blocked on clients</p> : (
+              <ul className="td-list">{waiting.map((w) => (
+                <li key={w.id}><button type="button" onClick={() => openProject(w.projectId)}><Mark kind="waiting" look={look} tone={w.days >= 3 ? "hot" : undefined} /><span><b>{w.label}</b><small>{w.who}</small></span><em data-tone={w.days >= 3 ? "hot" : undefined}>{w.days ? `${w.days} day${w.days === 1 ? "" : "s"}` : "New"}</em></button></li>
+              ))}</ul>
             )}
+          </Card>
+
+          <Card title="Next 7 days" right={<span className="td-count">{load.planned} of {load.available} h</span>}>
+            <i className="td-bar td-load" data-over={load.overloaded || undefined} role="img" aria-label={`${load.planned} hours planned of ${load.available}`}><i style={{ transform: `scaleX(${load.pct / 100})` }} /></i>
+            {load.overloaded && load.candidate ? (
+              <div className="td-over"><p>Over by {Math.round((load.planned - load.available) * 10) / 10} h. Move {load.candidate.key} ({load.candidate.estimate_hours} h) to next week?</p>
+                <button type="button" className="td-btn" onClick={() => moveTaskToNextWeek(load.candidate!.id)}>Move it<ArrowRight aria-hidden /></button></div>
+            ) : <p className="td-none">{load.overloaded ? "More planned than there is time for" : `${Math.round((load.available - load.planned) * 10) / 10} h free`}</p>}
           </Card>
         </div>
       </div>}
@@ -684,36 +559,5 @@ export const TodayScreen: React.FC = () => {
         <TeamLoadCard compact />
       </>}
     </div>
-  );
-};
-
-
-/** New website inquiries, shown at the top of Today until the owner opens Inquiries. */
-const InquiryAlert: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
-  const { isOwner } = useStudioOS();
-  const fresh = useUnseenInquiries();
-  if (!isOwner || fresh.length === 0) return null;
-  const first = fresh[0];
-  const who = first.contact?.name || first.client?.name || "Someone";
-  const org = first.client?.organisation && first.client.organisation !== who ? ` from ${first.client.organisation}` : "";
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="sos-card w-full text-left p-4 flex items-center gap-4"
-      style={{ borderColor: "var(--sos-primary)", boxShadow: "0 0 0 1px var(--sos-primary)" }}
-    >
-      <span className="relative flex h-3 w-3 shrink-0">
-        <span className="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping" style={{ background: "var(--sos-primary-fill)" }} />
-        <span className="relative inline-flex h-3 w-3 rounded-full" style={{ background: "var(--sos-primary-fill)" }} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>
-          {fresh.length === 1 ? `New inquiry: ${who}${org}` : `${fresh.length} new inquiries · latest ${who}${org}`}
-        </span>
-        <span className="block text-[13px] truncate" style={{ color: "var(--sos-text-2)" }}>{first.brief || "Website inquiry"}</span>
-      </span>
-      <span className="text-[13px] font-semibold shrink-0" style={{ color: "var(--sos-primary)" }}>Review →</span>
-    </button>
   );
 };

@@ -160,27 +160,27 @@ const TodayActivityInner: React.FC = () => {
   const displayed = viewingDismissed ? dismissed : visible;
 
   return (
-    <section className="sos-card p-4 md:p-5 space-y-3">
+    <section className="sos-card td-card space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="sos-display text-[17px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Sent & received today</h2>
-        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-brand)" }}>
+        <h2 className="sos-display td-h">Sent and received today</h2>
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium" style={{ color: "var(--sos-text-2)" }}>
           <ArrowUpRight className="w-3.5 h-3.5" /> {outN} sent
         </span>
-        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-info-strong, #0369A1)" }}>
+        <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--sos-text-2)" }}>
           <ArrowDownLeft className="w-3.5 h-3.5" /> {inN} received
         </span>
         {dismissed.length > 0 && (
           <button type="button" aria-pressed={viewingDismissed} onClick={() => setShowDismissed((value) => !value)}
-            className="ml-auto px-2.5 min-h-9 rounded-full text-[12px] font-semibold" style={{ color: "var(--sos-primary)", background: "var(--sos-surface-2)" }}>
+            className="td-link ml-auto">
             {viewingDismissed ? "Show activity" : `Dismissed (${dismissed.length})`}
           </button>
         )}
       </div>
 
       {unread.length > 0 && (
-        <div className="p-3 rounded-[16px] space-y-1.5" style={{ background: "#FFF8EE", border: "1px solid rgba(245,158,11,0.25)" }}>
-          <p className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "#9A4A00" }}>
-            <BellRing className="w-3.5 h-3.5" /> Not read after 48 h · {unread.length}
+        <div className="p-3 rounded-[16px] space-y-1.5" style={{ background: "var(--sos-warn-bg)" }}>
+          <p className="text-[12px] font-medium flex items-center gap-1.5" style={{ color: "var(--sos-warn-text)" }}>
+            <BellRing className="w-4 h-4" /> Not read after 48 h, {unread.length}
           </p>
           {unread.slice(0, 5).map((u) => (
             <div key={u.id} className="flex items-center gap-2.5 text-[13px]">
@@ -190,7 +190,7 @@ const TodayActivityInner: React.FC = () => {
               {u.nudged_at ? (
                 <span className="shrink-0 text-[11px] font-semibold" style={{ color: "var(--sos-text-3)" }}>nudged {formatDistanceToNowStrict(parseISO(u.nudged_at), { addSuffix: true })}</span>
               ) : (
-                <button type="button" disabled={nudging === u.id} onClick={() => nudge(u)} className="sos-jelly sos-jelly-amber shrink-0 inline-flex items-center gap-1 h-7 px-3 text-[11px]">
+                <button type="button" disabled={nudging === u.id} onClick={() => nudge(u)} className="td-btn">
                   {nudging === u.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <BellRing className="w-3 h-3" />} Nudge
                 </button>
               )}
@@ -204,24 +204,23 @@ const TodayActivityInner: React.FC = () => {
           {displayed.slice(0, 30).map((it, i) => (
             <div key={it.id}
               className="shrink-0 max-w-[280px] text-left flex items-start gap-1 p-2 rounded-[14px] border"
-              style={{ borderColor: "var(--sos-border)", background: it.dir === "in" ? "rgba(14,165,233,0.05)" : "color-mix(in srgb, var(--sos-primary-fill) 5%, transparent)", ["--i" as any]: Math.min(i, 14) }}>
+              style={{ borderColor: "var(--sos-border)", background: "transparent", ["--i" as any]: Math.min(i, 14) }}>
               <button type="button" onClick={() => it.pid && openProject(it.pid, { tab: it.tab, focus: it.focus })}
                 disabled={!it.pid} className="min-w-0 text-left flex items-start gap-2 py-0.5">
-                <span className="w-6 h-6 rounded-full flex items-center justify-center text-white shrink-0" style={{ background: it.color }}>{it.icon}</span>
+                <span className="td-mark" data-size="s">{it.icon}</span>
                 <span className="min-w-0">
-                  <span className="block text-[12px] font-semibold leading-snug line-clamp-2" style={{ color: "var(--sos-text-1)" }}>
+                  <span className="block text-[13px] font-medium leading-snug line-clamp-2" style={{ color: "var(--sos-text-1)" }}>
                     {code(it.pid) && <span style={{ color: "var(--sos-primary)" }}>{code(it.pid)} </span>}
                     {it.text}
                   </span>
-                  <span className="block text-[10.5px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>
-                    {it.dir === "in" ? "received" : "sent"} · {new Date(it.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                  <span className="block text-[12px] mt-0.5" style={{ color: "var(--sos-text-3)" }}>
+                    {it.dir === "in" ? "Received" : "Sent"} {new Date(it.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                   </span>
                 </span>
               </button>
               <button type="button" onClick={() => { setHidden(it.id, !viewingDismissed); if (viewingDismissed && dismissed.length === 1) setShowDismissed(false); }}
                 aria-label={`${viewingDismissed ? "Restore" : "Dismiss"} activity: ${it.text}`} title={viewingDismissed ? "Restore activity" : "Dismiss activity"}
-                className="sos-pill-btn shrink-0 w-9 h-9 rounded-full inline-flex items-center justify-center"
-                style={{ color: "var(--sos-text-2)", background: "var(--sos-surface-2)" }}>
+                className="td-icon">
                 {viewingDismissed ? <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> : <X className="w-4 h-4" aria-hidden="true" />}
               </button>
             </div>

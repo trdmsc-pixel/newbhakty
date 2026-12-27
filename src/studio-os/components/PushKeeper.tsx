@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useStudioOS } from "../StudioOSContext";
 import { keepPush, tellPresence } from "../push";
 import { useClientFeedback } from "./ClientFeedbackContext";
+import { openMailUrl } from "../today/agenda";
 import { takeStartedUpdate, useOpenUpdate } from "./useOpenUpdate";
 
 export function PushKeeper() {
@@ -28,6 +29,7 @@ export function PushKeeper() {
     const told = (e: MessageEvent) => {
       if (e.data?.type !== "sos-open-update") return;
       const url = String(e.data.url || "");
+      if (openMailUrl(url)) return;
       if (e.data.kind === "website_lead") return live.current.setRoute("inbox");
       if (/^money_/.test(e.data.kind || "")) return live.current.setRoute("money");
       live.current.openUpdate({ id: "", kind: String(e.data.kind || ""), title: String(e.data.title || ""), body: null, url, created_at: "", read_at: "seen" });

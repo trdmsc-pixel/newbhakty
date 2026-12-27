@@ -7,6 +7,7 @@
  *   the top of Today until marked seen.
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { loadAgenda, openMailUrl } from "../today/agenda";
 import { supabase } from "../../lib/supabase";
 import { useStudioOS } from "../StudioOSContext";
 import { useInbox } from "../InboxContext";
@@ -128,6 +129,11 @@ export const ClientPulseProvider: React.FC<{ children: React.ReactNode }> = ({ c
       .on("postgres_changes", { event: "*", schema: "public", table: "studio_email_threads" }, () => inbox())
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "studio_notifications" }, (payload: any) => {
         const n = payload?.new as ClientUpdate | undefined;
+        if (n && ["meeting_soon", "mail_meeting", "mail_urgent"].includes(n.kind)) {
+          if (soundRef.current) chime();
+          pushToast([n.title, n.body].filter(Boolean).join(", "), n.kind === "mail_meeting" ? "info" : "warn", { label: "Open", onClick: () => openMailUrl(n.url || ""), duration: n.kind === "meeting_soon" ? 30_000 : 12_000 });
+          return void loadAgenda();
+        }
         if (!n?.kind?.startsWith("portal_")) return;
         setUpdates((prev) => [n, ...prev.filter((x) => x.id !== n.id)].slice(0, 40));
         if (soundRef.current) chime();
