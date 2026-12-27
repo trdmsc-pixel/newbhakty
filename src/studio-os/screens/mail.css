@@ -9,7 +9,7 @@
 .ml-top { grid-area: top; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ml-top h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin-right: 16px; }
 .ml-search { flex: 1 1 200px; max-width: 560px; margin-right: auto; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-radius: var(--ml-c); background: var(--sos-surface); box-shadow: inset 0 0 0 1px var(--ml-line); color: var(--sos-text-2); }
-.ml-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--sos-primary); }
+
 .ml-search input { flex: 1; min-width: 0; height: 100%; background: none; outline: none !important; font-size: 14px; color: var(--sos-text-1); }
 .ml-search button { width: 32px; height: 32px; display: grid; place-items: center; }
 .ml-account { height: 44px !important; max-width: 220px; padding: 0 12px !important; border-radius: var(--ml-c) !important; font-size: 13px; background: var(--sos-surface) !important; color: var(--sos-text-1); border: 1px solid var(--ml-line) !important; }
@@ -85,7 +85,7 @@
 .ml-warn { margin: 0 12px 8px; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: var(--sos-warn-bg); color: var(--sos-warn-text); }
 
 .ml-read-bar { position: sticky; top: 0; z-index: 3; margin: 0 -20px; padding: 4px 12px; background: var(--sos-surface); flex-wrap: wrap; border-radius: var(--ml-r) var(--ml-r) 0 0; box-shadow: inset 0 1px 0 var(--ml-line), inset 1px 0 0 var(--ml-line), inset -1px 0 0 var(--ml-line); }
-.ml-back { display: none; }
+.studio-os-root .ml-back { display: none; }
 .ml-subject-line { padding: 12px 0 16px; }
 .ml-subject-line h2 { font-size: 20px; line-height: 28px; font-weight: 600; overflow-wrap: anywhere; }
 .ml-subject-line p { font-size: 13px; color: var(--sos-text-2); }
@@ -206,7 +206,7 @@
   .ml:not([data-open]) .ml-read { display: none; }
   .ml[data-open], [data-sos-theme] .ml[data-open] { grid-template: "read" minmax(0, 1fr) / minmax(0, 1fr); }
   .ml[data-open] :is(.ml-top, .ml-rail, .ml-list) { display: none; }
-  .ml-back { display: inline-grid; }
+  .studio-os-root .ml-back { display: inline-flex; }
   .ml-tool { min-width: 44px; height: 44px; }
   .ml-quick { display: none !important; }
   .ml-read-bar .ml-menu { left: auto; right: -80px; }

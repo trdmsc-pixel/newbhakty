@@ -3,7 +3,7 @@ import { aimSettings } from "./SettingsIndex";
 import { aimConnectors } from "../connectors/Connectors";
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, Copy, CornerDownRight, Loader2, PhoneCall, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, CornerDownRight, Loader2, PhoneCall, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { AI_SOURCES, DiffText, diffWords, type RevisionRequest } from "./PromptRevisions";
@@ -329,7 +329,7 @@ const Suggestion: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest }> =
             <div className="sos-fix-acts is-pair">
               {mode === "redirect" ? <button type="button" className="sos-fix-btn is-main" disabled={!text.trim() || !!busy} onClick={() => redirect(text)}>{busy === "redirect" ? <Spin /> : <CornerDownRight />}Send</button>
                 : <button type="button" className="sos-fix-btn is-main" disabled={!!busy} onClick={() => act("refuse", () => fix.send(`/${r.id}/refuse`, { round: r.round, comment: text }))}>{busy === "refuse" && <Spin />}Refuse fix</button>}
-              <button type="button" className="sos-fix-btn is-quiet" disabled={!!busy} onClick={() => { setMode(""); setText(""); setError(""); }}>Back</button>
+              <button type="button" className="sos-fix-btn" disabled={!!busy} onClick={() => { setMode(""); setText(""); setError(""); }}><ArrowLeft aria-hidden className="w-4 h-4" /> Back</button>
             </div>
           </div>}
           {mode !== "refuse" && <div className="sos-fix-acts is-decide">

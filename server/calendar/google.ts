@@ -54,6 +54,7 @@ export async function asker(a: Account): Promise<Ask> {
       const why = String(j?.error?.message || `Google Calendar answered ${r.status}`), slow = r.status === 429 || (r.status === 403 && /rate ?limit/i.test(why)) || r.status >= 500;
       if (slow && turn < 2) { await new Promise((f) => setTimeout(f, 700 * 2 ** turn)); continue; }
       if (r.status === 401) kept = null;
+      if (r.status === 403) console.warn(`[calendar] Google says: ${why.slice(0, 160)}`); // names the project, nothing private
       throw Object.assign(new Error(/has not been used in project|is disabled/i.test(why) ? API_OFF : why), { status: r.status });
     }
   };

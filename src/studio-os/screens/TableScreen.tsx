@@ -148,7 +148,7 @@ export const TableScreen: React.FC<{ projectFilterId?: string }> = ({ projectFil
         </div>
 
         <div
-          className="flex items-center gap-2 px-3.5 min-h-11 rounded-full border w-full sm:w-64 focus-within:ring-2 focus-within:ring-[var(--sos-primary)]"
+          className="flex items-center gap-2 px-3.5 min-h-11 rounded-full border w-full sm:w-64"
           style={{ background: "var(--sos-surface)", borderColor: "var(--sos-border)" }}
         >
           <Search className="w-4 h-4" style={{ color: "var(--sos-text-3)" }} />

@@ -1,3 +1,4 @@
+import { Back } from "../flow/Back";
 import {romanHindi} from "../../../lib/ai/romanHindi";
 /**
  * Studio OS Copilot — owner-only workspace assistant.
@@ -8,7 +9,7 @@ import {romanHindi} from "../../../lib/ai/romanHindi";
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
-import { ArrowUp, ArrowLeft, Check, FileText, Loader2, Maximize2, Minimize2, Plus, Sparkles, SquareTerminal, Undo2, X, Trash2, MessageSquare, Mic, Square } from "lucide-react";
+import { ArrowUp, Check, FileText, Loader2, Maximize2, Minimize2, Plus, Sparkles, SquareTerminal, Undo2, X, Trash2, MessageSquare, Mic, Square } from "lucide-react";
 import { studioApi, studioGemmaProgress } from "../api";
 import "./StudioCopilotGemma.css";
 import {CopilotPicker,useCopilotDictation,type CopilotChoice} from "./StudioCopilotControls";
@@ -599,7 +600,7 @@ export const StudioCopilot: React.FC = () => {
             <div className="studio-ai-cursor-field" aria-hidden="true"><motion.i style={{x:sheenX,y:sheenY,opacity:sheenOpacity}}/></div>
             <div className="studio-ai-cursor-edge" aria-hidden="true"><motion.i style={{x:sheenX,y:sheenY,opacity:sheenOpacity}}/></div>
             <header className="studio-ai-header">
-              <button type="button" aria-label="Back to Studio OS" className="studio-ai-icon studio-ai-back" onClick={()=>setMode("closed")}><ArrowLeft size={18}/><span>Studio OS</span></button>
+              <Back className="studio-ai-back" to="Studio OS" onClick={()=>setMode("closed")} />
               <div className="studio-ai-title">
                 <p>Studio Copilot</p>
                 <span>{engine==="command"?"Commands · no AI":modelLabel}</span>

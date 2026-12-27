@@ -108,7 +108,7 @@ const TYPE_META: Record<RefType, { label: string; icon: React.ReactNode; bg: str
   video: { label: "Video", icon: <Film className="w-3.5 h-3.5" />, bg: "rgba(37,99,235,.14)", fg: "#1D4FD8" },
   audio: { label: "Audio", icon: <Music2 className="w-3.5 h-3.5" />, bg: "rgba(217,119,6,.16)", fg: "#9A4A00" },
 };
-const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]";
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border";
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "primary" | "soft" | "ghost"; icon?: React.ReactNode; size?: "sm" | "md" }> = ({ tone = "soft", icon, size = "md", children, className, ...rest }) => {
@@ -321,7 +321,7 @@ export const MentionEditor: React.FC<{ value: string; onChange: (v: string) => v
 
   return (
     <div className="relative">
-      <div className="sos-prompt-editor relative rounded-2xl border transition-shadow focus-within:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]" style={{ borderColor: "var(--sos-border)" }}>
+      <div className="sos-prompt-editor relative rounded-2xl border" style={{ borderColor: "var(--sos-border)" }}>
         <div ref={overlay} aria-hidden className={`sos-prompt-editor-highlight absolute inset-0 pointer-events-none overflow-hidden ${EDITOR_TEXT}`}>
           {splitMentions(value).map((p, i) => p.key
             ? <span key={i} data-ref-highlight={keys.has(p.key) ? p.key.replace(/\d+$/, "") : "missing"}>{p.t}</span>

@@ -93,6 +93,7 @@ import { GlobalSearch } from "./components/GlobalSearch";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { startFlow } from "./flow/flow";
 import "./flow/flow.css";
+import { BackBefore } from "./flow/Back";
 import { PrismDock } from "./components/PrismDock";
 import { GenWatcher } from "./components/GenWatcher";
 import { PushKeeper } from "./components/PushKeeper";
@@ -625,6 +626,7 @@ const StudioOSShell: React.FC<{
             className="sos-topbar sticky top-0 z-30 px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
             style={{ borderColor: "var(--sos-border)", paddingTop: "env(safe-area-inset-top)" }}
           >
+            {route !== "project_detail" && <BackBefore home={() => setRoute("today")} name={(r) => (r === "project_detail" ? "Project" : r === "settings" ? "Settings" : visibleNav.find((n) => n.id === r)?.label || "")} />}
             {touch && <strong className="tu-title">{route === "project_detail" ? "Project" : visibleNav.find((n) => n.id === route)?.label || (route === "settings" ? "Settings" : "Studio OS")}</strong>}
             {/* Search — grows on focus, live results dropdown */}
             <GlobalSearch inputRef={searchRef} screens={visibleNav.map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))} />

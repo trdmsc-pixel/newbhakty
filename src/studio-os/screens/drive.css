@@ -7,7 +7,7 @@
 .dv-top { grid-area: top; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dv-top h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin-right: 16px; }
 .dv-search { flex: 1 1 200px; max-width: 560px; margin-right: auto; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-radius: var(--dv-c); background: var(--sos-surface); box-shadow: inset 0 0 0 1px var(--dv-line); color: var(--sos-text-2); }
-.dv-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--sos-primary); }
+
 .dv-search input { flex: 1; min-width: 0; height: 100%; background: none; outline: none !important; font-size: 14px; color: var(--sos-text-1); }
 .dv-search button { width: 32px; height: 32px; display: grid; place-items: center; }
 .dv-main, .dv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: var(--dv-c, 12px); font-size: 14px; font-weight: 600; white-space: nowrap; }

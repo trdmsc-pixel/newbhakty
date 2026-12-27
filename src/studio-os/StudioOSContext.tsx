@@ -1,4 +1,4 @@
-import { cameBack, nextPlace } from "./flow/flow";
+import { cameBack, nextPlace, placed } from "./flow/flow";
 import { restoreScroll, trackScroll } from "./scrollMemory";
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { expectClientNotice } from "./clientNotice";
@@ -522,7 +522,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
       const next = st?.sosRoute || fromUrl.route;
       const pid = st?.pid || fromUrl.pid;
       fromPop.current = true;
-      cameBack(e);
+      cameBack(e); placed();
       restoreScroll();
       if (pid) setSelectedProjectId(pid);
       setRoute(next);
@@ -532,6 +532,7 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
     if (!window.history.state?.sosRoute) {
       const pid = route === "project_detail" ? selectedProjectId : null;
       window.history.replaceState({ ...(window.history.state || {}), sosRoute: route, pid }, "", pathForRoute(route, pid) + window.location.search);
+      placed();
     }
     return () => { window.removeEventListener("popstate", onPop); untrack(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -545,7 +546,8 @@ export const StudioOSProvider: React.FC<{ children: React.ReactNode; workspaceOn
     const cur = window.history.state as { sosRoute?: StudioRoute; pid?: string | null } | null;
     if (cur?.sosRoute === route && (route !== "project_detail" || cur?.pid === selectedProjectId)) return;
     const pid = route === "project_detail" ? selectedProjectId : null;
-    window.history.pushState({ sosRoute: route, pid, n: nextPlace() }, "", pathForRoute(route, pid));
+    window.history.pushState({ sosRoute: route, pid, n: nextPlace(), from: cur?.sosRoute || "" }, "", pathForRoute(route, pid));
+    placed();
     // A new screen starts at the top instead of inheriting the last screen's scroll position.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }, [route, selectedProjectId, workspaceOnly]);

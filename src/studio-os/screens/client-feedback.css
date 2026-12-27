@@ -44,7 +44,7 @@
 .scf-filters select, .scf-status select { padding: .37rem .45rem; }
 .scf-filters select option, .scf-status select option { color: var(--sos-text-1); background-color: var(--scf-surface); }
 .scf-search-field { display: flex; align-items: center; padding: 0 .45rem; gap: .45rem; }
-.scf-search-field:focus-within { border-color: var(--scf-accent); }
+
 .scf-search-field > svg { flex-shrink: 0; }
 .scf-search-field input { background: transparent; padding: .45rem 0; }
 .scf-search-field input::placeholder { color: var(--scf-muted); opacity: .9; }

@@ -2,12 +2,13 @@
  * Google Drive for Studio OS (sidebar → Drive, and the Drive picker in project deliverables). Several Google accounts can be
  * connected; browse folders, search, upload straight to Drive, copy links, manage who can open a file, send to deliverables.
  */
+import { Back } from "../flow/Back";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { askConfirm, askPrompt } from "../../components/ConfirmDialog";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowLeft, Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, Film, Folder, FolderPlus, Globe2, HardDrive,
+  Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, Film, Folder, FolderPlus, Globe2, HardDrive,
   Image as ImageIcon, Loader2, Lock, LogOut, Maximize2, MoreHorizontal, Music2, PackagePlus, Pencil, Plus, RefreshCw,
   Search, Share2, Star, Trash2, Upload, UserPlus, X, List, LayoutGrid,
 } from "lucide-react";
@@ -39,7 +40,7 @@ export const FileGlyph: React.FC<{ f: DFile; className?: string }> = ({ f, class
 };
 
 const card: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)" };
-const inputCls = "w-full h-8 rounded-full pl-8 pr-3 text-[12.5px] outline-none border focus:shadow-[0_0_0_3px_color-mix(in srgb, var(--sos-primary-fill) 15%, transparent)]";
+const inputCls = "w-full h-8 rounded-full pl-8 pr-3 text-[12.5px] outline-none border";
 
 // Portals must sit inside the Studio OS root so theme variables (cards, text colours) apply.
 export const portalRoot = () => (document.querySelector(".studio-os-root") as HTMLElement) || document.body;
@@ -266,7 +267,7 @@ export const DriveBrowser: React.FC<{ account: Account; compact?: boolean; curre
       {/* Breadcrumb */}
       {folder && !query && (
         <div className="flex items-center gap-1 mb-1.5 min-w-0 text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>
-          <button type="button" onClick={up} className="p-1 rounded-full hover:bg-[var(--sos-surface-2)] shrink-0" aria-label="Up one folder"><ArrowLeft className="w-3.5 h-3.5" /></button>
+          <Back tight to="the folder above" onClick={up} />
           <button type="button" onClick={() => setFolder(null)} className="shrink-0 hover:underline">{view === "shared" ? "Shared" : "My Drive"}</button>
           {crumbs.map((c, i) => (
             <React.Fragment key={c.id}>

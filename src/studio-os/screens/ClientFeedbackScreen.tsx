@@ -1,3 +1,4 @@
+import { Back } from "../flow/Back";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock3, FileVideo, GitPullRequest,
@@ -386,7 +387,7 @@ export function ClientFeedbackScreen({
         {cards.length > 0 ? <FeedbackProjects cards={cards} onOpen={openCard} />
           : !displayedLoading && !displayedError && <div className="scf-empty"><Inbox size={30} aria-hidden="true" /><h2>{view === "action" ? "Nothing needs attention" : view === "unread" ? "You’re all caught up" : view === "resolved" ? "No resolved feedback yet" : "No client feedback yet"}</h2><p>Projects appear here as soon as a client writes.</p></div>}
       </>) : <>
-      {(project || layout === "list") && <button type="button" className="scf-back" onClick={() => { setLayout("projects"); clearFilters(); }}><ChevronLeft size={16} aria-hidden="true" /> All projects</button>}
+      {(project || layout === "list") && <Back className="scf-back" to="All projects" onClick={() => { setLayout("projects"); clearFilters(); }} />}
       <div className="scf-results" ref={resultsAnchor} tabIndex={-1}>
         <span role="status">{displayedLoading && !filtered.length ? (filtersActive ? "Searching all feedback…" : "Loading feedback…") : `${pagination.first ? `${pagination.first}–${pagination.last}` : "0"} of ${filtered.length}${displayedHasOlder ? "+" : ""}`}</span>
         {filtersActive && <button type="button" className="scf-link" onClick={clearFilters}>Clear filters</button>}

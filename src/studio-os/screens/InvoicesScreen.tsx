@@ -63,8 +63,8 @@ export const INVOICE_INTENT_KEY = "sos_invoice_intent";
 const loadPdf = () => import("../../invoicing/renderPdf");
 
 // ─────────────────────────────────────────────── small UI kit (Studio OS look)
-const inputCls = "w-full h-11 px-3.5 rounded-[14px] border text-[14px] outline-none focus:ring-2";
-const areaCls = "w-full px-3.5 py-2.5 rounded-[14px] border text-[14px] outline-none focus:ring-2";
+const inputCls = "w-full h-11 px-3.5 rounded-[14px] border text-[14px] outline-none";
+const areaCls = "w-full px-3.5 py-2.5 rounded-[14px] border text-[14px] outline-none";
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface-2)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 const Field: React.FC<{ label: string; hint?: string; className?: string; children: React.ReactNode }> = ({ label, hint, className, children }) => (
   <label className={`block ${className || ""}`}>

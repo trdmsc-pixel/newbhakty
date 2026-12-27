@@ -612,7 +612,7 @@
 .sos-mpick-x { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; background: var(--sos-surface-2); color: var(--sos-text-2); }
 .sos-mpick-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 18px 12px; }
 .sos-mpick-search { flex: 1 1 240px; min-width: 0; height: 40px; padding: 0 14px; border-radius: 14px; font-size: 13px; color: var(--sos-text-1); background: color-mix(in srgb, var(--sos-surface-2) 80%, var(--sos-surface)); border: 1px solid var(--sos-border); outline: none; }
-.sos-mpick-search:focus { border-color: var(--sos-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sos-primary) 18%, transparent); }
+
 .sos-mpick-filters { display: inline-flex; gap: 3px; padding: 3px; border-radius: 999px; background: var(--sos-surface-2); }
 .sos-mpick-filters > button { height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--sos-text-2); transition: background-color .18s ease, color .18s ease, box-shadow .2s ease; }
 .sos-mpick-filters > button > span { opacity: .6; font-variant-numeric: tabular-nums; margin-left: 2px; }
@@ -752,7 +752,7 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 @media (pointer: coarse) { .sos-tselect-search input { font-size: 16px; } .sos-tselect-search { padding: 10px 12px; } }
 .sos-tselect-search { background: var(--sos-surface); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); border-radius: 16px 16px 0 0; }
 .sos-tselect-search input:focus, .sos-tselect-search input:focus-visible { outline: none !important; box-shadow: none !important; }
-.sos-tselect-search:focus-within { border-bottom-color: color-mix(in srgb, var(--sos-primary-fill) 55%, transparent); }
+
 /* Same sweep as ws-shine (a 240%-wide gradient moving 140% → -100%), drawn as a transform so it runs on the
    compositor: offset = p × (W − 2.4W) → from −1.96W to +1.4W, i.e. −81.667% → 58.333% of the 240% box. */
 @keyframes ws-shine-x { from { transform: translate3d(-81.667%, 0, 0); } to { transform: translate3d(58.333%, 0, 0); } }

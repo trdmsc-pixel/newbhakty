@@ -32,7 +32,6 @@
 .studio-ai-icon,.studio-ai-model-pill{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-width:36px;min-height:36px;padding:0 8px;border:1px solid var(--studio-ai-line);border-radius:999px;background:var(--studio-ai-card);color:var(--studio-ai-ink);transition:transform .18s ease,box-shadow .18s ease;cursor:pointer}
 .studio-ai-icon:active:not(:disabled),.studio-ai-model-pill:active:not(:disabled){transform:scale(.94)}
 .studio-ai-icon:disabled,.studio-ai-model-pill:disabled{opacity:.42;cursor:default}
-.studio-ai-back{justify-self:start;font-size:11px;white-space:nowrap}
 .studio-ai-messages{isolation:isolate;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px 14px;display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.65;color:var(--studio-ai-ink)}
 .studio-ai-messages .sos-copilot-reply{background:var(--studio-ai-card);border-color:var(--studio-ai-line);max-width:98%}
 .studio-ai-welcome{margin:auto;text-align:center;max-width:350px;display:grid;justify-items:center;padding:14px 0}
@@ -45,7 +44,7 @@
 @keyframes studio-ai-orb-float{0%,100%{transform:translateY(1px) rotate(-5deg)}50%{transform:translateY(-5px) rotate(6deg)}}
 .studio-ai-footer{flex:0 0 auto;z-index:3;position:relative;padding:8px 12px 12px;display:grid;gap:7px}
 .studio-ai-composer{position:relative;border:1px solid var(--studio-ai-line);border-radius:20px;padding:8px 9px 9px;background:var(--studio-ai-card);box-shadow:0 7px 22px color-mix(in srgb,var(--studio-ai-c2) 32%,transparent),inset 0 1px 0 #ffffff32}
-.studio-ai-composer:focus-within,.studio-ai-composer.is-dragging,.studio-ai-composer[data-listening=true]{border-color:color-mix(in srgb,var(--studio-ai-c1) 72%,var(--studio-ai-c2));box-shadow:0 0 18px color-mix(in srgb,var(--studio-ai-c1) 35%,transparent),0 0 23px color-mix(in srgb,var(--studio-ai-c3) 23%,transparent)}
+.studio-ai-composer.is-dragging,.studio-ai-composer[data-listening=true]{border-color:color-mix(in srgb,var(--studio-ai-c1) 72%,var(--studio-ai-c2));box-shadow:0 0 18px color-mix(in srgb,var(--studio-ai-c1) 35%,transparent),0 0 23px color-mix(in srgb,var(--studio-ai-c3) 23%,transparent)}
 .studio-ai-input{display:block;width:100%;background:none;min-width:0;color:var(--studio-ai-ink);border:0;outline:0;resize:none;padding:4px 4px 2px;font-size:14px;line-height:1.35;max-height:100px;field-sizing:content}
 .studio-ai-input::placeholder{color:var(--studio-ai-muted)}
 .studio-ai-toolbar{display:flex;align-items:center;gap:6px;min-width:0;padding-top:4px}
@@ -87,7 +86,7 @@
  .studio-ai-desktop-only{display:none}
  .studio-ai-input{font-size:16px}
 }
-@media (min-width:768px) and (pointer:fine),(min-width:768px) and (orientation:landscape){.studio-ai-back span{display:none}}
+@media (min-width:768px) and (pointer:fine),(min-width:768px) and (orientation:landscape){.studio-os-root .studio-ai-back{width:40px;padding:0}.studio-ai-back span{display:none}}
 @media (max-width:360px){.studio-ai-back span{display:none}.studio-ai-wave i:nth-child(n+6){display:none}.studio-ai-toolbar{gap:4px}}
 @media(prefers-reduced-motion:reduce){.studio-ai-pane *, .studio-ai-pane *::before{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 

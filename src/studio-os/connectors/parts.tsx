@@ -1,6 +1,7 @@
 /** Small pieces every connector page is made of. */
+import { Back } from "../flow/Back";
 import React, { useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { askConfirm } from "../../components/ConfirmDialog";
 
 export type Toast = (m: string, t?: "success" | "info" | "warn") => void;
@@ -15,7 +16,7 @@ export const Switch: React.FC<{ on: boolean; set: (v: boolean) => void; label: s
 );
 export const Head: React.FC<{ name: string; icon?: React.ReactNode; about: string; state: State; said?: string; back: () => void; children?: React.ReactNode }> = ({ name, icon, about, state, said, back, children }) => (
   <header className="cn-head">
-    <button type="button" className="cn-back" onClick={back}><ArrowLeft aria-hidden /> Connectors</button>
+    <Back className="cn-back" to="Connectors" onClick={back} />
     <div><Tile name={name} icon={icon} big /><span className="cn-title"><h2>{name}</h2><p>{about}</p></span><Dot state={state}>{said}</Dot></div>
     {children && <nav>{children}</nav>}
   </header>

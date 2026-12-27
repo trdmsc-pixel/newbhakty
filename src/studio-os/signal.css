@@ -78,7 +78,7 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 [data-sos-theme=signal] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select) {
   font-family: var(--deck-mono); border-radius: 9px;
 }
-[data-sos-theme=signal] :is(input, textarea, select):focus-visible { outline: none; box-shadow: 0 0 0 1px #ffd23f, 0 0 16px -4px #ffd23f99 !important; }
+[data-sos-theme=signal] select:focus-visible { outline: none; box-shadow: 0 0 0 1px #ffd23f, 0 0 16px -4px #ffd23f99 !important; }
 
 /* scrollbars */
 [data-sos-theme=signal] ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -126,7 +126,7 @@ html.sos-vt-deck::view-transition-group(sos-deck-scan) { animation: none; z-inde
 .deck-bar.hot { background: var(--deck-acc); box-shadow: 0 0 18px -4px var(--deck-acc); }
 [data-sos-theme=signal] .deck-bar.hot { background: linear-gradient(180deg, #ffd23f, #f7a51d); }
 .deck-input { width: 100%; height: 40px; padding: 0 12px 0 36px; border-radius: 999px; background: var(--sos-surface-2); color: var(--sos-text-1); font-weight: 500; font-size: 13px; line-height: 1; font-family: var(--deck-ui); box-shadow: 0 0 0 1px var(--deck-ln); outline: none; }
-.deck-input:focus { box-shadow: 0 0 0 1px var(--deck-acc), 0 0 18px -6px var(--deck-acc); }
+
 /* Signal Deck: squarer, mono, uppercase */
 [data-sos-theme=signal] :is(.deck-tab, .deck-btn, .deck-chip) { text-transform: uppercase; letter-spacing: .07em; }
 [data-sos-theme=signal] :is(.deck-tab, .deck-btn) { border-radius: 9px; font-size: 11.5px; }

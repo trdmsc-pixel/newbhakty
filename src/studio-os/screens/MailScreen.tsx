@@ -1,8 +1,9 @@
+import { Back } from "../flow/Back";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { format, isThisYear, isToday, parseISO } from "date-fns";
 import {
-  AlarmClock, Archive, ArrowLeft, Bookmark, CalendarCheck, CalendarClock, CalendarPlus, CircleAlert, Video, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning, Paperclip, PenSquare, PhoneCall, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, SquareCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon, Ellipsis, ListChecks,
+  AlarmClock, Archive, Bookmark, CalendarCheck, CalendarClock, CalendarPlus, CircleAlert, Video, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning, Paperclip, PenSquare, PhoneCall, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, SquareCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon, Ellipsis, ListChecks,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { studioApi } from "../api";
@@ -659,7 +660,7 @@ export const MailScreen: React.FC = () => {
           <div className="ml-empty"><MailOpen aria-hidden /><b>No conversation open</b><span>J and K move through the list, E archives, C writes a new email</span></div>
         ) : (<>
           <div className="ml-bar ml-read-bar">
-            {touch ? <button type="button" className="tu-where ml-back" aria-label="Back to the list" onClick={close}><ArrowLeft aria-hidden /><b>{submittedQuery ? "Results" : folderName(filter)}</b></button> : <Tool icon={ArrowLeft} label="Back to the list" className="ml-back" onClick={close} />}
+            <Back className="ml-back" to={submittedQuery ? "Results" : folderName(filter)} onClick={close} />
             {moves([selected])}{snoozeMenu("open", [selected])}
             <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "open" ? null : "open")} />{labelsFor === "open" && labelMenu([selected])}</span>
             <span className="ml-space" />

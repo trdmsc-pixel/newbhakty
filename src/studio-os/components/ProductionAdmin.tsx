@@ -33,8 +33,8 @@ import { usePortalChatSignal, useVisibleChatReads } from "../../review/portalCha
 
 // ───────────────────────────────────────────────────────────── shared bits
 const card = "sos-card p-5 md:p-6 space-y-4";
-const input = "h-10 px-3 rounded-[12px] border text-[13px] bg-transparent outline-none focus:border-[var(--sos-primary)]";
-const area = "w-full px-3 py-2 rounded-[12px] border text-[13px] bg-transparent outline-none focus:border-[var(--sos-primary)]";
+const input = "h-10 px-3 rounded-[12px] border text-[13px] bg-transparent outline-none";
+const area = "w-full px-3 py-2 rounded-[12px] border text-[13px] bg-transparent outline-none";
 const fieldStyle: React.CSSProperties = { borderColor: "var(--sos-border)", color: "var(--sos-text-1)", background: "var(--sos-surface)" };
 const H2: React.FC<{ children: React.ReactNode; sub?: string; right?: React.ReactNode }> = ({ children, sub, right }) => (
   <div className="flex flex-wrap items-start justify-between gap-3">

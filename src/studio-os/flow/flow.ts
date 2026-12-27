@@ -1,5 +1,7 @@
 /** How screens and parts of screens arrive. Everything here moves only opacity, transform and scale, through the browser's own
  *  animation engine, so it runs beside the page's work and at the full rate of the display. Nothing is left behind when it ends. */
+/** Tells the back button in the top bar that the place in the history has changed. */
+export const placed = () => window.dispatchEvent(new Event("sos-place"));
 export type Way = "back" | "on" | null;
 let way: Way = null, top = 0;
 const CURVE = "cubic-bezier(.22, 1, .36, 1)";

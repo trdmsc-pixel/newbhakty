@@ -1,6 +1,7 @@
 /** Settings as an index and one open section, so nothing sits at the end of a long scroll. The last open section is remembered for this visit. */
+import { Back } from "../flow/Back";
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bell, Bot, Cable, CalendarDays, Database, Download, Gauge, Kanban, Mail, Palette, Search, Smartphone, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Cable, CalendarDays, Database, Download, Gauge, Kanban, Mail, Palette, Search, Smartphone, Users, Wallet, type LucideIcon } from "lucide-react";
 import "./settings-index.css";
 
 export const SETTINGS = [
@@ -50,7 +51,7 @@ export const SettingsIndex: React.FC<{ owner: boolean; children: React.ReactNode
         </nav>
       </div>
       <div className="set-open">
-        <button type="button" className="set-back" onClick={() => setInside(false)}><ArrowLeft aria-hidden /> All settings</button>
+        <Back className="set-back" to="All settings" onClick={() => setInside(false)} />
         <Open.Provider value={value}>{children}</Open.Provider>
       </div>
     </div>

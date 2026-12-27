@@ -183,7 +183,7 @@ const Chip: React.FC<{ bg: string; fg: string; children: React.ReactNode }> = ({
   <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap" style={{ background: bg, color: fg }}>{children}</span>
 );
 
-const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border transition-shadow focus:shadow-[0_0_0_4px_color-mix(in srgb, var(--sos-primary-fill) 12%, transparent)]";
+const inputCls = "w-full rounded-xl px-3.5 py-2.5 text-[13.5px] outline-none border";
 const inputStyle: React.CSSProperties = { background: "var(--sos-surface)", borderColor: "var(--sos-border)", color: "var(--sos-text-1)" };
 
 /* ---------- screen ---------- */

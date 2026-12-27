@@ -2,7 +2,7 @@
 .set { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 24px; align-items: start; }
 .set svg { flex: none; } .set-index { position: sticky; top: 88px; max-height: calc(100dvh - 112px); overflow-y: auto; scrollbar-width: thin; }
 .set-find { display: flex; align-items: center; gap: 10px; height: 44px; margin-bottom: 8px; padding: 0 12px; border-radius: 12px; background: var(--sos-surface); box-shadow: inset 0 0 0 1px var(--sos-border); color: var(--sos-text-2); }
-.set-find:focus-within { box-shadow: inset 0 0 0 1.5px var(--sos-primary); } .set-find svg { width: 18px; height: 18px; stroke-width: 1.6; } .set-find input { flex: 1; min-width: 0; background: none; outline: none !important; font-size: 14px; color: var(--sos-text-1); }
+ .set-find svg { width: 18px; height: 18px; stroke-width: 1.6; } .set-find input { flex: 1; min-width: 0; background: none; outline: none !important; font-size: 14px; color: var(--sos-text-1); }
 .set-index nav { display: grid; gap: 2px; } .set-index nav p { padding: 12px; font-size: 13px; color: var(--sos-text-2); }
 .set-index nav button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 12px; border-radius: 12px; text-align: left; color: var(--sos-text-2); touch-action: manipulation; }
 .set-index nav svg { width: 18px; height: 18px; stroke-width: 1.6; } .set-index nav span { min-width: 0; } .set-index nav :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -10,9 +10,9 @@
 .set-index nav button[aria-current] { background: var(--sos-violet-soft); } .set-index nav button[aria-current] svg { color: var(--sos-primary); }
 @media (hover: hover) { .set-index nav button:not([aria-current]):hover { background: var(--sos-surface-2); } }
 .set-index button:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: -2px; }
-.set-open { min-width: 0; max-width: 1040px; } .set-back { display: none; }
+.set-open { min-width: 0; max-width: 1040px; } .studio-os-root .set-back { display: none; }
 @media (max-width: 899px) {
   .set { grid-template-columns: minmax(0, 1fr); } .set-index { position: static; max-height: none; } .set-index nav button { min-height: 60px; }
   .set:not([data-inside]) .set-open, .set[data-inside] .set-index { display: none; }
-  .set-back { display: inline-flex; align-items: center; gap: 8px; height: 44px; margin-bottom: 8px; padding-right: 12px; font-size: 14px; font-weight: 500; color: var(--sos-text-1); } .set-back svg { width: 18px; height: 18px; }
+  .studio-os-root .set-back { display: inline-flex; margin-bottom: 12px; }
 }

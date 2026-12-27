@@ -1,3 +1,4 @@
+import { Back, useBefore } from "../flow/Back";
 import { StudioActionOverflow, confirmStudioDestruction, logStudioDestruction, PROJECT_DELETE_EFFECTS } from "../components/StudioActionOverflow";
 import { PrismProjectProgress } from "../components/PrismProjectProgress";
 import { useTheme as usePrismTheme } from "../aura";
@@ -13,7 +14,7 @@ import { usePortalPresence } from "../components/PortalPresence";
 import { DeliveryTimelineCard } from "../components/DeliveryTimelineCard";
 import { ActivePill } from "../motion";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Sparkles, UserPlus } from "lucide-react";
+import { ChevronDown, MessageSquare, X, Calendar, Check, CheckCircle2, Diamond, Film, Lock, Minus, Plus, RotateCcw, Send, Sparkles, UserPlus } from "lucide-react";
 import { FeedbackBadge, useClientFeedback, useProjectFeedback } from "../components/ClientFeedbackContext";
 import { ProjectFeedbackPanel } from "../components/FeedbackBoard";
 import { useStudioOS } from "../StudioOSContext";
@@ -336,7 +337,7 @@ const ClientChangesTab: React.FC<{ project: StudioProject; gates: StudioGate[]; 
 };
 
 export const ProjectDetailScreen: React.FC = () => {
-  const { theme: visualTheme, allowPrism } = usePrismTheme();
+  const { theme: visualTheme, allowPrism } = usePrismTheme(), before = useBefore("Projects");
   const {
     projects,
     selectedProjectId,
@@ -523,20 +524,13 @@ export const ProjectDetailScreen: React.FC = () => {
         )}
       </AnimatePresence>
       {assignOpen && project && <AssignMembersModal project={project} onClose={() => setAssignOpen(false)} />}
-      <button
-        type="button"
-        onClick={() => {
-          if (allowPrism && visualTheme === "signal") {
+      <Back to={before} onClick={() => {
+          if (allowPrism && visualTheme === "signal" && before === "Projects") {
             // Use Studio OS navigation immediately instead of waiting for a history traversal.
             setRoute("projects");
-          } else if (window.history.state?.sosRoute && window.history.length > 1) window.history.back();
+          } else if (window.history.state?.n) window.history.back();
           else setRoute("projects");
-        }}
-        className="group inline-flex items-center gap-1.5 h-9 pl-2.5 pr-3.5 -mb-2 rounded-full text-[13px] font-semibold transition-colors hover:bg-black/[0.04]"
-        style={{ color: "var(--sos-text-2)" }}
-      >
-        <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" /> Back
-      </button>
+        }} />
       {/* Project Header */}
       <div className="sos-card sos-hero p-5 md:p-7">
         <span className="sos-orb" style={{ width: 260, height: 260, top: -140, right: -60, background: "radial-gradient(circle, color-mix(in srgb, var(--sos-primary-fill) 22%, transparent), transparent 70%)" }} />
