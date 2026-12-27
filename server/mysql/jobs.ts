@@ -49,6 +49,7 @@ export const JOBS: Job[] = [
   { name: "drive-auto", due: every(1), path: "/api/cron/drive-auto", when: autoWaits },
   { name: "nova-events", due: every(1), path: "/api/cron/nova-events", when: novaWaits },
   { name: "drive-saves", due: every(1), path: "/api/cron/drive-saves", when: savesWait },
+  { name: "light-videos", due: every(15), path: "/api/cron/light-videos" },
   { name: "drive-originals", due: daily(22, 10), path: "/api/cron/drive-originals" },
   { name: "promises", due: every(15), work: promises },
   { name: "brief", due: daily(2, 0), path: "/api/cron/brief" },

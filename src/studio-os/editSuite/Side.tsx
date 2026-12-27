@@ -1,4 +1,4 @@
-/** The right side of Edit Suite: the brief, the plan, the work as it goes, the result, and the Mac that does it. */
+/** The panels of Edit Suite around the video: the brief, the plan, the work as it goes, the result, and the Mac that does it. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Circle, CircleDashed, Copy, Download, HardDrive, Laptop, Loader2, Plus, Power, TriangleAlert, X } from "lucide-react";
@@ -50,10 +50,12 @@ export const Brief: React.FC<{ macs: Mac[]; nova: NovaLink; onConnect: () => voi
   const o = d.options, set = (x: Partial<Options>) => setD((p) => ({ ...p, options: { ...p.options, ...x } }));
   const missing = !footage ? "Add footage first" : !d.brief.trim() ? "Write the brief first" : !o.shapes.length ? "Choose a shape first" : "";
   return (
-    <form onSubmit={async (e) => { e.preventDefault(); if (!missing && await onStart({ ...d, editor, place })) { try { localStorage.removeItem(keep); } catch { /* */ } } }}>
+    <form className="es-brief" onSubmit={async (e) => { e.preventDefault(); if (!missing && await onStart({ ...d, editor, place })) { try { localStorage.removeItem(keep); } catch { /* */ } } }}>
       <div className="es-head-row"><h2>Brief</h2>{onBack && <button type="button" className="es-icon" aria-label="Close the brief" onClick={onBack}><X /></button>}</div>
       <p className="es-lead">The files of this episode go to the editor with this brief</p>
+      <div className="es-halves"><div>
       <label className="es-field"><span>What should this edit do?</span><textarea rows={6} maxLength={20000} value={d.brief} onChange={(e) => setD((p) => ({ ...p, brief: e.target.value }))} placeholder="The one idea to teach, what must stay, what to leave out" /></label>
+      </div><div>
       <Chips label="Style" all={[["Academy", "Academy"], ["From references", "From references"], ["New", "New"]]} on={[o.style || "Academy"]} onChange={([v]) => set({ style: v })} />
       <Chips label="Captions" many all={[["hinglish", "Hinglish"], ["english", "English"], ["hindi", "Hindi"]]} on={o.captions} hint={o.captions.length > 1 ? "One video is made for each language" : undefined} onChange={(v) => set({ captions: v })} />
       <Chips label="Speech" all={[["", "Automatic"], ["hi", "Hindi or Hinglish"], ["en", "English"]]} on={[o.speech || ""]} onChange={([v]) => set({ speech: (v || undefined) as Options["speech"] })} />
@@ -62,7 +64,8 @@ export const Brief: React.FC<{ macs: Mac[]; nova: NovaLink; onConnect: () => voi
       {editor === "nova" && <PlaceChoice macs={macs} bytes={bytes} on={place} onChange={(v) => setD((p) => ({ ...p, place: v }))} />}
       {editor === "claude" && <ClaudeLeft macs={macs} />}
       <label className="es-switch"><span><b>Folder for Premiere Pro</b><small>Adds a large file, about 1 GB for 3 minutes</small></span><input type="checkbox" role="switch" checked={Boolean(o.premiere)} onChange={(e) => set({ premiere: e.target.checked || undefined })} /></label>
-      <button type="submit" className="es-btn es-main es-wide" disabled={Boolean(missing || busy)}>{busy === "start" ? <Wait /> : null}{missing || "Start edit"}</button>
+      </div></div>
+      <button type="submit" className="es-btn es-main es-wide es-act" disabled={Boolean(missing || busy)}>{busy === "start" ? <Wait /> : null}{missing || "Start edit"}</button>
     </form>
   );
 };
@@ -78,7 +81,7 @@ export const PlanView: React.FC<{ macs: Mac[]; act: (name: string, f: () => Prom
       <ol className="es-notes">{job.plan!.scenes.map((s, i) => <li key={i}><button type="button" onClick={() => seek(s.at)}><time>{clock(s.at)}</time><span>{s.title}</span></button></li>)}</ol>
       {job.plan!.notes && <p className="es-said">{job.plan!.notes}</p>}
       {writing ? <form className="es-add" onSubmit={async (e) => { e.preventDefault(); if (text.trim()) await onAnswer(false, text); }}><label><span>What should change?</span><textarea autoFocus rows={4} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} /></label><div className="es-two"><button type="button" className="es-btn" onClick={() => setWriting(false)}>Cancel</button><button type="submit" className="es-btn es-main" disabled={off || !text.trim()}>{busy === "answer" ? <Wait /> : null}Ask for changes</button></div></form>
-        : <div className="es-stack es-two"><button type="button" className="es-btn" disabled={off} onClick={() => setWriting(true)}>Ask for changes</button><button type="button" className="es-btn es-main" disabled={off} onClick={() => onAnswer(true, "")}>{busy === "answer" ? <Wait /> : null}Approve plan</button></div>}
+        : <div className="es-stack es-two es-act"><button type="button" className="es-btn" disabled={off} onClick={() => setWriting(true)}>Ask for changes</button><button type="button" className="es-btn es-main" disabled={off} onClick={() => onAnswer(true, "")}>{busy === "answer" ? <Wait /> : null}Approve plan</button></div>}
       <button type="button" className="es-quiet" onClick={onStop}>Stop edit</button>
     </>
   );
@@ -102,7 +105,7 @@ export const Progress: React.FC<{ macs: Mac[]; act: (name: string, f: () => Prom
           {state !== "next" && x.length > 0 && <time>{clock(sum / 1000)}</time>}</li>;
       })}</ol>
       {job.editor === "claude" && mac && <ClaudeLeft macs={[mac]} />}
-      <button type="button" className="es-btn es-wide" disabled={Boolean(busy)} onClick={onStop}>{busy === "stop" ? <Wait /> : null}Stop edit</button>
+      <button type="button" className="es-btn es-wide es-act" disabled={Boolean(busy)} onClick={onStop}>{busy === "stop" ? <Wait /> : null}Stop edit</button>
     </>
   );
 };
@@ -144,6 +147,7 @@ export const Ready: React.FC<{ macs: Mac[]; nova: NovaLink; job: Job; files: Ver
   const Get: React.FC<{ v: Version; main?: boolean; children: React.ReactNode }> = ({ v, main, children }) => <a className={`es-btn es-wide${main ? " es-main" : ""}`} href={fromDrive(v.drive_file_id, email)} target="_blank" rel="noreferrer"><Download aria-hidden /><span>{children}</span><small>{size(v.size)}</small></a>;
   return (
     <>
+      <div className="es-halves"><div>
       <h2>Version {job.number} is ready</h2>
       <p className="es-lead">Saved in Drive, 05 Exports. Read the captions before you publish.</p>
       {theirs && <p className="es-said"><b>Checked by Nova</b>{"\n"}{said.length ? said.join("\n") : "Nova did not say what it checked"}{seen ? `\n\nSeen by Studio OS: ${seen[0].toLowerCase()}${seen.slice(1)}` : ""}</p>}
@@ -154,6 +158,7 @@ export const Ready: React.FC<{ macs: Mac[]; nova: NovaLink; job: Job; files: Ver
         {premiere && <Get v={premiere}>Folder for Premiere Pro</Get>}
       </div>
       {(subs.length > 0 || project) && <p className="es-more">{subs.map((v) => <a key={v.id} href={fromDrive(v.drive_file_id, email)} target="_blank" rel="noreferrer">{what(v, subs)} subtitles</a>)}{project && <a href={fromDrive(project.drive_file_id, email)} target="_blank" rel="noreferrer">Project files</a>}</p>}
+      </div><div>
       <div className="es-head-row es-gap"><h2>Notes</h2><button type="button" className="es-icon" aria-label="Add a note at this moment" onClick={() => setAdding(Math.round(time() * 10) / 10)}><Plus /></button></div>
       {adding !== null && <form className="es-add" onSubmit={(e) => { e.preventDefault(); void add(); }}><label><span>Note at {clock(adding)}</span><textarea ref={box} rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void add(); } if (e.key === "Escape") setAdding(null); }} /></label><div className="es-two"><button type="button" className="es-btn" onClick={() => setAdding(null)}>Cancel</button><button type="submit" className="es-btn es-main" disabled={!text.trim() || Boolean(busy)}>Save note</button></div></form>}
       {!notes.length && adding === null && <p className="es-lead">Stop the video where something should change and press plus</p>}
@@ -162,6 +167,7 @@ export const Ready: React.FC<{ macs: Mac[]; nova: NovaLink; job: Job; files: Ver
       {next !== null && open.length > 0 && editor === "nova" && <PlaceChoice macs={macs} bytes={job.source_bytes} on={place} onChange={setWish} />}
       {(job.editor === "claude" || (next !== null && open.length > 0 && editor === "claude")) && <ClaudeLeft macs={macs} />}
       {next !== null && open.length > 0 && <button type="button" className="es-btn es-wide" disabled={Boolean(busy)} onClick={() => act("next", () => send("next", { job_id: job.id, editor, ...(editor === "nova" ? { place } : {}) }))}>{busy === "next" ? <Wait /> : null}Make version {next} from {open.length === 1 ? "this note" : `these ${open.length} notes`}</button>}
+      </div></div>
     </>
   );
 };

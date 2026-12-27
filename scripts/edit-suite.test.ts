@@ -6,7 +6,8 @@ import { catsOf, GROUPS, groupOf, pathOf } from "../src/studio-os/editSuite/grou
 import { meant, ID, plain } from "../server/editSuite/folders";
 import { readSrt } from "../server/editSuite/routes";
 import { getCommand, isEditTool, MCP_EDIT_TOOLS, placeFor, rules, shown, silent } from "../server/editSuite/nova";
-import { readClip, shapeOf } from "../server/editSuite/deliver";
+import { shapeOf } from "../server/editSuite/deliver";
+import { readClip } from "../server/files/clip";
 import { eventsFor } from "../server/phase9/aiFix/wakeEvents";
 import { scopedMcpTools } from "../server/phase9/claudeMcp";
 import { placeOf, room } from "../src/studio-os/editSuite/novaRules";

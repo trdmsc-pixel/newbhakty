@@ -29,7 +29,7 @@ export const took = (from?: string, to?: string) => (from ? clock((Date.parse(to
 export const size = (n?: number | null) => { if (!n) return ""; const u = ["B", "KB", "MB", "GB", "TB"], i = Math.min(4, Math.floor(Math.log10(n) / 3)); const v = n / 1000 ** i; return `${v.toFixed(v < 10 && i > 2 ? 1 : 0)} ${u[i]}`; };
 export const NAMES: Record<string, string> = { hinglish: "Hinglish", english: "English", hindi: "Hindi", codex: "Codex", claude: "Claude", muse: "Muse", nova: "Nova" };
 /** Why an editor cannot be chosen, in the words of the Mac box. */
-export const AI_STATE: Record<string, string> = { ready: "Ready", needs_sign_in: "Needs a sign-in on the Mac", not_installed: "Not installed on the Mac", not_supported_yet: "Not added on the Mac yet" };
+export const AI_STATE: Record<string, string> = { ready: "Ready", needs_sign_in: "Needs a sign-in on the Mac", not_installed: "Not installed on the Mac", not_supported_yet: "Not added yet" };
 export const editorsReady = (macs: Mac[]) => ["codex", "claude"].filter((k) => macs.some((m) => m.ais[k] === "ready"));
 export const seenAt = (d: string | null) => { if (!d) return "Not seen yet"; const t = new Date(d), s = (Date.now() - t.getTime()) / 1000, time = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return s < 60 ? "Seen just now" : s < 72e3 ? `Last seen ${time}` : `Last seen ${t.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`; };
 

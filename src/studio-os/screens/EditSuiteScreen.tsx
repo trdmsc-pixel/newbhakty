@@ -60,7 +60,7 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
   const follow = useCallback((f: (t: number) => void) => { moves.current.add(f); f(spot.current); return () => { moves.current.delete(f); }; }, []);
   const seek = useCallback((t: number) => { if (el.current) el.current.currentTime = t; tell(t); }, [tell]);
   const time = useCallback(() => el.current?.currentTime ?? spot.current, []);
-  const look = (t: number) => { setClip(null); seek(t); if (!wide()) document.querySelector(".es-middle")?.scrollIntoView({ block: "start", behavior: "smooth" }); };
+  const look = (t: number) => { setClip(null); seek(t); document.querySelector(".es-view")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
   useEffect(() => { setLength(0); setBroken(false); setPlaying(false); tell(0); }, [watching?.id, tell]);
   useEffect(() => { if (!playing) return; const run = () => { if (el.current) tell(el.current.currentTime); timer.current = requestAnimationFrame(run); }; run(); return () => cancelAnimationFrame(timer.current); }, [playing, tell]);
   const play = () => { const v = el.current; if (v) void (v.paused ? v.play().catch(() => setBroken(true)) : v.pause()); };
@@ -94,10 +94,10 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
           {count > 0 && <ThemedSelect className="es-pick" aria-label="Episode" searchable={count > 12} value={String(episode)} onChange={(e: any) => go(project.id, Number(e.target.value))}>{Array.from({ length: count }, (_, i) => <option key={i} value={String(i + 1)}>Episode {String(i + 1).padStart(2, "0")}</option>)}</ThemedSelect>}
         </div>
         <button type="button" className="es-btn" onClick={() => (macs.length ? document.getElementById("es-mac")?.scrollIntoView({ behavior: "smooth", block: "center" }) : setPairing(true))}>{state ? <><i className="es-dot" data-on={mac?.online || undefined} data-none={!mac || undefined} />{mac ? `${mac.name} ${mac.online ? "online" : "offline"}` : "Connect a Mac"}</> : <Loader2 className="animate-spin" aria-label="Loading" />}</button>
-        <button type="button" className="es-btn" disabled={!state || Boolean(active) || writing} onClick={() => setWriting(true)}><Plus aria-hidden />New edit</button>
+        <button type="button" className="es-btn" disabled={!state || Boolean(active) || writing} onClick={() => { setWriting(true); document.querySelector(".es-side")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}><Plus aria-hidden />New edit</button>
       </header>
       {error && !state && <div className="es-empty"><b>Edit Suite could not open</b><p>{error}</p><button type="button" className="es-btn" onClick={() => void load()}>Try again</button></div>}
-      <div className="es-cols" aria-busy={!state || undefined}>
+      <div className="es-cols" data-made={Boolean(video) || undefined} aria-busy={!state || undefined}>
         <section className="es-left" aria-label="Files"><div className="es-head-row"><h2>Files</h2></div>
           {state && (folder && fileError !== "gone" ? <Files project={project.id} episode={episode} folder={folder} files={files} error={fileError} load={loadFiles} picked={raw?.id || null} say={say as any} onPick={(f) => setClip(clip?.id === f.id ? null : f)} />
             : <FolderSetup d={d} path={path} busy={busy} again={fileError === "gone"} onMake={(account_id) => act("folders", async () => { await send("folders", { project_id: project.id, episode, account_id }); await loadFiles(); })} />)}
@@ -121,7 +121,8 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
           </div>
           {span > 0 && <Strip plain={Boolean(planning)} length={span} frames={planning ? [] : frames} plan={plan} built={built} captions={planning ? [] : captions} peaks={planning ? null : peaks} notes={planning ? [] : notes} time={time} seek={planning ? tell : watching ? seek : undefined} follow={follow} />}
         </section>
-        <section className="es-side" aria-label="Edit" aria-live="off">{side || (!error && <p className="es-lead"><Loader2 className="animate-spin" aria-label="Loading" /></p>)}{state && <MacBox macs={macs} onPair={() => setPairing(true)} act={act} />}{state && <NovaBox nova={nova} onConnect={() => setJoining(true)} />}</section>
+        <section className="es-side" aria-label="Edit" aria-live="off"><div className="es-panel">{side || (!error && <p className="es-lead"><Loader2 className="animate-spin" aria-label="Loading" /></p>)}</div></section>
+        <aside className="es-macs" aria-label="Editing Mac and Nova">{state && <><MacBox macs={macs} onPair={() => setPairing(true)} act={act} /><NovaBox nova={nova} onConnect={() => setJoining(true)} /></>}</aside>
       </div>
       {joining && <NovaDialog nova={nova} load={load} say={say as any} onClose={() => setJoining(false)} />}
       {pairing && <PairDialog macs={macs} load={load} say={say as any} onClose={() => setPairing(false)} />}

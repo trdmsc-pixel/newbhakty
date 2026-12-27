@@ -3,7 +3,7 @@
  * beside the website (a deploy never touches it and no web address reaches it directly).
  *
  * `studio-private/files/<bucket>/<path>`   the files
- * `studio-private/previews/…`              small copies, made when first asked for
+ * `studio-private/previews/…`              small copies of pictures, made when first asked for, and light copies of videos
  * `studio-private/uploads/…`               uploads still arriving
  * `studio-private/away/<bucket>/<path>.json` the original is kept in Google Drive only; this note says where
  *
@@ -40,7 +40,7 @@ const MIME: Record<string, string> = {
 };
 export const mimeOf = (p: string) => MIME[p.split(".").pop()!.toLowerCase()] || "application/octet-stream";
 
-const root = (...p: string[]) => path.join(privateDir(), ...p);
+export const root = (...p: string[]) => path.join(privateDir(), ...p);
 
 /** A bucket and path that are safe to use as a file name, or null. */
 export function safe(bucket: unknown, p: unknown): string | null {

@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Bookmark, BookmarkCheck, Check, Columns2, Pause, ChevronLeft, ChevronRight, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Maximize2, Play, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { ownFile, publicFileAs } from "../../lib/fileUrls";
 import { EASE } from "../motion";
 import { studioVideoPreview } from "./studioVideoPreview";
 import { useNearViewport, useVideoPoster } from "./videoPoster";
@@ -55,7 +56,8 @@ export async function downloadMedia(url: string, name: string, originalDriveUrl?
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   try {
-    const r = await fetch(url, { mode: "cors" });
+    // Our own files are asked for by name, which always gives the full-size original, also when it is kept in Google Drive.
+    const own = ownFile(url), r = await fetch(own ? publicFileAs(own.bucket, own.path, { download: name }) : url, { mode: "cors" });
     if (r.ok) return save(await r.blob());
   } catch { /* CORS — use the proxy */ }
   try {

@@ -4,6 +4,7 @@ import { Readable } from "stream";
 import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { lightOf } from "./light.js";
 import { away, BUCKETS, dropLocal, dropOld, far, isHere, linkOk, listAway, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
@@ -54,9 +55,13 @@ function mayWrite(a: Access, bucket: string, p: string): boolean {
 const VIDEO = /\.(mp4|m4v|mov|webm)$/i;
 const PICTURE_FULL = /[\\/]files[\\/][^\\/]+[\\/].*\.(jpe?g|png|webp|avif)$/i;
 async function send(res: Response, bucket: string, p: string, o: { width?: number; download?: string; cache: string }) {
-  // A clip whose original is in Drive only is passed on as it arrives, so it starts without waiting for all of it.
-  const there = VIDEO.test(p) && !await isHere(bucket, p) ? await away(bucket, p) : null;
-  const file = there ? p : o.width ? await preview(bucket, p, o.width) : await locate(bucket, p);
+  // An original that is in Drive only: a player or a picture on a page gets the light copy, which is here. A clip without one,
+  // and every download, is passed on from Drive as it arrives, full size.
+  const gone = !await isHere(bucket, p) ? await away(bucket, p) : null, dest = String(res.req.headers["sec-fetch-dest"] || "");
+  const light = !gone || o.download || o.width ? null : VIDEO.test(p) ? (dest === "video" ? await lightOf(bucket, p) : null) : dest === "image" ? await preview(bucket, p, 2400) : null;
+  const there = gone && !light && (o.download || VIDEO.test(p)) ? gone : null;
+  if (gone) { res.setHeader("Vary", "Sec-Fetch-Dest"); if (!o.width && /^public/.test(o.cache)) o.cache = "private, max-age=3600"; }
+  const file = light || (there ? p : o.width ? await preview(bucket, p, o.width) : await locate(bucket, p));
   if (!file) { res.setHeader("Cache-Control", "no-store"); return res.status(404).json({ error: "This file is not in storage." }); }
   // The full picture sent because no small copy could be made: don't let anyone keep it as the small one.
   if (o.width && PICTURE_FULL.test(file)) o.cache = "private, max-age=60";
@@ -81,7 +86,7 @@ async function send(res: Response, bucket: string, p: string, o: { width?: numbe
     const stop = new AbortController(); res.on("close", () => stop.abort());
     const r = await far.open?.(there, `bytes=${from}-${to}`, stop.signal).catch((e) => { if (stop.signal.aborted) return null; throw e; });
     if (stop.signal.aborted) return;
-    if (!r?.body || !(r.status === 206 || (r.status === 200 && from === 0 && to === there.size - 1))) { void r?.body?.cancel(); for (const h of res.getHeaderNames()) res.removeHeader(h); return void res.status(502).set("Cache-Control", "no-store").json({ error: "This clip is kept in Google Drive, which did not send it. Try again in a few minutes." }); }
+    if (!r?.body || !(r.status === 206 || (r.status === 200 && from === 0 && to === there.size - 1))) { void r?.body?.cancel(); for (const h of res.getHeaderNames()) res.removeHeader(h); return void res.status(502).set("Cache-Control", "no-store").json({ error: "This file is kept in Google Drive, which did not send it. Try again in a few minutes." }); }
     res.status(ask ? 206 : 200); Readable.fromWeb(r.body as any).on("error", () => res.destroy()).pipe(res);
     return;
   }
