@@ -218,6 +218,15 @@ export const AuraBackdrop: React.FC<{ on: boolean }> = ({ on }) =>
   ) : null;
 
 /** Theme menu: palettes + light/dark + aura. Rendered into the theme root so it keeps the tokens. */
+/** A theme in 28 pixels: its page, its card, and its two colours. */
+export const ThemeSwatch: React.FC<{ pv: Prev }> = ({ pv }) => (
+  <span className="sos-theme-swatch" aria-hidden style={{ background: pv.bg, borderColor: pv.line }}>
+    <span style={{ background: pv.card, borderColor: pv.line }}><b style={{ background: pv.fill }} /><b style={{ background: pv.acc }} /></span>
+  </span>
+);
+/** Themes that also rearrange the Workspace, not only recolour it. */
+export const ownLayout = (id: ThemeId) => id === "signal" || id === "cutting";
+
 export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; onClose: () => void }> = ({ anchor, open, onClose }) => {
   const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism, lockTheme } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
@@ -264,17 +273,12 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
               {STUDIO_THEMES.filter(t => allowPrism || (t.id !== "signal" && t.id !== "cutting")).map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" || t.id === "cutting" || t.id === "cutroom" ? " is-feature" : ""}`} data-theme-id={t.id}
+                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className="sos-theme-card" title={t.note} data-theme-id={t.id}
                     onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root, t.id === "signal" || theme === "signal")}>
-                    <span className="sos-theme-prev" aria-hidden style={{ background: pv.bg }}>
-                      <span className="sos-theme-prev-card" style={{ background: pv.card, borderColor: pv.line }}>
-                        <i style={{ background: pv.line }} /><i style={{ background: pv.line, width: "46%" }} />
-                        <span className="sos-theme-prev-btns"><b style={{ background: pv.fill }} /><b style={{ background: pv.acc }} /></span>
-                      </span>
-                    </span>
+                    <ThemeSwatch pv={pv} />
                     <span className="sos-theme-meta">
                       <span className="sos-theme-name">{t.name}</span>
-                      <span className="sos-theme-note">{t.note}</span>
+                      {ownLayout(t.id) && <span className="sos-theme-note">Own layout</span>}
                     </span>
                     {theme === t.id && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
                   </button>

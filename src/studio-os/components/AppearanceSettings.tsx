@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { FX_PREFS, STUDIO_THEMES, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
+import { FX_PREFS, STUDIO_THEMES, ThemeSwatch, ownLayout, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
 
 type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces };
 
@@ -71,25 +71,21 @@ export const AppearanceSettings: React.FC = () => {
       </div>
 
       {t.setTheme && (
-        <div role="radiogroup" aria-label="Colour theme" className="grid gap-2.5 grid-cols-2 @md/settings:grid-cols-3 @3xl/settings:grid-cols-6">
+        <div role="radiogroup" aria-label="Colour theme" className="grid gap-2 grid-cols-2 @md/settings:grid-cols-3 @3xl/settings:grid-cols-4">
           {STUDIO_THEMES.map((th) => {
             const pv = t.dark || th.id === "signal" ? th.prev.d : th.prev.l;
             const on = t.theme === th.id;
             return (
               <button key={th.id} type="button" role="radio" aria-checked={on}
                 onClick={() => !on && themeChange(() => t.setTheme!(th.id), root(), th.id === "signal" || deck)}
-                className="relative text-left rounded-[16px] p-1.5 transition-shadow"
-                style={{ background: "var(--sos-surface-2)", boxShadow: on ? "0 0 0 2px var(--sos-primary)" : "inset 0 0 0 1px var(--sos-border)" }}>
-                <span aria-hidden className="block h-[64px] rounded-[11px] p-2" style={{ background: pv.bg }}>
-                  <span className="block h-full rounded-[8px] p-1.5 space-y-1" style={{ background: pv.card, border: `1px solid ${pv.line}` }}>
-                    <i className="block h-1.5 rounded-full" style={{ background: pv.line, width: "70%" }} />
-                    <i className="block h-1.5 rounded-full" style={{ background: pv.line, width: "46%" }} />
-                    <span className="flex gap-1 pt-0.5"><b className="h-2.5 w-6 rounded-full" style={{ background: pv.fill }} /><b className="h-2.5 w-4 rounded-full" style={{ background: pv.acc }} /></span>
-                  </span>
+                className="sos-theme-card" title={th.note}
+                style={{ boxShadow: on ? undefined : "inset 0 0 0 1px var(--sos-border)" }}>
+                <ThemeSwatch pv={pv} />
+                <span className="sos-theme-meta">
+                  <span className="sos-theme-name">{th.name}</span>
+                  {ownLayout(th.id) && <span className="sos-theme-note">Own layout</span>}
                 </span>
-                <span className="block px-1 pt-1.5 text-[13px] font-semibold truncate" style={{ color: "var(--sos-text-1)" }}>{th.name}</span>
-                <span className="block px-1 pb-0.5 text-[11.5px] truncate" style={{ color: "var(--sos-text-2)" }}>{th.note}</span>
-                {on && <span aria-hidden className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" }}><Check className="w-3 h-3" strokeWidth={3} /></span>}
+                {on && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
               </button>
             );
           })}
