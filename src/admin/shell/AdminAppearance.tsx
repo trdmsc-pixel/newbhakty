@@ -1,15 +1,21 @@
 import React, { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { Tabs } from "../ui/Tabs";
-import { FX_PREFS, THEMES, useFxQuality } from "../../studio-os/aura";
+import { CALL_BOARD_THEME, FX_PREFS, LIGHT_TABLE_THEME, THEMES, isMatte, isStudioColour, useFxQuality, useThemeFont } from "../../studio-os/aura";
 import "../../studio-os/studio-os.css";
 import "../../studio-os/themes.css";
 import "../../studio-os/liquid-glass.css";
 import "../../studio-os/theme-fx.css";
 import "../../studio-os/prism.css";
 import "../../studio-os/signal.css";
+import "../../studio-os/cutting.css";
+import "../../studio-os/callboard.css";
 import "./adminAppearance.css";
 
+/** Workspaces have their own layout (boards.css); the Studio one also comes in three colours. */
+const WORKSPACES = [CALL_BOARD_THEME, LIGHT_TABLE_THEME, ...THEMES.filter(t => !isStudioColour(t.id))];
+const COLOURS = THEMES.filter(t => isStudioColour(t.id));
+const IDS = [...WORKSPACES, ...COLOURS].map(t => t.id);
 const storage = "tcs_admin_appearance_v1";
 const modes = ["light", "dark", "system"] as const;
 const densities = ["comfortable", "compact"] as const;
@@ -27,7 +33,7 @@ function readPreferences() {
     return options.find(option => option === value) ?? fallback;
   }
   return {
-    theme: pick("theme", THEMES.map(t => t.id), "volt"),
+    theme: pick("theme", IDS, "volt"),
     mode: pick("mode", modes, get("tcs_admin_volt_dark") === "false" ? "light" : "dark"),
     aura: typeof record.aura === "boolean" ? record.aura : (get("tcs_admin_studio_aura") ?? get("tcs_admin_volt_glass")) === "true",
     fx: pick("fx", FX_PREFS, "auto"),
@@ -51,7 +57,9 @@ export function useAdminAppearance() {
     motion.addEventListener("change",sync);
     return () => { color.removeEventListener("change",sync); motion.removeEventListener("change",sync); };
   }, []);
-  const { theme, mode, fx, aura, density, size, contrast } = preview;
+  const { theme, mode, fx, density, size, contrast } = preview;
+  const aura = preview.aura && !isMatte(theme);
+  useThemeFont(theme);
   const quality = useFxQuality(fx);
   const level = reduce && quality.level === "full" ? "lite" : quality.level;
   const dark = mode === "dark" || (mode === "system" && prefersDark);
@@ -81,27 +89,32 @@ export function AdminAppearance({ appearance }: { appearance: AdminAppearanceSta
         title: key==="size" ? value : undefined, icon: value==="light" ? <Sun size={15}/> : value==="dark" ? <Moon size={15}/> : value==="system" ? <Monitor size={15}/> : undefined }))}/>
     </div>;
   }
+  function option(t: (typeof WORKSPACES)[number] | (typeof COLOURS)[number], on: boolean, name: string) {
+    const palette = dark ? t.prev.d : t.prev.l;
+    return <button type="button" key={name} onClick={()=>{ if (!on) change({theme:t.id}); }} aria-pressed={on}
+      data-admin-palette={t.id} className="a-admin-theme-option" title={name === "Studio" ? "The classic workspace, in three colours" : t.note}>
+      <span aria-hidden="true" className="a-admin-theme-thumb" style={{background:!dark && t.id==="signal"?"#fff8ea":palette.bg,borderColor:palette.line}}>
+        <span style={{background:palette.card,borderColor:palette.line}}><i style={{background:palette.line}}/><b style={{background:palette.fill}}/><b style={{background:palette.acc}}/></span>
+      </span>
+      <span className="a-admin-theme-name">{name}{on && <Check size={15}/>}</span>
+    </button>;
+  }
   return <div className="a-admin-appearance-grid" onKeyDown={e=>{if(e.key==="Escape" && dirty) cancel();}}>
-    <section className="a-publish-panel a-admin-appearance-panel" aria-label="Colour theme">
-      <h2>Colour theme</h2>
-      <div className="a-admin-theme-grid" role="group" aria-label="Colour theme">
-        {THEMES.map(t=>{
-          const palette = dark ? t.prev.d : t.prev.l;
-          return <button type="button" key={t.id} onClick={()=>change({theme:t.id})} aria-pressed={theme===t.id}
-            data-admin-palette={t.id} className="a-admin-theme-option" title={t.note}>
-            <span aria-hidden="true" className="a-admin-theme-thumb" style={{background:!dark && t.id==="signal"?"#fff8ea":palette.bg,borderColor:palette.line}}>
-              <span style={{background:palette.card,borderColor:palette.line}}><i style={{background:palette.line}}/><b style={{background:palette.fill}}/><b style={{background:palette.acc}}/></span>
-            </span>
-            <span className="a-admin-theme-name">{t.name}{theme===t.id && <Check size={15}/>}</span>
-          </button>;
-        })}
+    <section className="a-publish-panel a-admin-appearance-panel" aria-label="Workspace">
+      <h2>Workspace</h2>
+      <div className="a-admin-theme-grid" role="group" aria-label="Workspace">
+        {WORKSPACES.map(t => option(t, theme === t.id, t.name))}
+        {option(COLOURS.find(t => t.id === theme) ?? COLOURS.find(t => t.id === "volt")!, isStudioColour(theme), "Studio")}
       </div>
+      {isStudioColour(theme) && <div className="a-display-row"><h3>Colour</h3>
+        <Tabs label="Colour" value={theme} onChange={value => change({ theme: value })} options={COLOURS.map(t => ({ id: t.id, label: t.name }))}/>
+      </div>}
       {segments("mode","Display mode",modes)}
     </section>
     <section className="a-publish-panel a-admin-appearance-panel" aria-label="Display preferences">
       <div className="a-display-row"><h2>Effects & readability</h2>
-        <button type="button" className="a-publish-secondary" role="switch" aria-label="Aura" aria-checked={aura && level!=="off"}
-          disabled={fx==="off"} onClick={()=>change({aura:!aura})}><Sparkles size={15}/> Aura {aura && level!=="off" ? "on":"off"}</button>
+        {!isMatte(theme) && <button type="button" className="a-publish-secondary" role="switch" aria-label="Aura" aria-checked={aura && level!=="off"}
+          disabled={fx==="off"} onClick={()=>change({aura:!aura})}><Sparkles size={15}/> Aura {aura && level!=="off" ? "on":"off"}</button>}
       </div>
       {segments("fx","Effects",FX_PREFS)}
       {segments("density","Density",densities)}

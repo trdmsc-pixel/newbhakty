@@ -66,7 +66,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
   }, [nav, mobile]);
 
   useEffect(() => { if (activeTab !== "system" && appearance.dirty) appearance.cancel(); }, [activeTab]);
-  const smallRail = !mobile && collapsed;
+  const tabs = !mobile && appearance.preview.theme === "callboard";
+  const smallRail = !mobile && !tabs && collapsed;
   const page = ADMIN_ROUTES.find(([id]) => id === activeTab) ?? ADMIN_ROUTES[0];
   const navContent = <>
     <div className="a-admin-rail-brand"><StudioLogo surface={darkMode ? "dark" : "light"} height={24}/><span>Website Admin</span>
@@ -114,7 +115,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ activeTab, onTabChange, 
       <div className="a-admin-main">
         <header className="a-admin-top">
           {mobile && <button ref={menuButton} type="button" className="a-admin-icon" aria-label="Open admin navigation" aria-expanded={nav} onClick={() => setNav(true)}><Menu size={20}/></button>}
-          {!mobile && <button type="button" className="a-admin-icon" aria-label={collapsed ? "Expand sidebar":"Collapse sidebar"} aria-expanded={!collapsed}
+          {!mobile && !tabs && <button type="button" className="a-admin-icon" aria-label={collapsed ? "Expand sidebar":"Collapse sidebar"} aria-expanded={!collapsed}
             onClick={()=>{ collapse(!collapsed); try { localStorage.setItem("tcs_admin_rail",collapsed ? "full":"compact"); } catch {} }}><PanelLeft size={17}/></button>}
           <span className="a-admin-context">{mobile ? page[2] : <>Website <span aria-hidden="true">/</span> {page[2]}</>}</span>
           <div className="a-admin-top-actions">

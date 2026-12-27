@@ -105,7 +105,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ draftSettings, assets, onD
       </details>
       <Button variant="accent" onClick={onTriggerUpload} icon={<Upload size={16} />} title="Images up to 50 MB. Videos over 30s are trimmed, and video files over 50 MB are optimized.">Upload media</Button>
     </div>} />
-    <section className="min-w-0 rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] p-3 sm:p-4" aria-label="Media library">
+    <section className="min-w-0 rounded-[14px] border border-[var(--a-line)] bg-[var(--a-surface-1)] p-3 sm:p-4" aria-label="Media library">
       <div className="flex gap-2 flex-wrap items-center mb-3">
         <label className="relative flex-1 min-w-[165px]"><Search size={15} aria-hidden="true" className="absolute left-3 top-3 text-[var(--a-text-2)]" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, link or tag" aria-label="Search media" className={"w-full pl-9 pr-2 " + controls} /></label>
         <select aria-label="Media type" value={kind} onChange={(event) => setKind(event.target.value)} className={"px-2 " + controls}><option value="all">All types</option><option value="video">Videos</option><option value="image">Images</option></select>
@@ -120,7 +120,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ draftSettings, assets, onD
       </div>
       <div role="status" className="mb-2 text-xs text-[var(--a-text-2)]">{filtered.length} {filtered.length === 1 ? "file" : "files"}{assets.length > grouped.length ? " · " + (assets.length - grouped.length) + " duplicate entries grouped" : ""}</div>
       {filtered.length === 0 ? <p className="p-4 text-sm text-[var(--a-text-2)]">{isLoading ? "Loading media…" : assets.length ? "No files match. Try another name or media type." : "No media yet. Upload a file to reuse it across pages."}</p> :
-        <MediaWindow<AssetGroup<MediaAsset>> items={filtered} itemKey={(g) => g.identity} height="max(300px,100dvh - 245px)" resetKey={search + kind + view + folder + unused} minWidth={view === "grid" ? 168 : 99999} rowHeight={view === "grid" ? 134 : 56} label="Media results" render={({ asset, identity, aliases }) =>
+        <MediaWindow<AssetGroup<MediaAsset>> items={filtered} itemKey={(g) => g.identity} height="max(300px,100dvh - 245px)" resetKey={search + kind + view + folder + unused} minWidth={view === "grid" ? 212 : 99999} rowHeight={view === "grid" ? 172 : 56} label="Media results" render={({ asset, identity, aliases }) =>
           <button type="button" onClick={(event) => { setFeedback(""); open(identity, event.currentTarget); }} aria-label={`Inspect ${asset.name}, ${usageLabel(identity)}`}
             className={`h-full w-full overflow-hidden rounded-lg border border-[var(--a-line)] hover:border-[var(--a-line-strong)] text-left focus-visible:outline-2 focus-visible:outline-[var(--a-accent)] ${view === "grid" ? "grid grid-rows-[1fr_auto] p-1 gap-1" : "flex items-center p-1 gap-2"}`}>
             <span className={view === "list" ? "block shrink-0 w-13 h-9" : "block min-h-0"}><MediaThumb asset={asset} /></span>
@@ -134,7 +134,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ draftSettings, assets, onD
     </section>
     <Drawer open={Boolean(selected)} onClose={close} title={selected?.asset.name || "Media details"} description="Preview, usage and file actions">
       {selected && <div className="space-y-4">
-        <div className="w-full aspect-video max-h-[240px] rounded-xl bg-[var(--a-surface-2)] overflow-hidden">
+        <div className="w-full aspect-video max-h-[240px] rounded-[14px] bg-[var(--a-surface-2)] overflow-hidden">
           {selected.asset.type === "video" ? <video src={mediaUrl(selected.asset.url)} controls playsInline preload="metadata" onLoadedMetadata={e=>setDimensions(e.currentTarget.videoWidth+" × "+e.currentTarget.videoHeight+" · "+Math.round(e.currentTarget.duration)+" s")} className="w-full h-full object-contain" /> :
            <img src={mediaUrl(selected.asset.url)} onLoad={e=>setDimensions(e.currentTarget.naturalWidth+" × "+e.currentTarget.naturalHeight)} alt={selected.asset.name} className="w-full h-full object-contain" referrerPolicy="no-referrer" />}
         </div>

@@ -258,7 +258,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
       />
 
       <div className="a-work-list grid gap-3">
-        <section aria-label="Work catalogue" className="min-w-0 rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] overflow-hidden">
+        <section aria-label="Work catalogue" className="min-w-0 rounded-[14px] border border-[var(--a-line)] bg-[var(--a-surface-1)] overflow-hidden">
           <div className="a-film-filter p-3 border-b border-[var(--a-line)] space-y-2">
             <TextInput type="search" aria-label="Search films" icon={<Search className="w-4 h-4" />} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search films or clients" className="!h-10 !rounded-lg" />
             <div className="flex flex-wrap gap-2 items-center">
@@ -293,7 +293,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                   onChange={e=>check(e.target.checked?[...checked,work.id]:checked.filter(id=>id!==work.id))}/>}
                 <button type="button" onMouseEnter={()=>preview(work)} onMouseLeave={()=>preview(null)} onFocus={()=>preview(work)} onBlur={()=>preview(null)} aria-current={picked ? "true" : undefined} onClick={() => { setMessage(""); setSelectedWorkId(work.id); }}
                   className={`min-w-0 flex-1 flex items-center gap-2.5 text-left px-2 py-2 min-h-12 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--a-accent)] ${picked ? "bg-[var(--a-accent-soft)]" : "hover:bg-[var(--a-surface-2)]"}`}>
-                  <span className="w-11 h-8 grid place-items-center rounded-md overflow-hidden bg-[var(--a-surface-2)] shrink-0">
+                  <span className="w-11 h-8 grid place-items-center rounded-lg overflow-hidden bg-[var(--a-surface-2)] shrink-0">
                     {work.imageUrl ? <img src={work.imageUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <Film size={16} aria-hidden="true" />}
                   </span>
                   <span className="flex-1 min-w-0"><strong className="block truncate text-sm">{work.title}</strong><span className="block text-xs text-[var(--a-text-2)] truncate">{[work.client || work.creator, work.category || "Film", work.duration].filter(Boolean).join(" · ")}</span></span>

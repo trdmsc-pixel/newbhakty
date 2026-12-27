@@ -26,7 +26,7 @@ export const StickyActionBar: React.FC<StickyActionBarProps> = ({
           : "w-full"
       } ${className}`}
     >
-      <div className="rounded-[24px] bg-[var(--a-surface-2)] border border-[var(--a-line-strong)] p-4 sm:px-6 sm:py-4 shadow-admin-floating flex flex-col sm:flex-row sm:items-center justify-between gap-4 backdrop-blur-xl">
+      <div className="rounded-[18px] bg-[var(--a-surface-2)] border border-[var(--a-line-strong)] p-4 sm:px-6 sm:py-4 shadow-admin-floating flex flex-col sm:flex-row sm:items-center justify-between gap-4 backdrop-blur-xl">
         {summaries && summaries.length > 0 ? (
           <div className="flex items-center gap-6 divide-x divide-[var(--a-line)] overflow-x-auto scrollbar-none py-1">
             {summaries.map((item, idx) => (

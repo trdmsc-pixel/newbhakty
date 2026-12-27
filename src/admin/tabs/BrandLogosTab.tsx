@@ -147,7 +147,7 @@ export const BrandLogosTab: React.FC<BrandLogosTabProps> = ({
               </details>
             </div>
             <div className="a-brand-cols"><div className="grid gap-2 content-start">
-            <div className="h-36 rounded-2xl grid place-items-center p-3" style={{ background: /^#[0-9a-f]{6}$/i.test(siteSurface ?? "") ? siteSurface : SITE_BG }}>
+            <div className="h-36 rounded-[18px] grid place-items-center p-3" style={{ background: /^#[0-9a-f]{6}$/i.test(siteSurface ?? "") ? siteSurface : SITE_BG }}>
               <SiteLogo logo={current} className="max-h-20 max-w-full" />
             </div>
             <ToneNote logo={current} />

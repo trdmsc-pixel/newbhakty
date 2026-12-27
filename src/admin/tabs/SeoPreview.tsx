@@ -45,7 +45,7 @@ export function SeoPreview({ settings, change, pageId }: { settings: Record<stri
   return <section className="space-y-3">
     <div className="flex flex-wrap items-center gap-3 justify-between">
       <h2 className="text-admin-h3 font-semibold">Google and sharing</h2>
-      {!pageId && <select aria-label="Preview page" className="rounded-xl bg-[var(--a-surface-2)] p-2" value={id} onChange={e => select(e.target.value as PageId)}>
+      {!pageId && <select aria-label="Preview page" className="rounded-[14px] bg-[var(--a-surface-2)] p-2" value={id} onChange={e => select(e.target.value as PageId)}>
         {Object.entries(pages).map(([key, p]) => <option key={key} value={key}>{p.label}</option>)}
       </select>}
     </div>

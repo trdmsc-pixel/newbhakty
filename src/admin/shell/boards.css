@@ -1,0 +1,122 @@
+/* Leads (every workspace): the list with the open lead beside it. */
+.a-workspace .a-leads{display:grid;grid-template-columns:minmax(300px,36%) minmax(0,1fr);gap:12px;min-height:0;flex:1 1 0!important}
+.a-workspace .a-inbox:has(>.a-leads){flex:1;overflow:hidden}
+.a-leads-list,.a-leads-open{min-height:0;overflow:auto;border-radius:18px;background:var(--face);box-shadow:var(--sh-sheet)}
+.a-leads-list{padding:8px;display:grid;align-content:start;gap:2px}
+.a-leads-list button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;padding:10px 12px;min-height:60px;border-radius:10px;text-align:left;cursor:pointer}
+.a-leads-list b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-leads-list span{font-size:13px;color:var(--a-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-leads-list small{font-size:12px;color:var(--a-text-2);text-align:right}.a-leads-list small.ad-growth-danger{color:var(--a-danger-text)}
+.a-leads-list button:hover{background:var(--a-surface-2)}.a-leads-list button[aria-current]{background:var(--key);box-shadow:var(--sh-raised)}
+.a-leads-open{padding:20px 24px}
+.a-lead{display:grid;gap:20px;font-size:14px}
+.a-lead header{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.a-lead h2{font-size:22px;line-height:28px;font-weight:600}.a-lead header p,.a-lead h3,.a-lead dt{color:var(--a-text-2)}
+.a-lead h3,.a-lead dt{font-size:12px;font-weight:500;margin-bottom:4px}
+.a-lead-brief p{max-width:68ch;font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.a-lead dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;overflow-wrap:anywhere}
+.a-lead-do{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.a-lead-do label{display:flex;align-items:center;gap:8px}.a-lead-do p{flex:1 1 100%}
+.a-lead-do .a-publish-primary{display:inline-flex;align-items:center;min-height:40px;padding:0 16px}
+.a-leads-none{padding:48px 20px;text-align:center;border-radius:18px;color:var(--a-text-2);box-shadow:var(--sh-line)}
+/* Work: with no film open, the covers use the whole page. */
+@media(min-width:901px){
+  .a-work-list:not(:has(.a-film-editor)){grid-template-columns:minmax(0,1fr)}
+  .a-work-list:not(:has(.a-film-editor)):has(li)>section:last-child{display:none}
+  .a-work-list:not(:has(.a-film-editor))>section>ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:12px}
+  .a-work-list:not(:has(.a-film-editor)) .a-film-filter{display:flex;align-items:center;gap:8px;padding:12px;border:0}
+  .a-work-list:not(:has(.a-film-editor)) .a-film-filter>*{margin:0;flex:0 1 auto}.a-work-list:not(:has(.a-film-editor)) .a-film-filter>:first-child{flex:1 1 240px}
+  .a-work-list:not(:has(.a-film-editor)) .a-film-filter>div:nth-child(2)>select{flex:0 0 auto}
+  .a-work-list:not(:has(.a-film-editor)) li>.a-section-eye{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:32px;height:32px;margin:0;border-radius:8px;background:rgb(0 0 0/.6);color:#fff}
+  .a-work-list:not(:has(.a-film-editor)) li{position:relative;border:0}
+  .a-work-list:not(:has(.a-film-editor)) li>button:not(.a-section-eye){flex-direction:column;align-items:stretch;padding:4px}
+  .a-work-list:not(:has(.a-film-editor)) li>button:not(.a-section-eye)>span:first-child{width:100%;height:auto;aspect-ratio:16/9;border-radius:10px}
+}
+
+/* Light Table and Call Board for the website admin. Colours come from cutting.css and callboard.css; this file only lays things out.
+   Craft rules follow "unslop" by Damir Sokolovsky (@heydamir), CC BY 4.0: matte, one accent, hairlines, nothing glows. */
+.tcs-admin.tcs-admin-studio.studio-os-root:is([data-sos-theme=cutting],[data-sos-theme=callboard]){
+  --edge:var(--cut-line);--shine:0 0 #0000;--lift:0 0 #0000;--lift-sm:0 0 #0000;--well:0 0 #0000;
+  --face:var(--a-surface-1);--key:var(--a-surface-2);
+  --content:var(--a-text-2);--media:var(--a-text-2);--design:var(--a-text-2);--leads:var(--a-text-2);--seo:var(--a-text-2);
+  --a-line:var(--cut-line);--a-surface-2:var(--sos-surface-2);--a-surface-3:color-mix(in srgb,var(--sos-surface-2) 90%,var(--a-text));
+  --a-text-2:var(--sos-text-2);--a-text-3:var(--sos-text-3);
+  font-family:var(--cut-font);
+}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) :is(h1,h2,h3,button,input,select,textarea,[class*=text-admin-]){font-family:var(--cut-font)}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) :is(.a-publish-primary,.a-publish-secondary,.a-admin-icon,.a-admin-search,.ad-growth-button,.a-studio-ctl,.sos-jelly){border-radius:10px!important}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) :is(.a-publish-primary,.sos-jelly,.a-shine){box-shadow:none!important;background-image:none!important}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) :is(.a-shine,.sos-jelly)::after{display:none}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) .a-admin-rail-count{background:none;padding:0;color:var(--cut-pencil)}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) .a-dirty{background:var(--cut-pencil)}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) .a-admin-rail-group h2{font-size:12px;font-weight:500}
+.tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) dialog[open]{box-shadow:0 0 0 1px var(--edge),0 24px 60px -24px rgb(0 0 0/.5)}
+
+/* Pages in both: the website itself is the big thing; words stand on its right. */
+@media(min-width:1160px){
+  .tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) .a-editor-layout .a-editor-body:has(>.admin-draft-preview):has(>.admin-editor-split)>.admin-editor-split{display:contents}
+  .tcs-admin-studio:is([data-sos-theme=cutting],[data-sos-theme=callboard]) .a-editor-layout .admin-draft-preview{align-self:stretch;max-height:none;overflow:auto}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-workspace .a-editor-layout .a-editor-body:has(>.admin-draft-preview):has(>.admin-editor-split){grid-template-columns:minmax(0,1fr) minmax(380px,34%);grid-template-rows:auto auto minmax(0,1fr)}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-editor-layout .admin-editor-rail{grid-column:1/-1;grid-row:2;padding:4px;overflow:auto hidden;scrollbar-width:none}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-editor-layout .admin-editor-section-desktop{display:flex;gap:4px;width:max-content}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-editor-layout .admin-editor-section-desktop button{white-space:nowrap;padding-inline:12px}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-editor-layout .a-section-eye{width:28px;margin:0;padding:0!important}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-editor-layout .a-editor-body:has(>.admin-editor-split)>.admin-draft-preview{grid-column:1;grid-row:3}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-editor-layout .admin-editor-split>.a-editor-detail{grid-column:2;grid-row:3}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace .a-editor-layout .a-editor-body:has(>.admin-draft-preview):has(>.admin-editor-split){grid-template-columns:184px minmax(0,1fr) minmax(372px,31%);grid-template-rows:auto minmax(0,1fr);gap:0}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-editor-layout .admin-editor-rail{grid-column:1;grid-row:2}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-editor-layout .a-editor-body:has(>.admin-editor-split)>.admin-draft-preview{grid-column:2;grid-row:2}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-editor-layout .admin-editor-split>.a-editor-detail{grid-column:3;grid-row:2;padding-top:8px}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace .a-editor-body>.admin-draft-preview,.tcs-admin-studio[data-sos-theme=callboard] .admin-editor-split>.a-editor-detail{border-left:1px solid var(--cut-line)}
+}
+
+/* ---------- Light Table: white sheets on a grey table, films as a strip ---------- */
+.tcs-admin-studio[data-sos-theme=cutting] .a-admin-rail{background:none;box-shadow:none}
+.tcs-admin-studio[data-sos-theme=cutting] .a-nav-shape{background:var(--a-surface-1);box-shadow:var(--sh-line)}
+@media(min-width:1100px){
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) .a-film-filter{display:flex;align-items:center;gap:8px;padding:8px;border:0}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) .a-film-filter>*{margin:0;flex:0 1 auto}.tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) .a-film-filter>:first-child{flex:1 1 200px}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) .a-film-filter>div:nth-child(2)>select{flex:0 0 auto}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor)>section>ul{display:flex;gap:8px;padding:4px 8px 12px;overflow:auto hidden}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) li{flex:0 0 156px;width:156px;min-width:0;border:0;position:relative;align-items:start}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) li>.a-section-eye{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:28px;height:28px;margin:0;border-radius:8px;background:rgb(0 0 0/.6);color:#fff}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) li>button:not(.a-section-eye){flex-direction:column;align-items:stretch;gap:6px;padding:4px;width:100%}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) li>button:not(.a-section-eye)>span{min-width:0;flex:none}
+  .tcs-admin-studio[data-sos-theme=cutting] .a-work-list:has(.a-film-editor) li>button:not(.a-section-eye)>span:first-child{width:100%;height:auto;aspect-ratio:16/9;border-radius:8px}
+}
+
+/* ---------- Call Board: index tabs along the top, one sheet, columns with a hairline between ---------- */
+.tcs-admin.tcs-admin-studio.studio-os-root[data-sos-theme=callboard]{background:var(--cb-desk)}
+.tcs-admin-studio[data-sos-theme=callboard] section[aria-label="Media library"]{border:0;border-radius:0;padding-inline:0}
+.tcs-admin-studio[data-sos-theme=callboard] h1{font-family:var(--cb-title)}
+@media(min-width:768px){
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-frame{flex-direction:column}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-frame>.a-admin-rail{position:absolute;inset:56px 24px auto;width:auto;height:44px;flex:none;z-index:14;background:none;box-shadow:none}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-brand{position:absolute;left:0;top:-48px;padding:0;gap:0;z-index:16}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-brand>span{font-size:12px}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-links{display:flex;gap:16px;align-items:end;padding:0;overflow:auto hidden;scrollbar-width:none}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-group{display:flex;gap:2px;margin:0;flex:none}.tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-group:last-child{margin-left:auto}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-group h2,.tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-group a>svg{display:none}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-rail-group a{min-height:40px;padding:0 11px;gap:6px;white-space:nowrap;border-radius:10px 10px 0 0}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-nav-shape{border-radius:10px 10px 0 0;background:var(--a-surface-1);box-shadow:none}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-main{flex:1;min-height:0;width:100%}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-top{height:56px;min-height:56px;padding:0 24px 0 212px}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-context{visibility:hidden}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-scroll{margin:44px 24px 0;background:var(--a-surface-1)}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-content{padding:16px 24px 0}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-admin-heading{margin-bottom:0;padding-bottom:12px;border-bottom:1px solid var(--cut-line)}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace{gap:0}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace :is(.admin-editor-panel,.admin-editor-rail,.admin-draft-preview,.admin-collection-box,.a-publish-panel,.a-film-preview,.a-seo-split>nav,.a-seo-page,.a-film-editor,.a-breakdown section,.ad-growth-table,.a-work-list>section,.a-leads-list,.a-leads-open,.a-launch-review){border-radius:0;box-shadow:none;background:none}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace :is(.a-work-list,.a-leads,.a-seo-split,.admin-collection-grid,.a-publish-stack,.a-admin-appearance-grid){gap:0}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace.a-workspace :is(.a-leads,.a-seo-split,.admin-collection-grid,.a-publish-stack)>*+*,.tcs-admin-studio[data-sos-theme=callboard] .a-work-list>section+section{border-left:1px solid var(--cut-line)}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace :is(.a-leads,.a-seo-split,.admin-collection-grid,.a-publish-stack)>:first-child,.tcs-admin-studio[data-sos-theme=callboard] :is(.a-work-list>section:first-child,.admin-editor-rail){padding-left:0;padding-right:12px}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace .ad-growth{padding-top:12px}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-workspace .ad-growth>.a-leads{border-top:1px solid var(--cut-line)}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-launch-review{border-bottom:1px solid var(--cut-line)}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-tabs-folder .a-tabs-shape{background:var(--a-surface-2)}.tcs-admin-studio[data-sos-theme=callboard] .a-tabs-folder .a-tabs-shape:is(::before,::after){display:none}
+}
+@media(min-width:1360px){
+  .tcs-admin-studio[data-sos-theme=callboard] .a-leads-open .a-lead{grid-template-columns:minmax(0,1fr) 264px;grid-template-rows:auto auto 1fr;gap:20px 24px;align-items:start}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-leads-open .a-lead header{grid-column:1/-1}
+  .tcs-admin-studio[data-sos-theme=callboard] .a-leads-open dl{grid-column:2;grid-row:2/span 3;grid-template-columns:minmax(0,1fr);padding-left:24px;border-left:1px solid var(--cut-line);gap:12px}
+}

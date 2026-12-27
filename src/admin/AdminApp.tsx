@@ -28,6 +28,7 @@ import { UpdateNotice } from "../components/UpdateNotice";
 import { AiControl } from "./shell/AiControl";
 import "./shell/workspace.css";
 import "./shell/look.css";
+import "./shell/boards.css";
 import { PublishPanel } from "./shell/PublishPanel";
 import { ADMIN_ROUTES, adminHref, readAdminLocation, resolveAdminTab } from "./adminRoutes";
 import { type PublishVersion, type SettingPatch, draftConflicts, editPatch, emptyDraft, invertVersion, overlaySettings, parseSavedDraft, patchEntries, rawValue, redoDraft, replacePatch, serializeDraft, undoDraft } from "./adminDraft";
@@ -789,7 +790,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
             </Field>
 
             {authError && (
-              <div className="p-3.5 rounded-xl bg-[var(--a-danger-bg)] border border-red-500/30 text-[var(--a-danger-text)] text-admin-meta flex items-center gap-2">
+              <div className="p-3.5 rounded-[14px] bg-[var(--a-danger-bg)] border border-red-500/30 text-[var(--a-danger-text)] text-admin-meta flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--a-danger-text)]" />
                 <span>{authError}</span>
               </div>
@@ -1094,7 +1095,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
 
               <div className="flex justify-between items-center text-admin-meta font-mono text-xs text-[var(--a-text-2)]">
                 <span>{uploadModal.statusText}</span>
-                <span className="font-bold text-white">{uploadModal.percentage}%</span>
+                <span className="font-semibold text-white">{uploadModal.percentage}%</span>
               </div>
             </motion.div>
           </div>

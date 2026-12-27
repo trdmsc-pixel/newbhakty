@@ -78,7 +78,7 @@ export const SegmentedPills: React.FC<SegmentedPillsProps> = ({
             <span>{option.label}</span>
             {option.count !== undefined && (
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[0.75rem] font-mono font-bold leading-none ${
+                className={`px-1.5 py-0.5 rounded-full text-[0.75rem] font-mono font-semibold leading-none ${
                   isActive
                     ? "bg-[var(--a-admin-primary-text,#fff)]/15 text-current"
                     : "bg-[var(--a-surface-2)] text-[var(--a-text-2)]"

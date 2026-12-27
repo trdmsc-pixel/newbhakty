@@ -96,7 +96,7 @@ export const IconRail: React.FC<IconRailProps> = ({
           onClick={() => setUserMenuOpen((prev) => !prev)}
           title="Account profile & sign out"
           aria-label="User account menu"
-          className="w-[2.75rem] h-[2.75rem] rounded-full bg-gradient-to-br from-[var(--a-accent-soft)] to-[var(--a-accent-soft)] border border-[var(--a-accent)]/30 text-[var(--a-accent)] flex items-center justify-center font-mono font-bold text-xs hover:border-[var(--a-accent)] transition-all cursor-pointer shadow-sm"
+          className="w-[2.75rem] h-[2.75rem] rounded-full bg-gradient-to-br from-[var(--a-accent-soft)] to-[var(--a-accent-soft)] border border-[var(--a-accent)]/30 text-[var(--a-accent)] flex items-center justify-center font-mono font-semibold text-xs hover:border-[var(--a-accent)] transition-all cursor-pointer shadow-sm"
         >
           <User className="w-5 h-5" />
         </button>
@@ -117,7 +117,7 @@ export const IconRail: React.FC<IconRailProps> = ({
                   setUserMenuOpen(false);
                   onLogout();
                 }}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-admin-label font-medium text-[var(--a-danger-text)] hover:bg-[var(--a-danger-bg)] transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[14px] text-admin-label font-medium text-[var(--a-danger-text)] hover:bg-[var(--a-danger-bg)] transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Sign Out</span>

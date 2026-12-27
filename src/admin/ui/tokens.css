@@ -187,8 +187,8 @@
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   font-size: 0.6875rem;
   line-height: 1.2;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  
+  
   font-weight: 600;
 }
 
@@ -203,7 +203,7 @@
 .tcs-admin .admin-card-surface {
   background: var(--a-surface-1);
   border: 1px solid var(--a-line);
-  border-radius: 24px;
+  border-radius: 18px;
   box-shadow: var(--a-shadow);
 }
 
@@ -271,7 +271,7 @@
 
 /* Everything in the admin is rem-based: this one value scales text, buttons and spacing. */
 @media (min-width: 768px) { html.tcs-admin-root { font-size: 14px; } }
-@media (min-width: 1200px) and (min-height: 700px) { html.tcs-admin-root { font-size: 15px; } }
+@media (min-width: 1200px) and (min-height: 700px) { html.tcs-admin-root { font-size: 16px; } }
 @media (min-width: 1360px) and (min-height: 820px) { html.tcs-admin-root { font-size: 15.5px; } }
 @media (min-width: 1800px) and (min-height: 960px) { html.tcs-admin-root { font-size: 16.5px; } }
 

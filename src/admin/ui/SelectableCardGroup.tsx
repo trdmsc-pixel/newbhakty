@@ -41,7 +41,7 @@ export const SelectableCardGroup: React.FC<SelectableCardGroupProps> = ({
           >
             <div className="flex items-center justify-between gap-2 mb-2">
               <span
-                className={`text-admin-meta font-mono uppercase tracking-wider text-[0.75rem] ${
+                className={`text-admin-meta font-mono text-[0.75rem] ${
                   isSelected ? "text-white/80" : "text-[var(--a-text-3)]"
                 }`}
               >
@@ -49,7 +49,7 @@ export const SelectableCardGroup: React.FC<SelectableCardGroupProps> = ({
               </span>
               {item.badge && (
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[0.75rem] font-mono font-bold ${
+                  className={`px-2 py-0.5 rounded-full text-[0.75rem] font-mono font-semibold ${
                     isSelected
                       ? "bg-white/20 text-white"
                       : "bg-[var(--a-accent-soft)] text-[var(--a-accent)] border border-[var(--a-accent)]/30"
@@ -70,7 +70,7 @@ export const SelectableCardGroup: React.FC<SelectableCardGroupProps> = ({
 
             {item.count !== undefined && (
               <div
-                className={`text-admin-h2 font-display mt-2 font-bold ${
+                className={`text-admin-h2 font-display mt-2 font-semibold ${
                   isSelected ? "text-white" : "text-[var(--a-text)]"
                 }`}
               >

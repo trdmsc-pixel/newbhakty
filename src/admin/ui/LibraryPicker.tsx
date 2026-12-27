@@ -36,7 +36,7 @@ export const LibraryPicker: React.FC<{
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
     style={{ width: "min(calc(100% - 2rem), 850px)" }}
-    className="m-auto p-0 max-h-[90dvh] overflow-auto rounded-xl border border-[var(--a-line)] bg-[var(--a-surface-1)] text-[var(--a-text)] backdrop:bg-black/55">
+    className="m-auto p-0 max-h-[90dvh] overflow-auto rounded-[14px] border border-[var(--a-line)] bg-[var(--a-surface-1)] text-[var(--a-text)] backdrop:bg-black/55">
     <div className="p-4" onDragOver={(e) => { if (onUpload) e.preventDefault(); }} onDrop={(e) => { const f = e.dataTransfer.files?.[0]; if (onUpload && f) { e.preventDefault(); onUpload(f); } }}>
       <div className="flex flex-wrap gap-2 items-center justify-between mb-2">
         <h3 className="text-base font-semibold" id={titleId}>Gallery</h3>

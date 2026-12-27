@@ -48,8 +48,8 @@ export function MediaWindow<T>({ items, itemKey, render, rowHeight, minWidth = 1
     </div>
     {rows * rowHeight > view.height + 1 && <div className="flex gap-2 items-center justify-end mt-1 px-1 text-xs text-[var(--a-text-2)]">
       <span aria-hidden="true">{Math.min(items.length, Math.floor(view.y / rowHeight) * columns + 1)}–{Math.min(items.length, Math.ceil((view.y + view.height) / rowHeight) * columns)} of {items.length}</span>
-      <button type="button" className="min-h-9 px-2 rounded-md border border-[var(--a-line)] disabled:opacity-50" disabled={view.y <= 0} onClick={() => page(-1)}>Previous files</button>
-      <button type="button" className="min-h-9 px-2 rounded-md border border-[var(--a-line)] disabled:opacity-50" disabled={view.y + view.height >= rows * rowHeight - 1} onClick={() => page(1)}>More files</button>
+      <button type="button" className="min-h-9 px-2 rounded-lg border border-[var(--a-line)] disabled:opacity-50" disabled={view.y <= 0} onClick={() => page(-1)}>Previous files</button>
+      <button type="button" className="min-h-9 px-2 rounded-lg border border-[var(--a-line)] disabled:opacity-50" disabled={view.y + view.height >= rows * rowHeight - 1} onClick={() => page(1)}>More files</button>
     </div>}
   </div>;
 }

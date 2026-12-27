@@ -53,7 +53,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
           {children}
 
           {badge !== undefined && badge !== false && (
-            <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-[1.25rem] px-1 rounded-full bg-[var(--a-admin-primary-fill,var(--a-accent))] text-[var(--a-admin-primary-text,#fff)] text-[0.75rem] font-mono font-bold flex items-center justify-center shadow-md animate-in zoom-in-50">
+            <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-[1.25rem] px-1 rounded-full bg-[var(--a-admin-primary-fill,var(--a-accent))] text-[var(--a-admin-primary-text,#fff)] text-[0.75rem] font-mono font-semibold flex items-center justify-center shadow-md animate-in zoom-in-50">
               {typeof badge === "number" || typeof badge === "string" ? badge : ""}
             </span>
           )}

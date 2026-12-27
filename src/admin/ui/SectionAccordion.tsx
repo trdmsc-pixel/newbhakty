@@ -41,7 +41,7 @@ export const SectionAccordion: React.FC<SectionAccordionProps> = ({
         className="w-full p-5 sm:p-6 flex items-center justify-between gap-4 text-left cursor-pointer transition-colors hover:bg-[var(--a-surface-2)]"
       >
         <div className="flex items-center gap-4 min-w-0">
-          <span className="w-[2.5rem] h-[2.5rem] rounded-full bg-[var(--a-accent-soft)] border border-[var(--a-accent)]/30 text-[var(--a-accent)] font-mono font-bold text-admin-meta flex items-center justify-center shrink-0">
+          <span className="w-[2.5rem] h-[2.5rem] rounded-full bg-[var(--a-accent-soft)] border border-[var(--a-accent)]/30 text-[var(--a-accent)] font-mono font-semibold text-admin-meta flex items-center justify-center shrink-0">
             {number}
           </span>
           <div className="min-w-0">

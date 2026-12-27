@@ -321,7 +321,7 @@ export const MediaField: React.FC<MediaFieldProps> = ({
               } else if (e.key === "Escape") setLinkMode(false);
             }}
             placeholder={type === "video" ? "Google Drive link, https://… .mp4 / .webm, YouTube / Vimeo, or /api/media/…" : "https://… image link or /api/media/…"}
-            className="flex-1 min-w-0 h-10 px-3.5 rounded-[12px] border border-[var(--a-line)] bg-[var(--a-surface)] text-[var(--a-text)] text-sm font-mono outline-none focus:border-[var(--a-accent)]"
+            className="flex-1 min-w-0 h-10 px-3.5 rounded-[10px] border border-[var(--a-line)] bg-[var(--a-surface)] text-[var(--a-text)] text-sm font-mono outline-none focus:border-[var(--a-accent)]"
             aria-label="Media link"
           />
           <div className="flex gap-2">

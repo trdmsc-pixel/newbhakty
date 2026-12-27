@@ -337,8 +337,8 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
               aria-label="Website Copilot"
               className={"studio-ai-pane admin-copilot-pane "+(
                 focus
-                  ? "fixed z-[81] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[28px] flex flex-col border shadow-2xl"
-                  : "fixed z-[81] inset-0 md:inset-auto md:right-3 md:top-3 md:bottom-3 md:w-[454px] md:rounded-[24px] flex flex-col border shadow-2xl"
+                  ? "fixed z-[81] inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[820px] md:max-w-[calc(100vw-48px)] md:h-[86vh] md:rounded-[18px] flex flex-col border shadow-2xl"
+                  : "fixed z-[81] inset-0 md:inset-auto md:right-3 md:top-3 md:bottom-3 md:w-[454px] md:rounded-[18px] flex flex-col border shadow-2xl"
               )}
               style={{borderColor:"var(--studio-ai-line)"}}
               initial={reduce ? { opacity: 0 } : focus ? { opacity: 0, scale: 0.97 } : { opacity: 0, x: 40 }}
@@ -440,7 +440,7 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
                 {access==="granted"&&!messages.length&&<div className="studio-ai-suggestions" aria-label="Suggested prompts">{(engine==="command"?CMD_STARTERS:AI_STARTERS).map(sample=><button key={sample} type="button" onClick={()=>void send(sample)}>{sample}</button>)}</div>}
                 {file&&<button type="button" aria-label="Remove reference image" className="studio-ai-icon" onClick={()=>setFile(null)}>{file.name.slice(0,42)} <X size={14}/></button>}
                 {voiceError&&<p role="alert" className="text-xs">{voiceError}</p>}
-                <p className="px-1" style={{ color: "var(--a-text-3)", fontSize: 11 }}>
+                <p className="px-1" style={{ color: "var(--a-text-3)", fontSize: 12 }}>
                   {engine !== "command" ? "AI reads your settings to suggest changes. Nothing changes until you apply." : "Commands: instant, no AI. Chain with a new line, “;” or “then”. Say “publish” to open the review."}
                 </p>
               </div>
@@ -458,8 +458,8 @@ const PlanCard: React.FC<{ msg: Msg; onToggle: (id: string) => void; onApply: ()
   return (
     <div className="rounded-[18px] border overflow-hidden" style={{ borderColor: "var(--a-line)", background: "var(--a-surface-1)" }}>
       <div className="px-3.5 py-2.5 border-b flex items-center justify-between" style={{ borderColor: "var(--a-line)", background: "var(--a-surface-2)" }}>
-        <span className="font-semibold" style={{ color: "var(--a-text)", fontSize: 12.5 }}>Plan</span>
-        <span style={{ color: "var(--a-text-3)", fontSize: 11.5 }}>
+        <span className="font-semibold" style={{ color: "var(--a-text)", fontSize: 12 }}>Plan</span>
+        <span style={{ color: "var(--a-text-3)", fontSize: 12.5 }}>
           {plan.status === "applied" ? "Applied" : plan.status === "undone" ? "Undone" : plan.status === "cancelled" ? "Cancelled" : plan.status === "applying" ? "Working…" : `${plan.selected.length} of ${msg.actions!.length} selected`}
         </span>
       </div>
@@ -470,7 +470,7 @@ const PlanCard: React.FC<{ msg: Msg; onToggle: (id: string) => void; onApply: ()
             <span className="min-w-0">
               <span className="block font-semibold" style={{ color: "var(--a-text)", fontSize: 13 }}>{a.title}{a.tool === "update_work" || a.tool === "update_logo" || a.tool === "edit_record" ? <span className="font-normal" style={{ color: "var(--a-text-3)" }}> · saves immediately</span> : null}</span>
               {a.lines.map((l, i) => (
-                <span key={i} className="block break-words" style={{ color: "var(--a-text-2)", fontSize: 12.5 }}>{l}</span>
+                <span key={i} className="block break-words" style={{ color: "var(--a-text-2)", fontSize: 12 }}>{l}</span>
               ))}
             </span>
           </label>
