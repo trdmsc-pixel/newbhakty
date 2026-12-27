@@ -334,7 +334,7 @@ const StageTitle: React.FC<{ title: React.ReactNode; onRename?: (t: string) => v
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { onRename?: (t: string) => void; top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
+export interface ResultStage { /** Show every take as a small frame instead of dots. */ takes?: (it: LibItem, i: number) => React.ReactNode; onRename?: (t: string) => void; top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
 
 // Probe only the displayed original; a compact proxy is not the source spec.
 const knownMeasurements = new Map<string, ResultSpec>();
@@ -534,6 +534,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
             </div>
           </div>
         </figure>
+        {stage.takes && n > 1 && <div className="cut-takes" role="group" aria-label="Takes" data-no-swipe>{items.map((x, i) => <button key={x.url + i} type="button" className="cut-take" aria-current={i === last ? "true" : undefined} aria-label={`Take ${i + 1} of ${n}${x.ref ? ", reference" : ""}`} onClick={() => setCur(i)}>{stage.takes!(x, i)}<span>{i + 1}</span></button>)}</div>}
         {(n > 1 || it.ref || badge) && (
           <div className="sos-ws-stage-bar" data-no-swipe>
             {n > 1 && (

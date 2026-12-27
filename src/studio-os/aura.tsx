@@ -46,6 +46,8 @@ export function useStoredString<T extends string>(key: string, fallback: T, allo
  *  `prev` paints the picker's mini preview for light (l) and dark (d). */
 type Prev = { bg: string; card: string; fill: string; acc: string; line: string };
 export const THEMES = [
+  { id: "cutting", name: "Cutting Room", note: "New Workspace layout · quiet graphite", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
+    prev: { l: { bg: "#F6F6F5", card: "#FFFFFF", fill: "#1E1E1D", acc: "#D2482A", line: "#E2E2DF" }, d: { bg: "#141415", card: "#1C1C1E", fill: "#E9E7E2", acc: "#FF7D5C", line: "#333336" } } },
   { id: "signal", name: "Signal Deck", note: "Console layout · mono · signal glow", dots: ["#0f0f10", "#FFD23F", "#FF5A1F"],
     prev: { l: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" }, d: { bg: "#0f0f10", card: "#18181a", fill: "#FFD23F", acc: "#FF5A1F", line: "#2c2c2f" } } },
   { id: "liquid", name: "Liquid Glass", note: "Frosted glass · rainbow aura", dots: ["#16132a", "#7254f5", "#5fd4d0"],
@@ -64,7 +66,9 @@ export const THEMES = [
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
 export type ThemeId = (typeof THEMES)[number]["id"];
 export const STUDIO_THEME_IDS = THEMES.map((t) => t.id) as ThemeId[];
-export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "signal");
+export const THEME_IDS = STUDIO_THEME_IDS.filter(id => id !== "signal" && id !== "cutting");
+/** Admin keeps the themes it had; Cutting Room is made for Studio OS. */
+export const ADMIN_THEMES = THEMES.filter((t) => t.id !== "cutting");
 /** The theme that also swaps the Studio OS layout (rail, dock, console workspace). It replaced Prism. */
 export const LAYOUT_THEME = "signal" as const;
 // Anyone who had Prism picked moves to Signal Deck.
@@ -246,10 +250,10 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           </div>
           {setTheme && !lockTheme && (
             <div role="radiogroup" aria-label="Colour theme" className="sos-theme-grid">
-              {THEMES.filter(t => allowPrism || t.id !== "signal").map((t) => {
+              {THEMES.filter(t => allowPrism || (t.id !== "signal" && t.id !== "cutting")).map((t) => {
                 const pv = dark ? t.prev.d : t.prev.l;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" ? " is-feature" : ""}`} data-theme-id={t.id}
+                  <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`sos-theme-card${(t.id === "liquid" && !allowPrism) || t.id === "signal" || t.id === "cutting" ? " is-feature" : ""}`} data-theme-id={t.id}
                     onClick={() => theme !== t.id && themeChange(() => setTheme(t.id), root, t.id === "signal" || theme === "signal")}>
                     <span className="sos-theme-prev" aria-hidden style={{ background: pv.bg }}>
                       <span className="sos-theme-prev-card" style={{ background: pv.card, borderColor: pv.line }}>
@@ -273,7 +277,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
             {seg(!dark, "Light", <Sun className="w-3.5 h-3.5" />, () => dark && themeChange(toggleDark, root))}
             {seg(dark, "Dark", <Moon className="w-3.5 h-3.5" />, () => !dark && themeChange(toggleDark, root))}
           </div>}
-          <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
+          {theme !== "cutting" && <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
             className="mt-2 w-full flex items-center gap-2.5 px-2.5 h-11 rounded-[14px] text-left transition-colors" style={{ background: "var(--sos-surface-2)" }}>
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />
             <span className="flex-1 min-w-0">
@@ -284,7 +288,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
               <motion.span className="absolute top-1 w-4 h-4 rounded-full" style={{ background: aura ? "var(--sos-on-primary)" : "var(--sos-surface)", boxShadow: "0 1px 3px rgba(0,0,0,.25)" }}
                 animate={{ left: aura ? 20 : 4 }} transition={{ type: "spring", stiffness: 700, damping: 36 }} />
             </span>
-          </button>
+          </button>}
           {setFx && (
             <div className="mt-2 rounded-[14px] p-2" style={{ background: "var(--sos-surface-2)" }}>
               <div className="flex items-center justify-between px-0.5 pb-1.5">

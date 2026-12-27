@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { Tabs } from "../ui/Tabs";
-import { FX_PREFS, STUDIO_THEME_IDS, THEMES, useFxQuality } from "../../studio-os/aura";
+import { FX_PREFS, ADMIN_THEMES, useFxQuality } from "../../studio-os/aura";
 import "../../studio-os/studio-os.css";
 import "../../studio-os/themes.css";
 import "../../studio-os/liquid-glass.css";
@@ -27,7 +27,7 @@ function readPreferences() {
     return options.find(option => option === value) ?? fallback;
   }
   return {
-    theme: pick("theme", STUDIO_THEME_IDS, "volt"),
+    theme: pick("theme", ADMIN_THEMES.map((t) => t.id), "volt"),
     mode: pick("mode", modes, get("tcs_admin_volt_dark") === "false" ? "light" : "dark"),
     aura: typeof record.aura === "boolean" ? record.aura : (get("tcs_admin_studio_aura") ?? get("tcs_admin_volt_glass")) === "true",
     fx: pick("fx", FX_PREFS, "auto"),
@@ -85,7 +85,7 @@ export function AdminAppearance({ appearance }: { appearance: AdminAppearanceSta
     <section className="a-publish-panel a-admin-appearance-panel" aria-label="Colour theme">
       <h2>Colour theme</h2>
       <div className="a-admin-theme-grid" role="group" aria-label="Colour theme">
-        {THEMES.map(t=>{
+        {ADMIN_THEMES.map(t=>{
           const palette = dark ? t.prev.d : t.prev.l;
           return <button type="button" key={t.id} onClick={()=>change({theme:t.id})} aria-pressed={theme===t.id}
             data-admin-palette={t.id} className="a-admin-theme-option" title={t.note}>

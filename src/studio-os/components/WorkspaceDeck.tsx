@@ -240,7 +240,7 @@ export const FilesView: React.FC<{
                 {activeRefs.map((r) => (
                   <div key={r.key} className="relative group rounded-[9px] overflow-hidden aspect-square" style={{ background: "var(--sos-surface-2)", boxShadow: slot === r.key ? "0 0 0 1.5px var(--deck-acc)" : "0 0 0 1px var(--deck-ln)" }} title={r.label || r.key}>
                     {r.url && r.type === "image" ? <img src={r.url} alt="" className="absolute inset-0 w-full h-full object-cover opacity-70" /> : null}
-                    <button type="button" onClick={() => setSlot(r.key)} className="absolute inset-0 grid place-items-center"><span className="deck-mono text-[10.5px] font-bold px-1 rounded" style={{ background: "rgba(0,0,0,.6)", color: "#ffd23f" }}>@{r.key.replace("image", "img").replace("video", "vid").replace("audio", "aud")}</span></button>
+                    <button type="button" onClick={() => setSlot(r.key)} className="absolute inset-0 grid place-items-center"><span className="deck-mono text-[10.5px] font-bold px-1 rounded" style={{ background: "rgba(0,0,0,.6)", color: "#ffd23f" }}>@{(r.key || "file").replace("image", "img").replace("video", "vid").replace("audio", "aud")}</span></button>
                     <button type="button" onClick={() => unpatch(r.key)} aria-label={`Remove @${r.key}`} className="absolute top-0.5 right-0.5 w-4 h-4 rounded grid place-items-center opacity-0 group-hover:opacity-100 focus:opacity-100" style={{ background: "rgba(0,0,0,.7)", color: "#fff" }}><X className="w-3 h-3" /></button>
                   </div>
                 ))}

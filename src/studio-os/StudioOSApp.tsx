@@ -104,6 +104,7 @@ import "./liquid-glass.css";
 import "./theme-fx.css";
 import "./prism.css";
 import "./signal.css";
+import "./cutting.css";
 import { AiPresence } from "./components/AiPresence";
 import { CommandPalette } from "./components/CommandPalette";
 
@@ -155,6 +156,12 @@ const StudioOSShell: React.FC<{
   React.useLayoutEffect(() => { document.documentElement.classList.add("sos-app"); return () => document.documentElement.classList.remove("sos-app"); }, []);
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", "nebula", STUDIO_THEME_IDS);
+  // Cutting Room's typeface is only fetched by people who use the theme.
+  useEffect(() => {
+    if (theme !== "cutting" || document.getElementById("sos-cutting-font")) return;
+    const l = Object.assign(document.createElement("link"), { id: "sos-cutting-font", rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" });
+    document.head.appendChild(l);
+  }, [theme]);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const [density, setDensity] = useStoredString<Density>("tcs_studio_os_density", "comfortable", DENSITIES);
@@ -469,7 +476,7 @@ const StudioOSShell: React.FC<{
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
       }}>Skip to main content</a>
-      <AuraBackdrop on={aura && !prism} />
+      <AuraBackdrop on={aura && !prism && theme !== "cutting"} />
       {/* Full-width app shell: fixed sidebar + sticky top bar; only the content scrolls */}
       <div className="sos-panel sos-panel-full min-h-screen min-h-[100dvh] flex">
         {/* Desktop sidebar */}
@@ -533,7 +540,7 @@ const StudioOSShell: React.FC<{
                       <span
                         className="relative z-[1] min-w-8 px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-center shrink-0"
                         aria-hidden={!item.badge || undefined}
-                        style={item.badge ? item.urgent ? { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" } : { visibility: "hidden" }}
+                        style={item.badge ? item.urgent ? theme === "cutting" ? { color: "var(--cut-pencil)" } : { background: "#B42318", color: "#FFFFFF" } : { background: "var(--sos-surface-2)", color: "var(--sos-text-3)" } : { visibility: "hidden" }}
                       >
                         <WorkspaceCount value={item.badge ?? null} width="2ch" />
                       </span>
@@ -623,7 +630,7 @@ const StudioOSShell: React.FC<{
                   aria-label="Open Studio Copilot (Ctrl+J)"
                   title="Studio Copilot · ⌘/Ctrl+J"
                 >
-                  <span aria-hidden>✨</span>
+                  {theme === "cutting" ? <MessageCircle className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" /> : <span aria-hidden>✨</span>}
                   <span className="sos-top-label hidden md:inline">Studio Copilot</span>
                   <kbd className="sos-top-label hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>⌘J</kbd>
                 </button>

@@ -53,6 +53,7 @@ import "./WorkspaceStage.css";
 import "./WorkspaceSolid.css";
 import { WorkspaceFilters } from "../components/WorkspaceFilters";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, SettingsView, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
+import { CutReel, CutSheet, CutShots, PencilCircle, ShotFrame, groupShots, visibleOrder, type CutShot, type CutSort } from "../components/CuttingRoom";
 import { useTheme } from "../aura";
 import { WorkspaceCount, useWorkspaceCountBudget } from "../components/WorkspaceCount";
 import { copyMark, noteLive, serverCopy, serverMark, setServerCopy, syncPrompts } from "../prompts/promptSync";
@@ -280,6 +281,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const deckPrefs = useDeckPrefs();
   const { theme: visualTheme } = useTheme();
   const deck = visualTheme === "signal";
+  const cut = visualTheme === "cutting"; // this theme brings its own Workspace layout (components/CuttingRoom)
+  const [cutSort, setCutSortRaw] = useState<CutSort>(() => { try { return localStorage.getItem("sos-cut-sort") === "order" ? "order" : "needs"; } catch { return "needs"; } });
+  const setCutSort = (s: CutSort) => { setCutSortRaw(s); try { localStorage.setItem("sos-cut-sort", s); } catch { /* private mode */ } };
   const [cat, setCat] = useState<Cat | "all">("all");
   const [tagF, setTagF] = useState<string>("");
   const [kind, setKind] = useState<"all" | Kind>("all");
@@ -905,7 +909,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   /** Straight to "Fix a prompt with AI": in the side column on desktop, in the drawer on tablet and phone. */
   const openFix = (promptId?: string) => {
     if (promptId) focusPrompt(promptId);
-    const desktop = window.matchMedia("(min-width: 1400px)").matches;
+    const desktop = !cut && window.matchMedia("(min-width: 1400px)").matches;
     if (!desktop) openClaude();
     setTimeout(() => document.getElementById(desktop ? "ws-fix" : "ws-fix-drawer")?.scrollIntoView({ behavior: "auto", block: "start" }), 80);
   };
@@ -1031,7 +1035,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   // Keep narrow mouse/keyboard desktop windows on their existing layout. A trackpad
   // connected to an iPad still reports a coarse touchscreen via any-pointer.
   const tabletQuery = "(min-width: 768px) and (min-height: 520px) and (width < 1400px) and (any-pointer: coarse)";
-  const [tablet, setTablet] = useState(() => !workspaceOnly && typeof window !== "undefined" && window.matchMedia(tabletQuery).matches);
+  const [tabletScreen, setTablet] = useState(() => !workspaceOnly && typeof window !== "undefined" && window.matchMedia(tabletQuery).matches);
   useEffect(() => {
     const mq = window.matchMedia(tabletQuery);
     const update = () => setTablet(!workspaceOnly && mq.matches);
@@ -1039,6 +1043,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, [workspaceOnly]);
+  const tablet = tabletScreen && !cut;
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
   useEffect(() => { const m = window.matchMedia("(max-width: 767px)"); const f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const phonePage = phone && !workspaceOnly;
@@ -1208,12 +1213,78 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const pushedBy = <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />;
   const refresh = <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />;
 
+  const filters = (
+                <WorkspaceFilters ready={projectCountsKnown}
+                  onClear={tab === "prompts" && (cat !== "all" || kind !== "all" || tagF) ? () => startTransition(() => { setCat("all"); setKind("all"); setTagF(""); }) : undefined}
+                  menus={[
+                    ...(series ? [{ id: "episode" as const, name: "Episode", value: String(ep), rest: "all", searchable: epCount > 12, onChange: (v: string) => startTransition(() => setEp((v === "all" ? "all" : Number(v)) as EpisodeSel)), options: [
+                      { value: "all", label: "All episodes", count: usingRollup ? cachedRollup.all.all : projectAll.length },
+                      ...Array.from({ length: epCount }, (_, i) => i + 1).map((n) => ({ value: String(n), label: `Ep ${n}${hubByEp[n] ? " · in Hub" : ""}`, count: epCounts[n] || 0 })),
+                      ...(epCounts[0] ? [{ value: "0", label: "Unassigned", count: epCounts[0] }] : []),
+                    ] }] : []),
+                    { id: "view" as const, name: "View", value: tab, onChange: (v: string) => startTransition(() => setTab(v as any)), options: [
+                      { value: "prompts", label: "Prompts", count: counts.all }, { value: "media", label: "Media", count: mediaCount }, { value: "tasks", label: "Tasks", count: taskCount ?? null },
+                      ...(archived.length || tab === "archived" ? [{ value: "archived", label: "Archived", count: archiveKnown ? archived.length : null }] : []),
+                      ...(binList.length || tab === "bin" ? [{ value: "bin", label: "Bin", count: archiveKnown ? binList.length : null }] : []),
+                    ] },
+                    ...(tab === "prompts" && allForProject.length > 0 ? [
+                      { id: "category" as const, name: "Category", value: cat, rest: "all", onChange: (v: string) => startTransition(() => setCat(v as any)), options: [
+                        { value: "all", label: "All", count: counts[kind] },
+                        ...CATS.map((c) => ({ value: c.id as string, label: c.label, count: catCounts[c.id] || 0 })).filter((c) => c.count > 0 || c.value === cat),
+                      ] },
+                      { id: "type" as const, name: "Type", value: kind, rest: "all", onChange: (v: string) => startTransition(() => setKind(v as any)), options: [
+                        { value: "all", label: "All types", count: counts.all }, { value: "video", label: "Video", count: counts.video }, { value: "image", label: "Image", count: counts.image },
+                      ] },
+                      ...(allTags.length > 0 ? [{ id: "tag" as const, name: "Tag", value: tagF, rest: "", searchable: allTags.length > 8, onChange: (v: string) => startTransition(() => setTagF(v)), options: [{ value: "", label: "Any tag" }, ...allTags.map((t) => ({ value: t, label: `#${t}` }))] }] : []),
+                    ] : []),
+                  ]} />
+  );
+
+  /* ---- Cutting Room: the shots as its list, reel and sheet need them ---- */
+  const fixIds = new Set(aiFix.requests.filter(needsMe).map((r) => r.prompt_id));
+  const takesOf = useMemo(() => { const m = new Map<string, LibItem[]>(); if (cut) for (const it of library) m.set(it.promptId, [...(m.get(it.promptId) || []), it]); return m; }, [cut, library]);
+  const cutShots: CutShot[] = cut ? pPrompts.map((p) => {
+    const mine = [...(takesOf.get(p.id) || [])].sort((a, b) => a.index - b.index);
+    return { id: p.id, code: p.code, title: p.title, kind: p.kind, state: shownStatus(p as any) as CutShot["state"], takes: mine.length, fixWaiting: fixIds.has(p.id), percent: (p.generation as any)?.percent,
+      frame: [...mine].reverse().find((x) => x.hub_asset_id) || [...mine].reverse().find((x) => x.ref) || mine[mine.length - 1] };
+  }) : [];
+  const cutGroups = cut ? groupShots(cutShots) : [];
+  const cutOpen = pPrompts[Math.min(page, pPrompts.length - 1)]?.id || null;
+  const openShot = (i: number) => { gridRef.current?.querySelector(".sos-ws-center-pane")?.scrollTo(0, 0); startTransition(() => { setView("pages"); setDir(i > page ? 1 : -1); setPage(i); }); };
+  const due = current && dueLabel(current.promised_date || current.hard_deadline);
+  const cutHead = (
+    <header className="cut-head">
+      <div className="cut-bar">
+        <button type="button" className="cut-project" onClick={() => setSheet(true)} aria-haspopup="dialog" title="Switch project">
+          <span className="cut-project-code">{current?.code || "Projects"}</span>
+          <h1>{current?.title || "Pick a project"}</h1><ChevronDown aria-hidden="true" />
+        </button>
+        {due && <span className="cut-due" data-late={due.late ? "" : undefined}>Due {due.text}</span>}
+        <div className="cut-tabs sos-ws-section-tabs">{tabsEl}</div>
+        <div className="cut-acts">
+          {current && section === "studio" && fixAct()}
+          {current && section === "studio" && drawerAct("script")}
+          {current && drawerAct("claude")}
+          <button type="button" className="sos-ws-drawer-action" onClick={() => setMcpSheet(true)} aria-haspopup="dialog" aria-label="Connectors" title="MCP connectors"><Plug className="w-4 h-4" /></button>
+          {refresh}
+          {current && <button type="button" className="cut-new" onClick={() => { gridRef.current?.querySelector(".sos-ws-center-pane")?.scrollTo(0, 0); setSection("studio"); setTab("prompts"); setView("pages"); setAdding(true); }}><Plus aria-hidden="true" />New prompt</button>}
+        </div>
+      </div>
+    </header>
+  );
+  const cutTools = cut && current && section === "studio" && (
+    <div className="cut-tools">
+      {filters}
+      {tab === "prompts" && <CutReel shots={cutShots} groups={cutGroups} openId={view === "pages" ? cutOpen : null} onOpen={openShot} />}
+    </div>
+  );
+
   return (
     <PremiereProject id={current?.id} code={current?.code}>
-    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined} data-ws-phone-page={phonePage ? "" : undefined} data-ws-phone-density={phonePage ? phonePrefs.density : undefined} data-ws-phone-text={phonePage ? phonePrefs.textSize : undefined}>
+    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-cut={cut ? "" : undefined} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined} data-ws-phone-page={phonePage ? "" : undefined} data-ws-phone-density={phonePage ? phonePrefs.density : undefined} data-ws-phone-text={phonePage ? phonePrefs.textSize : undefined}>
       {timingMode && <output ref={timingOutput} aria-label="Workspace count timing" className="sr-only" />}
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
-      <div className={`sos-ws-header flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
+      {cut && !phone ? cutHead : <div className={`sos-ws-header flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
       <div className="sos-ws-head-row flex flex-nowrap items-center gap-3 min-w-0">
         <div className="sos-ws-head-title min-w-0 flex-1 flex items-start gap-3">
           {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
@@ -1267,7 +1338,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         </div>
       </div>
         {!tablet && !wideHead && !(phone && !deck) && <div className="sos-ws-section-tabs min-w-0">{tabsEl}</div>}
-      </div>
+      </div>}
 
       {/* Phone project actions travel with the page; only the bottom app dock stays fixed. */}
       {current && (
@@ -1275,6 +1346,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           {compactBar("phone")}
         </div>
       )}
+      {cutTools}
       <AnimatePresence>
         {sheet && (
           <motion.div className="fixed inset-0 z-[70] flex items-end md:items-center md:justify-center md:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -1296,7 +1368,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
       <AnimatePresence>
         {mcpSheet && (
-          <motion.div className="min-[1400px]:hidden fixed inset-0 z-[70] flex items-end md:items-start md:justify-center md:pt-24 md:px-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div className={`${cut ? "" : "min-[1400px]:hidden "}fixed inset-0 z-[70] flex items-end md:items-start md:justify-center md:pt-24 md:px-6`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0" style={{ background: "rgba(10,10,18,.45)" }} onClick={() => setMcpSheet(false)} />
             <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 320 }}
               drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, i) => { if (i.offset.y > 90 || i.velocity.y > 600) setMcpSheet(false); }}
@@ -1314,7 +1386,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
       {/* Tablet / phone: project details live in a drawer instead of a column */}
       {current && (
-          <div className="sos-ws-claude-shell min-[1400px]:hidden fixed inset-0 z-[65]" hidden={!claudeOpen}>
+          <div className={`sos-ws-claude-shell ${cut ? "" : "min-[1400px]:hidden "}fixed inset-0 z-[65]`} hidden={!claudeOpen}>
             <div className="sos-ws-drawer-backdrop absolute inset-0" aria-hidden="true" onClick={() => setClaudeOpen(false)} />
             <motion.aside initial={false} animate={{ x: claudeOpen ? 0 : "100%" }} transition={{ type: "spring", stiffness: 380, damping: 38 }}
               drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 0.5 }} onDragEnd={(_, i) => { if (i.offset.x > 100 || i.velocity.x > 600) setClaudeOpen(false); }}
@@ -1353,9 +1425,10 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       ) : otherSection)}
 
       {/* Desktop: three columns. Tablet: a collapsible tools rail + the prompts. Phone: the prompts. */}
-      {section === "studio" && <div ref={gridRef} className="sos-ws-panes grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start">
+      {section === "studio" && <div ref={gridRef} className={cut ? "sos-ws-panes cut-panes" : "sos-ws-panes grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start"} data-cut-view={cut ? (tab === "prompts" && pPrompts.length ? view : "wide") : undefined}>
+        {cut && tab === "prompts" && pPrompts.length > 0 && <CutShots shots={cutShots} groups={cutGroups} openId={cutOpen} onOpen={openShot} sort={cutSort} onSort={setCutSort} view={view} onView={setView} />}
         {/* Left — connectors + projects (desktop) */}
-        <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
+        {!cut && <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
           <McpSummary onManage={() => setSection("settings")} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
           <aside className="sos-card p-4">
             <button type="button" onClick={toggleList} aria-expanded={listOpen} aria-controls="sos-ws-desk-projects" className="w-full flex items-center gap-2 py-1 rounded-xl text-left" style={{ color: "var(--sos-text-3)" }}>
@@ -1373,16 +1446,16 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
               )}
             </div>
           </aside>
-        </div>
+        </div>}
 
         {/* Right — desktop only; on tablet / phone it opens as the Claude drawer */}
-        <div className="sos-ws-side-pane hidden min-[1400px]:block min-w-0 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin">
+        {!cut && <div className="sos-ws-side-pane hidden min-[1400px]:block min-w-0 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin">
           {projectPanel("ws-fix")}
-        </div>
+        </div>}
 
         {/* Center — the prompts */}
         <div className="sos-ws-center-pane min-w-0 space-y-3 xl:space-y-4 min-[1400px]:col-start-2 min-[1400px]:row-start-1" data-ws-scroll tabIndex={phone ? undefined : 0} role="region" aria-label="Workspace content">
-          {!tablet && current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
+          {!tablet && !cut && current && <div className="sos-ws-sticky-tools sos-ws-tablet-only hidden md:block">{compactBar("tablet")}</div>}
           {!current ? (
             <div className="sos-card p-10 text-center">
               <Sparkles className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--sos-primary)" }} />
@@ -1392,30 +1465,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           ) : (
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-3 xl:space-y-4">
-                <WorkspaceFilters ready={projectCountsKnown}
-                  onClear={tab === "prompts" && (cat !== "all" || kind !== "all" || tagF) ? () => startTransition(() => { setCat("all"); setKind("all"); setTagF(""); }) : undefined}
-                  menus={[
-                    ...(series ? [{ id: "episode" as const, name: "Episode", value: String(ep), rest: "all", searchable: epCount > 12, onChange: (v: string) => startTransition(() => setEp((v === "all" ? "all" : Number(v)) as EpisodeSel)), options: [
-                      { value: "all", label: "All episodes", count: usingRollup ? cachedRollup.all.all : projectAll.length },
-                      ...Array.from({ length: epCount }, (_, i) => i + 1).map((n) => ({ value: String(n), label: `Ep ${n}${hubByEp[n] ? " · in Hub" : ""}`, count: epCounts[n] || 0 })),
-                      ...(epCounts[0] ? [{ value: "0", label: "Unassigned", count: epCounts[0] }] : []),
-                    ] }] : []),
-                    { id: "view" as const, name: "View", value: tab, onChange: (v: string) => startTransition(() => setTab(v as any)), options: [
-                      { value: "prompts", label: "Prompts", count: counts.all }, { value: "media", label: "Media", count: mediaCount }, { value: "tasks", label: "Tasks", count: taskCount ?? null },
-                      ...(archived.length || tab === "archived" ? [{ value: "archived", label: "Archived", count: archiveKnown ? archived.length : null }] : []),
-                      ...(binList.length || tab === "bin" ? [{ value: "bin", label: "Bin", count: archiveKnown ? binList.length : null }] : []),
-                    ] },
-                    ...(tab === "prompts" && allForProject.length > 0 ? [
-                      { id: "category" as const, name: "Category", value: cat, rest: "all", onChange: (v: string) => startTransition(() => setCat(v as any)), options: [
-                        { value: "all", label: "All", count: counts[kind] },
-                        ...CATS.map((c) => ({ value: c.id as string, label: c.label, count: catCounts[c.id] || 0 })).filter((c) => c.count > 0 || c.value === cat),
-                      ] },
-                      { id: "type" as const, name: "Type", value: kind, rest: "all", onChange: (v: string) => startTransition(() => setKind(v as any)), options: [
-                        { value: "all", label: "All types", count: counts.all }, { value: "video", label: "Video", count: counts.video }, { value: "image", label: "Image", count: counts.image },
-                      ] },
-                      ...(allTags.length > 0 ? [{ id: "tag" as const, name: "Tag", value: tagF, rest: "", searchable: allTags.length > 8, onChange: (v: string) => startTransition(() => setTagF(v)), options: [{ value: "", label: "Any tag" }, ...allTags.map((t) => ({ value: t, label: `#${t}` }))] }] : []),
-                    ] : []),
-                  ]} />
+                {!cut && filters}
 
                 <div key={`tab-${tab}`} className="sos-enter">
                 {tab === "bin" ? (
@@ -1454,6 +1504,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                     ) : (
                       <GenTypical.Provider value={typicalOf}><PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
+                        order={cut ? visibleOrder(cutGroups, cutSort) : undefined} bare={cut} sheet={cut ? <CutSheet shots={cutShots} groups={cutGroups} sort={cutSort} openId={cutOpen} onOpen={openShot} /> : undefined}
                         go={(n, d) => startTransition(() => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); })}
                         render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => openFix(p.id)} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
                           episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={(index?: number) => setApproveFor({ id: p.id, index })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
@@ -1601,7 +1652,9 @@ const PromptSkeleton: React.FC = () => (
 const PromptPager: React.FC<{
   prompts: PromptRow[]; view: "pages" | "list"; setView: (v: "pages" | "list") => void; page: number; dir: number;
   go: (n: number, d?: number) => void; render: (p: PromptRow) => React.ReactNode;
-}> = ({ prompts, view, setView, page, dir, go, render }) => {
+  /** Cutting Room: its own shot list replaces the bar, its sheet replaces the list, and keys follow the order on screen. */
+  bare?: boolean; order?: number[]; sheet?: React.ReactNode;
+}> = ({ prompts, view, setView, page, dir, go, render, bare, order, sheet }) => {
   const reduce = useReducedMotion();
   const touch = useCoarsePointer();
   // Swipe between prompts starts only from "plain" parts of the card. Text being edited, scroll areas (diffs, the
@@ -1615,6 +1668,10 @@ const PromptPager: React.FC<{
   const strip = React.useRef<HTMLDivElement>(null);
   const n = prompts.length;
   const cur = prompts[Math.min(page, n - 1)];
+  const step = (d: 1 | -1) => {
+    const to = order ? order[order.indexOf(page) + d] : page + d;
+    if (to != null && to >= 0 && to < n) go(to, d);
+  };
   const statusLegendId = React.useId();
   const statusLegend = "Prompt status: Draft is a hollow ring. Ready is an olive dot. Generated is an amber diamond. Approved is a teal dot.";
   const nextGenerated = nextGeneratedIndex<PromptRow>(prompts, page, (p) => shownStatus(p as any) === "generated" && Boolean(p.results?.some((r) => r.url)));
@@ -1623,12 +1680,12 @@ const PromptPager: React.FC<{
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      if (e.key === "ArrowRight" && page < n - 1) go(page + 1, 1);
-      if (e.key === "ArrowLeft" && page > 0) go(page - 1, -1);
+      if (e.key === "ArrowRight") step(1);
+      if (e.key === "ArrowLeft") step(-1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, page, n, go]);
+  }, [view, page, n, go, order]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const el = strip.current;
@@ -1652,7 +1709,7 @@ const PromptPager: React.FC<{
 
   return (
     <div className="space-y-3">
-      <div className="sos-card sos-ws-pager flex items-center">
+      {!bare && <div className="sos-card sos-ws-pager flex items-center">
         {view === "pages" && <Arrow d={-1} />}
         <span id={statusLegendId} className="sr-only">{statusLegend}</span>
         <div ref={strip} className="sos-fade-x sos-ws-pager-strip flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" role="group" aria-label="Prompts" aria-describedby={statusLegendId} style={{ scrollbarWidth: "none" }}>
@@ -1688,7 +1745,7 @@ const PromptPager: React.FC<{
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {view === "pages" && cur ? (
         <div className="relative">
@@ -1697,14 +1754,15 @@ const PromptPager: React.FC<{
               initial={reduce ? false : { x: dir * 14 }}
               animate={{ x: 0 }}
               transition={{ duration: reduce ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
+              style={bare ? { touchAction: "pan-y pinch-zoom" } : undefined} /* sideways fingers are ours, not the browser's */
               drag={reduce || !touch ? false : "x"} dragListener={false} dragControls={dragControls} onPointerDown={startSwipe} dragDirectionLock
               dragConstraints={{ left: 0, right: 0 }} dragElastic={0.12} dragSnapToOrigin
-              onDragEnd={(_, info) => { if (info.offset.x < -90 && page < n - 1) go(page + 1, 1); else if (info.offset.x > 90 && page > 0) go(page - 1, -1); }}>
+              onDragEnd={(_, info) => { if (info.offset.x < -90) step(1); else if (info.offset.x > 90) step(-1); }}>
               {render(cur)}
             </motion.div>
-          {n > 1 && <p className="sos-ws-keys-hint mt-2 text-center text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>← → keys or swipe to move between prompts</p>}
+          {n > 1 && !bare && <p className="sos-ws-keys-hint mt-2 text-center text-[11.5px]" style={{ color: "var(--sos-text-3)" }}>← → keys or swipe to move between prompts</p>}
         </div>
-      ) : (
+      ) : sheet ? sheet : (
         <div className="sos-card overflow-hidden">
           <ul className="sos-ws-prompt-list divide-y max-h-[62vh] overflow-y-auto" style={{ borderColor: "var(--sos-border)" }}>
             {prompts.map((p, i) => (
@@ -1762,6 +1820,7 @@ const PromptCard: React.FC<{
   onLocal?: (c: Partial<PromptRow>) => void;
 }> = ({ p, index, copied, copy, onPatch, onArchive, onFix, library, onUpdateResult, onRemoveResult, episodes = 0, hubAssets = [], onApprove, onOpenHub, beats = [], scriptVersion = 0, onShowBeat, onLocal }) => {
   const uid = useAuthUid();
+  const cut = useTheme().theme === "cutting";
   /* ---- the prompt, edited in place. Every keystroke is kept as a draft on this device; finishing (Done, pressing
      anywhere else, opening another prompt) saves once, and the database records that as the studio's own revision. ---- */
   const [words, setWords] = useState<Words | null>(null);
@@ -2013,7 +2072,7 @@ const PromptCard: React.FC<{
       {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
-          stage={{ top: heading, title: p.title, onRename: rename, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: heading, title: p.title, onRename: rename, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
             const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
             if (!a) return null;
             const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
@@ -2021,7 +2080,7 @@ const PromptCard: React.FC<{
           }, meta: (it, idx, total, measured: ResultSpec | undefined) => {
             const matchedRun = gen?.previews?.includes(it.url) ? gen.params : undefined;
             const spec = resolveResultSpec(it, measured, matchedRun, p.settings);
-            return <span className="sos-ws-generated-spec">{formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
+            return <span className="sos-ws-generated-spec">{cut ? (formatResultSpec(spec) || "Size unknown").replace(/ SECONDS/, "s").replace(/(\d)P\b/, "$1p") : formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
           } }} />
       )}
       {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}

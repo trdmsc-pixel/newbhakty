@@ -100,7 +100,7 @@ export const AppearanceSettings: React.FC = () => {
         {row("Mode", deck ? "Signal Deck is always a dark console." : "Light or dark, per device.",
           seg("Mode", t.dark || deck ? "dark" : "light", [{ v: "light", label: <><Sun className="w-4 h-4" />Light</> }, { v: "dark", label: <><Moon className="w-4 h-4" />Dark</> }] as const,
             (v) => (v === "dark") !== t.dark && themeChange(t.toggleDark, root()), deck))}
-        {row("Aura background", "Soft glow behind glass panels.",
+        {t.theme !== "cutting" && row("Aura background", "Soft glow behind glass panels.",
           seg("Aura background", t.aura ? "on" : "off", [{ v: "off", label: "Off" }, { v: "on", label: "On" }] as const, (v) => (v === "on") !== t.aura && themeChange(t.toggleAura, root())))}
         {t.setFx && row("Effects", t.fx === "auto" ? `Auto picks ${t.fxLevel === "full" ? "Full" : "Light"}${t.fxReason ? ` (${t.fxReason})` : ""} for this device.` : "Glass blur, cursor light and glow.",
           seg("Effects", t.fx, FX_PREFS.map((v) => ({ v, label: v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off" })), t.setFx))}

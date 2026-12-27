@@ -1,0 +1,81 @@
+/* Cutting Room — a quiet graphite theme, so the only colour on screen is the footage.
+   Direction and rules follow "unslop" by Damir Sokolovsky (@heydamir), CC BY 4.0.
+   One neutral ramp, three text roles, an off-white (or ink) main button, and one pencil colour that only marks
+   what is picked or waiting. No glow, no gradient, no capitals for labels. The Workspace layout is in
+   components/CuttingRoom.tsx + cutting-room.css. */
+.studio-os-root[data-sos-theme="cutting"] {
+  --cut-pencil: #C43E22; --cut-ease: cubic-bezier(0.22, 1, 0.36, 1); --cut-line: rgba(23, 23, 22, 0.1);
+  --cut-font: "Instrument Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --sos-bg: #F6F6F5; --sos-canvas: #F6F6F5; --sos-canvas-gradient: #F6F6F5;
+  --sos-surface: #FFFFFF; --sos-surface-solid: #FFFFFF; --sos-surface-2: #EFEFED; --sos-border: #E2E2DF;
+  --sos-text-1: #1B1B1A; --sos-text-2: #4E4E4B; --sos-text-3: #696965; --sos-text-hc: #1B1B1A;
+  --sos-ink: #1E1E1D; --sos-ink-text: #FFFFFF;
+  --sos-primary: #1E1E1D; --sos-primary-fill: #1E1E1D; --sos-on-primary: #FFFFFF; --sos-brand: #1E1E1D;
+  --sos-violet-soft: #E9E9E6; --sos-grad: linear-gradient(#1E1E1D, #1E1E1D); --sos-grad-x: linear-gradient(#1E1E1D, #1E1E1D); --sos-soft-grad: linear-gradient(#E9E9E6, #E9E9E6);
+  --sos-accent-1: #8A8A86; --sos-accent-2: #A06A12; --sos-accent-3: #8A8A86;
+  --sos-ok-bg: #E4F1E9; --sos-ok-text: #1F6B43; --sos-warn-bg: #F6ECD9; --sos-warn-text: #7D5210;
+  --sos-danger-bg: #F8E4E7; --sos-danger-text: #A3213C; --sos-info-bg: #E9E9E6; --sos-info-text: #4E4E4B;
+  --sos-aura-opacity: 0; --sos-glow: transparent; --sos-card-spot: transparent; --sos-card-edge: transparent; --sos-select: rgba(196, 62, 34, 0.2);
+  --rail-bg: #EFEFED; --rail-surface: #E6E6E3; --rail-surface-2: #DEDEDA; --rail-border: #E2E2DF;
+  --rail-text-1: #1B1B1A; --rail-text-2: #4E4E4B; --rail-text-3: #63635F; --rail-primary: #1B1B1A; --rail-ink: #FFFFFF; --rail-ink-text: #1B1B1A;
+  font-family: var(--cut-font); background: var(--sos-canvas);
+}
+.studio-os-root.studio-os-dark[data-sos-theme="cutting"] {
+  --cut-pencil: #FF7D5C; --cut-line: rgba(237, 236, 233, 0.09);
+  --sos-bg: #141415; --sos-canvas: #141415; --sos-canvas-gradient: #141415;
+  --sos-surface: #1A1A1C; --sos-surface-solid: #1A1A1C; --sos-surface-2: #252527; --sos-border: #2E2E31;
+  --sos-text-1: #EDECE9; --sos-text-2: #ACABA8; --sos-text-3: #8F8E8B; --sos-text-hc: #EDECE9;
+  --sos-ink: #EDECE9; --sos-ink-text: #171716;
+  --sos-primary: #EDECE9; --sos-primary-fill: #E9E7E2; --sos-on-primary: #171716; --sos-brand: #EDECE9;
+  --sos-violet-soft: #2C2C2F; --sos-grad: linear-gradient(#E9E7E2, #E9E7E2); --sos-grad-x: linear-gradient(#E9E7E2, #E9E7E2); --sos-soft-grad: linear-gradient(#2C2C2F, #2C2C2F);
+  --sos-accent-1: #8F8E8B; --sos-accent-2: #D9A85B; --sos-accent-3: #8F8E8B;
+  --sos-ok-bg: #1D2F26; --sos-ok-text: #7CC79C; --sos-warn-bg: #33291A; --sos-warn-text: #DDB06A;
+  --sos-danger-bg: #371D24; --sos-danger-text: #F08A9B; --sos-info-bg: #2C2C2F; --sos-info-text: #ACABA8;
+  --sos-select: rgba(255, 125, 92, 0.3);
+  --rail-bg: #0F0F10; --rail-surface: #1A1A1C; --rail-surface-2: #252527; --rail-border: #232325;
+  --rail-text-1: #EDECE9; --rail-text-2: #ACABA8; --rail-text-3: #8F8E8B; --rail-primary: #EDECE9; --rail-ink: #252527; --rail-ink-text: #EDECE9;
+}
+
+/* ---------- type: one family, 400 to 600, sentence case ---------- */
+[data-sos-theme="cutting"] :is(button, input, select, textarea, h1, h2, h3, h4, .sos-display) { font-family: var(--cut-font); }
+[data-sos-theme="cutting"] :is(.uppercase, .sos-eyebrow, .sos-label, th) { text-transform: none !important; letter-spacing: 0 !important; }
+[data-sos-theme="cutting"] :is(.font-bold, .font-extrabold, .font-black, .font-semibold, strong, b, h1, h2, h3) { font-weight: 500 !important; }
+[data-sos-theme="cutting"] :is(.text-\[10px\], .text-\[10\.5px\], .text-\[11px\]) { font-size: 12px; }
+[data-sos-theme="cutting"] :is(.uppercase, .sos-eyebrow) { font-size: 13px; }
+[data-sos-theme="cutting"] .sos-gradient-text { background: none !important; color: var(--sos-text-1) !important; -webkit-text-fill-color: currentColor !important; animation: none !important; }
+[data-sos-theme="cutting"] :is(.sos-tabular, td, time) { font-variant-numeric: tabular-nums; }
+
+/* ---------- surfaces: steps and hairlines, never glow ---------- */
+[data-sos-theme="cutting"] :is(.sos-card:not(article, .sos-ws-filters), .sos-panel:not(.sos-panel-full)) { border: 0 !important; border-radius: 14px !important; background: var(--sos-surface) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; backdrop-filter: none !important; }
+[data-sos-theme="cutting"] :is(.sos-orb, .sos-aurora-glow, .sos-aurora::before, .sos-aurora::after, .sos-card::before, .sos-card::after) { display: none !important; }
+[data-sos-theme="cutting"] .sos-panel-full { background: var(--sos-canvas); }
+[data-sos-theme="cutting"] .sos-topbar { background: var(--sos-canvas) !important; box-shadow: none !important; backdrop-filter: none !important; border-color: var(--cut-line) !important; }
+[data-sos-theme="cutting"] .sos-panel-full > aside { background: var(--rail-bg) !important; border-color: var(--cut-line) !important; box-shadow: none !important; }
+[data-sos-theme="cutting"] .sos-panel-full > aside button[aria-current="page"] { box-shadow: none !important; }
+[data-sos-theme="cutting"] .sos-shell-rail nav button { min-height: 36px; padding-block: 6px; border-radius: 8px; }
+[data-sos-theme="cutting"] .sos-shell-rail nav button > span[aria-hidden] { border-radius: 8px !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
+
+/* ---------- buttons ---------- */
+[data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn, .sos-ws-stage-approve) { border: 0 !important; border-radius: 9px !important; background-image: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; font-weight: 500 !important; transition: background-color 150ms var(--cut-ease), color 150ms var(--cut-ease), transform 120ms var(--cut-ease) !important; }
+[data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn)::before, [data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn)::after { display: none !important; }
+[data-sos-theme="cutting"] .sos-jelly:not(.sos-jelly-ghost) { background-color: var(--sos-primary-fill) !important; color: var(--sos-on-primary) !important; }
+[data-sos-theme="cutting"] .sos-jelly-ghost { background-color: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; }
+[data-sos-theme="cutting"] :is(.sos-jelly, .sos-pill-btn, .sos-btn):active:not(:disabled) { transform: scale(0.98); }
+@media (hover: hover) {
+  [data-sos-theme="cutting"] .sos-jelly:not(.sos-jelly-ghost):hover:not(:disabled) { background-color: color-mix(in srgb, var(--sos-primary-fill) 88%, var(--sos-canvas)) !important; transform: none; }
+  [data-sos-theme="cutting"] .sos-jelly-ghost:hover:not(:disabled) { background-color: color-mix(in srgb, var(--sos-surface-2) 86%, var(--sos-text-1)) !important; transform: none; }
+}
+[data-sos-theme="cutting"] :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--sos-text-1) !important; outline-offset: 2px; box-shadow: none; }
+[data-sos-theme="cutting"] .sos-shimmer::after, [data-sos-theme="cutting"] .sos-bar::after, [data-sos-theme="cutting"] .sos-bar > span::after { display: none; }
+[data-sos-theme="cutting"] .sos-workspace-wide .animate-pulse { animation: none; }
+@media (prefers-reduced-motion: reduce) { [data-sos-theme="cutting"] :is(.cut-pencil path, .cut-row, .cut-cell) { animation: none !important; transition: none !important; } }
+[data-sos-theme="cutting"]:not(.studio-os-dark) .sos-panel-full > aside > div:first-child > div:first-child img { filter: brightness(0) !important; }
+.studio-os-root[data-sos-theme="cutting"] .sos-panel-full > aside.sos-shell-rail nav button[aria-current="page"], .studio-os-root[data-sos-theme="cutting"] .sos-panel-full > aside nav button[aria-current="page"] { border-radius: 8px !important; background: var(--sos-surface-2) !important; color: var(--sos-text-1) !important; box-shadow: inset 0 0 0 1px var(--cut-line) !important; }
+
+/* ---------- Files, Analytics, Settings: the same quiet surfaces ---------- */
+[data-sos-theme="cutting"] :is(.deck-card, .deck-stat, .deck-asset, .deck-toggle, .deck-bar, .deck-badge, .deck-chip, .deck-btn) { box-shadow: inset 0 0 0 1px var(--cut-line) !important; text-shadow: none !important; }
+[data-sos-theme="cutting"] :is(.deck-card, .deck-stat) { border-radius: 14px; background: var(--sos-surface) !important; }
+[data-sos-theme="cutting"] :is(.deck-btn, .deck-input) { border-radius: 9px !important; font-weight: 500; }
+[data-sos-theme="cutting"] :is(.deck-cap, .deck-badge, .deck-chip, .deck-mono) { font-family: var(--cut-font) !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; font-variant-numeric: tabular-nums; }
+[data-sos-theme="cutting"] .deck-cap { font-size: 13px; }
+[data-sos-theme="cutting"] :is(.deck-badge, .deck-chip) { font-size: 12px; }
