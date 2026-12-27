@@ -18,6 +18,7 @@ import { Loading, SafeArea } from "./ui/SafeArea";
 import { mediaIdentity } from "./mediaCatalogue";
 import { StudioLogo } from "../brand/StudioLogo";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { keep } from "../lib/roomyStorage";
 import { VideoBlock, PortfolioTab as PortfolioTabType } from "../types";
 
 // Shell & UI
@@ -208,7 +209,7 @@ export default function AdminApp({ onNavigateHome }: { onNavigateHome?: () => vo
       const account = await supabase?.auth.getSession().catch(() => null);
       setOwnerIdentity(account?.data?.session?.user?.id ?? "website-owner");
       setIsAuthenticated(true);setPassword("");
-      localStorage.setItem("tcs_admin_email",email.trim());unlockNotificationAudio();
+      keep("tcs_admin_email",email.trim());unlockNotificationAudio();
       toast.success("Studio Administrator authenticated.");
     }catch{setAuthError("Unable to verify admin credentials.");}
     finally{setIsLoggingIn(false);}

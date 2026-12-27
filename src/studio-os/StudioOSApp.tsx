@@ -97,6 +97,7 @@ import { ActivePill, EASE, ScreenTransition, usePointerGlow } from "./motion";
 import { studioApi } from "./api";
 import { StudioOSLaunchLoader } from "./components/StudioOSLaunchLoader";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { keep } from "../lib/roomyStorage";
 import "./studio-os.css";
 import "./themes.css";
 import "./cutroom.css";
@@ -823,7 +824,7 @@ export default function StudioOSApp({ onNavigateHome }: { onNavigateHome: () => 
       if (error || !data?.user) {
         setAuthError(error?.message || "Invalid email or password.");
       } else {
-        localStorage.setItem("tcs_studio_os_email", normalized);
+        keep("tcs_studio_os_email", normalized);
         const email = data.user.email || normalized;
         let allowed = isOwnerEmail(email);
         if (!allowed) {

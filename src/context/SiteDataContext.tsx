@@ -1,6 +1,7 @@
 import { adminAuthHeaders } from "../lib/adminAuth";
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { keep } from "../lib/roomyStorage";
 import { VideoBlock, PricingTier, PortfolioTab } from "../types";
 import { PORTFOLIO_VIDEOS, PRICING_TIERS } from "../data";
 import { askConfirm, askPrompt, askAlert } from "../components/ConfirmDialog";
@@ -388,18 +389,18 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
           });
           const merged = { ...DEFAULT_SITE_SETTINGS, ...settingsObj };
           setSiteSettings(merged);
-          localStorage.setItem("bhakty_site_settings", JSON.stringify(merged));
+          keep("bhakty_site_settings", JSON.stringify(merged));
         }
 
         if (!menuError && menuData && menuData.length > 0) {
           setNavigationMenu(menuData);
-          localStorage.setItem("bhakty_navigation_menu", JSON.stringify(menuData));
+          keep("bhakty_navigation_menu", JSON.stringify(menuData));
         }
 
         if (!worksError && worksData && worksData.length > 0) {
           const mappedWorks: VideoBlock[] = worksData.map(mapWork);
           setPortfolioWorks(mappedWorks);
-          localStorage.setItem("bhakty_portfolio_works", JSON.stringify(mappedWorks));
+          keep("bhakty_portfolio_works", JSON.stringify(mappedWorks));
         }
 
         if (!pricingError && pricingData && pricingData.length > 0) {
@@ -433,16 +434,16 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
                   : []),
           }));
           setPricingTiers(mappedTiers);
-          localStorage.setItem("bhakty_pricing_tiers", JSON.stringify(mappedTiers));
+          keep("bhakty_pricing_tiers", JSON.stringify(mappedTiers));
         }
 
         if (!tabsError && tabsData && tabsData.length > 0) {
           const mappedTabs: PortfolioTab[] = tabsData.map(mapTab);
           setPortfolioTabs(mappedTabs);
-          localStorage.setItem("bhakty_portfolio_tabs", JSON.stringify(mappedTabs));
+          keep("bhakty_portfolio_tabs", JSON.stringify(mappedTabs));
         } else if (!tabsData || tabsData.length === 0) {
           setPortfolioTabs(DEFAULT_PORTFOLIO_TABS);
-          localStorage.setItem("bhakty_portfolio_tabs", JSON.stringify(DEFAULT_PORTFOLIO_TABS));
+          keep("bhakty_portfolio_tabs", JSON.stringify(DEFAULT_PORTFOLIO_TABS));
         }
 
         success = true;
@@ -467,7 +468,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
   const updateSiteSetting = async (key: string, value: string): Promise<boolean> => {
     setSiteSettings((prev) => {
       const updated = { ...prev, [key]: value };
-      localStorage.setItem("bhakty_site_settings", JSON.stringify(updated));
+      keep("bhakty_site_settings", JSON.stringify(updated));
       return updated;
     });
 
@@ -492,7 +493,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
   const updateMultipleSiteSettings = async (settings: SiteSettings): Promise<boolean> => {
     setSiteSettings((prev) => {
       const updated = { ...prev, ...settings };
-      localStorage.setItem("bhakty_site_settings", JSON.stringify(updated));
+      keep("bhakty_site_settings", JSON.stringify(updated));
       return updated;
     });
 
@@ -517,7 +518,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
   // 2. UPDATE ALL NAVIGATION MENU
   const updateNavigationMenu = async (menuItems: NavigationMenuItem[], confirmedRemoval?: string): Promise<boolean> => {
     setNavigationMenu(menuItems);
-    localStorage.setItem("bhakty_navigation_menu", JSON.stringify(menuItems));
+    keep("bhakty_navigation_menu", JSON.stringify(menuItems));
 
     if (isSupabaseConfigured && supabase) {
       try {
@@ -629,7 +630,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
     setPricingTiers(prev => {
       const otherPageTiers = prev.filter(t => (t.page || "ai") !== activePage);
       const updated = [...otherPageTiers, ...taggedTiers];
-      localStorage.setItem("bhakty_pricing_tiers", JSON.stringify(updated));
+      keep("bhakty_pricing_tiers", JSON.stringify(updated));
       return updated;
     });
 
@@ -695,7 +696,7 @@ export const SiteDataProvider: React.FC<{ children: React.ReactNode; fromPage?: 
     setPortfolioTabs(prev => {
       const otherPageTabs = prev.filter(t => (t.page || "ai") !== activePage);
       const merged = [...otherPageTabs, ...taggedTabs].sort((a, b) => a.display_order - b.display_order);
-      localStorage.setItem("bhakty_portfolio_tabs", JSON.stringify(merged));
+      keep("bhakty_portfolio_tabs", JSON.stringify(merged));
       return merged;
     });
 

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { withStudioFiles } from "./fileStorage";
 import { databaseUrl } from "./databaseUrl";
+import { signInStorage } from "./roomyStorage";
 
 // ---------------------------------------------------------------
 // IMPORTANT: Vite statically replaces import.meta.env.VITE_* ONLY
@@ -43,7 +44,7 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 export const supabase = (() => {
   if (!isSupabaseConfigured) return null;
   try {
-    return withStudioFiles(createClient(supabaseUrl, supabaseAnonKey));
+    return withStudioFiles(createClient(supabaseUrl, supabaseAnonKey, { auth: { storage: signInStorage() } }));
   } catch (err) {
     console.error("Failed to initialize Supabase client with URL:", supabaseUrl, err);
     return null;
