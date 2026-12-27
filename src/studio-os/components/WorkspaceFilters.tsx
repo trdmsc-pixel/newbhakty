@@ -1,6 +1,7 @@
-import React from "react";
-import { Clapperboard, Layers, Shapes, Film, Hash, X } from "lucide-react";
+import React, { useState } from "react";
+import { Clapperboard, Layers, Shapes, Film, Hash, SlidersHorizontal, X } from "lucide-react";
 import { ThemedSelect } from "./ThemedSelect";
+import { Sheet, useTouch } from "../touch/touch";
 
 export type FilterOption = { value: string; label: string; count?: number | null };
 export type FilterMenu = {
@@ -17,7 +18,30 @@ export type FilterMenu = {
 const ICON = { episode: Clapperboard, view: Layers, category: Shapes, type: Film, tag: Hash };
 
 /** Every Workspace filter in one slim row: name on top, current choice below, the full list one tap away. */
-export const WorkspaceFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void }> = ({ menus, ready, onClear }) => (
+export const WorkspaceFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void }> = (p) => (useTouch() ? <TouchFilters {...p} /> : <Slim {...p} />);
+
+/** Touch layout: what you are looking at in two or three large buttons; every choice is laid out in one sheet. */
+const TouchFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void }> = ({ menus, ready, onClear }) => {
+  const [open, setOpen] = useState(false);
+  const main = menus.filter((m) => m.id === "episode" || m.id === "view"), more = menus.filter((m) => !main.includes(m)), set = more.filter((m) => m.value !== m.rest);
+  const name = (m: FilterMenu) => (m.options.find((o) => o.value === m.value) || m.options[0])?.label;
+  return (
+    <div className="tu-filters" role="group" aria-label="Workspace filters" data-no-swipe data-zone="filter">
+      {main.map((m) => { const Icon = ICON[m.id]; return <button key={m.id} type="button" className="tu-btn" aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon aria-hidden /><span>{name(m)}</span></button>; })}
+      <button type="button" className="tu-btn" aria-haspopup="dialog" aria-pressed={set.length > 0} onClick={() => setOpen(true)}><SlidersHorizontal aria-hidden /><span>{set.length ? set.map(name).join(", ") : "Filters"}</span></button>
+      <Sheet open={open} title="Show" onClose={() => setOpen(false)}>
+        {menus.map((m) => (
+          <fieldset key={m.id} className="tu-field"><legend>{m.name}</legend>
+            <div role="radiogroup" aria-label={m.name}>{m.options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === m.value} onClick={() => m.onChange(o.value)}>{o.label}{ready && o.count != null && <small>{o.count}</small>}</button>)}</div>
+          </fieldset>
+        ))}
+        <div className="tu-foot">{onClear && <button type="button" className="tu-btn" onClick={onClear}>Clear</button>}<button type="button" className="tu-btn" data-main onClick={() => setOpen(false)}>Show</button></div>
+      </Sheet>
+    </div>
+  );
+};
+
+const Slim: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void }> = ({ menus, ready, onClear }) => (
   <div className="sos-ws-filters-wrap">
   <div className="sos-card sos-ws-filters" role="group" aria-label="Workspace filters" data-no-swipe data-zone="filter">
     {menus.map((m) => {

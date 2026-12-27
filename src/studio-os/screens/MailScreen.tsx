@@ -2,8 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react";
 import { format, isThisYear, isToday, parseISO } from "date-fns";
 import {
-  AlarmClock, Archive, ArrowLeft, Bookmark, CalendarCheck, CalendarClock, CalendarPlus, CircleAlert, Video, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning,
-  Paperclip, PenSquare, PhoneCall, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, SquareCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon,
+  AlarmClock, Archive, ArrowLeft, Bookmark, CalendarCheck, CalendarClock, CalendarPlus, CircleAlert, Video, CheckCheck, ChevronDown, Download, ExternalLink, FileText, Folder, Forward, Image as ImageIcon, Inbox, ListPlus, Loader2, Mail, MailOpen, MailWarning, Paperclip, PenSquare, PhoneCall, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, SquareCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon, Ellipsis, ListChecks,
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { studioApi } from "../api";
@@ -21,6 +20,7 @@ import { mailWasSent, useMailAi } from "../components/useMailAi";
 import { people as namesIn, shortPeople, splitQuote } from "./mailText";
 import { MailSmart, smartBadge } from "../components/MailSmart";
 import { loadAgenda, takeWanted, type SmartMail } from "../today/agenda";
+import { ActionBar, hold, Sheet, SheetRow, Swipe, useTouch } from "../touch/touch";
 import "./mail.css";
 
 /** A folder below, or "label:<name>". */
@@ -258,6 +258,7 @@ export const MailScreen: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const close = () => { setSelected(null); setDetail(null); };
   const [planning, setPlanning] = useState("");
+  const touch = useTouch(), [picking, setPicking] = useState(false), [sheet, setSheet] = useState<"" | "folders" | "more" | "snooze" | "labels">("");
   const [compose, setCompose] = useState<ComposeStart | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [labelsFor, setLabelsFor] = useState<"open" | "picked" | null>(null);
@@ -511,8 +512,49 @@ export const MailScreen: React.FC = () => {
       onPick={(l, has) => { void act(has ? "unlabel" : "label", rows, l); }} />
   );
 
+  /* Touch layout: the same actions as a bar under the thumb, with the rest in a sheet. */
+  const forRows = pickedRows.length ? pickedRows : selected ? [selected] : [], endPick = () => { setPicking(false); setPicked(new Set()); };
+  const then = (f: () => void) => () => { setSheet(""); f(); };
+  const picksOn = touch && (picking || pickedRows.length > 0), allStar = forRows.length > 0 && forRows.every((t) => t.starred), anyNew = forRows.some((t) => t.unread), allImp = forRows.length > 0 && forRows.every((t) => t.important);
+  const leave = (a: Action) => { const rows = forRows; void act(a, rows); if (picking) endPick(); };
+  const touchParts = touch && (<>
+    <ActionBar show={forRows.length > 0 && !sheet && !compose} label={pickedRows.length ? "Selected mail" : "This conversation"} acts={[
+      inTrash ? { icon: Undo2, label: "Restore", run: () => leave("untrash") } : inSpam ? { icon: Inbox, label: "Not spam", run: () => leave("notspam") }
+        : filter === "scheduled" ? { icon: Undo2, label: "Do not send", run: () => { void stopSending(forRows); endPick(); } }
+        : filter === "archive" || filter === "snoozed" ? { icon: Inbox, label: "To inbox", run: () => leave("inbox") } : { icon: Archive, label: "Archive", run: () => leave("archive") },
+      !inTrash && !inSpam && { icon: Trash2, label: "Trash", danger: true, run: () => leave("trash") },
+      !inTrash && !inSpam && filter !== "scheduled" && { icon: AlarmClock, label: "Snooze", run: () => setSheet("snooze") },
+      { icon: anyNew ? MailOpen : Mail, label: anyNew ? "Read" : "Unread", run: () => leave(anyNew ? "read" : "unread") },
+      { icon: Ellipsis, label: "More", run: () => setSheet("more") },
+    ]} />
+    <Sheet open={sheet === "folders"} title="Mail" onClose={() => setSheet("")}>
+      <div className="tu-tiles">{FOLDERS.map((f) => <button key={f.id} type="button" aria-current={filter === f.id || (f.id === "all" && filter === "unread") ? "true" : undefined} onClick={then(() => go(f.id))}><f.icon aria-hidden /><span>{f.label}</span>{count(f.id) > 0 && <i data-hot={SMART.includes(f.id) || undefined}>{count(f.id)}</i>}</button>)}</div>
+      <p className="tu-label">Labels</p>
+      {labels.map((l) => <SheetRow key={l.name} icon={Folder} on={filter === `label:${l.name}`} end={l.unread || undefined} onClick={then(() => go(`label:${l.name}`))}>{l.name}</SheetRow>)}
+      <SheetRow icon={Plus} onClick={then(() => void newLabel())}>New label</SheetRow>
+      {accounts.length > 1 && <><p className="tu-label">Accounts</p><SheetRow on={!account} onClick={then(() => { setAccount(""); close(); })}>All accounts</SheetRow>{accounts.map((a) => <SheetRow key={a.id} on={account === a.email} onClick={then(() => { setAccount(a.email); close(); })}>{a.email}</SheetRow>)}</>}
+    </Sheet>
+    <Sheet open={sheet === "snooze" && forRows.length > 0} title="Bring it back" onClose={() => setSheet("")}><div className="tu-pad"><LaterPicker title="" onPick={(at) => { setSheet(""); void snooze(forRows, at); endPick(); }} /></div></Sheet>
+    <Sheet open={sheet === "labels" && forRows.length > 0} title="Labels" onClose={() => setSheet("")}>
+      {labels.map((l) => { const has = forRows.every((t) => t.labels?.includes(l.name)); return <SheetRow key={l.name} icon={Tag} on={has} onClick={() => void act(has ? "unlabel" : "label", forRows, l.name)}>{l.name}</SheetRow>; })}
+      <SheetRow icon={Plus} onClick={then(() => void newLabel())}>New label</SheetRow>
+    </Sheet>
+    <Sheet open={sheet === "more" && forRows.length > 0} title={forRows.length === 1 ? forRows[0].subject : `${forRows.length} selected`} note={forRows.length === 1 ? forRows[0].from_name : undefined} onClose={() => setSheet("")}>
+      <SheetRow icon={Star} on={allStar} onClick={then(() => void act(allStar ? "unstar" : "star", forRows))}>{allStar ? "Remove star" : "Star"}</SheetRow>
+      <SheetRow icon={Bookmark} on={allImp} onClick={then(() => void act(allImp ? "unimportant" : "important", forRows))}>{allImp ? "Not important" : "Mark important"}</SheetRow>
+      <SheetRow icon={Tag} onClick={() => setSheet("labels")}>Labels</SheetRow>
+      {!inTrash && !inSpam && <SheetRow icon={MailWarning} onClick={then(() => leave("spam"))}>Report spam</SheetRow>}
+      {selected && !pickedRows.length && <>
+        <SheetRow icon={CalendarPlus} onClick={then(() => { setPlanning(rowKey(selected)); reader.current?.scrollTo({ top: 0 }); })}>Schedule a meeting</SheetRow>
+        <SheetRow icon={ListPlus} onClick={then(() => openQuickAdd(`${selected.subject}, reply to ${selected.from_name}${selected.project ? ` #${selected.project.code}` : ""}`))}>Create task</SheetRow>
+        <SheetRow icon={ExternalLink} onClick={then(() => window.open(gmailThreadUrl(selected.account, selected.thread_id), "_blank", "noopener"))}>Open in Gmail</SheetRow>
+      </>}
+    </Sheet>
+    {!selected && !picksOn && <button type="button" className="tu-fab" onClick={() => setCompose(account ? { account } : {})}><PenSquare aria-hidden />Compose</button>}
+  </>);
+
   return (
-    <div className="ml" data-open={selected ? "" : undefined}>
+    <div className="ml" data-picking={picksOn || undefined} data-open={selected ? "" : undefined}>
       <header className="ml-top">
         <h1 className="sos-display">Mail</h1>
         <form className="ml-search" role="search" onSubmit={(e) => { e.preventDefault(); setSubmittedQuery(query.trim()); close(); }}>
@@ -545,7 +587,17 @@ export const MailScreen: React.FC = () => {
 
       <section className="ml-list" aria-label="Threads">
         <div className="ml-bar">
-          {pickedRows.length ? (<>
+          {touch ? (<>
+            {picksOn ? <b className="tu-count" aria-live="polite">{pickedRows.length ? `${pickedRows.length} selected` : "Press the mail you want"}</b>
+              : <button type="button" className="tu-where" aria-haspopup="dialog" onClick={() => setSheet("folders")}><b>{submittedQuery ? `Results for “${submittedQuery}”` : folderName(filter)}</b><ChevronDown aria-hidden /></button>}
+            <span className="ml-space" />
+            {picksOn ? <><button type="button" className="tu-btn" onClick={() => setPicked(new Set(threads.map(rowKey)))}>All</button><button type="button" className="tu-btn" onClick={endPick}>Done</button></> : <>
+              {(filter === "unread" || count("all") > 0) && ["all", "unread"].includes(filter) && !submittedQuery && <button type="button" className="tu-btn" aria-pressed={filter === "unread"} onClick={() => go(filter === "unread" ? "all" : "unread")}>{filter === "unread" ? "Unread" : `${count("all")} unread`}</button>}
+              <Tool icon={Paperclip} label="Only with files" on={withFiles} onClick={() => setWithFiles(!withFiles)} />
+              {threads.length > 0 && <Tool icon={ListChecks} label="Select" onClick={() => setPicking(true)} />}
+              <Tool icon={RefreshCw} label="Refresh" busy={loading} onClick={() => { void load(true); loadFolders(); }} />
+            </>}
+          </>) : pickedRows.length ? (<>
             <button type="button" className="ml-tick" data-on aria-label="Clear selection" onClick={() => setPicked(new Set())}><X /></button>
             <b>{pickedRows.length} selected</b><span className="ml-space" />{moves(pickedRows)}{snoozeMenu("picked", pickedRows)}
             <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "picked" ? null : "picked")} />{labelsFor === "picked" && labelMenu(pickedRows)}</span>
@@ -569,9 +621,9 @@ export const MailScreen: React.FC = () => {
             const on = selected && rowKey(selected) === rowKey(t), seal = sealOf(t), who = t.to_name && ["sent", "drafts", "scheduled"].includes(filter) ? `To ${t.to_name}` : t.from_name;
             return (
               <React.Fragment key={rowKey(t)}>{head && <li className="ml-group">{head}</li>}
-              <li className="ml-row" data-on={on || undefined} data-unread={t.unread || undefined} data-picked={picked.has(rowKey(t)) || undefined}>
+              <SwipeLi on={touch && !picksOn && !inTrash && !inSpam && filter !== "scheduled"} row={t} act={act} className="ml-row" data-on={on || undefined} data-unread={t.unread || undefined} data-picked={picked.has(rowKey(t)) || undefined}>
                 <button type="button" className="ml-tick" data-on={picked.has(rowKey(t)) || undefined} role="checkbox" aria-checked={picked.has(rowKey(t))} aria-label={`Select ${t.subject}`} onClick={() => toggle(t)}><span aria-hidden data-seal={seal || undefined}>{seal && !picked.has(rowKey(t)) ? <Seal state={seal} /> : (who.replace(/^To /, "")[0] || "?").toUpperCase()}</span></button>
-                <button type="button" className="ml-open" aria-current={on ? "true" : undefined} onClick={() => void openThread(t)}>
+                <button type="button" className="ml-open" aria-current={on ? "true" : undefined} {...(touch ? hold(() => { setPicking(true); if (!picked.has(rowKey(t))) toggle(t); }) : {})} onClick={() => (picksOn ? toggle(t) : void openThread(t))}>
                   <span className="ml-who">{who}{t.message_count > 1 && <i>{t.message_count}</i>}</span>
                   <time dateTime={t.date || undefined}>{t.unread && <em>Unread</em>}{shortDate(t.date)}</time>
                   <span className="ml-subject">{t.important && <Bookmark aria-label="Important" />}{t.subject}</span>
@@ -593,7 +645,7 @@ export const MailScreen: React.FC = () => {
                   {!inTrash && !inSpam && filter !== "scheduled" && <><Tool icon={Archive} label="Archive" onClick={() => void act("archive", [t])} /><Tool icon={Trash2} label="Trash" onClick={() => void act("trash", [t])} /></>}
                   <Tool icon={Star} label={t.starred ? "Remove star" : "Star"} on={t.starred} onClick={() => void act(t.starred ? "unstar" : "star", [t])} />
                 </span>
-              </li></React.Fragment>
+              </SwipeLi></React.Fragment>
             );
           })}
           {next && threads.length > 0 && <li><button type="button" className="ml-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load older mail"}</button></li>}
@@ -605,7 +657,7 @@ export const MailScreen: React.FC = () => {
           <div className="ml-empty"><MailOpen aria-hidden /><b>No conversation open</b><span>J and K move through the list, E archives, C writes a new email</span></div>
         ) : (<>
           <div className="ml-bar ml-read-bar">
-            <Tool icon={ArrowLeft} label="Back to the list" className="ml-back" onClick={close} />
+            {touch ? <button type="button" className="tu-where ml-back" aria-label="Back to the list" onClick={close}><ArrowLeft aria-hidden /><b>{submittedQuery ? "Results" : folderName(filter)}</b></button> : <Tool icon={ArrowLeft} label="Back to the list" className="ml-back" onClick={close} />}
             {moves([selected])}{snoozeMenu("open", [selected])}
             <span className="ml-pop"><Tool icon={Tag} label="Labels" onClick={() => setLabelsFor(labelsFor === "open" ? null : "open")} />{labelsFor === "open" && labelMenu([selected])}</span>
             <span className="ml-space" />
@@ -626,10 +678,16 @@ export const MailScreen: React.FC = () => {
         </>)}
       </section>
 
+      {touchParts}
       <AnimatePresence>{compose && <ComposeModal initial={compose} people={people} onClose={() => setCompose(null)} onReopen={setCompose} onDone={() => { listCache.delete(listKey("drafts", account, "")); listCache.delete(listKey("sent", account, "")); listCache.delete(listKey("scheduled", account, "")); void load(true); loadFolders(); }} />}</AnimatePresence>
     </div>
   );
 };
+
+/** A row of the list. In the touch layout it can be pushed: right for read or unread, left to archive. */
+const SwipeLi: React.FC<React.LiHTMLAttributes<HTMLLIElement> & { on: boolean; row: ThreadRow; act: (a: Action, rows: ThreadRow[]) => unknown; children?: React.ReactNode }> = ({ on, row, act, children, className, ...rest }) => on ? (
+  <li className="tu-li"><Swipe right={{ icon: row.unread ? MailOpen : Mail, label: row.unread ? "Read" : "Unread", run: () => void act(row.unread ? "read" : "unread", [row]) }} left={{ icon: Archive, label: "Archive", gone: true, run: () => void act("archive", [row]) }}><div className={className} {...(rest as React.HTMLAttributes<HTMLDivElement>)}>{children}</div></Swipe></li>
+) : <li className={className} {...rest}>{children}</li>;
 
 const Tool: React.FC<{ icon: LucideIcon; label: string; onClick: () => void; on?: boolean; busy?: boolean; words?: boolean; className?: string }> = ({ icon: Icon, label, onClick, on, busy, words, className = "" }) => (
   <button type="button" className={`ml-tool ${className}`} data-on={on || undefined} data-words={words || undefined} aria-label={label} title={label} onClick={onClick}><Icon aria-hidden className={busy ? "animate-spin" : undefined} />{words && <span>{label}</span>}</button>

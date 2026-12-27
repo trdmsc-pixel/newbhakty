@@ -1,6 +1,6 @@
 /** Edit Suite: footage on the left, the video over its timeline in the middle, the current edit and the Mac on the right. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Maximize2, Pause, Play, Plus, X } from "lucide-react";
+import { Loader2, Maximize2, RotateCcw, RotateCw, Pause, Play, Plus, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { studioApi } from "../api";
@@ -11,6 +11,7 @@ import { NovaBox, NovaDialog, NovaQueue } from "../editSuite/Nova";
 import { Files, FolderSetup } from "../editSuite/Files";
 import { edits } from "../editSuite/watch";
 import { Strip } from "../editSuite/Strip";
+import { Segments, useTouch } from "../touch/touch";
 import "../editSuite/editSuite.css";
 
 const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -76,6 +77,8 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
   const built = !planning ? Infinity : planning.status === "editing" && planning.total ? Math.floor(((planning.done || 0) / planning.total) * plan!.scenes.length) : ["rendering", "checking", "uploading"].includes(planning.status) ? Infinity : 0;
   const footage = (files || []).filter((f) => f.folder === "raw").length, macs = state?.macs || [], nova = state?.nova || { connected: false, decisions: false }, bytes = (files || []).reduce((n, f) => n + f.size, 0), [joining, setJoining] = useState(false), mac = macs.find((m) => m.online) || macs[0];
   const start = async (x: Draft) => { const ok = await act("start", () => send("start", { project_id: project.id, episode, brief: x.brief, options: x.options, editor: x.editor || "codex", ...(x.editor === "nova" ? { place: x.place } : {}), files: undefined })); if (ok) setWriting(false); return ok; };
+  const touch = useTouch(), [part, setPart] = useState<"edit" | "files" | "macs">("edit");
+  const hop = (n: number) => seek(Math.min(length || watching?.seconds || 0, Math.max(0, time() + n)));
   const path = [client, project.title, count ? `Episode ${String(episode).padStart(2, "0")}` : "Whole project"];
   const stop = (j: typeof active) => j && stopJob(j, act);
   const draftKey = `sos-edit-draft:${project.id}:${episode}`, lastBrief = jobs[0] || null;
@@ -90,29 +93,31 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
           : <Brief nova={nova} gemini={state.gemini} bytes={bytes} onConnect={() => setJoining(true)} macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} />;
 
   return (
-    <div className="es" data-empty={(state && !video && (!folder || (files && !footage))) || undefined}>
+    <div className="es" data-part={touch ? part : undefined} data-empty={(state && !video && (!folder || (files && !footage))) || undefined}>
       <header className="es-top">
         <div className="es-title"><h1 className="sr-only">Edit Suite, {project.title}{count ? `, Episode ${episode}` : ""}</h1>
           <ThemedSelect className="es-pick es-project" aria-label="Project" searchable value={project.id} onChange={(e: any) => { const p = projects.find((x) => x.id === e.target.value); go(e.target.value, p?.episode_count ? 1 : 0); }}>{projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</ThemedSelect>
           {count > 0 && <ThemedSelect className="es-pick" aria-label="Episode" searchable={count > 12} value={String(episode)} onChange={(e: any) => go(project.id, Number(e.target.value))}>{Array.from({ length: count }, (_, i) => <option key={i} value={String(i + 1)}>Episode {String(i + 1).padStart(2, "0")}</option>)}</ThemedSelect>}
         </div>
-        <button type="button" className="es-btn" onClick={() => (macs.length ? document.getElementById("es-mac")?.scrollIntoView({ behavior: "smooth", block: "center" }) : setPairing(true))}>{state ? <><i className="es-dot" data-on={mac?.online || undefined} data-none={!mac || undefined} />{mac ? `${mac.name} ${mac.online ? "online" : "offline"}` : "Connect a Mac"}</> : <Loader2 className="animate-spin" aria-label="Loading" />}</button>
-        <button type="button" className="es-btn" disabled={!state || Boolean(active) || writing} onClick={() => { setWriting(true); document.querySelector(".es-side")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}><Plus aria-hidden />New edit</button>
+        <button type="button" className="es-btn" onClick={() => (macs.length ? touch ? setPart("macs") : document.getElementById("es-mac")?.scrollIntoView({ behavior: "smooth", block: "center" }) : setPairing(true))}>{state ? <><i className="es-dot" data-on={mac?.online || undefined} data-none={!mac || undefined} />{mac ? `${mac.name} ${mac.online ? "online" : "offline"}` : "Connect a Mac"}</> : <Loader2 className="animate-spin" aria-label="Loading" />}</button>
+        <button type="button" className="es-btn" disabled={!state || Boolean(active) || writing} onClick={() => { setWriting(true); setPart("edit"); document.querySelector(".es-side")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}><Plus aria-hidden />New edit</button>
       </header>
       {error && !state && <div className="es-empty"><b>Edit Suite could not open</b><p>{error}</p><button type="button" className="es-btn" onClick={() => void load()}>Try again</button></div>}
       <div className="es-cols" data-made={Boolean(video) || undefined} aria-busy={!state || undefined}>
+        {touch && <Segments label="Edit Suite" value={part} onChange={setPart} options={[{ id: "edit", label: "Edit", dot: active?.status === "waiting_for_approval" }, { id: "files", label: "Files", count: files?.length }, { id: "macs", label: "Editors" }]} />}
         <section className="es-left" aria-label="Files"><div className="es-head-row"><h2>Files</h2></div>
-          {state && (folder && fileError !== "gone" ? <Files project={project.id} episode={episode} folder={folder} files={files} error={fileError} load={loadFiles} picked={raw?.id || null} say={say as any} onPick={(f) => setClip(clip?.id === f.id ? null : f)} />
+          {state && (folder && fileError !== "gone" ? <Files project={project.id} episode={episode} folder={folder} files={files} error={fileError} load={loadFiles} picked={raw?.id || null} say={say as any} onPick={(f) => { setClip(clip?.id === f.id ? null : f); if (touch) document.querySelector(".es-view")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} />
             : <FolderSetup d={d} path={path} busy={busy} again={fileError === "gone"} onMake={(account_id) => act("folders", async () => { await send("folders", { project_id: project.id, episode, account_id }); await loadFiles(); })} />)}
         </section>
         <section className="es-middle" aria-label="Viewer">
           <div className="es-view" data-tall={watching?.shape === "9:16" || undefined}>
+            {touch && watching?.preview && !broken && !playing && <button type="button" className="es-big" aria-label="Play" onClick={play}><Play aria-hidden /></button>}
             {watching?.preview && !broken ? <video key={watching.id} ref={el} src={media(watching.preview)} playsInline preload="metadata" onClick={play} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setLength(e.currentTarget.duration || 0)} onSeeked={(e) => tell(e.currentTarget.currentTime)} onError={() => setBroken(true)} />
               : raw && !watching ? <iframe key={raw.id} title={raw.name} src={`https://drive.google.com/file/d/${encodeURIComponent(raw.id)}/preview`} allow="autoplay; fullscreen" allowFullScreen />
                 : <p>{broken ? <>The preview could not be opened<button type="button" className="es-btn" onClick={() => { setBroken(false); void load(); }}>Try again</button></> : !state || (folder && files === null) ? <Loader2 className="animate-spin" aria-label="Loading" /> : "The first clip in Raw footage plays here"}</p>}
           </div>
           <div className="es-bar">
-            {watching ? <><button type="button" className="es-icon" aria-label={playing ? "Pause" : "Play"} disabled={broken} onClick={play}>{playing ? <Pause /> : <Play />}</button><span className="es-time"><b ref={clockEl}>0:00</b> / {clock(length || watching.seconds || 0)}</span></>
+            {watching ? <><button type="button" className="es-icon" aria-label={playing ? "Pause" : "Play"} disabled={broken} onClick={play}>{playing ? <Pause /> : <Play />}</button>{touch && <><button type="button" className="es-icon" aria-label="Back 10 seconds" disabled={broken} onClick={() => hop(-10)}><RotateCcw /></button><button type="button" className="es-icon" aria-label="Forward 10 seconds" disabled={broken} onClick={() => hop(10)}><RotateCw /></button></>}<span className="es-time"><b ref={clockEl}>0:00</b> / {clock(length || watching.seconds || 0)}</span></>
               : <span className="es-name">{raw?.name || ""}</span>}
             <span className="es-space" />
             {clip && video && <button type="button" className="es-btn" onClick={() => setClip(null)}><X aria-hidden />Close clip</button>}

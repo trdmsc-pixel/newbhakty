@@ -42,7 +42,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { isMatte, themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
+import { isMatte, RELIEFS, reliefFor, type Relief, themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
 import { WorkspaceCount } from "./components/WorkspaceCount";
 import { readDisplayCache, writeDisplayCache } from "./components/scopedDisplayCache";
 import { useAuthUid } from "./prompts/workspaceRestore";
@@ -111,6 +111,9 @@ import "./prism.css";
 import "./signal.css";
 import "./cutting.css";
 import "./callboard.css";
+import "./depth.css";
+import "./touch/touch.css";
+import { useTypeLooks } from "./type/type";
 import { AiPresence } from "./components/AiPresence";
 import { CommandPalette } from "./components/CommandPalette";
 
@@ -163,6 +166,7 @@ const StudioOSShell: React.FC<{
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", DEFAULT_THEME, STUDIO_THEME_IDS);
   useThemeFont(theme);
+  const typing = useTypeLooks(theme);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const [density, setDensity] = useStoredString<Density>("tcs_studio_os_density", "comfortable", DENSITIES);
@@ -280,6 +284,9 @@ const StudioOSShell: React.FC<{
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Phones and tablets, every theme: the floating dock is the whole navigation. Desktop keeps the sidebar.
   const dock = useDockNav(prism);
+  const [relief, setRelief] = useStoredString<Relief>("tcs_studio_os_relief", "auto", RELIEFS);
+  const [touchPref, toggleTouch] = useStoredFlag("tcs_studio_os_touch");
+  const touch = dock && touchPref;
   useEffect(() => { if (!dock) setMobileMenuOpen(false); }, [dock]);
   // A data refresh can populate a selected project while the user is in a different tab.
   // That must not close the dock; only a visible route or project change should.
@@ -464,11 +471,12 @@ const StudioOSShell: React.FC<{
   const prismShortcuts = [
     { id: "today", label: "Today", icon: <CalendarCheck2 />, active: route === "today", dot: clientUnread > 0 ? "New client updates" : undefined, run: () => selectRoute("today") },
     { id: "workspace", label: "Work", icon: <Kanban />, active: route === "workspace" || route === "board" || route === "table", run: () => selectRoute("workspace") },
-    { id: "add", label: "Add", icon: <Plus />, run: () => setQuickAddOpen(true) },
     { id: "projects", label: "Projects", icon: <FolderKanban />, active: ["projects","project_detail","pipeline","timeline"].includes(route), dot: projectsUnread > 0 ? "New client feedback" : undefined, run: () => selectRoute("projects") },
+    isOwner ? { id: "edit", label: "Edit Suite", icon: <Clapperboard />, active: route === "edit_suite", run: () => selectRoute("edit_suite") }
+      : { id: "add", label: "Add", icon: <Plus />, run: () => setQuickAddOpen(true) },
   ];
   const dockGroups = [
-    ...prismGroups,
+    ...prismGroups.map((g, i) => (i || !isOwner ? g : { ...g, items: [...g.items, { id: "add", label: "Add", icon: <Plus />, active: false, badge: undefined, mark: undefined, run: () => setQuickAddOpen(true) }] })),
     ...(pinnedProjects.length ? [{ group: "Pinned projects", items: pinnedProjects.map((p) => ({ id: "pin-" + p.id, label: p.title, icon: <span className="prism-dock-emoji" aria-hidden>{p.emoji}</span>, badge: feedback.unreadByProject[p.id]?.total || undefined, active: route === "project_detail" && selectedProjectId === p.id, run: () => openProject(p.id) })) }] : []),
     { group: "Studio OS", items: [
       { id: "settings", label: "Settings", icon: <Settings />, active: route === "settings", run: () => selectRoute("settings") },
@@ -479,9 +487,9 @@ const StudioOSShell: React.FC<{
   ];
 
   return (
-    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast, surfaces, setSurfaces }}>
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast, surfaces, setSurfaces, relief, setRelief, type: typing.looks, setType: typing.save, touch, toggleTouch: dock ? toggleTouch : undefined }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-dock={dock ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={touch ? "comfortable" : density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-relief={reliefFor(relief, theme)} {...typing.attrs} style={typing.vars} data-sos-dock={dock ? "" : undefined} data-sos-touch={touch ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <a href="#sos-main-content" className="sos-skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();
@@ -614,6 +622,7 @@ const StudioOSShell: React.FC<{
             className="sos-topbar sticky top-0 z-30 px-4 md:px-7 border-b flex items-center justify-between gap-3 shrink-0"
             style={{ borderColor: "var(--sos-border)", paddingTop: "env(safe-area-inset-top)" }}
           >
+            {touch && <strong className="tu-title">{route === "project_detail" ? "Project" : visibleNav.find((n) => n.id === route)?.label || (route === "settings" ? "Settings" : "Studio OS")}</strong>}
             {/* Search — grows on focus, live results dropdown */}
             <GlobalSearch inputRef={searchRef} screens={visibleNav.map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))} />
 

@@ -157,8 +157,8 @@
 [data-sos-theme="cutting"] .ml-subject-line h2 { font-size: 24px; line-height: 32px; }
 
 /* ---------- Cutroom: viewer above, list below ---------- */
-[data-sos-theme="cutroom"] .ml { --ml-r: 12px; --ml-c: 8px; gap: 8px; }
-[data-sos-theme="cutroom"] .ml-row { border-radius: 6px; }
+[data-sos-theme="cutroom"] .ml { --ml-r: 20px; --ml-c: 12px; gap: 12px; }
+[data-sos-theme="cutroom"] .ml-row { border-radius: 14px; }
 @media (min-width: 1024px) {
   [data-sos-theme="cutroom"] .ml { grid-template: "top top" auto "rail list" minmax(0, 1fr) / 188px minmax(0, 1fr); }
   [data-sos-theme="cutroom"] .ml:not([data-open]) .ml-read { display: none; }

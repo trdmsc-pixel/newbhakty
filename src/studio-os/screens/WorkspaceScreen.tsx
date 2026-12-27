@@ -1083,7 +1083,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
         grid.style.setProperty("--ws-grid-top", `${Math.round(top)}px`);
         grid.style.setProperty("--ws-grid-pb", `${Math.round(pb)}px`);
         const dockRect = dock?.getBoundingClientRect();
-        const bottom = dockRect?.height ? Math.max(0, window.innerHeight - dockRect.top) / scale : Math.min(pb, 12);
+        const bottom = dockRect?.height && dockRect.height < window.innerHeight / 2 ? Math.max(0, window.innerHeight - dockRect.top) / scale : dockRect?.height ? pb : Math.min(pb, 12);
         grid.style.setProperty("--ws-phone-dock", `${Math.ceil(bottom)}px`);
       });
     };

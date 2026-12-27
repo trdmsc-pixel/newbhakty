@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ChevronRight, Clapperboard, Clock3, Copy, CopyPlus, Download, ExternalLink, FileText, FolderInput, FolderPlus, Globe2, HardDrive, Image as ImageIcon, LayoutGrid, List, Loader2, LogOut, Mail, Maximize2, Music2,
+  ArrowLeft, Check, ChevronDown, Ellipsis, FolderOpen, Info, ListChecks, ChevronRight, Clapperboard, Clock3, Copy, CopyPlus, Download, ExternalLink, FileText, FolderInput, FolderPlus, Globe2, HardDrive, Image as ImageIcon, LayoutGrid, List, Loader2, LogOut, Mail, Maximize2, Music2,
   PackagePlus, Pencil, Play, Plus, RefreshCw, Search, Share2, Star, Trash2, Undo2, Upload, Users, X, type LucideIcon,
 } from "lucide-react";
 import { studioApi } from "../api";
@@ -12,6 +12,7 @@ import { ThemedSelect } from "../../components/ThemedSelect";
 import { Avatar, ConnectEmpty, copyText, DeliverDialog, FileGlyph, fmtDate, fmtSize, isFolder, Modal, portalRoot, Reconnect, ShareDialog, uploadToDrive, useDriveAccounts, type Account, type DFile } from "../components/GoogleDrive";
 import { ComposeModal } from "../components/ComposeModal";
 import type { ComposeStart } from "../components/mailCompose";
+import { ActionBar, hold, Sheet, SheetRow, useTouch } from "../touch/touch";
 import "./drive.css";
 
 type Place = "my" | "recent" | "starred" | "shared" | "trash" | "video" | "image" | "audio" | "document";
@@ -67,6 +68,8 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
   const [moving, setMoving] = useState<DFile[] | null>(null);
   const [mail, setMail] = useState<ComposeStart | null>(null);
   const [about, setAbout] = useState<{ used: number; limit: number; trash: number } | null>(null);
+  // Touch layout: a press opens, holding picks, and the folder grows out of where it was pressed.
+  const touch = useTouch(), [picking, setPicking] = useState(false), [sheet, setSheet] = useState<"" | "places" | "file">(""), [from, setFrom] = useState({ n: 0, way: "in", x: "50%", y: "30%" });
   const input = useRef<HTMLInputElement>(null), turn = useRef(0), uploadId = useRef(0);
 
   useEffect(() => { const t = setTimeout(() => setQuery(text.trim()), 350); return () => clearTimeout(t); }, [text]);
@@ -74,11 +77,12 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
   const list = useCallback(async (more?: string | null) => {
     const mine = ++turn.current;
     setLoading(true); setError("");
-    if (!more) setPicked([]);
+    if (!more) { setPicked([]); setPicking(false); setSheet(""); }
     try {
       const kind = KINDS.includes(place) && !folder;
       const r = await studioApi<{ files: DFile[]; next: string | null; crumbs: Crumb[] }>("/api/studio-os/drive/list", { body: { account_id: account.id, view: kind ? "my" : place, type: kind ? place : undefined, sort, folder_id: folder, q: query, page_token: more || undefined } });
       if (mine !== turn.current) return;
+      r.files = r.files.filter((f) => f.mimeType); // an entry without a type cannot be shown
       setFiles((f) => (more ? [...f, ...r.files] : r.files)); setNext(r.next); if (!more) setCrumbs(r.crumbs);
     } catch (e: any) {
       if (mine !== turn.current) return;
@@ -91,7 +95,7 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
   const chosen = files.filter((f) => picked.includes(f.id)), one = chosen.length === 1 ? chosen[0] : null;
   const folders = files.filter(isFolder), rest = files.filter((f) => !isFolder(f));
   const inTrash = place === "trash" && !folder;
-  const go = (p: Place) => { setPlace(p); setFolder(null); setText(""); setQuery(""); };
+  const go = (p: Place) => { setSheet(""); setFrom((f) => ({ n: f.n + 1, way: "over", x: "50%", y: "30%" })); setPlace(p); setFolder(null); setText(""); setQuery(""); };
   const open = (f: DFile) => { if (isFolder(f)) { if (inTrash) return; setFolder(f.id); setText(""); setQuery(""); } else { setPicked([f.id]); setViewing(true); } };
   const put = (f: DFile) => setFiles((l) => (l.some((x) => x.id === f.id) ? l.map((x) => (x.id === f.id ? { ...x, ...f } : x)) : [f, ...l]));
   const call = (path: string, body: Record<string, unknown>) => studioApi<any>(`/api/studio-os/drive/${path}`, { body: { account_id: account.id, ...body } });
@@ -134,7 +138,16 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
       }
     }));
   };
+  const mark = (f: DFile) => setPicked((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]));
+  const done = () => { setPicking(false); setPicked([]); setSheet(""); };
+  const up = (id: string | null) => { setFrom((f) => ({ ...f, n: f.n + 1, way: "out" })); setFolder(id); setText(""); setQuery(""); };
   const tick = (f: DFile, e: React.MouseEvent) => {
+    if (touch) {
+      if (picking) return mark(f);
+      if (isFolder(f) && !inTrash) { const t = e.currentTarget.getBoundingClientRect(), b = e.currentTarget.closest(".dv-scroll")!.getBoundingClientRect(); setFrom((x) => ({ n: x.n + 1, way: "in", x: `${Math.round(t.left + t.width / 2 - b.left)}px`, y: `${Math.round(t.top + t.height / 2 - b.top)}px` })); }
+      if (inTrash) { setPicking(true); return setPicked([f.id]); }
+      return open(f);
+    }
     if (e.shiftKey && picked.length) { const ids = [...folders, ...rest].map((x) => x.id), a = ids.indexOf(picked[picked.length - 1]), b = ids.indexOf(f.id); return setPicked(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); }
     if (e.metaKey || e.ctrlKey) return setPicked((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]));
     if (matchMedia("(pointer: coarse)").matches && isFolder(f)) return open(f);
@@ -144,7 +157,7 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, select, [role=dialog]") && !viewing) return;
-      if (e.key === "Escape") { if (viewing) setViewing(false); else setPicked([]); }
+      if (e.key === "Escape") { if (viewing) shut(); else done(); }
       else if (viewing && (e.key === "ArrowRight" || e.key === "ArrowLeft")) step(e.key === "ArrowRight" ? 1 : -1);
       else if (e.key === " " && one && !viewing && !isFolder(one)) { e.preventDefault(); setViewing(true); }
     };
@@ -155,75 +168,21 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
   const item = (f: DFile) => (
     <li key={f.id}>
       <button type="button" className="dv-file" data-folder={isFolder(f) || undefined} aria-pressed={picked.includes(f.id)} title={f.name} onClick={(e) => tick(f, e)} onDoubleClick={() => open(f)}
-        draggable onDragStart={(e) => { e.dataTransfer.setData("text/sos-drive", (picked.includes(f.id) ? picked : [f.id]).join(",")); }}
+        {...(touch ? hold(() => { setPicking(true); if (!picked.includes(f.id)) mark(f); }) : {})}
+        draggable={!touch} onDragStart={(e) => { e.dataTransfer.setData("text/sos-drive", (picked.includes(f.id) ? picked : [f.id]).join(",")); }}
         onDragOver={(e) => { if (isFolder(f) && e.dataTransfer.types.includes("text/sos-drive")) { e.preventDefault(); e.currentTarget.dataset.over = ""; } }} onDragLeave={(e) => { delete e.currentTarget.dataset.over; }}
         onDrop={(e) => { delete e.currentTarget.dataset.over; const ids = e.dataTransfer.getData("text/sos-drive").split(",").filter((x) => x && x !== f.id); if (isFolder(f) && ids.length) { e.preventDefault(); e.stopPropagation(); void change("move", files.filter((x) => ids.includes(x.id)), f); } }}>
         {!isFolder(f) && <span className="dv-pic">{f.thumbnailLink ? <img src={bigger(f.thumbnailLink, 440)} referrerPolicy="no-referrer" alt="" loading="lazy" draggable={false} /> : <FileGlyph f={f} className="dv-glyph" />}
           {f.mimeType.startsWith("video/") && <i className="dv-time"><Play aria-hidden />{seconds(f.videoMediaMetadata?.durationMillis)}</i>}</span>}
         <span className="dv-name">{isFolder(f) && <FileGlyph f={f} className="dv-glyph" />}<b>{f.name}</b><small>{[!isFolder(f) && fmtSize(f.size), fmtDate(f.modifiedTime)].filter(Boolean).join(", ")}</small>
           <span className="dv-marks">{f.starred && <Star aria-label="Starred" fill="currentColor" />}{f.shared && <Globe2 aria-label="Shared" />}</span></span>
+        {touch && picking && <span className="dv-check" aria-hidden><Check /></span>}
       </button>
+      {touch && !picking && !inTrash && <button type="button" className="dv-dots" aria-label={`Actions for ${f.name}`} onClick={() => { setPicked([f.id]); setSheet("file"); }}><Ellipsis aria-hidden /></button>}
     </li>
   );
 
-  return (
-    <div className="dv" data-layout={layout} data-side={chosen.length ? "" : undefined}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
-      onDrop={(e) => { if (!e.dataTransfer.files?.length) return; e.preventDefault(); setDrag(false); void upload(Array.from(e.dataTransfer.files) as File[]); }}>
-      <header className="dv-top">
-        <h1 className="sos-display">Drive</h1>
-        <label className="dv-search"><Search aria-hidden /><input aria-label="Search Drive" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search names and contents" />{text && <button type="button" aria-label="Clear search" onClick={() => setText("")}><X /></button>}</label>
-        <input ref={input} type="file" multiple hidden onChange={(e) => { const l = Array.from(e.target.files || []) as File[]; e.target.value = ""; void upload(l); }} />
-        <button type="button" className="dv-btn" onClick={() => void newFolder()}><FolderPlus aria-hidden /><span>New folder</span></button>
-        <button type="button" className="dv-main" onClick={() => input.current?.click()}><Upload aria-hidden /> Upload</button>
-      </header>
-
-      <nav className="dv-rail" aria-label="Drive places">
-        <div className="dv-accounts">
-          {d.accounts!.map((a) => (
-            <span key={a.id} data-on={a.id === account.id || undefined}>
-              <button type="button" title={a.email} aria-current={a.id === account.id ? "true" : undefined} onClick={() => d.setAcct(a.id)}><Avatar a={a} size={28} /><span><b>{a.name || a.email.split("@")[0]}</b><small>{a.needs_reconnect ? "Signed out" : a.email}</small></span></button>
-              {a.id === account.id && <button type="button" className="dv-out" title={`Disconnect ${a.email}`} aria-label={`Disconnect ${a.email}`} onClick={() => void d.disconnect(a)}><LogOut /></button>}
-            </span>
-          ))}
-          <button type="button" className="dv-add" onClick={() => void d.connect()}><Plus aria-hidden /> <span>Add account</span></button>
-        </div>
-        {PLACES.map((p) => <button key={p.id} type="button" className="dv-place" data-gap={p.gap || undefined} aria-current={place === p.id && !query ? "true" : undefined} onClick={() => go(p.id)}><p.icon aria-hidden /><span>{p.label}</span></button>)}
-        {about && about.used > 0 && (
-          <div className="dv-space">
-            <span>{fmtSize(String(about.used))}{about.limit ? ` of ${fmtSize(String(about.limit))}` : " used"}</span>
-            {about.limit > 0 && <i aria-hidden><b style={{ transform: `scaleX(${Math.min(1, about.used / about.limit)})` }} /></i>}
-          </div>
-        )}
-      </nav>
-
-      <section className="dv-table" aria-label={here}>
-        <div className="dv-bar">
-          <nav aria-label="Folder path" className="dv-path">
-            <button type="button" onClick={() => { setFolder(null); setText(""); setQuery(""); }}>{query ? "Drive" : PLACES.find((p) => p.id === place)!.label}</button>
-            {query ? <><ChevronRight aria-hidden /><b>{here}</b></> : crumbs.map((c, i) => <React.Fragment key={c.id}><ChevronRight aria-hidden />{i === crumbs.length - 1 ? <b>{c.name}</b> : <button type="button" onClick={() => setFolder(c.id)}>{c.name}</button>}</React.Fragment>)}
-          </nav>
-          <ThemedSelect aria-label="Sort by" value={sort} onChange={(e) => { setSort(e.target.value); keep("sos-drive-sort", e.target.value); }} className="dv-sort"><option value="name">Name</option><option value="newest">Newest first</option><option value="largest">Largest first</option></ThemedSelect>
-          <button type="button" className="dv-tool" aria-label={layout === "grid" ? "Show as a list" : "Show as pictures"} title={layout === "grid" ? "Show as a list" : "Show as pictures"} onClick={() => { const l = layout === "grid" ? "list" : "grid"; setLayout(l); keep("sos-drive-layout", l); }}>{layout === "grid" ? <List /> : <LayoutGrid />}</button>
-          <button type="button" className="dv-tool" aria-label="Refresh" title="Refresh" onClick={() => void list()}><RefreshCw className={loading ? "animate-spin" : ""} /></button>
-        </div>
-        {uploads.length > 0 && <ul className="dv-uploads">{uploads.map((u) => <li key={u.id} data-err={u.err ? "" : undefined}><span>{u.name}</span><small>{u.err || `${u.pct}%`}</small>{u.err ? <button type="button" aria-label="Dismiss" onClick={() => setUploads((l) => l.filter((x) => x.id !== u.id))}><X /></button> : <i aria-hidden><b style={{ transform: `scaleX(${u.pct / 100})` }} /></i>}</li>)}</ul>}
-        <div className="dv-scroll" onClick={(e) => { if (e.target === e.currentTarget) setPicked([]); }}>
-          {account.needs_reconnect ? <Reconnect d={d} a={account} /> : error ? <p className="dv-warn" role="alert">{error}</p>
-            : loading && !files.length ? <div className="dv-wait"><Loader2 className="animate-spin" aria-label="Loading files" /></div>
-            : !files.length ? <div className="dv-empty"><Upload aria-hidden /><b>{query ? "Nothing matches" : inTrash ? "Trash is empty" : "Nothing here yet"}</b><span>{query ? "Try part of the name, or a word inside the file" : inTrash ? "" : "Drop files here, or press Upload"}</span></div>
-            : (<>
-              {folders.length > 0 && <ul className="dv-folders" aria-label="Folders">{folders.map(item)}</ul>}
-              {rest.length > 0 && <ul className="dv-files" aria-label="Files">{rest.map(item)}</ul>}
-            </>)}
-          {next && <button type="button" className="dv-more" disabled={loading} onClick={() => void list(next)}>{loading ? "Loading…" : "Show more"}</button>}
-        </div>
-        {drag && <div className="dv-drop"><Upload aria-hidden /> Drop to upload to {crumbs.length && folder ? crumbs[crumbs.length - 1].name : "My Drive"}</div>}
-      </section>
-
-      {chosen.length > 0 && (
-        <aside className="dv-side" aria-label="Picked files">
-          <button type="button" className="dv-tool dv-close" aria-label="Clear selection" onClick={() => setPicked([])}><X /></button>
+  const details = (<>
           {one ? (<>
             <button type="button" className="dv-big" disabled={isFolder(one)} onClick={() => setViewing(true)} aria-label={`Preview ${one.name}`}>
               {one.thumbnailLink ? <img src={bigger(one.thumbnailLink, 900)} referrerPolicy="no-referrer" alt="" /> : <FileGlyph f={one} className="dv-glyph" />}{!isFolder(one) && <i><Maximize2 aria-hidden /></i>}
@@ -254,12 +213,102 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
               <Act icon={Trash2} danger off={chosen.some((f) => f.capabilities?.canTrash === false)} onClick={async () => { if (chosen.length === 1 || await askConfirm(`Move ${chosen.length} items to trash?`)) void change("trash", chosen); }}>Move to trash</Act>
             </>)}
           </div>
+  </>);
+  const shut = () => { setViewing(false); if (touch) setPicked([]); };
+
+  return (
+    <div className="dv" data-layout={layout} data-side={chosen.length && !touch ? "" : undefined} data-picking={(touch && picking) || undefined}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
+      onDrop={(e) => { if (!e.dataTransfer.files?.length) return; e.preventDefault(); setDrag(false); void upload(Array.from(e.dataTransfer.files) as File[]); }}>
+      <header className="dv-top">
+        <h1 className="sos-display">Drive</h1>
+        <label className="dv-search"><Search aria-hidden /><input aria-label="Search Drive" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search names and contents" />{text && <button type="button" aria-label="Clear search" onClick={() => setText("")}><X /></button>}</label>
+        <input ref={input} type="file" multiple hidden onChange={(e) => { const l = Array.from(e.target.files || []) as File[]; e.target.value = ""; void upload(l); }} />
+        <button type="button" className="dv-btn" onClick={() => void newFolder()}><FolderPlus aria-hidden /><span>New folder</span></button>
+        <button type="button" className="dv-main" onClick={() => input.current?.click()}><Upload aria-hidden /> Upload</button>
+      </header>
+
+      <nav className="dv-rail" aria-label="Drive places">
+        <div className="dv-accounts">
+          {d.accounts!.map((a) => (
+            <span key={a.id} data-on={a.id === account.id || undefined}>
+              <button type="button" title={a.email} aria-current={a.id === account.id ? "true" : undefined} onClick={() => d.setAcct(a.id)}><Avatar a={a} size={28} /><span><b>{a.name || a.email.split("@")[0]}</b><small>{a.needs_reconnect ? "Signed out" : a.email}</small></span></button>
+              {a.id === account.id && <button type="button" className="dv-out" title={`Disconnect ${a.email}`} aria-label={`Disconnect ${a.email}`} onClick={() => void d.disconnect(a)}><LogOut /></button>}
+            </span>
+          ))}
+          <button type="button" className="dv-add" onClick={() => void d.connect()}><Plus aria-hidden /> <span>Add account</span></button>
+        </div>
+        {PLACES.map((p) => <button key={p.id} type="button" className="dv-place" data-gap={p.gap || undefined} aria-current={place === p.id && !query ? "true" : undefined} onClick={() => go(p.id)}><p.icon aria-hidden /><span>{p.label}</span></button>)}
+        {about && about.used > 0 && (
+          <div className="dv-space">
+            <span>{fmtSize(String(about.used))}{about.limit ? ` of ${fmtSize(String(about.limit))}` : " used"}</span>
+            {about.limit > 0 && <i aria-hidden><b style={{ transform: `scaleX(${Math.min(1, about.used / about.limit)})` }} /></i>}
+          </div>
+        )}
+      </nav>
+
+      <section className="dv-table" aria-label={here}>
+        {touch && <div className="dv-here">
+          {folder || query ? <button type="button" className="tu-icon" aria-label="Back" onClick={() => (query ? up(folder) : up(crumbs.length > 1 ? crumbs[crumbs.length - 2].id : null))}><ArrowLeft aria-hidden /></button> : null}
+          <button type="button" className="tu-where" aria-haspopup="dialog" onClick={() => setSheet("places")}>{folder ? <FolderOpen aria-hidden /> : null}<b>{here}</b><ChevronDown aria-hidden /></button>
+          {files.length > 0 && <button type="button" className="tu-btn" aria-pressed={picking} onClick={() => (picking ? done() : setPicking(true))}>{picking ? "Done" : <><ListChecks aria-hidden />Select</>}</button>}
+        </div>}
+        {touch && picking && <div className="dv-picked"><b aria-live="polite">{picked.length ? `${picked.length} selected` : "Press the items you want"}</b><button type="button" className="tu-btn" onClick={() => setPicked(picked.length === files.length ? [] : files.map((f) => f.id))}>{picked.length === files.length ? "Select none" : "Select all"}</button></div>}
+        <div className="dv-bar">
+          {touch && <span className="dv-count">{loading ? "Loading" : `${files.length}${next ? "+" : ""} item${files.length === 1 ? "" : "s"}`}</span>}
+          <nav aria-label="Folder path" className="dv-path">
+            <button type="button" onClick={() => up(null)}>{query ? "Drive" : PLACES.find((p) => p.id === place)!.label}</button>
+            {query ? <><ChevronRight aria-hidden /><b>{here}</b></> : crumbs.map((c, i) => <React.Fragment key={c.id}><ChevronRight aria-hidden />{i === crumbs.length - 1 ? <b>{c.name}</b> : <button type="button" onClick={() => up(c.id)}>{c.name}</button>}</React.Fragment>)}
+          </nav>
+          <ThemedSelect aria-label="Sort by" value={sort} onChange={(e) => { setSort(e.target.value); keep("sos-drive-sort", e.target.value); }} className="dv-sort"><option value="name">Name</option><option value="newest">Newest first</option><option value="largest">Largest first</option></ThemedSelect>
+          <button type="button" className="dv-tool" aria-label={layout === "grid" ? "Show as a list" : "Show as pictures"} title={layout === "grid" ? "Show as a list" : "Show as pictures"} onClick={() => { const l = layout === "grid" ? "list" : "grid"; setLayout(l); keep("sos-drive-layout", l); }}>{layout === "grid" ? <List /> : <LayoutGrid />}</button>
+          <button type="button" className="dv-tool" aria-label="Refresh" title="Refresh" onClick={() => void list()}><RefreshCw className={loading ? "animate-spin" : ""} /></button>
+        </div>
+        {uploads.length > 0 && <ul className="dv-uploads">{uploads.map((u) => <li key={u.id} data-err={u.err ? "" : undefined}><span>{u.name}</span><small>{u.err || `${u.pct}%`}</small>{u.err ? <button type="button" aria-label="Dismiss" onClick={() => setUploads((l) => l.filter((x) => x.id !== u.id))}><X /></button> : <i aria-hidden><b style={{ transform: `scaleX(${u.pct / 100})` }} /></i>}</li>)}</ul>}
+        <div className="dv-scroll" onClick={(e) => { if (e.target === e.currentTarget && !touch) setPicked([]); }}>
+          {account.needs_reconnect ? <Reconnect d={d} a={account} /> : error ? <p className="dv-warn" role="alert">{error}</p>
+            : loading && !files.length ? <div className="dv-wait"><Loader2 className="animate-spin" aria-label="Loading files" /></div>
+            : !files.length ? <div className="dv-empty"><Upload aria-hidden /><b>{query ? "Nothing matches" : inTrash ? "Trash is empty" : "Nothing here yet"}</b><span>{query ? "Try part of the name, or a word inside the file" : inTrash ? "" : "Drop files here, or press Upload"}</span></div>
+            : (<div key={from.n} className="dv-lay" data-way={touch && from.n ? from.way : undefined} style={{ "--ox": from.x, "--oy": from.y } as React.CSSProperties}>
+              {folders.length > 0 && <ul className="dv-folders" aria-label="Folders">{folders.map(item)}</ul>}
+              {rest.length > 0 && <ul className="dv-files" aria-label="Files">{rest.map(item)}</ul>}
+            </div>)}
+          {next && <button type="button" className="dv-more" disabled={loading} onClick={() => void list(next)}>{loading ? "Loading…" : "Show more"}</button>}
+        </div>
+        {drag && <div className="dv-drop"><Upload aria-hidden /> Drop to upload to {crumbs.length && folder ? crumbs[crumbs.length - 1].name : "My Drive"}</div>}
+      </section>
+
+      {!touch && chosen.length > 0 && (
+        <aside className="dv-side" aria-label="Picked files">
+          <button type="button" className="dv-tool dv-close" aria-label="Clear selection" onClick={() => setPicked([])}><X /></button>
+          {details}
         </aside>
       )}
+      {touch && (<>
+        <Sheet open={sheet === "file" && chosen.length > 0} title={one ? one.name : `${chosen.length} items`} className="dv-sheet" onClose={() => { setSheet(""); if (!picking) setPicked([]); }}>
+          <div onClickCapture={(e) => { const b = (e.target as HTMLElement).closest("button"); if (b) setTimeout(() => setSheet(""), 0); }}>{details}</div>
+        </Sheet>
+        <Sheet open={sheet === "places"} title="Drive" note={about?.limit ? `${fmtSize(String(about.used))} of ${fmtSize(String(about.limit))} used` : undefined} onClose={() => setSheet("")}>
+          {folder && !query && <><p className="tu-label">Path</p>{[{ id: null as string | null, name: PLACES.find((p) => p.id === place)!.label }, ...crumbs].slice(0, -1).map((c) => <SheetRow key={c.id || "top"} icon={FolderOpen} onClick={() => { setSheet(""); up(c.id); }}>{c.name}</SheetRow>)}</>}
+          <p className="tu-label">Places</p>
+          <div className="tu-tiles">{PLACES.map((p) => <button key={p.id} type="button" aria-current={place === p.id ? "true" : undefined} onClick={() => go(p.id)}><p.icon aria-hidden /><span>{p.label}</span></button>)}</div>
+          <p className="tu-label">Accounts</p>
+          {d.accounts!.map((a) => <SheetRow key={a.id} on={a.id === account.id} note={a.needs_reconnect ? "Signed out" : a.email} onClick={() => { setSheet(""); d.setAcct(a.id); }}>{a.name || a.email.split("@")[0]}</SheetRow>)}
+          <SheetRow icon={Plus} onClick={() => void d.connect()}>Add account</SheetRow>
+          <SheetRow icon={LogOut} onClick={() => { setSheet(""); void d.disconnect(account); }}>{`Disconnect ${account.name || account.email}`}</SheetRow>
+        </Sheet>
+        <ActionBar show={picking && chosen.length > 0 && !sheet} label="Selected items" acts={inTrash ? [{ icon: Undo2, label: "Restore", run: () => void change("restore", chosen).then(done) }] : [
+          { icon: Star, label: chosen.every((f) => f.starred) ? "Unstar" : "Star", on: chosen.every((f) => f.starred), run: () => void change(chosen.every((f) => f.starred) ? "unstar" : "star", chosen) },
+          { icon: FolderInput, label: "Move", run: () => setMoving(chosen) },
+          { icon: Mail, label: "Email", run: () => email(chosen) },
+          { icon: Trash2, label: "Trash", danger: true, off: chosen.some((f) => f.capabilities?.canTrash === false), run: async () => { if (chosen.length === 1 || await askConfirm(`Move ${chosen.length} items to trash?`)) { void change("trash", chosen); setPicking(false); } } },
+          { icon: Ellipsis, label: "More", run: () => setSheet("file") },
+        ]} />
+      </>)}
 
       {viewing && one && createPortal(
-        <div className="dv-view" role="dialog" aria-modal="true" aria-label={one.name} onClick={() => setViewing(false)}>
-          <header onClick={(e) => e.stopPropagation()}><b>{one.name}</b><button type="button" className="dv-tool" aria-label="Close preview" autoFocus onClick={() => setViewing(false)}><X /></button></header>
+        <div className="dv-view" role="dialog" aria-modal="true" aria-label={one.name} onClick={shut}>
+          <header onClick={(e) => e.stopPropagation()}><b>{one.name}</b>{touch && <button type="button" className="dv-btn" onClick={() => { setViewing(false); setSheet("file"); }}><Info aria-hidden />Details</button>}<button type="button" className="dv-tool" aria-label="Close preview" autoFocus onClick={shut}><X /></button></header>
           {one.mimeType.startsWith("image/") && one.thumbnailLink ? <img src={bigger(one.thumbnailLink, 2000)} referrerPolicy="no-referrer" alt={one.name} onClick={(e) => e.stopPropagation()} />
             : <iframe key={one.id} title={one.name} src={`https://drive.google.com/file/d/${encodeURIComponent(one.id)}/preview`} allow="autoplay; fullscreen" onClick={(e) => e.stopPropagation()} />}
           <footer onClick={(e) => e.stopPropagation()}><span>{rest.findIndex((f) => f.id === one.id) + 1} of {rest.length}</span><button type="button" className="dv-btn" onClick={() => step(-1)}>Previous</button><button type="button" className="dv-btn" onClick={() => step(1)}>Next</button></footer>

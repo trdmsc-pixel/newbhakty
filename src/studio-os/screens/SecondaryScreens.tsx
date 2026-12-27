@@ -393,10 +393,10 @@ export const SettingsScreen: React.FC<{ onInstallPWA?: () => void; canInstallPWA
             Storage:{" "}
             <strong>
               {supabaseSyncStatus === "synced"
-                ? "Supabase Cloud Connected"
+                ? "Saved in the studio database"
                 : supabaseSyncStatus === "schema_pending"
-                ? "Local Persistence (run SQL migration for cloud sync)"
-                : "Local Browser Persistence"}
+                ? "Saved on this device only, the database is not ready"
+                : "Saved on this device only"}
             </strong>
           </span>
           <button

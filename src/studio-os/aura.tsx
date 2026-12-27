@@ -2,10 +2,11 @@
  * Shared light / dark / aura theme pieces for Studio OS and the client portal —
  * the same look and toggle the admin has (drifting colour aura behind glass panels).
  */
+import type { TypeLooks } from "./type/type";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Moon, Palette, Sparkles, Sun } from "lucide-react";
+import { Check, Moon, Palette, Sparkles, Sun, Hand } from "lucide-react";
 
 const read = (key: string, fallback: boolean) => {
   try {
@@ -59,8 +60,8 @@ export const THEMES = [
 ] as const satisfies readonly { id: string; name: string; note: string; dots: readonly string[]; prev: { l: Prev; d: Prev } }[];
 /** Cutroom is a Studio OS-only palette and media-first Workspace layout. The shared
  *  admin and client-portal palette catalog stays unchanged. */
-export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Edit suite, media first", dots: ["#151615", "#c9aa71", "#777b75"],
-  prev: { l: { bg: "#F1F2F0", card: "#FCFCFB", fill: "#76582E", acc: "#B7ACA0", line: "#D4D7D2" }, d: { bg: "#141615", card: "#202321", fill: "#D7B87E", acc: "#737A73", line: "#343A35" } } } as const;
+export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Fresh pine and mint, media first", dots: ["#111614", "#0B6E55", "#7FDCB8"],
+  prev: { l: { bg: "#F1F5F3", card: "#FFFFFF", fill: "#0B6E55", acc: "#7FC8AE", line: "#D6E0DB" }, d: { bg: "#111614", card: "#1A211E", fill: "#7FDCB8", acc: "#3F7D68", line: "#303B36" } } } as const;
 /** Light Table: Studio OS only, with its own Workspace layout (components/CuttingRoom.tsx). Its id stays "cutting". */
 export const LIGHT_TABLE_THEME = { id: "cutting", name: "Light Table", note: "Quiet graphite, contact sheets", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
   prev: { l: { bg: "#F6F6F5", card: "#FFFFFF", fill: "#1E1E1D", acc: "#D2482A", line: "#E2E2DF" }, d: { bg: "#141415", card: "#1C1C1E", fill: "#E9E7E2", acc: "#FF7D5C", line: "#333336" } } } as const;
@@ -77,7 +78,7 @@ export const DEFAULT_THEME: ThemeId = "volt";
 export const isStudioColour = (id?: string): boolean => (STUDIO_COLOURS as readonly string[]).includes(id || "");
 export const STUDIO_THEME_IDS = STUDIO_THEMES.map((t) => t.id) as ThemeId[];
 export const THEME_IDS = THEMES.map(t => t.id).filter(id => id !== "signal");
-const FONTS: Partial<Record<ThemeId, string>> = { cutting: "Instrument+Sans:wght@400;500;600", callboard: "Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&family=Hanken+Grotesk:wght@400;500;600" };
+const FONTS: Partial<Record<ThemeId, string>> = { cutroom: "Google+Sans:wght@400..700", cutting: "Instrument+Sans:wght@400;500;600", callboard: "Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&family=Hanken+Grotesk:wght@400;500;600" };
 /** A workspace's own typeface is only fetched by people who use it. */
 export function useThemeFont(theme: ThemeId) {
   useEffect(() => {
@@ -110,6 +111,10 @@ export type Contrast = (typeof CONTRASTS)[number];
 /** Workspace panels: solid (raised, colour-coded, no glow) or glow (the softer lit look). */
 export const SURFACES = ["solid", "glow"] as const;
 export type Surfaces = (typeof SURFACES)[number];
+/** The 3D effect on panels and buttons. "auto" leaves the choice to the workspace. */
+export const RELIEFS = ["auto", "depth", "raised", "flat"] as const;
+export type Relief = (typeof RELIEFS)[number];
+export const reliefFor = (r: Relief, theme?: string) => (r === "auto" ? (isMatte(theme) || theme === "cutroom" ? "depth" : undefined) : r === "flat" ? undefined : r);
 const FX_PROBE_KEY = "tcs_studio_os_fx_probe";
 
 function guessFx(): { level: FxLevel; reason: string } {
@@ -179,6 +184,15 @@ export interface ThemeState {
   setContrast?: (v: Contrast) => void;
   surfaces?: Surfaces;
   setSurfaces?: (v: Surfaces) => void;
+  relief?: Relief;
+  /** Fonts and weights of each workspace. */
+  type?: TypeLooks;
+  setType?: (v: TypeLooks) => void;
+  setRelief?: (v: Relief) => void;
+  /** The touch layout is on. */
+  touch?: boolean;
+  /** Only on phones and tablets: turns the touch layout on and off. */
+  toggleTouch?: () => void;
 }
 export const ThemeCtx = createContext<ThemeState>({ dark: false, aura: false, toggleDark: () => {}, toggleAura: () => {} });
 
@@ -268,6 +282,17 @@ export const WorkspacePicker: React.FC<{ wide?: boolean; flat?: boolean; root: (
   );
 };
 
+/** The switch for the touch layout. It shows itself on phones and tablets only. */
+export const TouchSwitch: React.FC<{ root: () => Element | null }> = ({ root }) => {
+  const { touch, toggleTouch } = useTheme();
+  if (!toggleTouch) return null;
+  return (
+    <button type="button" role="switch" aria-checked={Boolean(touch)} className="sos-touch-switch" onClick={() => themeChange(toggleTouch, root())}>
+      <Hand aria-hidden /><span><b>Touch layout</b><small>Bigger buttons, swipes and sheets, like an app</small></span><i aria-hidden />
+    </button>
+  );
+};
+
 export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; onClose: () => void }> = ({ anchor, open, onClose }) => {
   const { dark, aura, toggleDark, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, lockTheme, sameLayout } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
@@ -318,6 +343,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
             {seg(!dark, "Light", <Sun className="w-3.5 h-3.5" />, () => dark && themeChange(toggleDark, root))}
             {seg(dark, "Dark", <Moon className="w-3.5 h-3.5" />, () => !dark && themeChange(toggleDark, root))}
           </div>}
+          <TouchSwitch root={() => root} />
           {!isMatte(theme) && <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
             className="mt-2 w-full flex items-center gap-2.5 px-2.5 h-11 rounded-[14px] text-left transition-colors" style={{ background: "var(--sos-surface-2)" }}>
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />

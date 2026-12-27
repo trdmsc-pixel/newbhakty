@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Menu, Search, X } from "lucide-react";
 import { ActivePill } from "../motion";
+import { PillBar, useTouch } from "../touch/touch";
 
 type Item = { id: string; label: string; icon: React.ReactNode; badge?: number | string; mark?: React.ReactNode; dot?: string; active?: boolean; run: () => void };
 
@@ -11,6 +12,7 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search, dot, top }
   top?: React.ReactNode;
 }) {
   const toggle = useRef<HTMLButtonElement>(null);
+  const touch = useTouch();
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -46,14 +48,14 @@ export function PrismDock({ open, setOpen, shortcuts, groups, search, dot, top }
         </div>
       </div>
       {top}
-      <div className="prism-dock-bar">
+      <PillBar on={touch} active={shortcuts.findIndex((i) => i.active)} pick={(n) => (shortcuts[n] ? run(shortcuts[n]) : setOpen(true))}>
         {shortcuts.map(item => <button key={item.id} type="button" aria-label={item.dot ? `${item.label}, ${item.dot.toLowerCase()}` : item.label} aria-current={item.active ? "page" : undefined} onClick={() => run(item)}>
-          {item.active && <ActivePill layoutId="studio-prism-mobile-indicator" className="prism-dock-indicator" />}
+          {item.active && !touch && <ActivePill layoutId="studio-prism-mobile-indicator" className="prism-dock-indicator" />}
           <span>{item.icon}{item.label}</span>
           {item.dot && <i className="prism-dock-dot" role="img" aria-label={item.dot} />}
         </button>)}
         <button type="button" ref={toggle} className="prism-dock-menu-toggle" onClick={() => open ? close(true) : setOpen(true)} aria-expanded={open} aria-controls="prism-navigation" aria-label={open ? "Close menu" : dot ? "Menu, new items" : "Menu"}><span>{open ? <X /> : <Menu />}{open ? "Close" : "Menu"}</span>{dot && !open && <i className="prism-dock-dot" aria-hidden />}</button>
-      </div>
+      </PillBar>
     </nav>
     <button className="prism-dock-search" type="button" onClick={() => { close(false); search(); }} aria-label="Search"><Search /></button>
   </div>;

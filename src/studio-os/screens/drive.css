@@ -101,8 +101,8 @@
 [data-sos-theme="cutting"] .dv-space i b { background: var(--sos-text-3); }
 
 /* ---------- Cutroom: the picked file in a viewer above, the bin below ---------- */
-[data-sos-theme="cutroom"] .dv { --dv-r: 12px; --dv-c: 8px; gap: 8px; }
-[data-sos-theme="cutroom"] .dv-pic { border-radius: 4px; } [data-sos-theme="cutroom"] .dv-file { border-radius: 4px; }
+[data-sos-theme="cutroom"] .dv { --dv-r: 20px; --dv-c: 12px; gap: 12px; }
+[data-sos-theme="cutroom"] .dv-pic { border-radius: 12px; } [data-sos-theme="cutroom"] .dv-file { border-radius: 14px; }
 [data-sos-theme="cutroom"] .dv-files { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px 6px; }
 @media (min-width: 1024px) {
   [data-sos-theme="cutroom"] .dv[data-side] { grid-template: "top top" auto "rail side" minmax(300px, 1.1fr) "rail table" minmax(0, 1fr) / 208px minmax(0, 1fr); }

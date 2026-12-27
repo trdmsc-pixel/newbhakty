@@ -1,18 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { isMatte, FX_PREFS, WorkspacePicker, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type TextSize, type ThemeId } from "../aura";
+import { isMatte, STUDIO_THEMES, FX_PREFS, TouchSwitch, WorkspacePicker, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type Relief, type TextSize, type ThemeId } from "../aura";
+import { FontPicker, SIZES, WEIGHTS, type TypeLook, type TypeLooks } from "../type/type";
 
-type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces };
+type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces; relief?: Relief; type?: TypeLooks };
 
 const same = (a: Look, b: Look) =>
-  a.theme === b.theme && a.dark === b.dark && a.aura === b.aura && a.fx === b.fx && a.density === b.density && a.textSize === b.textSize && a.contrast === b.contrast && a.surfaces === b.surfaces;
+  a.theme === b.theme && a.dark === b.dark && a.aura === b.aura && a.fx === b.fx && a.density === b.density && a.textSize === b.textSize && a.contrast === b.contrast && a.surfaces === b.surfaces && a.relief === b.relief && JSON.stringify(a.type || {}) === JSON.stringify(b.type || {});
 
 /** Settings → Appearance. Every change previews live on the whole app; Apply keeps it, Cancel (or leaving the page)
  *  restores the look you had when you opened Settings. */
 export const AppearanceSettings: React.FC = () => {
   const t = useTheme();
-  const look: Look = { theme: t.theme, dark: t.dark, aura: t.aura, fx: t.fx, density: t.density, textSize: t.textSize, contrast: t.contrast, surfaces: t.surfaces };
+  const look: Look = { theme: t.theme, dark: t.dark, aura: t.aura, fx: t.fx, density: t.density, textSize: t.textSize, contrast: t.contrast, surfaces: t.surfaces, relief: t.relief, type: t.type };
   const [saved, setSaved] = useState<Look>(look);
   const lookRef = useRef(look);
   lookRef.current = look;
@@ -33,12 +34,21 @@ export const AppearanceSettings: React.FC = () => {
     if (to.textSize && to.textSize !== now.textSize) c.setTextSize?.(to.textSize);
     if (to.contrast && to.contrast !== now.contrast) c.setContrast?.(to.contrast);
     if (to.surfaces && to.surfaces !== now.surfaces) c.setSurfaces?.(to.surfaces);
+    if (to.relief && to.relief !== now.relief) c.setRelief?.(to.relief);
+    if (JSON.stringify(to.type || {}) !== JSON.stringify(now.type || {})) c.setType?.(to.type || {});
   };
   // Leaving Settings without Apply puts the previous look back.
   useEffect(() => () => { if (!same(lookRef.current, savedRef.current)) restore(savedRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const root = () => rootRef.current?.closest(".studio-os-root") || null;
   const deck = t.theme === "signal";
+  const type: TypeLook = (t.theme && t.type?.[t.theme]) || {};
+  const place = STUDIO_THEMES.find((x) => x.id === t.theme)?.name || "this workspace";
+  const setType = (part: Partial<TypeLook>) => {
+    const next = JSON.parse(JSON.stringify({ ...type, ...part })) as TypeLook, all = { ...t.type };
+    if (Object.keys(next).length) all[t.theme!] = next; else delete all[t.theme!];
+    t.setType?.(all);
+  };
   const seg = <T extends string>(label: string, value: T | undefined, options: readonly { v: T; label: React.ReactNode }[], set?: (v: T) => void, disabled = false) => (
     <div role="radiogroup" aria-label={label} className="flex gap-1 p-1 rounded-[14px] w-full max-w-[520px]" style={{ background: "var(--sos-surface-2)", opacity: disabled ? 0.55 : 1 }}>
       {options.map((o) => (
@@ -74,6 +84,8 @@ export const AppearanceSettings: React.FC = () => {
         <WorkspacePicker wide root={root} />
       )}
 
+      <TouchSwitch root={root} />
+
       <div className="space-y-4">
         {row("Mode", deck ? "Signal Deck is always a dark console." : "Light or dark, per device.",
           seg("Mode", t.dark || deck ? "dark" : "light", [{ v: "light", label: <><Sun className="w-4 h-4" />Light</> }, { v: "dark", label: <><Moon className="w-4 h-4" />Dark</> }] as const,
@@ -86,11 +98,28 @@ export const AppearanceSettings: React.FC = () => {
           seg("Density", t.density, [{ v: "comfortable", label: "Comfortable" }, { v: "compact", label: "Compact" }, { v: "tight", label: "Tight" }] as const, t.setDensity))}
         {t.setTextSize && row("Text size", "Scales the page content; menus keep their size.",
           seg("Text size", t.textSize, [{ v: "xs", label: <span className="text-[10px]" aria-label="Smallest">A</span> }, { v: "s", label: <span className="text-[12px]">A</span> }, { v: "m", label: <span className="text-[14px]">A</span> }, { v: "l", label: <span className="text-[16px]">A</span> }, { v: "xl", label: <span className="text-[18px]">A</span> }] as const, t.setTextSize))}
+        {t.setRelief && row("3D effect", t.relief === "auto" ? (isMatte(t.theme) || t.theme === "cutroom" ? "Auto uses depth in this workspace." : "Auto keeps this workspace's own look.") : "Panels and buttons, in every workspace.",
+          seg("3D effect", t.relief, [{ v: "auto", label: "Auto" }, { v: "depth", label: "Depth" }, { v: "raised", label: "Raised" }, { v: "flat", label: "Off" }] as const, t.setRelief))}
         {t.setSurfaces && row("Workspace panels", "Solid colour-codes each area. Glow is the softer, lit look.",
           seg("Workspace panels", t.surfaces, [{ v: "solid", label: "Solid" }, { v: "glow", label: "Glow" }] as const, t.setSurfaces))}
         {t.setContrast && row("Contrast", "More makes secondary text and borders stronger.",
           seg("Contrast", t.contrast, [{ v: "standard", label: "Standard" }, { v: "more", label: "More" }] as const, t.setContrast))}
       </div>
+
+      {t.setType && t.theme && (
+        <div className="space-y-4">
+          <div className="pt-2">
+            <h3 className="text-[16px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Fonts in {place}</h3>
+            <p className="text-[13px]" style={{ color: "var(--sos-text-2)" }}>Each workspace keeps its own. Change the workspace above to set another</p>
+          </div>
+          {row("Text font", "Everything you read and press.", <FontPicker key={"t" + t.theme} label="Text font" value={type.text} own="Workspace's own" pick={(text) => setType({ text })} />)}
+          {row("Heading font", type.text && !type.title ? "Follows the text font until you choose one." : "Page and section titles.", <FontPicker key={"h" + t.theme} label="Heading font" value={type.title} own={type.text ? "Same as text" : "Workspace's own"} pick={(title) => setType({ title })} />)}
+          {([["head", "Headings"], ["sub", "Subheadings"], ["body", "Body text"]] as const).map(([k, name]) => <React.Fragment key={k}>{row(name, k === "head" ? "Page and section titles." : k === "sub" ? "Card titles, names and labels." : "Paragraphs, lists and fields.",
+            seg(name, type[k] || "auto", WEIGHTS.map((v) => ({ v, label: <span style={{ fontWeight: v === "lighter" ? 400 : v === "bolder" ? 700 : 500 }}>{v === "lighter" ? "Less bold" : v === "bolder" ? "Bold" : "Normal"}</span> })), (v) => setType({ [k]: v === "auto" ? undefined : v })))}</React.Fragment>)}
+          {row("Heading size", "Fits itself to phone, tablet and desktop.",
+            seg("Heading size", type.size || "auto", SIZES.map((v) => ({ v, label: v === "s" ? "Small" : v === "l" ? "Large" : "Normal" })), (v) => setType({ size: v === "auto" ? undefined : v })))}
+        </div>
+      )}
 
       <div className="rounded-[16px] p-4 space-y-1.5" style={{ background: "var(--sos-canvas, var(--sos-surface-2))", border: "1px solid var(--sos-border)" }} aria-label="Preview sample">
         <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>JOS-P3 · Opening — diya lit at dusk</p>

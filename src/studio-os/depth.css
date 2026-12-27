@@ -1,0 +1,45 @@
+/* The 3D effect: "depth" presses panels, fields and buttons into the page, "raised" lets them stand on it. One light, from above.
+   Settings, Appearance chooses it for every workspace; left on Auto, Light Table, Call Board and Cutroom use depth and the others keep their own look.
+   Neutral shadows and never a coloured edge; a workspace whose main button glows keeps that glow (--d-glow). */
+.studio-os-root[data-sos-relief] { --d-dark: 24, 24, 30; --d-a: 1; --d-hi: rgba(255, 255, 255, .95); --d-hair: rgba(24, 24, 30, .07); --d-glow: 0 0 #0000; }
+.studio-os-root.studio-os-dark[data-sos-relief], .studio-os-root[data-sos-theme="signal"][data-sos-relief] { --d-dark: 0, 0, 0; --d-hi: rgba(255, 255, 255, .09); --d-hair: rgba(255, 255, 255, .05); }
+.studio-os-root[data-sos-relief]:is([data-sos-theme="volt"], [data-sos-theme="liquid"], [data-sos-theme="yamuna"], [data-sos-theme="signal"]) { --d-glow: 0 8px 20px -10px var(--sos-primary-fill); }
+
+/* pressed in: shade under the upper edge, light on the lower lip */
+.studio-os-root[data-sos-relief="depth"] {
+  --d-panel: inset 0 1px 2px rgba(var(--d-dark), .1), inset 0 4px 12px -6px rgba(var(--d-dark), .14), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-key: inset 0 1px 2px rgba(var(--d-dark), .16), inset 0 3px 6px -3px rgba(var(--d-dark), .16), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-main: inset 0 2px 4px rgba(0, 0, 0, .3), inset 0 -1px 0 rgba(255, 255, 255, .16), 0 1px 0 var(--d-hi), var(--d-glow);
+  --d-well: inset 0 2px 4px rgba(var(--d-dark), .2), inset 0 5px 10px -5px rgba(var(--d-dark), .22), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-on: inset 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .14);
+  --d-panel-bg: color-mix(in srgb, var(--sos-surface) 97%, var(--sos-text-1)); --d-key-bg: color-mix(in srgb, var(--sos-surface) 94%, var(--sos-text-1));
+}
+.studio-os-root.studio-os-dark[data-sos-relief="depth"], .studio-os-root[data-sos-theme="signal"][data-sos-relief="depth"] {
+  --d-panel: inset 0 1px 3px rgba(0, 0, 0, .5), inset 0 6px 14px -8px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-key: inset 0 1px 3px rgba(0, 0, 0, .6), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-well: inset 0 2px 5px rgba(0, 0, 0, .7), inset 0 0 0 1px var(--d-hair), 0 1px 0 var(--d-hi);
+  --d-panel-bg: color-mix(in srgb, var(--sos-surface) 88%, #000); --d-key-bg: color-mix(in srgb, var(--sos-surface) 95%, #fff);
+}
+/* standing up: light on the upper edge, a soft shadow on the page */
+.studio-os-root[data-sos-relief="raised"] {
+  --d-panel: inset 0 1px 0 var(--d-hi), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .06), 0 10px 24px -10px rgba(var(--d-dark), .16);
+  --d-key: inset 0 1px 0 var(--d-hi), inset 0 -1px 0 rgba(var(--d-dark), .06), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(var(--d-dark), .12), 0 3px 6px -2px rgba(var(--d-dark), .14);
+  --d-main: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .2), 0 1px 2px rgba(var(--d-dark), .22), 0 4px 10px -3px rgba(var(--d-dark), .3), var(--d-glow);
+  --d-well: inset 0 1px 3px rgba(var(--d-dark), .14), inset 0 0 0 1px var(--d-hair); --d-on: var(--d-key);
+  --d-panel-bg: var(--sos-surface); --d-key-bg: var(--sos-surface);
+}
+.studio-os-root.studio-os-dark[data-sos-relief="raised"], .studio-os-root[data-sos-theme="signal"][data-sos-relief="raised"] {
+  --d-panel: inset 0 1px 0 var(--d-hi), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(0, 0, 0, .3), 0 12px 28px -10px rgba(0, 0, 0, .55); --d-key: inset 0 1px 0 rgba(255, 255, 255, .11), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 0 0 1px var(--d-hair), 0 1px 2px rgba(0, 0, 0, .4), 0 4px 8px -3px rgba(0, 0, 0, .5);
+  --d-panel-bg: color-mix(in srgb, var(--sos-surface) 97%, #fff); --d-key-bg: color-mix(in srgb, var(--sos-surface) 95%, #fff);
+}
+
+/* where it goes */
+.studio-os-root[data-sos-relief] :is(.sos-card:not(article, .sos-ws-filters, .sos-figures > *, .prism-client-grid > *, .sos-card *, .sos-sheet), .fp-card, .pd2-card, .fb-item, .ms, .ml-reply, .deck-card:not(.sos-ws-header)) { box-shadow: var(--d-panel) !important; }
+.studio-os-root[data-sos-relief]:is([data-sos-theme="cutting"], [data-sos-theme="callboard"], [data-sos-theme="cutroom"]) :is(.sos-card:not(article, .sos-ws-filters, .sos-figures > *, .prism-client-grid > *, .sos-card *, .sos-sheet), .fp-card, .pd2-card, .fb-item, .ms, .ml-reply) { background: var(--d-panel-bg) !important; }
+.studio-os-root[data-sos-relief] :is(.td-btn:not([data-quiet], [data-main], [data-on]), .es-btn:not(.es-main), .dv-btn, .sos-pill-btn:not(.text-white), .es-push, .deck-btn:not(.y, .g, .o), .ms-do > :not([data-main]), .tu-btn:not([data-main], [aria-pressed="true"]), .tu-tiles button:not([aria-current]), .tu-field button[aria-checked="false"], .es-chips button[aria-pressed="false"]):not(.dv-view *, .sos-topbar *) { background-color: var(--d-key-bg); box-shadow: var(--d-key) !important; }
+.studio-os-root[data-sos-relief][data-sos-touch] :is(.prism-dock-menu button:not([aria-current]), .dv-file[data-folder]:not([aria-pressed="true"])) { background: var(--d-key-bg) !important; box-shadow: var(--d-key) !important; }
+.studio-os-root[data-sos-relief] :is(.es-main, .dv-main, .td-btn[data-main], .td-btn[data-on], .ml-compose, .cut-new, .sos-pill-btn.text-white, .sos-ws-stage-approve, .sos-jelly:not(.sos-jelly-ghost), .ms-do > [data-main], .tu-btn[data-main], .tu-btn[aria-pressed="true"], .tu-pill, .tu-tiles button[aria-current], .tu-field button[aria-checked="true"], .es-chips button[aria-pressed="true"], .prism-dock-menu button[aria-current]) { box-shadow: var(--d-main) !important; }
+.studio-os-root[data-sos-relief] :is(.td-btn, .es-btn, .dv-btn, .dv-main, .ml-compose, .cut-new, .sos-pill-btn, .deck-btn, .tu-btn, .tu-tiles button):active:not(:disabled) { box-shadow: var(--d-well) !important; }
+.studio-os-root[data-sos-relief] :is(.es-seg, .tu-seg, .ml-search, .dv-search, .es-view, .td-track, .ml-reply textarea, .es textarea) { box-shadow: var(--d-well) !important; }
+.studio-os-root[data-sos-relief] :is(.es-seg button[aria-pressed="true"], .tu-seg button[aria-selected="true"]) { box-shadow: var(--d-on) !important; }
+@media (forced-colors: active) { .studio-os-root[data-sos-relief] :is(.sos-card, .es-btn, .td-btn, .dv-btn, .tu-btn) { border: 1px solid !important; } }
