@@ -57,10 +57,12 @@ async function say(c: Connector, tool: string, args: Record<string, unknown>) {
   try { return await speak(s.access ? { token: s.access, url: c.url } : s.key ? { token: s.key, url: c.url, header: s.header } : { token: "", url: c.url }, tool, args); }
   catch (e: any) { if (e?.status === 401) await change(c.id, { last_error: `${c.name} refused the sign-in. Connect it again.` }); throw e; }
 }
-/** Reads the list of tools again. AI permissions stay only for tools that are still there. */
+/** What AIs may use after the tools were read again: what was allowed and is still there, and every new tool that only looks. */
+export const allowedAfter = (before: Pick<Connector, "tools" | "ai_tools">, now: Tool[]) => now.filter((t) => before.ai_tools.includes(t.name) || (t.reads && !before.tools.some((x) => x.name === t.name))).map((t) => t.name);
+/** Reads the list of tools again. */
 export async function learn(id: string): Promise<Connector> {
   const c = await must(id), r: any = await say(c, "tools/list", {}), tools: Tool[] = (Array.isArray(r?.tools) ? r.tools : []).slice(0, 200).map(asTool);
-  return (await change(id, { tools, ai_tools: c.ai_tools.filter((n) => tools.some((t) => t.name === n)), signed_in: true, last_error: null, connected_at: c.connected_at || new Date().toISOString() }))!;
+  return (await change(id, { tools, ai_tools: allowedAfter(c, tools), signed_in: true, last_error: null, connected_at: c.connected_at || new Date().toISOString() }))!;
 }
 
 export async function add(p: { slug?: string | null; name: string; url: string }): Promise<Connector> {

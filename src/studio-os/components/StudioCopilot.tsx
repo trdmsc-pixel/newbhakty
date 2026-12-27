@@ -1,3 +1,4 @@
+import { useTag } from "../connectors/Tag";
 import { Back } from "../flow/Back";
 import {romanHindi} from "../../../lib/ai/romanHindi";
 /**
@@ -228,6 +229,7 @@ export const StudioCopilot: React.FC = () => {
   const [gemmaConfidential,setGemmaConfidential]=useState(false);
   const [progress,setProgress]=useState("");
   const [input, setInput] = useState("");
+  const tag=useTag(input,setInput,()=>inputRef.current?.focus());
   const dictate=useCopilotDictation(setInput,error=>pushToast(error,"warn"));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -703,10 +705,11 @@ export const StudioCopilot: React.FC = () => {
                   ))}
                 </div>
               )}
+              {tag.list}
               <textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value.slice(0,1600))}
-                  onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}
+                  onKeyDown={e=>{if(tag.key(e))return;if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}
                   rows={2} maxLength={1600} aria-label="Message Studio Copilot"
-                  placeholder={dictate.listening?"Listening…":engine==="command"?"Tell Studio what to do…":"Ask, make a change, or start something…"}
+                  placeholder={dictate.listening?"Listening…":engine==="command"?"Tell Studio what to do…":"Ask, make a change, or type @ for a connector…"}
                   className="studio-ai-input"/>
                 <div className="studio-ai-toolbar">
                   <input type="file" ref={fileRef} multiple={!isGemma} accept={isGemma?"image/png,image/jpeg,image/webp":undefined} hidden onChange={e=>{if(e.target.files?.length)void addFiles(e.target.files);e.target.value="";}}/>
