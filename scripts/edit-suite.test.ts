@@ -3,7 +3,7 @@ import test from "node:test";
 import { No, STAGES, hindrance, needs, newCode, readPlan, readUsage, slugOf, stepsAfter } from "../server/editSuite/jobs";
 import { freshOf, itemsOf, open, saying } from "../server/editSuite/media";
 import { catsOf, GROUPS, groupOf, pathOf } from "../src/studio-os/editSuite/groups";
-import { ID, plain } from "../server/editSuite/folders";
+import { meant, ID, plain } from "../server/editSuite/folders";
 import { readSrt } from "../server/editSuite/routes";
 import { EDIT_SUITE } from "../server/mysql/ddl";
 import { clock, size, STEPS } from "../src/studio-os/editSuite/data";
@@ -111,4 +111,14 @@ test("auto save takes only what is new, and never a file that is saved already",
   const fresh = freshOf(items, since, new Set());
   assert.deepEqual(fresh.map((i) => i.url.slice(-5)), ["2.png", "4.png"]);
   assert.equal(freshOf(items, since, new Set(["x"])).length, 2);
+});
+
+test("folders that are in Drive already are found by what they mean, and never guessed", () => {
+  const at = (name: string, there: string[], also?: string[]) => meant(there.map((n) => ({ id: n, name: n })), name, also)?.id;
+  assert.equal(at("Episode 01", ["Ep 10", "EP-1", "Episode 11"]), "EP-1");
+  assert.equal(at("Episode 01", ["E01 The river", "Episode 2"]), "E01 The river");
+  assert.equal(at("Episode 01", ["Ep 1 old", "Ep 1 new"]), undefined);
+  assert.equal(at("Episode 01", ["Ep 1 old", "ep1"]), "ep1");
+  assert.deepEqual([at("Characters", ["02_character", "Character sheets"]), at("Character sheets", ["Characters"]), at("Misc", ["Other images"]), at("Videos", ["Clips", "Video"]), at("01 Raw", ["Raw footage"])], ["02_character", undefined, "Other images", undefined, "Raw footage"]);
+  assert.deepEqual([at("7 Days", ["9 Days"]), at("River stories", ["RIVER_STORIES"]), at("River stories, part 2", ["River stories"]), at("River stories, part 2", ["River stories"], ["River stories"])], [undefined, "RIVER_STORIES", undefined, "River stories"]);
 });

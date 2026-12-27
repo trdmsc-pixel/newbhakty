@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import type { Request, Response } from "express";
+import { ownerMember } from "../mysql/hooks.js";
 import { accessToken, drive, qEsc } from "../phase9/drive.js";
 import { F, No, work, type SourceFile } from "./jobs.js";
 
@@ -13,11 +14,66 @@ const META = "id,name,mimeType,size,md5Checksum,thumbnailLink,webViewLink,webCon
 export const ID = /^[\w-]{5,64}$/;
 export const plain = (s: string) => s.replace(/[\/\\\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
 
-export async function inside(account: string, parent: string, name: string): Promise<string> {
-  const q = `'${qEsc(parent)}' in parents and name = '${qEsc(name)}' and mimeType = '${FOLDER}' and trashed = false`;
-  const there = await drive(account, "/files", { query: { q, pageSize: "1", orderBy: "createdTime", fields: "files(id)", ...all } });
-  if (there?.files?.[0]?.id) return there.files[0].id;
-  return (await drive(account, "/files", { method: "POST", query: { fields: "id", supportsAllDrives: "true" }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id;
+/* ---------- folders that are there already ---------- */
+/** A name without case, spaces and signs. */
+export const key = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+/** The same without a leading order number: "02_Characters" is "characters". Only for our own few folder names, never for titles. */
+const bare = (s: string) => key(s.replace(/^\s*\d+[\s._)-]+(?=\D)/, ""));
+/** Other names people give the same folder. */
+const SAME = [
+  ["images", "image", "pictures", "photos", "stills"], ["videos", "video", "clips"], ["characters", "character", "chars", "cast"], ["charactersheets", "charactersheet", "charsheets"],
+  ["locations", "location", "environments", "environment"], ["props", "prop", "objects"], ["referencesheets", "referencesheet", "refsheets", "moodboards", "moodboard"], ["masterframes", "masterframe", "keyframes"], ["misc", "miscellaneous", "other", "others", "otherimages"],
+  ["raw", "rawfootage", "footage"], ["assets", "asset"], ["references", "reference", "refs"], ["project", "projectfiles"], ["exports", "export"],
+];
+const EPISODE = /^\s*(?:episode|epi|ep|e)[\s._#-]*0*(\d+)(?!\d)(.*)$/iu;
+export interface Dir { id: string; name: string; shared?: boolean; parents?: string[] }
+/** The folder that is meant by a name, or none. The same name wins, then another way to write it. Where two could be meant, neither is taken. */
+export function meant(dirs: Dir[], name: string, also: string[] = []): Dir | undefined {
+  const same = dirs.find((d) => d.name === name); if (same) return same;
+  const ep = EPISODE.exec(name);
+  if (ep && !key(ep[2])) {
+    const all = dirs.flatMap((d) => { const m = EPISODE.exec(d.name); return m && Number(m[1]) === Number(ep[1]) ? [{ d, rest: key(m[2]) }] : []; });
+    return all.find((x) => !x.rest)?.d || (all.length === 1 ? all[0].d : undefined);
+  }
+  const k = key(name), near = dirs.filter((d) => k && key(d.name) === k); if (near.length) return near[0];
+  const group = SAME.find((x) => x.includes(bare(name))) || [], more = also.map(key).filter(Boolean), other = dirs.filter((d) => group.includes(bare(d.name)) || more.includes(key(d.name)));
+  return other.length === 1 ? other[0] : undefined;
+}
+const DIRS = { pageSize: "1000", orderBy: "createdTime", fields: "files(id,name,shared,parents)", ...all };
+const within = async (account: string, parent: string): Promise<Dir[]> => (await drive(account, "/files", { query: { q: `'${qEsc(parent)}' in parents and mimeType = '${FOLDER}' and trashed = false`, ...DIRS } }))?.files || [];
+/** The studio's own folders anywhere in the Drive that have one of these names. Shared ones are left out: new work must not show up in front of others by itself. */
+export async function anywhere(account: string, names: string[]): Promise<Dir[]> {
+  const word = names[0].split(/[^\p{L}\p{M}\p{N}]+/u).sort((a, b) => b.length - a.length)[0], keys = new Set(names.map(key).filter(Boolean));
+  if (!word || !keys.size) return [];
+  const r = await drive(account, "/files", { query: { q: `name contains '${qEsc(word)}' and mimeType = '${FOLDER}' and 'me' in owners and trashed = false`, ...DIRS } });
+  return ((r?.files || []) as Dir[]).filter((d) => !d.shared && keys.has(key(d.name)));
+}
+/** A folder that is there already. One that is shared, inside a folder that is not, is passed over. */
+export async function existing(account: string, parent: string, name: string, also?: string[]): Promise<{ dir?: Dir; shared?: Dir }> {
+  const dirs = await within(account, parent), dir = meant(dirs, name, also);
+  if (!dir?.shared) return { dir };
+  if (parent !== "root" && (await drive(account, `/files/${encodeURIComponent(parent)}`, { query: { fields: "shared", supportsAllDrives: "true" } }))?.shared) return { dir };
+  const own = meant(dirs.filter((d) => !d.shared), name, also);
+  return own ? { dir: own } : { shared: dir };
+}
+const create = async (account: string, parent: string, name: string): Promise<string> => (await drive(account, "/files", { method: "POST", query: { fields: "id", supportsAllDrives: "true" }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id;
+/** The folder with this name in another one: the one that is there, else a new one. */
+export async function inside(account: string, parent: string, name: string, also?: string[]): Promise<string> {
+  const { dir, shared } = await existing(account, parent, name, also);
+  if (dir) return dir.id;
+  const id = await create(account, parent, name);
+  if (shared) await work(async (tx) => {
+    const member_id = await ownerMember(tx);
+    if (member_id) await tx.insert("studio_notifications", { member_id, kind: "drive_save", title: "A shared Drive folder was not used", body: `"${shared.name}" is shared with other people, so your files go to a new private folder.`.slice(0, 200), url: "/studio-os/workspace" });
+  }).catch((e) => console.error("Drive folder note:", String(e?.message || e).slice(0, 200)));
+  return id;
+}
+/** A picture's folder. A project that keeps its categories straight in the episode, without "Images", stays that way. */
+export async function through(account: string, top: string, path: string[]): Promise<string> {
+  let at = top;
+  if (path.length > 1 && !(await existing(account, top, path[0])).dir) { const straight = (await existing(account, top, path[path.length - 1])).dir; if (straight) return straight.id; }
+  for (const n of path) at = await inside(account, at, n);
+  return at;
 }
 export const find = (project: string, episode: number) => work((tx) => tx.row(F, "WHERE t.project_id=? AND t.episode=?", project, episode)) as Promise<Folder | null>;
 const busy = new Map<string, Promise<Folder>>();

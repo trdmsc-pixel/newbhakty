@@ -16,7 +16,7 @@ import { drive, qEsc } from "../phase9/drive.js";
 import { ownerMember } from "../mysql/hooks.js";
 import type { Tx } from "../mysql/store.js";
 import { No, work } from "./jobs.js";
-import { details, find, inside, make, plain, uploadAddress, type Folder } from "./folders.js";
+import { anywhere, details, existing, find, inside, key, make, plain, through, uploadAddress, type Folder } from "./folders.js";
 
 export const S = "studio_edit_saves";
 export type Place = "media" | "raw" | "assets" | "references";
@@ -156,14 +156,39 @@ type Run = Map<string, Promise<any>>; // one look per folder and run, so two fil
 const once = <T,>(run: Run, key: string, f: () => Promise<T>): Promise<T> => { let p = run.get(key); if (!p) { p = f(); p.catch(() => run.delete(key)); run.set(key, p); } return p as Promise<T>; };
 const there = (account: string, id: string) => details(account, id).then((d) => (d && !d.trashed ? d : null), (e) => { if (e.status === 404) return null; throw e; });
 
+/** Where a project lives in Drive: in its client's folder, else a folder of its name anywhere in the Drive, else a new one. Never a folder of another project or in another client's. */
+async function homeOf(account: string, project: string, p: { title: string; code: string; client: string; client_id: string | null }, run: Run): Promise<string> {
+  const { taken, titles, clients } = await work(async (tx) => ({
+    taken: new Set([...(await tx.ask("SELECT drive_file_id f FROM studio_edit_saves WHERE part='project' AND project_id<>? AND drive_file_id IS NOT NULL", project)), ...(await tx.ask("SELECT folder_id f FROM studio_edit_folders WHERE project_id<>?", project))].map((r) => String(r.f))),
+    titles: (await tx.ask("SELECT title FROM studio_projects WHERE id<>?", project)).map((r) => String(r.title)),
+    clients: new Set((await tx.ask("SELECT name FROM studio_clients WHERE NOT (id <=> ?)", p.client_id)).map((r) => key(String(r.name))).filter((k) => k && k !== key(p.client))),
+  }));
+  const main = (t: string) => t.split(/\s*[,:|·(–—]\s*|\s+-\s+/)[0], single = (k: string, of: (t: string) => string) => !titles.some((t) => key(of(t)) === k);
+  const names = [p.title, `${p.code} ${p.title}`, `${p.title} ${p.code}`, `${p.client} ${p.title}`, `${p.title} ${p.client}`], short = [...names.slice(1), ...(p.code.length > 2 ? [p.code] : []), ...(single(key(main(p.title)), main) ? [main(p.title)] : [])];
+  const look = await once(run, `client ${account} ${p.client}`, async () => {
+    const top = (await existing(account, "root", p.client)).dir; if (top) return top.id;
+    const all = await anywhere(account, [p.client]); return all.length === 1 ? all[0].id : null;
+  });
+  if (look) { const d = (await existing(account, look, p.title, short)).dir; if (d && !taken.has(d.id)) return d.id; }
+  if (single(key(p.title), (t) => t)) {
+    const all = (await anywhere(account, names)).filter((d) => !taken.has(d.id) && d.id !== look);
+    if (all.length === 1) {
+      const up = all[0].parents?.[0], above = up ? await details(account, up).catch(() => null) : null;
+      if (!above || !clients.has(key(String(above.name)))) return all[0].id;
+    }
+  }
+  const client = look || (await once(run, `new client ${account} ${p.client}`, () => inside(account, "root", p.client))), d = (await existing(account, client, p.title)).dir;
+  // Another project of the same name has the folder already: this one gets its code in the name.
+  return inside(account, client, d && taken.has(d.id) ? plain(`${p.title} ${p.code}`) : p.title);
+}
 /** The project's own folder. Found by its number, so it may be renamed or moved in Drive. */
 export async function projectFolder(account: string, project: string, run: Run = new Map()): Promise<string> {
   return once(run, `project ${account} ${project}`, async () => {
     const known = await rootOf(project);
     if (known && (await there(account, known))) return known;
-    const p = await work((tx) => tx.one("SELECT p.title, c.name client FROM studio_projects p LEFT JOIN studio_clients c ON c.id=p.client_id WHERE p.id=?", project));
+    const p = await work((tx) => tx.one("SELECT p.title, p.code, p.client_id, c.name client FROM studio_projects p LEFT JOIN studio_clients c ON c.id=p.client_id WHERE p.id=?", project));
     if (!p) throw new No(404, "This project is not here any more.");
-    const client = await once(run, `client ${account} ${p.client}`, () => inside(account, "root", plain(String(p.client || "Studio")))), id = await inside(account, client, plain(String(p.title)));
+    const id = await homeOf(account, project, { title: plain(String(p.title)), code: String(p.code || ""), client: plain(String(p.client || "Studio")), client_id: p.client_id || null }, run);
     await work(async (tx) => {
       const old = await tx.row(S, "WHERE t.project_id=? AND t.part='project' FOR UPDATE", project);
       if (old) await tx.change(S, old, { drive_file_id: id, account_id: account, updated_at: tx.now });
@@ -211,7 +236,9 @@ async function copy(r: Save, run: Run): Promise<string> {
   if (r.part === "media") {
     parent = episode ? (await episodeFolder(account, project, episode, run)).folder_id : await projectFolder(account, project, run);
     if (!episode && (await once(run, `series ${project}`, () => work((tx) => library(tx, project)).then((l) => l.episodes)))) { const top = parent; parent = await once(run, `whole ${top}`, () => inside(account, top, "Whole series")); }
-    for (const n of pathOf(r.group_name || "Misc")) { const top = parent; parent = await once(run, `in ${top} ${n}`, () => inside(account, top, n)); }
+    const top = parent, path = pathOf(r.group_name || "Misc");
+    // One after the other in each folder, so two files never make "Images" twice.
+    parent = await once(run, `in ${top} ${path.join("/")}`, () => { const mine = (run.get(`turn ${top}`) || Promise.resolve()).catch(() => {}).then(() => through(account, top, path)); run.set(`turn ${top}`, mine); return mine; });
   } else {
     parent = (await episodeFolder(account, project, episode, run)).parts[r.part as "raw"];
     // Already in the project's media folders: a shortcut, so it takes no space twice.
