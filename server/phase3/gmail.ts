@@ -35,8 +35,8 @@ function stateKey(): string {
   return env("GOOGLE_CLIENT_SECRET") || env("INGEST_HMAC_SECRET");
 }
 
-export function signState(data: Record<string, unknown>): string {
-  const body = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + 10 * 60 * 1000, n: crypto.randomBytes(8).toString("hex") })).toString("base64url");
+export function signState(data: Record<string, unknown>, minutes = 10): string {
+  const body = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + minutes * 60 * 1000, n: crypto.randomBytes(8).toString("hex") })).toString("base64url");
   const sig = crypto.createHmac("sha256", stateKey()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }

@@ -297,6 +297,7 @@ export type StudioRoute =
   | "inbox"
   | "mail"
   | "drive"
+  | "edit_suite"
   | "projects"
   | "pipeline"
   | "board"

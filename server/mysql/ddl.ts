@@ -48,8 +48,41 @@ const LATER: Table = {
   constraints: [{ name: "studio_mail_later_pkey", kind: "p", columns: ["id"] }],
   indexes: [{ name: "studio_mail_later_due", method: "btree", keys: ["status", "due_at"] }, { name: "studio_mail_later_thread", method: "btree", keys: ["account", "thread_id"] }],
 };
+/** Edit Suite: the Macs that edit, what they were asked to do, what came out, and the Drive folders of each episode. Seen by the owner only. */
+export const EDIT_SUITE: Schema = {
+  studio_edit_macs: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "name", type: "text", notNull: false }, { name: "pair_hash", type: "text", notNull: false }, { name: "pair_until", type: TIME, notNull: false }, { name: "token_hash", type: "text", notNull: false }, { name: "last_seen", type: TIME, notNull: false }, { name: "free_bytes", type: "bigint", notNull: false }, { name: "power", type: "text", notNull: false }, { name: "ais", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "helper_version", type: "text", notNull: false }, { name: "revoked_at", type: TIME, notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_macs_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_macs_token_hash", method: "btree", keys: ["token_hash"] }, { name: "studio_edit_macs_pair_hash", method: "btree", keys: ["pair_hash"] }],
+  },
+  studio_edit_folders: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "project_id", type: "uuid", notNull: true }, { name: "episode", type: "integer", notNull: true, default: "0" }, { name: "account_id", type: "uuid", notNull: true }, { name: "folder_id", type: "text", notNull: true }, { name: "parts", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_folders_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_folders_project_id", method: "btree", keys: ["project_id", "episode"] }],
+  },
+  studio_edit_jobs: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "project_id", type: "uuid", notNull: true }, { name: "episode", type: "integer", notNull: true, default: "0" }, { name: "number", type: "integer", notNull: true }, { name: "base_id", type: "uuid", notNull: false }, { name: "title", type: "text", notNull: true }, { name: "slug", type: "text", notNull: true }, { name: "brief", type: "text", notNull: true }, { name: "options", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "files", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "notes", type: "jsonb", notNull: true, default: "'[]'::jsonb" }, { name: "source_bytes", type: "bigint", notNull: true, default: "0" }, { name: "account_id", type: "uuid", notNull: true }, { name: "folder_row", type: "uuid", notNull: true }, { name: "editor", type: "text", notNull: true }, { name: "status", type: "text", notNull: true, default: "'queued'::text" }, { name: "stage", type: "text", notNull: false }, { name: "done", type: "integer", notNull: false }, { name: "total", type: "integer", notNull: false }, { name: "message", type: "text", notNull: false }, { name: "steps", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "plan", type: "jsonb", notNull: false }, { name: "plan_answer", type: "text", notNull: false }, { name: "plan_note", type: "text", notNull: false }, { name: "plan_round", type: "integer", notNull: true, default: "0" }, { name: "mac_id", type: "uuid", notNull: false }, { name: "lease", type: "text", notNull: false }, { name: "lease_until", type: TIME, notNull: false }, { name: "runs", type: "integer", notNull: true, default: "0" }, { name: "uploads", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "waits_for", type: "text", notNull: false }, { name: "error", type: "text", notNull: false }, { name: "tell_start", type: "boolean", notNull: true, default: "false" }, { name: "started_at", type: TIME, notNull: false }, { name: "finished_at", type: TIME, notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_jobs_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_jobs_status", method: "btree", keys: ["status", "created_at"] }, { name: "studio_edit_jobs_project_id", method: "btree", keys: ["project_id", "episode"] }],
+  },
+  studio_edit_events: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "job_id", type: "uuid", notNull: true }, { name: "stage", type: "text", notNull: true }, { name: "message", type: "text", notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_events_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_events_job_id", method: "btree", keys: ["job_id", "created_at"] }],
+  },
+  studio_edit_versions: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "job_id", type: "uuid", notNull: true }, { name: "project_id", type: "uuid", notNull: true }, { name: "episode", type: "integer", notNull: true, default: "0" }, { name: "number", type: "integer", notNull: true }, { name: "kind", type: "text", notNull: true }, { name: "name", type: "text", notNull: true }, { name: "language", type: "text", notNull: false }, { name: "shape", type: "text", notNull: false }, { name: "drive_file_id", type: "text", notNull: true }, { name: "preview_file_id", type: "text", notNull: false }, { name: "size", type: "bigint", notNull: false }, { name: "seconds", type: "numeric", notNull: false }, { name: "checks", type: "jsonb", notNull: true, default: "'{}'::jsonb" }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_versions_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_versions_job_id", method: "btree", keys: ["job_id"] }, { name: "studio_edit_versions_project_id", method: "btree", keys: ["project_id", "episode"] }],
+  },
+  studio_edit_notes: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "job_id", type: "uuid", notNull: true }, { name: "at_seconds", type: "numeric", notNull: true }, { name: "text", type: "text", notNull: true }, { name: "done", type: "boolean", notNull: true, default: "false" }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_notes_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_notes_job_id", method: "btree", keys: ["job_id"] }],
+  },
+};
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, ...EDIT_SUITE };
 /** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
 export const LIVE = [
   "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",

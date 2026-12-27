@@ -1,0 +1,82 @@
+/** The left side of Edit Suite: what is in the episode's Drive folders, and approved shots that can join. */
+import React, { useEffect, useRef, useState } from "react";
+import { ExternalLink, FileText, Film, HardDrive, Image as ImageIcon, Loader2, Music2, Plus, TriangleAlert } from "lucide-react";
+import { supabase } from "../../lib/supabase";
+import { PreviewImg } from "../../components/PreviewImg";
+import { ThemedSelect } from "../../components/ThemedSelect";
+import { DrivePickerModal, uploadToDrive, type useDriveAccounts } from "../components/GoogleDrive";
+import { clock, send, size, type EFile, type Part, type State } from "./data";
+
+type Say = (text: string, kind?: string) => void;
+type Accounts = ReturnType<typeof useDriveAccounts>;
+const GROUPS: { id: Part; label: string; empty: string }[] = [
+  { id: "raw", label: "Raw footage", empty: "No footage yet" },
+  { id: "assets", label: "Assets", empty: "Music, logos and shots" },
+  { id: "references", label: "References", empty: "Edits whose style to follow" },
+];
+const Glyph: React.FC<{ f: EFile }> = ({ f }) => (f.mime.startsWith("video/") ? <Film aria-hidden /> : f.mime.startsWith("audio/") ? <Music2 aria-hidden /> : f.mime.startsWith("image/") ? <ImageIcon aria-hidden /> : <FileText aria-hidden />);
+const about = (f: EFile) => [f.seconds ? clock(f.seconds) : "", f.width && f.height ? `${f.width} × ${f.height}` : "", size(f.size)].filter(Boolean).join(", ");
+interface Shot { id: string; name: string; url: string }
+
+export const FolderSetup: React.FC<{ d: Accounts; path: string[]; busy: string; again?: boolean; onMake: (account: string) => void }> = ({ d, path, busy, again, onMake }) => {
+  const a = d.current;
+  if (d.accounts === null) return <p className="es-lead"><Loader2 className="animate-spin" aria-label="Loading" /></p>;
+  if (!a) return <div className="es-empty"><HardDrive aria-hidden /><b>Google Drive is not connected</b><p>Footage and finished videos live in your Drive</p><button type="button" className="es-btn es-main es-wide" disabled={!d.configured} onClick={() => d.connect()}>Connect Google Drive</button></div>;
+  if (a.needs_reconnect) return <div className="es-empty"><HardDrive aria-hidden /><b>Google signed this account out</b><p>{a.email}</p><button type="button" className="es-btn es-main es-wide" onClick={() => d.connect(a.email)}>Connect again</button></div>;
+  return (
+    <div className="es-empty"><HardDrive aria-hidden /><b>{again ? "The folders are no longer in Drive" : "No folders yet"}</b><p>{path.join(" / ")}</p>
+      {d.accounts.length > 1 && <ThemedSelect className="es-select" aria-label="Google account" value={a.id} onChange={(e: any) => d.setAcct(e.target.value)}>{d.accounts.map((x) => <option key={x.id} value={x.id}>{x.email}</option>)}</ThemedSelect>}
+      <button type="button" className="es-btn es-main es-wide" disabled={Boolean(busy)} onClick={() => onMake(a.id)}>{busy === "folders" ? <Loader2 className="animate-spin" aria-hidden /> : null}Make folders in Drive</button>
+    </div>
+  );
+};
+
+export const Files: React.FC<{ project: string; episode: number; folder: NonNullable<State["folder"]>; files: EFile[] | null; error: string; load: () => Promise<unknown>; picked: string | null; onPick: (f: EFile) => void; say: Say }> = ({ project, episode, folder, files, error, load, picked, onPick, say }) => {
+  const [menu, setMenu] = useState<Part | null>(null), [choose, setChoose] = useState<Part | null>(null), [over, setOver] = useState<Part | null>(null);
+  const [ups, setUps] = useState<{ name: string; part: Part; pct: number }[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]), [taking, setTaking] = useState("");
+  const input = useRef<HTMLInputElement>(null), part = useRef<Part>("raw");
+  useEffect(() => { // approved in Workspace, for this episode or for the whole project
+    let on = true; setShots([]);
+    (async () => {
+      if (!supabase) return;
+      const { data } = await supabase.from("studio_assets").select("id,name,episodes,approved_version_id").eq("project_id", project).eq("status", "approved").not("approved_version_id", "is", null).is("archived_at", null).order("updated_at", { ascending: false }).limit(200);
+      const mine = (data || []).filter((a: any) => !episode || !a.episodes?.length || a.episodes.includes(episode)).slice(0, 60);
+      if (!mine.length) return;
+      const { data: v } = await supabase.from("studio_asset_versions").select("id,url").in("id", mine.map((a: any) => a.approved_version_id));
+      const url = new Map((v || []).map((x: any) => [x.id, x.url]));
+      if (on) setShots(mine.flatMap((a: any) => (url.get(a.approved_version_id) ? [{ id: a.id, name: a.name, url: url.get(a.approved_version_id)! }] : [])));
+    })().catch(() => { /* the group stays away */ });
+    return () => { on = false; };
+  }, [project, episode]);
+  useEffect(() => { if (!menu) return; const shut = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".es-menu, .es-group > header")) setMenu(null); }, key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null); document.addEventListener("pointerdown", shut); document.addEventListener("keydown", key); return () => { document.removeEventListener("pointerdown", shut); document.removeEventListener("keydown", key); }; }, [menu]);
+  useEffect(() => { if (!ups.length) return; const stay = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener("beforeunload", stay); return () => window.removeEventListener("beforeunload", stay); }, [ups.length]);
+  const upload = async (list: FileList | File[], to: Part) => {
+    for (const f of Array.from(list)) {
+      const set = (pct: number) => setUps((u) => u.map((x) => (x.name === f.name && x.part === to ? { ...x, pct } : x)));
+      setUps((u) => [...u.filter((x) => x.name !== f.name || x.part !== to), { name: f.name, part: to, pct: 0 }]);
+      try { await uploadToDrive(folder.account_id, folder.parts[to], f, set); await load(); } catch (e: any) { say(`${f.name}: ${e.message}`, "warn"); }
+      setUps((u) => u.filter((x) => x.name !== f.name || x.part !== to));
+    }
+  };
+  const take = async (s: Shot) => { if (taking) return; setTaking(s.id); try { await send("shot", { project_id: project, episode, asset_id: s.id }); say(`${s.name} is now in Assets`, "success"); await load(); } catch (e: any) { say(e.message, "warn"); } finally { setTaking(""); } };
+  return (
+    <>
+      {error && error !== "gone" && <p className="es-warn"><TriangleAlert aria-hidden /><span>{error}</span></p>}
+      {GROUPS.map((g) => {
+        const list = (files || []).filter((f) => f.folder === g.id), sum = list.reduce((n, f) => n + f.size, 0), busy = ups.filter((u) => u.part === g.id);
+        return <section key={g.id} className="es-group" data-over={over === g.id || undefined} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(g.id); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { e.preventDefault(); setOver(null); void upload(e.dataTransfer.files, g.id); }}>
+          <header><h3>{g.label}</h3><span>{sum ? size(sum) : ""}</span><button type="button" className="es-icon" aria-label={`Add to ${g.label}`} aria-expanded={menu === g.id} onClick={() => setMenu(menu === g.id ? null : g.id)}><Plus /></button></header>
+          {menu === g.id && <div className="es-menu"><button type="button" onClick={() => { part.current = g.id; setMenu(null); input.current?.click(); }}>Upload from this device</button><button type="button" onClick={() => { setMenu(null); setChoose(g.id); }}>Choose from Drive</button></div>}
+          {list.map((f) => <button key={f.id} type="button" className="es-file" aria-pressed={picked === f.id} onClick={() => onPick(f)}>{f.thumb ? <img src={f.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : <i><Glyph f={f} /></i>}<span><b>{f.name}</b><small>{about(f)}</small></span></button>)}
+          {busy.map((u) => <div key={u.name} className="es-file"><i><Loader2 className="animate-spin" aria-hidden /></i><span><b>{u.name}</b><small role="status">{u.pct}% uploaded</small></span></div>)}
+          {files === null ? <div className="es-file"><i /><span><small>Loading</small></span></div> : !list.length && !busy.length && <p>{g.empty}</p>}
+        </section>;
+      })}
+      {shots.length > 0 && <section className="es-group"><header><h3>Approved shots from Workspace</h3><span>{shots.length}</span></header><div className="es-shots">{shots.map((s) => <button key={s.id} type="button" title={`Add ${s.name} to Assets`} aria-label={`Add ${s.name} to Assets`} disabled={Boolean(taking)} data-busy={taking === s.id || undefined} onClick={() => take(s)}><PreviewImg url={s.url} width={240} alt="" className="es-shot" />{taking === s.id ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}</button>)}</div></section>}
+      <a className="es-btn es-wide" href={`https://drive.google.com/drive/folders/${encodeURIComponent(folder.folder_id)}`} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />Open folder in Drive</a>
+      <input ref={input} type="file" multiple hidden onChange={(e) => { if (e.target.files?.length) void upload([...e.target.files], part.current); e.target.value = ""; }} />
+      {choose && <DrivePickerModal title={`Add to ${GROUPS.find((g) => g.id === choose)!.label}`} onClose={() => setChoose(null)} onPick={async ({ file }) => { const to = choose; setChoose(null); try { await send("add", { project_id: project, episode, part: to, file_id: file.id }); await load(); } catch (e: any) { say(e.message, "warn"); } }} />}
+    </>
+  );
+};

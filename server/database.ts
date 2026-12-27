@@ -75,11 +75,13 @@ function gateway(): Gateway {
 }
 
 const made = new Map<string, Promise<unknown>>();
-/** Work on one of the server's private tables, which pages can never ask for. Only while the studio's own database is in use. */
-export async function privateWork<T>(table: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+/** Work on some of the server's private tables, which pages can never ask for. Only while the studio's own database is in use. */
+export async function privateWork<T>(tables: string | string[], work: (tx: Tx) => Promise<T>): Promise<T> {
   if (!ownDatabase() || waiting()) throw new Error("This is not available right now. Please try again in a minute.");
-  if (!made.has(table)) { const p = getPool().query(createMissing(table)); p.catch(() => made.delete(table)); made.set(table, p); }
-  await made.get(table);
+  await Promise.all([tables].flat().map((table) => {
+    if (!made.has(table)) { const p = getPool().query(createMissing(table)); p.catch(() => made.delete(table)); made.set(table, p); }
+    return made.get(table);
+  }));
   return transact(gateway().engine, SERVER, work);
 }
 

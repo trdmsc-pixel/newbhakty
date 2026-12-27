@@ -1,6 +1,6 @@
 import { supabase } from "../lib/supabase";
 
-function resolveApiUrl(path: string): string {
+export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   const envBase = (import.meta.env.VITE_STUDIO_OS_API_BASE || "").trim().replace(/\/+$/, "");
   if (envBase) return `${envBase}${path}`;

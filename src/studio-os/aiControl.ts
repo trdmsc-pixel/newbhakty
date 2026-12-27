@@ -37,6 +37,7 @@ export const AI_AREAS: AiArea[] = [
   { id: "inquiries", group: "Studio OS", label: "Inquiries", body: "Open Inquiries.", screen: "inquiries" },
   { id: "feedback", group: "Studio OS", label: "Client feedback", body: "Open Client feedback.", screen: "client_feedback" },
   { id: "drive", group: "Studio OS", label: "Google Drive", body: "Open Drive.", screen: "drive" },
+  { id: "edit_suite", group: "Studio OS", label: "Edit Suite", body: "Open Edit Suite. Starting, approving and stopping an edit stays with you.", screen: "edit_suite" },
   { id: "mail", group: "Studio OS", label: "Mail", body: "Open Mail.", screen: "mail" },
   { id: "money", group: "Studio OS", label: "Money", body: "Receipts, expenses, accounts, reports and saved views; open Money.", toolPattern: /^(money_|studio_(add|update|list)_expense|studio_money_)/, screen: "money" },
   { id: "invoices", group: "Studio OS", label: "Invoices", body: "Read and draft invoices, services and invoice settings; open Invoices. Issuing and sending still need your approval in Studio OS.", toolPattern: /^studio_.*(invoice|service)/, screen: "invoices" },
@@ -82,4 +83,4 @@ export function aiAllowed(ctrl: AiControl, label: string, tool: string, args?: a
 }
 
 /** Buttons an AI must never press, whatever the switches say. */
-export const UNSAFE_CLICK = /\b(delete|remove|archive|trash|send|issue|pay|refund|sign out|log ?out|disconnect|revoke|reset|accept|refuse|redirect)\b/i;
+export const UNSAFE_CLICK = /\b(delete|remove|archive|trash|send|issue|pay|refund|sign out|log ?out|disconnect|revoke|reset|accept|refuse|redirect|start edit|start it again|approve plan|ask for changes|stop edit|make version|connect a mac)\b/i;

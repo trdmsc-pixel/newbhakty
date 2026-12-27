@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { STAGES, hindrance, needs, newCode, readPlan, slugOf, stepsAfter } from "../server/editSuite/jobs";
+import { ID, plain } from "../server/editSuite/folders";
+import { readSrt } from "../server/editSuite/routes";
+import { EDIT_SUITE } from "../server/mysql/ddl";
+import { clock, size, STEPS } from "../src/studio-os/editSuite/data";
+
+test("a Mac takes a job only with room for three times the footage and 10 GB more, and its editor ready", () => {
+  const job = { editor: "codex", source_bytes: 1e9 }, ais = { codex: "ready", claude: "needs_sign_in" };
+  assert.equal(needs(1e9), 13e9);
+  assert.equal(hindrance(job, { ais, free_bytes: 13e9 }), "");
+  assert.match(hindrance(job, { ais, free_bytes: 12.9e9 }), /needs 13\.0 GB free.*has 12\.9 GB/);
+  assert.match(hindrance({ ...job, editor: "claude" }, { ais, free_bytes: 99e9 }), /sign-in/);
+  assert.match(hindrance({ ...job, editor: "muse" }, { ais, free_bytes: 99e9 }), /not ready/);
+});
+
+test("steps keep their first beginning, and close when the next one starts", () => {
+  let s = stepsAfter({}, null, "files", "1");
+  s = stepsAfter(s, "files", "footage", "2");
+  assert.deepEqual(s, { files: { from: "1", to: "2" }, footage: { from: "2" } });
+  assert.equal(stepsAfter(s, "footage", "footage", "3"), s);
+  assert.equal(stepsAfter(s, "footage", "files", "4").files?.from, "1");
+});
+
+test("a plan is read only when its scenes are in order, named and inside the length", () => {
+  const ok = { durationSeconds: 60, scenes: [{ at: 0, title: " Open \n here " }, { at: 20, title: "Middle" }] };
+  assert.deepEqual(readPlan(ok), { durationSeconds: 60, scenes: [{ at: 0, title: "Open here" }, { at: 20, title: "Middle" }], notes: "" });
+  for (const bad of [null, {}, { ...ok, durationSeconds: 0 }, { ...ok, scenes: [] }, { ...ok, scenes: [{ at: 60, title: "Late" }] }, { ...ok, scenes: [{ at: 1, title: "" }] }, { ...ok, scenes: [...ok.scenes].reverse() }]) assert.equal(readPlan(bad), null);
+});
+
+test("subtitles are read with their times, and broken blocks are left out", () => {
+  const srt = "\uFEFF1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>First</i>\r\nline\r\n\r\nbroken\r\n\r\n2\n01:00:00,000 --> 01:00:01,250\nSecond\n";
+  assert.deepEqual(readSrt(srt), [{ from: 1.5, to: 3, words: "First line" }, { from: 3600, to: 3601.25, words: "Second" }]);
+});
+
+test("names cannot leave their folder, and ids cannot carry anything else", () => {
+  assert.equal(plain("../a/b\\c\n"), ".. a b c");
+  assert.equal(slugOf("Épisode 1: / the & start"), "E-pisode-1-the-start");
+  assert.equal(slugOf("///"), "edit");
+  assert.ok(ID.test("abc_DEF-123"));
+  for (const bad of ["a' or 'b", "../../x", "abc", "abcde?x=1"]) assert.ok(!ID.test(bad));
+});
+
+test("every pairing code is new and ten letters long", () => {
+  const all = new Set(Array.from({ length: 200 }, newCode));
+  assert.equal(all.size, 200);
+  for (const c of all) assert.match(c, /^[A-Z2-9]{10}$/);
+});
+
+test("the tables are the Edit Suite's own, and the screen names every step", () => {
+  assert.ok(Object.keys(EDIT_SUITE).length === 6 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
+  assert.deepEqual(STEPS.flatMap((s) => s.ids), Object.keys(STAGES));
+  assert.equal(clock(182.2), "3:02");
+  assert.equal(size(426e6), "426 MB");
+});

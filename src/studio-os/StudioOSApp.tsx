@@ -7,6 +7,7 @@ import {
   Bell,
   CalendarRange,
   ClipboardCheck,
+  Clapperboard,
   FolderKanban,
   Inbox,
   FileText,
@@ -73,6 +74,7 @@ import { ClientPulseProvider, useClientPulse } from "./components/ClientPulse";
 import { ClientFeedbackProvider, FeedbackBadge, useClientFeedback } from "./components/ClientFeedbackContext";
 const ClientFeedbackScreen = lazy(() => import("./screens/ClientFeedbackScreen"));
 import { StudioBell } from "./components/StudioBell";
+const EditSuiteScreen = lazy(() => import("./screens/EditSuiteScreen").then((m) => ({ default: m.EditSuiteScreen })));
 const DriveScreen = lazy(() => import("./screens/DriveScreen").then((m) => ({ default: m.DriveScreen })));
 const MailScreen = lazy(() => import("./screens/MailScreen").then((m) => ({ default: m.MailScreen })));
 const StudioCopilot = lazy(() => import("./components/StudioCopilot").then((m) => ({ default: m.StudioCopilot })));
@@ -399,6 +401,7 @@ const StudioOSShell: React.FC<{
     // My work — tasks and messages
     { group: "My work", id: "today", label: "Today", icon: <CalendarCheck2 className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: clientUnread > 0 ? String(clientUnread) : undefined, urgent: clientUnread > 0 },
     { group: "My work", id: "workspace", label: "Workspace", icon: <SparklesNav className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
+    { group: "My work", id: "edit_suite", label: "Edit Suite", icon: <Clapperboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "table", label: "Tasks", matches: ["board", "table"], icon: <Kanban className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "My work", id: "mail", label: "Mail", icon: <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: mailCount > 0 ? String(mailCount) : undefined },
     { group: "My work", id: "drive", label: "Drive", icon: <HardDrive className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
@@ -422,7 +425,7 @@ const StudioOSShell: React.FC<{
     return () => { document.title = previous; };
   }, [routeTitle]);
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "drive", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
+  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "drive", "edit_suite", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -684,6 +687,7 @@ const StudioOSShell: React.FC<{
             {route === "inbox" && (isOwner ? <MailScreen /> : <TodayScreen />)}
             {route === "money" && (isOwner ? <MoneyScreen /> : <TodayScreen />)}
             {route === "mail" && (isOwner ? <MailScreen /> : <TodayScreen />)}
+            {route === "edit_suite" && (isOwner ? <EditSuiteScreen /> : <TodayScreen />)}
             {route === "drive" && (isOwner ? <DriveScreen /> : <TodayScreen />)}
             </ScreenTransition>
             </Suspense>

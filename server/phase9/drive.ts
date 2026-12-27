@@ -52,7 +52,7 @@ async function owner(req: Request, res: Response) {
 
 // Access tokens last an hour; keep them per account for 50 minutes.
 const tokens = new Map<string, { at: number; token: string }>();
-async function accessToken(accountId: string): Promise<string> {
+export async function accessToken(accountId: string): Promise<string> {
   const hit = tokens.get(accountId);
   if (hit && Date.now() - hit.at < 50 * 60_000) return hit.token;
   const sb = getServiceSupabase()!;
@@ -68,7 +68,7 @@ async function accessToken(accountId: string): Promise<string> {
   }
 }
 
-async function drive(accountId: string, path: string, init: RequestInit & { query?: Record<string, string | undefined> } = {}) {
+export async function drive(accountId: string, path: string, init: RequestInit & { query?: Record<string, string | undefined> } = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(init.query || {})) if (v !== undefined && v !== "") qs.set(k, v);
   const url = `${path.startsWith("http") ? path : API + path}${qs.toString() ? `?${qs}` : ""}`;
@@ -82,7 +82,7 @@ async function drive(accountId: string, path: string, init: RequestInit & { quer
   return j;
 }
 
-const qEsc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+export const qEsc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
 export function registerStudioDriveRoutes(app: Express) {
   const sb = () => getServiceSupabase();

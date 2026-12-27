@@ -32,6 +32,7 @@ import { splitPromptTitle, MediaPicker, mediaName, MediaTab, EditableTitle, Resu
 import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
+import { EpisodeFolders } from "../editSuite/EpisodeFolders";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptPanel, ensurePageText, useScript } from "../components/ScriptPanel";
@@ -1190,7 +1191,8 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   const tabsEl = <DeckTabs value={section} ready={projectCountsKnown} pending={countBudget} onChange={(v) => startTransition(() => setSection(v))} files={mediaCount} pct={progress} />;
   const otherSection = section === "studio" ? null : current ? (
     <DeckPane id={section}>
-      {section === "files" ? (
+      {section === "files" ? (<>
+        {isOwner && <EpisodeFolders project={current.id} episode={!series ? 0 : typeof ep === "number" && ep > 0 ? ep : 1} />}
         <FilesView items={series && ep !== "all" ? library.filter((it) => { const p = projectAll.find((x) => x.id === it.promptId); return p ? inEp(p) : true; }) : library}
           prompts={projectAll as unknown as DeckPrompt[]} hub={hub.assets} projectCode={current.code} episodeLabel={series && ep !== "all" ? (ep === 0 ? "Unassigned" : `Ep ${ep} active`) : "All episodes"}
           activePrompt={(projectAll.find((x) => x.id === focusedId) || null) as unknown as DeckPrompt | null}
@@ -1198,7 +1200,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           onOpen={(it) => { setSection("studio"); goToPrompt(it); }} onApprove={(it) => setApproveFor({ id: it.promptId, index: it.index })}
           onAddSample={(id, url, label) => { const p = projectAll.find((x) => x.id === id); if (!p) return Promise.resolve(false); return patch(id, { results: [...(p.results || []), { url, at: new Date().toISOString(), label: label || undefined, ref: true, kind: isVideoUrl(url) ? "video" : "image", tool: "library" } as any] }); }}
           toast={pushToast} />
-      ) : section === "analytics" ? (
+      </>) : section === "analytics" ? (
         <AnalyticsView prompts={projectAll as unknown as DeckPrompt[]} epPrompts={projectAll.filter(inEp) as unknown as DeckPrompt[]} ep={series ? (ep as any) : "all"} epCount={epCount} series={!!series} hub={hub.assets} tasks={pTasks.length}
           project={current as any} onOpenEpisode={(e) => { if (series) setEp(e as EpisodeSel); setSection("studio"); setTab("prompts"); }} onOpenPrompt={(id) => { setSection("studio"); setTab("prompts"); focusPrompt(id); }} />
       ) : (
