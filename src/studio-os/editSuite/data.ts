@@ -1,10 +1,13 @@
 /** Edit Suite: what the server tells, and small helpers for showing it. */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveApiUrl, studioApi } from "../api";
+import type { Group } from "./groups";
 
 export type Part = "raw" | "assets" | "references";
 export interface EFile { id: string; name: string; folder: Part; size: number; mime: string; seconds: number | null; width: number | null; height: number | null; thumb: string | null; link: string | null }
-export interface Mac { id: string; name: string; online: boolean; last_seen: string | null; free_bytes: number | null; power: string | null; ais: Record<string, string>; helper_version: string | null }
+export interface Mac { id: string; name: string; online: boolean; last_seen: string | null; free_bytes: number | null; power: string | null; ais: Record<string, string>; usage?: { claude: Usage | null }; helper_version: string | null }
+export interface UsageWindow { usedPercent: number; resetsAt: string | null }
+export interface Usage { fiveHour?: UsageWindow; week?: UsageWindow; at: string }
 export interface Options { style?: string; captions: string[]; shapes: string[]; speech?: "hi" | "en"; premiere?: boolean }
 export interface Plan { durationSeconds: number; scenes: { at: number; title: string }[]; notes: string }
 export interface Job {
@@ -21,7 +24,10 @@ export const running = (j?: Job | null) => Boolean(j && j.status !== "queued" &&
 export const clock = (t: number) => { const s = Math.max(0, Math.floor(t)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s % 60).padStart(2, "0")}`; };
 export const took = (from?: string, to?: string) => (from ? clock((Date.parse(to || new Date().toISOString()) - Date.parse(from)) / 1000) : "");
 export const size = (n?: number | null) => { if (!n) return ""; const u = ["B", "KB", "MB", "GB", "TB"], i = Math.min(4, Math.floor(Math.log10(n) / 3)); const v = n / 1000 ** i; return `${v.toFixed(v < 10 && i > 2 ? 1 : 0)} ${u[i]}`; };
-export const NAMES: Record<string, string> = { hinglish: "Hinglish", english: "English", hindi: "Hindi", codex: "Codex", claude: "Claude", muse: "Muse" };
+export const NAMES: Record<string, string> = { hinglish: "Hinglish", english: "English", hindi: "Hindi", codex: "Codex", claude: "Claude", muse: "Muse", nova: "Nova" };
+/** Why an editor cannot be chosen, in the words of the Mac box. */
+export const AI_STATE: Record<string, string> = { ready: "Ready", needs_sign_in: "Needs a sign-in on the Mac", not_installed: "Not installed on the Mac", not_supported_yet: "Not added on the Mac yet" };
+export const editorsReady = (macs: Mac[]) => ["codex", "claude"].filter((k) => macs.some((m) => m.ais[k] === "ready"));
 export const seenAt = (d: string | null) => { if (!d) return "Not seen yet"; const t = new Date(d), s = (Date.now() - t.getTime()) / 1000, time = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return s < 60 ? "Seen just now" : s < 72e3 ? `Last seen ${time}` : `Last seen ${t.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`; };
 
 /** The steps as the owner reads them. Plan and approval are one line, because they are one decision. */
@@ -129,4 +135,21 @@ export function usePeaks(id: string | undefined, url: string | null | undefined,
     return () => stop.abort();
   }, [id, url, on]);
   return list;
+}
+
+/* ---------- Workspace media and Drive ---------- */
+export interface Item { url: string; thumb: string | null; name: string; code: string; video: boolean; episode: number; group: Group; approved: boolean; at: string | null }
+export interface Library { title: string; client: string; episodes: number; items: Item[] }
+export interface Saved { url: string | null; name: string | null; episode: number; part: Part | "media" | "folder"; state: "saving" | "saved" | "failed"; error: string | null; file: string | null }
+export interface Saves { saves: Saved[]; folder: string | null }
+const shelf = new Map<string, Saves>(), listeners = new Set<() => void>();
+/** Which files of a project are in Drive. Every button on the page looks at the same answer, and it is asked again only while something is on its way. */
+export function useSaves(project: string | undefined, on = true) {
+  const [, turn] = useState(0), now = project ? shelf.get(project) : undefined, moving = Boolean(now?.saves.some((s) => s.state === "saving"));
+  const load = useCallback(async () => { if (!project) return; const r = await studioApi<Saves>(`${BASE}/saves?project=${project}`); shelf.set(project, r); listeners.forEach((f) => f()); }, [project]);
+  useEffect(() => { const f = () => turn((n) => n + 1); listeners.add(f); return () => { listeners.delete(f); }; }, []);
+  useEffect(() => { if (on && project) load().catch(() => {}); }, [on, project, load]);
+  useEffect(() => { if (!on || !moving) return; const t = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 2500); return () => clearInterval(t); }, [on, moving, load]);
+  const of = useMemo(() => new Map((now?.saves || []).filter((s) => s.part === "media" && s.url).map((s) => [s.url!, s])), [now]);
+  return { saves: now?.saves || null, folder: now?.folder || null, moving, of, load };
 }

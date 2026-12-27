@@ -80,6 +80,16 @@ export const EDIT_SUITE: Schema = {
     constraints: [{ name: "studio_edit_notes_pkey", kind: "p", columns: ["id"] }],
     indexes: [{ name: "studio_edit_notes_job_id", method: "btree", keys: ["job_id"] }],
   },
+  studio_edit_saves: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "project_id", type: "uuid", notNull: true }, { name: "episode", type: "integer", notNull: true, default: "0" }, { name: "part", type: "text", notNull: true }, { name: "source", type: "text", notNull: true }, { name: "account_id", type: "uuid", notNull: true }, { name: "url", type: "text", notNull: false }, { name: "name", type: "text", notNull: false }, { name: "group_name", type: "text", notNull: false }, { name: "state", type: "text", notNull: true, default: "'waiting'::text" }, { name: "drive_file_id", type: "text", notNull: false }, { name: "error", type: "text", notNull: false }, { name: "tries", type: "integer", notNull: true, default: "0" }, { name: "claimed_at", type: TIME, notNull: false }, { name: "created_at", type: TIME, notNull: true, default: "now()" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_saves_pkey", kind: "p", columns: ["id"] }],
+    indexes: [{ name: "studio_edit_saves_project_id", method: "btree", keys: ["project_id"] }],
+  },
+  studio_edit_usage: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "claude", type: "jsonb", notNull: false }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_usage_pkey", kind: "p", columns: ["id"] }],
+    indexes: [],
+  },
 };
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
 export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, ...EDIT_SUITE };

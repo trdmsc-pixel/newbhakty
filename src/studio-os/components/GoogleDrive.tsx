@@ -374,9 +374,9 @@ const MenuItem: React.FC<{ icon: React.ReactNode; onClick: () => void; children:
     style={{ color: danger ? "var(--sos-danger-text)" : "var(--sos-text-1)" }}>{icon}{children}</button>
 );
 
-export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => (
+export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }> = ({ title, onClose, children, wide }) => (
   <div className="fixed inset-0 z-[95] grid place-items-center p-4" style={{ background: "rgba(8,8,16,.55)", backdropFilter: "blur(4px)" }} onClick={onClose}>
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: EASE }} onClick={(e) => e.stopPropagation()} className="sos-card w-full max-w-md p-4">
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: EASE }} onClick={(e) => e.stopPropagation()} className={`sos-card sos-sheet w-full p-4 ${wide ? "max-w-4xl" : "max-w-md"}`}>
       <div className="flex items-center gap-2 mb-3">
         <p className="text-[14px] font-semibold flex-1 truncate" style={{ color: "var(--sos-text-1)" }}>{title}</p>
         <button type="button" onClick={onClose} className="p-1.5 rounded-full" style={{ color: "var(--sos-text-2)" }} aria-label="Close"><X className="w-4 h-4" /></button>

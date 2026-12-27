@@ -13,7 +13,7 @@ const META = "id,name,mimeType,size,md5Checksum,thumbnailLink,webViewLink,webCon
 export const ID = /^[\w-]{5,64}$/;
 export const plain = (s: string) => s.replace(/[\/\\\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Untitled";
 
-async function inside(account: string, parent: string, name: string): Promise<string> {
+export async function inside(account: string, parent: string, name: string): Promise<string> {
   const q = `'${qEsc(parent)}' in parents and name = '${qEsc(name)}' and mimeType = '${FOLDER}' and trashed = false`;
   const there = await drive(account, "/files", { query: { q, pageSize: "1", orderBy: "createdTime", fields: "files(id)", ...all } });
   if (there?.files?.[0]?.id) return there.files[0].id;
@@ -22,9 +22,9 @@ async function inside(account: string, parent: string, name: string): Promise<st
 export const find = (project: string, episode: number) => work((tx) => tx.row(F, "WHERE t.project_id=? AND t.episode=?", project, episode)) as Promise<Folder | null>;
 const busy = new Map<string, Promise<Folder>>();
 /** Makes Client / Project / Episode and its five folders, using what is already there. */
-export function make(o: { account: string; project: string; episode: number; names: string[] }): Promise<Folder> {
+export function make(o: { account: string; project: string; episode: number; names: string[]; /** Start from this folder instead of the top of the Drive. */ under?: string }): Promise<Folder> {
   const key = `${o.project}:${o.episode}`, run = busy.get(key) || (async () => {
-    let at = "root";
+    let at = o.under || "root";
     for (const n of o.names) at = await inside(o.account, at, plain(n));
     const parts = {} as Record<Part, string>;
     for (const k of Object.keys(PARTS) as Part[]) parts[k] = await inside(o.account, at, PARTS[k]);
@@ -60,13 +60,13 @@ export const point = (f: Folder, part: Part, file: string, name: string) => driv
 export const details = (account: string, id: string) => drive(account, `/files/${encodeURIComponent(id)}`, { query: { fields: `${META},parents`, supportsAllDrives: "true" } });
 
 /** An address that takes this one file and nothing else. It works for about a week and survives broken connections. */
-export async function uploadAddress(account: string, parent: string, f: { name: string; mime: string; size: number }): Promise<string> {
+export async function uploadAddress(account: string, parent: string, f: { name: string; mime: string; size: number; mark?: string }): Promise<string> {
   const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,size,md5Checksum", {
     method: "POST", headers: { Authorization: `Bearer ${await accessToken(account)}`, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": f.mime, "X-Upload-Content-Length": String(f.size) },
-    body: JSON.stringify({ name: f.name, parents: [parent] }), signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify({ name: f.name, parents: [parent], ...(f.mark ? { appProperties: { studio: f.mark } } : {}) }), signal: AbortSignal.timeout(15_000),
   });
   const to = r.headers.get("location");
-  if (!r.ok || !to) throw new No(502, `Google Drive did not take the upload (${r.status}).`);
+  if (!r.ok || !to) { const j: any = await r.json().catch(() => ({})); throw Object.assign(new Error(j?.error?.message || `Google Drive did not take the upload (${r.status}).`), { status: r.ok ? 502 : r.status }); }
   return to;
 }
 /** Does Google still know this address? */

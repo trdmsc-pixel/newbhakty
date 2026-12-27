@@ -4,8 +4,10 @@
  * For the owner, signed in:
  *   GET  /api/studio-os/edit-suite?project=&episode=     Macs, folders, edits, versions and notes of one episode
  *   GET  /api/studio-os/edit-suite/files?project=&episode=  what is in the Drive folders now
+ *   GET  /api/studio-os/edit-suite/library?project=      everything made in Workspace for a project, with its group
+ *   GET  /api/studio-os/edit-suite/saves?project=        which of it is in Drive, on its way, or failed
  *   GET  /api/studio-os/edit-suite/words?version=        the captions of one version
- *   POST /api/studio-os/edit-suite/:what                 { … }  folders, add, shot, start, answer, stop, again, tell, next, note, note-change, pair, unpair
+ *   POST /api/studio-os/edit-suite/:what                 { … }  folders, add, shot, save, start, answer, stop, again, tell, next, note, note-change, pair, unpair
  *   GET  /api/studio-os/edit-suite/media/:key            the small preview, for the player. The key names one version and ends by itself.
  *
  * For the helper on the Mac, with its own key: POST /api/edit-helper/…  (see `helper` below).
@@ -21,7 +23,9 @@ import { locate, mimeOf } from "../files/store.js";
 import { ownFile } from "../../src/lib/fileUrls.js";
 import type { Tx } from "../mysql/store.js";
 import * as jobs from "./jobs.js";
-import { CAPTIONS, F, hash, hindrance, J, M, N, newCode, No, order, SHAPES, slugOf, V, work, type Job, type Kind, type Mac, type Options, type Sent, type SourceFile } from "./jobs.js";
+import { CAPTIONS, EDITORS, F, hash, hindrance, J, M, N, newCode, No, order, SHAPES, slugOf, U, V, work, type Job, type Kind, type Mac, type Options, type Sent, type SourceFile } from "./jobs.js";
+import * as shelf from "./media.js";
+import { verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { bring, details, find, ID, list, make, pass, plain, PARTS, point, stillOpen, uploadAddress, type Folder, type Part } from "./folders.js";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -29,6 +33,7 @@ const uuid = (v: unknown): string => { if (typeof v !== "string" || !UUID.test(v
 const episodeOf = (v: unknown) => { const n = Number(v || 0); if (!Number.isInteger(n) || n < 0 || n > 999) throw new No(400, "Unknown episode."); return n; };
 const words = (v: unknown, max: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 const some = (v: unknown, from: string[]) => [...new Set(Array.isArray(v) ? v : [])].filter((x) => from.includes(x));
+const editorOf = (v: unknown) => { if (!EDITORS.includes(v as string)) throw new No(400, v === "nova" ? "Nova is not connected to Edit Suite yet." : "This editor cannot edit on the Mac."); return v as string; };
 const PIECE = 4 * 1024 * 1024, HELPER_PIECE = 32 * 1024 * 1024;
 
 const answer = (res: Response, e: any, helper = false) => {
@@ -61,9 +66,10 @@ async function overview(project: string, episode: number) {
     const versions = await tx.rows(V, "WHERE t.project_id=? AND t.episode=? ORDER BY t.number DESC, t.created_at LIMIT 200", project, episode);
     const notes = list.length ? await tx.rows(N, `WHERE t.job_id IN (${list.map(() => "?").join(",")}) ORDER BY t.at_seconds, t.created_at`, ...list.map((j) => j.id)) : [];
     const elsewhere = Number(await tx.num("SELECT COUNT(*) FROM studio_edit_jobs WHERE status NOT IN ('ready','failed','cancelled') AND NOT (project_id=? AND episode=?)", project, episode));
-    return { macs, folder, list, versions, notes, elsewhere };
+    const usage = macs.length ? await tx.rows(U, `WHERE t.id IN (${macs.map(() => "?").join(",")})`, ...macs.map((m) => m.id)) : [];
+    return { macs, folder, list, versions, notes, elsewhere, usage };
   });
-  const best = seen.macs.map((m) => macSeen(m));
+  const best = seen.macs.map((m) => ({ ...macSeen(m), usage: { claude: seen.usage.find((u) => u.id === m.id)?.claude || null } }));
   return {
     now: new Date().toISOString(), macs: best, queue_elsewhere: seen.elsewhere,
     folder: seen.folder && { account_id: seen.folder.account_id, folder_id: seen.folder.folder_id, parts: seen.folder.parts },
@@ -99,8 +105,14 @@ const fits = async (j: Job) => {
 const OWNER: Record<string, (b: any) => Promise<unknown>> = {
   async folders(b) {
     const project = uuid(b.project_id), episode = episodeOf(b.episode), p = await work((tx) => place(tx, project, episode));
-    const f = await make({ account: uuid(b.account_id), project, episode, names: p.names });
+    const account = uuid(b.account_id), f = await make({ account, project, episode, names: p.names.slice(2), under: await shelf.projectFolder(account, project) });
     return { folder_id: f.folder_id };
+  },
+  /** Workspace media to Drive: chosen files or the whole project, to its media folders or into an episode's editing folders. */
+  save: (b) => {
+    const part = (b.part || "media") as shelf.Place, urls = b.urls === undefined ? undefined : (Array.isArray(b.urls) ? b.urls : []).map(String).slice(0, 500);
+    if (!["media", "raw", "assets", "references"].includes(part) || (urls && !urls.length) || (!urls && part !== "media")) throw new No(400, "Choose a file first.");
+    return shelf.save({ project: uuid(b.project_id), urls, part, episode: episodeOf(b.episode), account: b.account_id ? uuid(b.account_id) : undefined });
   },
   /** A file that is already in Drive: a shortcut to it, so nothing is copied. */
   async add(b) {
@@ -130,9 +142,9 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
   async start(b) {
     const project_id = uuid(b.project_id), episode = episodeOf(b.episode), f = await folderOf(project_id, episode), brief = words(b.brief, 20000);
     if (!brief) throw new No(400, "Write what this edit should do.");
-    if (b.editor !== "codex") throw new No(400, "Only Codex can edit for now.");
+    const editor = editorOf(b.editor);
     const files = await chosen(f, b.files), o = options(b.options);
-    const j = await work(async (tx) => { const p = await place(tx, project_id, episode); return order(tx, { project_id, episode, title: p.title, slug: p.slug, brief, options: o, files, account_id: f.account_id, folder_row: f.id, editor: "codex" }); });
+    const j = await work(async (tx) => { const p = await place(tx, project_id, episode); return order(tx, { project_id, episode, title: p.title, slug: p.slug, brief, options: o, files, account_id: f.account_id, folder_row: f.id, editor }); });
     return fits(j);
   },
   async next(b) {
@@ -141,7 +153,7 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
       if (!old || old.status !== "ready") throw new No(409, "This version is not ready.");
       const notes = (await tx.rows(N, "WHERE t.job_id=? AND t.done=0 ORDER BY t.at_seconds", old.id)).map((n) => ({ at: Number(n.at_seconds), text: String(n.text) }));
       if (!notes.length) throw new No(400, "Write at least one note first.");
-      const { project_id, episode, title, slug, brief, options, files, account_id, folder_row, editor } = old;
+      const { project_id, episode, title, slug, brief, options, files, account_id, folder_row } = old, editor = b.editor === undefined ? old.editor : editorOf(b.editor);
       return order(tx, { project_id, episode, title, slug, brief, options, files, account_id, folder_row, editor, notes, base_id: old.id });
     });
     return fits(j);
@@ -258,6 +270,9 @@ export function registerEditSuiteRoutes(app: Express) {
     const project = uuid(req.query.project), f = await find(project, episodeOf(req.query.episode));
     return { files: f ? await list(f) : null, gone: false, made: Boolean(f) };
   }));
+  app.get(`${base}/library`, owner((req) => work((tx) => shelf.library(tx, uuid(req.query.project)))));
+  app.get(`${base}/saves`, owner(async (req) => { const project = uuid(req.query.project); return { saves: await shelf.saves(project), folder: (await shelf.rootOf(project)) || null }; }));
+  app.all("/api/cron/drive-saves", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); void shelf.carryOn(); res.json({ ok: true }); });
   app.get(`${base}/words`, owner(async (req) => {
     const v = await work(async (tx) => { const x = await tx.get(V, uuid(req.query.version)), j = x && ((await tx.get(J, x.job_id)) as Job | null); return x?.kind === "subtitles" && j ? { file: x.drive_file_id as string, account: j.account_id, size: Number(x.size) } : null; });
     if (!v || v.size > 2e6) return { words: [] };

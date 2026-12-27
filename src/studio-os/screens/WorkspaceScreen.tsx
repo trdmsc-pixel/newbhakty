@@ -33,6 +33,7 @@ import { supabase } from "../../lib/supabase";
 import { studioVideoPreview } from "../components/studioVideoPreview";
 import { readStoredUidSync, useAuthUid, readSelection, saveSelection, readDraft, writeDraft, clearDraft, hasDraft, purgeOldDrafts, type ProjectSel } from "../prompts/workspaceRestore";
 import { EpisodeFolders } from "../editSuite/EpisodeFolders";
+import { PushToDrive } from "../editSuite/DriveSave";
 import { ApproveToHub, EpisodeBar, HubChip, useHubAssets, type EpisodeSel, type HubAsset } from "../components/WorkspaceHub";
 import { RefNeeds, type RefNeed } from "../components/RefNeeds";
 import { BeatChip, ScriptPanel, ensurePageText, useScript } from "../components/ScriptPanel";
@@ -1193,7 +1194,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     <DeckPane id={section}>
       {section === "files" ? (<>
         {isOwner && <EpisodeFolders project={current.id} episode={!series ? 0 : typeof ep === "number" && ep > 0 ? ep : 1} />}
-        <FilesView items={series && ep !== "all" ? library.filter((it) => { const p = projectAll.find((x) => x.id === it.promptId); return p ? inEp(p) : true; }) : library}
+        <FilesView projectId={current.id} items={series && ep !== "all" ? library.filter((it) => { const p = projectAll.find((x) => x.id === it.promptId); return p ? inEp(p) : true; }) : library}
           prompts={projectAll as unknown as DeckPrompt[]} hub={hub.assets} projectCode={current.code} episodeLabel={series && ep !== "all" ? (ep === 0 ? "Unassigned" : `Ep ${ep} active`) : "All episodes"}
           activePrompt={(projectAll.find((x) => x.id === focusedId) || null) as unknown as DeckPrompt | null}
           onSetRefs={(id, refs) => patch(id, { references: refs })} onMarkRef={(it, on) => updateResult(it, { ref: on ?? !it.ref })}
@@ -2190,7 +2191,7 @@ const PromptCard: React.FC<{
       {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
-          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: heading, title: p.title, onRename: rename, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: heading, title: p.title, onRename: rename, beside: (it) => <PushToDrive project={p.project_id} url={it.url} />, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
             const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
             if (!a) return null;
             const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
@@ -2252,6 +2253,7 @@ const PromptCard: React.FC<{
                 <p className="min-w-0 text-[12px] leading-snug" style={{ color: "var(--sos-text-2)" }}><span className="hidden @min-[32rem]/result-approval:inline">Happy with a result? Approve it into this project's Creative Hub — and to the client for sign-off.</span><span className="@min-[32rem]/result-approval:hidden">Happy with it?</span></p>
               )}
             </div>
+            {(shownRes?.it || heroItem) && <PushToDrive project={p.project_id} url={(shownRes?.it || heroItem)!.url} />}
             <button type="button" onClick={onApprove} className="min-h-9 w-auto shrink-0 px-3.5 rounded-full text-[12px] font-semibold text-white whitespace-nowrap inline-flex items-center justify-center gap-1.5" style={{ background: "linear-gradient(135deg,#0F766E,#0E7490)" }}>
               <Check className="w-3.5 h-3.5 shrink-0" /> {hubAssets.length ? "Approve new version" : "Approve to Hub"}
             </button>

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { STAGES, hindrance, needs, newCode, readPlan, slugOf, stepsAfter } from "../server/editSuite/jobs";
+import { No, STAGES, hindrance, needs, newCode, readPlan, readUsage, slugOf, stepsAfter } from "../server/editSuite/jobs";
+import { itemsOf, open, saying } from "../server/editSuite/media";
+import { groupOf, pathOf } from "../src/studio-os/editSuite/groups";
 import { ID, plain } from "../server/editSuite/folders";
 import { readSrt } from "../server/editSuite/routes";
 import { EDIT_SUITE } from "../server/mysql/ddl";
@@ -49,8 +51,48 @@ test("every pairing code is new and ten letters long", () => {
 });
 
 test("the tables are the Edit Suite's own, and the screen names every step", () => {
-  assert.ok(Object.keys(EDIT_SUITE).length === 6 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
+  assert.ok(Object.keys(EDIT_SUITE).length === 8 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
   assert.deepEqual(STEPS.flatMap((s) => s.ids), Object.keys(STAGES));
   assert.equal(clock(182.2), "3:02");
   assert.equal(size(426e6), "426 MB");
+});
+
+test("the owner reads why an editor cannot edit yet", () => {
+  const say = (state?: string) => hindrance({ editor: "claude", source_bytes: 0 }, { ais: state ? { claude: state } : {}, free_bytes: 99e9 });
+  assert.equal(say("ready"), "");
+  assert.equal(say("needs_sign_in"), "Claude needs a sign-in on the Mac");
+  assert.equal(say("not_supported_yet"), "Claude is not added on the Mac yet");
+  assert.equal(say("not_installed"), "Claude is not installed on the Mac");
+  assert.equal(say(), "Claude is not ready on the Mac");
+});
+
+test("Claude's usage is kept within its bounds, and odd values are left out", () => {
+  const now = Date.parse("2026-12-27T10:00:00Z"), at = "2026-12-27T09:59:00.000Z", read = (x: any) => readUsage(x, now);
+  assert.deepEqual(read({ fiveHour: { usedPercent: 37.26, resetsAt: "2026-12-27T12:00:00Z" }, week: { usedPercent: 140, resetsAt: null }, at }), { fiveHour: { usedPercent: 37.3, resetsAt: "2026-12-27T12:00:00.000Z" }, week: { usedPercent: 100, resetsAt: null }, at });
+  assert.deepEqual(read({ week: { usedPercent: -4, resetsAt: "2031-01-01T00:00:00Z" }, at }), { week: { usedPercent: 0, resetsAt: null }, at });
+  assert.equal(read({ week: { usedPercent: 5, resetsAt: null }, at: "2030-01-01T00:00:00Z" })?.at, new Date(now).toISOString());
+  for (const x of [null, undefined, {}, "x", { at }, { fiveHour: { usedPercent: "40" }, at }, { fiveHour: { usedPercent: NaN }, at }, { fiveHour: { usedPercent: 4 }, at: "soon" }]) assert.equal(read(x), null);
+});
+
+test("Workspace media is grouped by its words, and named once each", () => {
+  assert.deepEqual(["Hero portrait", "Old street plate", "Brass lamp prop", "Wide shot", "Colour study"].map((t) => groupOf(t, false)), ["Characters", "Locations", "Props", "Master frames", "Other images"]);
+  assert.deepEqual([pathOf(groupOf("Hero portrait", true)), pathOf("Props")], [["Videos"], ["Images", "Props"]]);
+  const url = (n: number, end = "png") => `https://files.example.com/${n}.${end}`;
+  const items = itemsOf([
+    { code: "A-1", title: "Old street", kind: "image", tags: ["location"], episode: 2, status: "approved", results: [{ url: url(1), label: "Take 1" }, { url: url(2), label: "Take 1" }, { url: url(1) }, { url: "javascript:x" }, { url: "" }] },
+    { code: "A-2", title: "Walk", kind: "video", tags: "[]", episode: null, status: "draft", results: JSON.stringify([{ url: url(3, "mp4") }, { url: url(4), label: "@CHAR_Elder_01" }]) },
+    { code: "A-3", title: "Nothing yet", kind: "image", results: null },
+  ], [{ name: "Teacher", kind: "character", episodes: [3], status: "approved", source_prompt_id: null, url: url(5) }, { name: "Twin", kind: "prop", source_prompt_id: "p", url: url(6) }]);
+  assert.deepEqual(items.map((i) => [i.name, i.episode, i.group, i.approved]), [["A-1 Old street Take 1", 2, "Locations", true], ["A-1 Old street Take 1 (2)", 2, "Locations", true], ["A-2 Walk take 1", 0, "Videos", false], ["A-2 CHAR_Elder_01", 0, "Characters", false], ["Teacher", 3, "Characters", true]]);
+});
+
+test("files are never taken from inside the server's own network", async () => {
+  for (const u of ["https://127.0.0.1/a.png", "https://10.0.0.8/a.png", "https://localhost/a.png", "https://[::1]/a.png", "file:///etc/passwd", "http://example.com/a.png"]) await assert.rejects(open(u), No, u);
+});
+
+test("a full or signed-out Drive stops at once, a busy one is tried again", () => {
+  assert.deepEqual(saying(Object.assign(new Error("The user's Drive storage quota has been exceeded."), { status: 403 })), { text: "Google Drive is full. Free some space, then try again.", final: true });
+  assert.equal(saying(Object.assign(new Error("x"), { status: 409 })).final, true);
+  assert.equal(saying(Object.assign(new Error("User Rate Limit Exceeded"), { status: 403 })).final, false);
+  assert.equal(saying(new Error("socket hang up")).final, false);
 });

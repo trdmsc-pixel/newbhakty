@@ -217,6 +217,7 @@
 .studio-os-root[data-sos-theme="liquid"] .sos-pill-btn:is([style*="background: var(--sos-primary-fill"], [style*="background: var(--sos-grad"])::after { display: none; }
 .studio-os-root[data-sos-theme="liquid"] .sos-pill-btn:hover:not(:disabled) { filter: none; }
 /* Writing surfaces stay calm and legible. */
+.studio-os-root[data-sos-theme="liquid"] .sos-card.sos-sheet,
 .studio-os-root[data-sos-theme="liquid"] .sos-card:has(.sos-ws-prompt-card) { background: var(--lg-pane-solid) !important; }
 .studio-os-root[data-sos-theme="liquid"] :is(textarea, [role="textbox"], [contenteditable="true"]) { background: transparent; }
 

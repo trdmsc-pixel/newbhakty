@@ -23,10 +23,10 @@ export interface Job {
 export type Kind = "video" | "preview" | "subtitles" | "project" | "premiere";
 export interface Sent { fileId: string; name: string; kind: Kind; size: number; md5: string; lang?: string; shape?: string }
 
-export const J = "studio_edit_jobs", M = "studio_edit_macs", V = "studio_edit_versions", N = "studio_edit_notes", E = "studio_edit_events", F = "studio_edit_folders";
+export const J = "studio_edit_jobs", M = "studio_edit_macs", V = "studio_edit_versions", N = "studio_edit_notes", E = "studio_edit_events", F = "studio_edit_folders", U = "studio_edit_usage";
 export const work = <T>(f: (tx: Tx) => Promise<T>) => privateWork(Object.keys(EDIT_SUITE), f);
 export const LEASE_MS = 600_000, ONLINE_MS = 45_000, SPARE = 10e9;
-export const OVER = ["ready", "failed", "cancelled"], AIS = ["codex", "claude", "muse"], CAPTIONS = ["hinglish", "english", "hindi"], SHAPES = ["16:9", "9:16", "1:1"];
+export const OVER = ["ready", "failed", "cancelled"], AIS = ["codex", "claude", "muse"], EDITORS = ["codex", "claude"], CAPTIONS = ["hinglish", "english", "hindi"], SHAPES = ["16:9", "9:16", "1:1"];
 /** What the helper calls a step, and the status it means. */
 export const STAGES: Record<string, Status> = { files: "downloading", footage: "planning", transcript: "planning", plan: "planning", approve: "waiting_for_approval", build: "editing", render: "rendering", checks: "checking", save: "uploading" };
 export const live = (j: Pick<Job, "status">) => j.status !== "queued" && !OVER.includes(j.status);
@@ -46,7 +46,7 @@ const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 /** Why this Mac cannot take this job now. Empty when it can. */
 export function hindrance(j: Pick<Job, "editor" | "source_bytes">, mac: Pick<Mac, "ais" | "free_bytes">): string {
   const ai = mac.ais?.[j.editor], name = j.editor[0].toUpperCase() + j.editor.slice(1);
-  if (ai !== "ready") return ai === "needs_sign_in" ? `${name} needs sign-in on the Mac` : `${name} is not ready on the Mac`;
+  if (ai !== "ready") return ai === "needs_sign_in" ? `${name} needs a sign-in on the Mac` : ai === "not_supported_yet" ? `${name} is not added on the Mac yet` : ai === "not_installed" ? `${name} is not installed on the Mac` : `${name} is not ready on the Mac`;
   if (mac.free_bytes != null && mac.free_bytes < needs(j.source_bytes)) return `The Mac needs ${gb(needs(j.source_bytes))} free for this edit and has ${gb(mac.free_bytes)}`;
   return "";
 }
@@ -129,9 +129,26 @@ export async function pair(tx: Tx, code: string, name: string, version: string) 
 export const macOf = async (tx: Tx, token: string) => (/^[A-Za-z0-9_-]{43}$/.test(token) ? ((await tx.row(M, "WHERE t.token_hash=? AND t.revoked_at IS NULL", hash(token))) as Mac | null) : null);
 const aisOf = (x: any) => Object.fromEntries(AIS.filter((k) => /^[a-z_]{1,30}$/.test(String(x?.[k]))).map((k) => [k, String(x[k])]));
 
+export interface Window { usedPercent: number; resetsAt: string | null }
+export interface Usage { fiveHour?: Window; week?: Window; at: string }
+/** How much of its limits Claude has used, as the helper saw it. Anything odd is left out. */
+export function readUsage(x: any, now = Date.now()): Usage | null {
+  const time = (v: unknown) => { const t = typeof v === "string" && v.length < 40 ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
+  const part = (w: any): Window | undefined => {
+    if (typeof w?.usedPercent !== "number" || !Number.isFinite(w.usedPercent)) return undefined;
+    const t = time(w.resetsAt); // the longest limit is a week
+    return { usedPercent: Math.round(Math.min(100, Math.max(0, w.usedPercent)) * 10) / 10, resetsAt: t && t < now + 8 * 864e5 ? new Date(t).toISOString() : null };
+  };
+  const at = time(x?.at), fiveHour = part(x?.fiveHour), week = part(x?.week);
+  if (!at || (!fiveHour && !week)) return null;
+  return { ...(fiveHour ? { fiveHour } : {}), ...(week ? { week } : {}), at: new Date(Math.min(at, now)).toISOString() };
+}
+
 export async function heartbeat(tx: Tx, mac: Mac, b: any) {
   const free = Number(b.freeBytes), p = b.power || {};
   await set(tx, M, mac, { last_seen: tx.now, ...(free >= 0 ? { free_bytes: Math.round(free) } : {}), power: p.pluggedIn === true ? "plugged_in" : p.pluggedIn === false ? `battery${Number.isFinite(p.battery) ? ` ${Math.round(p.battery)}` : ""}` : null, ...(b.ais ? { ais: aisOf(b.ais) } : {}), helper_version: String(b.version || "").slice(0, 20) || null });
+  const usage = readUsage(b.usage?.claude);
+  if (usage) { const old = await tx.row(U, "WHERE t.id=? FOR UPDATE", mac.id); if (!old) await tx.insert(U, { id: mac.id, claude: usage }); else if (!old.claude?.at || old.claude.at < usage.at) await tx.change(U, old, { claude: usage, updated_at: tx.now }); }
   const id = String(b.job?.id || "");
   if (!id) return {};
   const j = (await tx.row(J, "WHERE t.id=? FOR UPDATE", id)) as Job | null;

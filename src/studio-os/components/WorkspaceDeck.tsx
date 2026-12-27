@@ -13,6 +13,9 @@ import { applyDefaultsToPending, changedKinds } from "../applyDefaults";
 import { AiControlPanel } from "./AiControlPanel";
 import { nextKey, type PromptRef } from "../prompts/models";
 import { isVideoUrl, type LibItem } from "./MediaLibrary";
+import { useStudioOS } from "../StudioOSContext";
+import { RX } from "../editSuite/groups";
+import { PushToDrive, usePush } from "../editSuite/DriveSave";
 import type { HubAsset } from "./WorkspaceHub";
 import { modelsFor, useMcpCatalog } from "./PromptComposer";
 import { EASE } from "../motion";
@@ -103,7 +106,6 @@ export const SECTION_NOTE: Record<DeckSection, string> = {
 
 /* ================= FILES ================= */
 type Coll = "all" | "frames" | "chars" | "plates" | "props" | "videos" | "refs" | "hub";
-const RX = { frames: /master|frame|key ?art|hero|shot|wide/i, chars: /char|actor|face|cast|person|portrait|lead/i, plates: /locat|plate|env|backg|\bbg\b|\bset\b|ghat|street|interior|exterior/i, props: /prop|object|instrument|item|product|vehicle/i };
 const COLLS: { id: Coll; label: string; chip?: string }[] = [
   { id: "all", label: "All assets", chip: "All" }, { id: "frames", label: "Master frames", chip: "Master" }, { id: "chars", label: "Character refs", chip: "Char" },
   { id: "plates", label: "Location plates", chip: "Loc" }, { id: "props", label: "Prop plates", chip: "Props" }, { id: "videos", label: "Video takes", chip: "Video" },
@@ -111,11 +113,12 @@ const COLLS: { id: Coll; label: string; chip?: string }[] = [
 ];
 
 export const FilesView: React.FC<{
-  items: LibItem[]; prompts: DeckPrompt[]; hub: HubAsset[]; projectCode: string; episodeLabel: string; activePrompt: DeckPrompt | null;
+  projectId: string; items: LibItem[]; prompts: DeckPrompt[]; hub: HubAsset[]; projectCode: string; episodeLabel: string; activePrompt: DeckPrompt | null;
   onSetRefs: (promptId: string, refs: PromptRef[]) => Promise<boolean>; onMarkRef: (it: LibItem, on?: boolean) => void; onOpen: (it: LibItem) => void;
   onApprove: (it: LibItem) => void; onAddSample: (promptId: string, url: string, label: string) => Promise<boolean>; toast?: (m: string, k?: any) => void;
-}> = ({ items, prompts, hub, projectCode, episodeLabel, activePrompt, onSetRefs, onMarkRef, onOpen, onApprove, onAddSample, toast }) => {
+}> = ({ projectId, items, prompts, hub, projectCode, episodeLabel, activePrompt, onSetRefs, onMarkRef, onOpen, onApprove, onAddSample, toast }) => {
   const prefs = useDeckPrefs();
+  const { isOwner } = useStudioOS() as any, drive = usePush(projectId);
   const [coll, setColl] = useState<Coll>("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
@@ -288,12 +291,14 @@ export const FilesView: React.FC<{
               <span className="text-[12px] mr-auto" style={{ color: "var(--sos-text-2)" }}>Batch patch or approve</span>
               <button type="button" className="deck-btn g !h-8" disabled={!activePrompt} onClick={() => { patchIn(pickedItems); setPicked(new Set()); }}>Patch to {activePrompt?.code || "prompt"}</button>
               <button type="button" className="deck-btn !h-8" disabled={picked.size !== 1} title={picked.size !== 1 ? "Approve one file at a time" : undefined} onClick={() => { onApprove(pickedItems[0]); setPicked(new Set()); }}>Approve to Hub</button>
+              {isOwner && <button type="button" className="deck-btn !h-8" disabled={drive.busy} onClick={async () => { const n = pickedItems.length; if (await drive.push(pickedItems.map((it) => it.url))) { toast?.(`${n} ${n === 1 ? "file is" : "files are"} on the way to Drive`, "success"); setPicked(new Set()); } }}>Push to Drive</button>}
               <button type="button" className="deck-btn !h-8" onClick={() => { pickedItems.forEach((it) => !it.ref && onMarkRef(it, true)); toast?.(`Marked ${pickedItems.length} as reference`, "success"); setPicked(new Set()); }}>Tag @ref</button>
               <button type="button" className="deck-btn !h-8 !px-2.5" aria-label="Clear selection" onClick={() => setPicked(new Set())}><X className="w-4 h-4" /></button>
             </motion.div>
           )}
         </AnimatePresence>
 
+        {drive.dialog}
         <div className="deck-card p-3 md:p-4">
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
             <p className="text-[15px] font-semibold" style={{ color: "var(--sos-text-1)" }}>{COLLS.find((c) => c.id === coll)?.label} · {projectCode}</p>
@@ -342,6 +347,7 @@ export const FilesView: React.FC<{
               <button type="button" className="deck-btn y w-full" disabled={!activePrompt || !!refOf(cur.url)} onClick={() => patchIn([cur], slot)}>
                 {refOf(cur.url) ? <><Check className="w-4 h-4" /> Patched as @{refOf(cur.url)!.key}</> : <><Link2 className="w-4 h-4" /> Patch to active prompt{activePrompt ? ` · ${activePrompt.code}` : ""}</>}
               </button>
+              <PushToDrive project={projectId} url={cur.url} className="deck-btn w-full" />
               <button type="button" className="deck-btn w-full" onClick={() => onOpen(cur)}><ArrowUpRight className="w-4 h-4" /> Open in prompt card</button>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" className="deck-btn" onClick={() => onMarkRef(cur, !cur.ref)}><Lock className="w-3.5 h-3.5" /> {cur.ref ? "Unlock" : "Lock ref"}</button>

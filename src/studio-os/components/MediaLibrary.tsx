@@ -334,7 +334,7 @@ const StageTitle: React.FC<{ title: React.ReactNode; onRename?: (t: string) => v
 };
 
 /** Stage mode: the latest result fills the card, with the prompt's chips row on top and its title over the frame. */
-export interface ResultStage { /** Show every take as a small frame instead of dots. */ takes?: (it: LibItem, i: number) => React.ReactNode; onRename?: (t: string) => void; top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
+export interface ResultStage { /** Show every take as a small frame instead of dots. */ takes?: (it: LibItem, i: number) => React.ReactNode; onRename?: (t: string) => void; top: React.ReactNode; title: React.ReactNode; meta?: React.ReactNode | ((it: LibItem, index: number, total: number, measured?: ResultSpec) => React.ReactNode); /** Beside the approve button. */ beside?: (it: LibItem) => React.ReactNode; onApprove?: (it: LibItem) => void; approveLabel?: string; badge?: (it: LibItem) => React.ReactNode }
 
 // Probe only the displayed original; a compact proxy is not the source spec.
 const knownMeasurements = new Map<string, ResultSpec>();
@@ -523,6 +523,7 @@ export const ResultsGallery: React.FC<{ items: LibItem[]; aspect?: string; onUpd
             <StageTitle title={stage.title} onRename={stage.onRename} />
             <div className="sos-ws-stage-side" onClick={(e) => e.stopPropagation()}>
               {stage.meta && <span className="sos-ws-stage-meta" aria-live="polite">{typeof stage.meta === "function" ? stage.meta(it, last, n, measured) : stage.meta}</span>}
+              {stage.beside?.(it)}
               {stage.onApprove && <button type="button" className="sos-ws-stage-approve" title={n > 1 ? `Result ${last + 1} of ${n}` : undefined} onClick={() => stage.onApprove!(it)}><Check className="w-3.5 h-3.5" />{stage.approveLabel || "Approve to Hub"}{n > 1 && <span className="sr-only">, result {last + 1}</span>}</button>}
               <React.Fragment key={it.url}><PrepareForPremiere url={it.url} name={fileName(it, `${it.promptCode}-${it.index + 1}`)} video={isVideoUrl(it.url,it.kind)} isNew={!initialUrls.current.has(it.url) && (justArrived === it.url || newest === it.url)} /></React.Fragment>
               <span className="sos-ws-stage-tools">
