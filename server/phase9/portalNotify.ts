@@ -2,7 +2,7 @@
  * Emails "major" client notifications (ready for review, new version, final files,
  * delivered) created by DB triggers in studio_portal_notifications (email_status = 'pending').
  *
- *   POST /api/studio-os/portal-notify/flush   (owner or cron) — sends up to 20 pending emails
+ *   POST /api/studio-os/portal-notify/flush   (owner or cron) — sends the waiting emails; our own server calls it every minute
  *
  * Sends from the studio's connected Gmail (prefers studio@…), falling back to Resend
  * (RESEND_API_KEY) when no Gmail account can send or its sign-in has ended. Each notification is emailed once.
@@ -10,6 +10,7 @@
 import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getEnv, getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
+import { ownDatabase } from "../database.js";
 import { sendStudioMail } from "../studioMail.js";
 import { baseUrlFromRequest } from "../phase3/gmail.js";
 import { canEmailPortalNotification } from "./portalEmailPolicy.js";
@@ -35,6 +36,18 @@ export async function stillValid(sb: SupabaseClient, n: any): Promise<boolean> {
     return Boolean(data && data.shared_with_client && !data.archived_at);
   }
   return true;
+}
+
+/** One line per stage ("ready for review" already covers its new version), but every image sent for review keeps its own line. */
+export function emailLines<T extends { kind: string; gate_id?: string | null; ref_id?: string | null }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((n) => {
+    if (n.kind === "message" || !n.gate_id) return true;
+    const k = n.kind === "review_ready" && n.ref_id ? `item ${n.ref_id}` : n.gate_id;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 export async function flushPortalEmails(sb: SupabaseClient, baseUrl: string, opts: { digest?: boolean } = {}) {
@@ -75,6 +88,7 @@ export async function flushPortalEmails(sb: SupabaseClient, baseUrl: string, opt
       continue;
     }
     if (p === "digest" && !opts.digest) continue; // stays pending until the daily digest run
+    if (p !== "digest" && opts.digest && ownDatabase()) continue; // the server's own minute run sends these, so none goes out twice
     if (!(await stillValid(sb, n))) {
       await mark([n.id], "skipped");
       skipped++;
@@ -84,15 +98,7 @@ export async function flushPortalEmails(sb: SupabaseClient, baseUrl: string, opt
   }
 
   for (const [clientId, list] of byClient) {
-    // Same stage: "ready for review" already covers its new version — keep one line per stage.
-    const seenGate = new Set<string>();
-    const items = list.filter((n) => {
-      if (n.kind === "message" || !n.gate_id) return true;
-      const k = `${n.gate_id}`;
-      if (seenGate.has(k)) return false;
-      seenGate.add(k);
-      return true;
-    });
+    const items = emailLines(list);
     const ids = list.map((n) => n.id);
     const [{ data: contacts }, { data: projects }] = await Promise.all([
       sb.from("studio_client_contacts").select("name, email").eq("client_id", clientId).eq("is_portal_user", true).is("archived_at", null),
@@ -143,6 +149,8 @@ export function registerPortalNotifyRoutes(app: Express) {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
     if (!sb) return res.status(503).json({ error: "Not configured." });
+    // On our own database the server sends every minute by itself; an open page asking too would send the same email twice.
+    if (ownDatabase() && req.query.by !== "server") return res.json({ queued: true });
     try {
       return res.json(await flushPortalEmails(sb, baseUrlFromRequest(req)));
     } catch (err: any) {

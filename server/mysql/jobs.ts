@@ -16,6 +16,9 @@ async function pushWaits(tx: Tx): Promise<boolean> {
     || (await tx.has("SELECT 1 FROM studio_render_push WHERE JSON_LENGTH(state,'$.runs')>0"))
     || (hour >= 8 && hour <= 21 && (await tx.has("SELECT 1 FROM studio_notifications WHERE sent_push=0 AND kind<>'test_push' AND read_at IS NULL AND created_at > UTC_TIMESTAMP(6) - INTERVAL 24 HOUR")));
 }
+/** Is an email to a client waiting, past its minute of grace? Daily digests go with the morning run. */
+const clientMailWaits = (tx: Tx) => tx.has(`SELECT 1 FROM studio_portal_notifications n JOIN studio_clients c ON c.id=n.client_id
+    WHERE n.email_status='pending' AND n.created_at < UTC_TIMESTAMP(6) - INTERVAL 60 SECOND AND IFNULL(c.email_pref,'instant')<>'digest'`);
 /** A promise due within three hours: one reminder per 18 hours. */
 export async function promises(tx: Tx): Promise<void> {
   const list = await tx.ask(`SELECT t.\`key\` k, t.promised_to_name n, t.title, IFNULL(p.is_confidential,0)=1 OR IFNULL(c.is_confidential,0)=1 hidden FROM studio_tasks t LEFT JOIN studio_projects p ON p.id=t.project_id LEFT JOIN studio_clients c ON c.id=p.client_id
@@ -27,6 +30,7 @@ export async function promises(tx: Tx): Promise<void> {
 export const JOBS: Job[] = [
   { name: "gmail-sync", due: every(15), path: "/api/cron/gmail-sync" },
   { name: "push", due: every(1), path: "/api/cron/push", when: pushWaits },
+  { name: "client-mail", due: every(1), path: "/api/studio-os/portal-notify/flush?by=server", when: clientMailWaits },
   { name: "promises", due: every(15), work: promises },
   { name: "brief", due: daily(2, 0), path: "/api/cron/brief" },
   { name: "forecast", due: daily(3, 45), path: "/api/cron/forecast" },

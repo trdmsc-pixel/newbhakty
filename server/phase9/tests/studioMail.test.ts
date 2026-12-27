@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GmailAuthError } from "../../phase3/gmail.js";
 import { firstWorking } from "../../studioMail.js";
-import { stillValid } from "../portalNotify.js";
+import { emailLines, stillValid } from "../portalNotify.js";
 
 const db = (rows: Record<string, any>) => ({ from: (t: string) => { const q: any = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: rows[t] ?? null }) }; return q; } }) as any;
 const ready = { kind: "review_ready", gate_id: "g", ref_id: "a" };
@@ -24,4 +24,9 @@ test("the backup sends only when Gmail's sign-in has ended, never after another 
   await assert.rejects(firstWorking(async () => { throw new Error("timed out"); }, backup)); assert.equal(n, 1);
   assert.equal(await firstWorking(null, backup), "backup");
   await assert.rejects(firstWorking(null, null));
+});
+test("two images on one stage are both named; a stage and its new version share a line", () => {
+  const n = (kind: string, ref_id: string | null) => ({ kind, gate_id: "g", ref_id });
+  assert.equal(emailLines([n("review_ready", "a"), n("review_ready", "b")]).length, 2);
+  assert.equal(emailLines([n("new_version", "v"), n("review_ready", null)]).length, 1);
 });

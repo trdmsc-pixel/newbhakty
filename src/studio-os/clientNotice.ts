@@ -52,7 +52,7 @@ export function onClientNotification(n: any) {
     const mail = items.some((x) => x.email_status === "pending");
     const what = [...new Set(items.map(label))].slice(0, 2).join(" · ");
     toast?.(
-      mail ? `🔔✉️ Client notified — portal ring + email (sends in ~1 min). ${what}` : `🔔 Client notified — portal ring only, no email. ${what}`,
+      mail ? `🔔✉️ Client notified — portal ring + email (sends in 1–2 min). ${what}` : `🔔 Client notified — portal ring only, no email. ${what}`,
       "info"
     );
   }, 1200);
