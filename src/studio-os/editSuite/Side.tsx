@@ -4,7 +4,9 @@ import { createPortal } from "react-dom";
 import { Check, Circle, CircleDashed, Copy, Download, HardDrive, Laptop, Loader2, Plus, Power, TriangleAlert, X } from "lucide-react";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { copyText, Modal, portalRoot } from "../components/GoogleDrive";
-import { AI_STATE, clock, editorsReady, fromDrive, NAMES, running, seenAt, send, size, STEPS, type Job, type Mac, type Note, type Options, type State, type Usage, type UsageWindow, type Version } from "./data";
+import { AI_STATE, clock, editorsReady, fromDrive, NAMES, running, seenAt, send, size, STEPS, type Job, type Mac, type NovaLink, type Note, type Options, type State, type Usage, type UsageWindow, type Version } from "./data";
+import { onNova, PlaceChoice, Quiet } from "./Nova";
+import { placeOf, type Place } from "./novaRules";
 
 type Say = (text: string, kind?: string) => void;
 /** Runs one action at a time and says what went wrong. */
@@ -33,22 +35,22 @@ export const ClaudeLeft: React.FC<{ macs: Mac[] }> = ({ macs }) => {
   return <section className="es-usage" aria-label="Claude's limits"><h3>Claude's limits</h3>{u ? <>{row("5 hours", u.fiveHour, 5)}{row("Week", u.week, 168)}<small>Your whole Claude account, updated {new Date(u.at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small></> : <p>Appears after the first Claude edit</p>}</section>;
 };
 /** Codex can always be asked for and waits for its Mac. Claude can be chosen once a Mac says it is ready. */
-const EditorChoice: React.FC<{ macs: Mac[]; on: string; onChange: (v: string) => void }> = ({ macs, on, onChange }) => {
-  const ready = editorsReady(macs), all = ["codex", "claude", "muse", "nova"], off = all.filter((k) => k !== "codex" && !ready.includes(k));
+const EditorChoice: React.FC<{ macs: Mac[]; nova: NovaLink; on: string; onChange: (v: string) => void; onConnect: () => void }> = ({ macs, nova, on, onChange, onConnect }) => {
+  const ready = editorsReady(macs), all = ["codex", "claude", "muse", "nova"], off = all.filter((k) => (k === "nova" ? !nova.connected : k !== "codex" && !ready.includes(k)));
   const why = (k: string) => (k === "nova" ? "Not connected yet" : k === "claude" && macs[0]?.ais[k] && macs[0].ais[k] !== "ready" ? AI_STATE[macs[0].ais[k]] || "Not ready on the Mac" : AI_STATE.not_supported_yet);
-  return <Chips label="Editor" all={all.map((k): [string, string] => [k, NAMES[k]])} on={[on]} off={off} hint={off.map((k) => `${NAMES[k]}: ${why(k).toLowerCase().replace("the mac", "the Mac")}`).join(". ")} onChange={([v]) => onChange(v)} />;
+  return <><Chips label="Editor" all={all.map((k): [string, string] => [k, NAMES[k]])} on={[on]} off={off} hint={off.map((k) => `${NAMES[k]}: ${why(k).toLowerCase().replace("the mac", "the Mac")}`).join(". ")} onChange={([v]) => onChange(v)} />{!nova.connected && <button type="button" className="es-btn es-wide es-under" onClick={onConnect}>Connect Nova</button>}</>;
 };
 
-export interface Draft { brief: string; options: Options; editor?: string }
+export interface Draft { brief: string; options: Options; editor?: string; place?: Place }
 export const EMPTY: Draft = { brief: "", options: { style: "Academy", captions: ["hinglish", "english"], shapes: ["16:9"] } };
-export const Brief: React.FC<{ macs: Mac[]; keep: string; from?: Job | null; footage: number; busy: string; onStart: (d: Draft) => Promise<boolean>; onBack?: () => void }> = ({ macs, keep, from, footage, busy, onStart, onBack }) => {
-  const [d, setD] = useState<Draft>(() => { try { const x = JSON.parse(localStorage.getItem(keep) || ""); if (x?.options?.shapes) return x; } catch { /* a new one */ } return from ? { brief: from.brief, options: from.options, editor: from.editor } : EMPTY; });
-  const editor = d.editor === "claude" && editorsReady(macs).includes("claude") ? "claude" : "codex";
+export const Brief: React.FC<{ macs: Mac[]; nova: NovaLink; onConnect: () => void; bytes: number; keep: string; from?: Job | null; footage: number; busy: string; onStart: (d: Draft) => Promise<boolean>; onBack?: () => void }> = ({ macs, nova, onConnect, bytes, keep, from, footage, busy, onStart, onBack }) => {
+  const [d, setD] = useState<Draft>(() => { try { const x = JSON.parse(localStorage.getItem(keep) || ""); if (x?.options?.shapes) return x; } catch { /* a new one */ } return from ? { brief: from.brief, options: from.options, editor: from.editor, place: from.nova?.place } : EMPTY; });
+  const editor = d.editor === "claude" && editorsReady(macs).includes("claude") ? "claude" : d.editor === "nova" && nova.connected ? "nova" : "codex", place = placeOf(d.place, bytes);
   useEffect(() => { try { localStorage.setItem(keep, JSON.stringify(d)); } catch { /* private mode */ } }, [d, keep]);
   const o = d.options, set = (x: Partial<Options>) => setD((p) => ({ ...p, options: { ...p.options, ...x } }));
   const missing = !footage ? "Add footage first" : !d.brief.trim() ? "Write the brief first" : !o.shapes.length ? "Choose a shape first" : "";
   return (
-    <form onSubmit={async (e) => { e.preventDefault(); if (!missing && await onStart({ ...d, editor })) { try { localStorage.removeItem(keep); } catch { /* */ } } }}>
+    <form onSubmit={async (e) => { e.preventDefault(); if (!missing && await onStart({ ...d, editor, place })) { try { localStorage.removeItem(keep); } catch { /* */ } } }}>
       <div className="es-head-row"><h2>Brief</h2>{onBack && <button type="button" className="es-icon" aria-label="Close the brief" onClick={onBack}><X /></button>}</div>
       <p className="es-lead">The files of this episode go to the editor with this brief</p>
       <label className="es-field"><span>What should this edit do?</span><textarea rows={6} maxLength={20000} value={d.brief} onChange={(e) => setD((p) => ({ ...p, brief: e.target.value }))} placeholder="The one idea to teach, what must stay, what to leave out" /></label>
@@ -56,7 +58,8 @@ export const Brief: React.FC<{ macs: Mac[]; keep: string; from?: Job | null; foo
       <Chips label="Captions" many all={[["hinglish", "Hinglish"], ["english", "English"], ["hindi", "Hindi"]]} on={o.captions} hint={o.captions.length > 1 ? "One video is made for each language" : undefined} onChange={(v) => set({ captions: v })} />
       <Chips label="Speech" all={[["", "Automatic"], ["hi", "Hindi or Hinglish"], ["en", "English"]]} on={[o.speech || ""]} onChange={([v]) => set({ speech: (v || undefined) as Options["speech"] })} />
       <Chips label="Shape" many all={[["16:9", "16:9"], ["9:16", "9:16"], ["1:1", "1:1"]]} on={o.shapes} onChange={(v) => set({ shapes: v })} />
-      <EditorChoice macs={macs} on={editor} onChange={(v) => setD((p) => ({ ...p, editor: v }))} />
+      <EditorChoice macs={macs} nova={nova} onConnect={onConnect} on={editor} onChange={(v) => setD((p) => ({ ...p, editor: v }))} />
+      {editor === "nova" && <PlaceChoice macs={macs} bytes={bytes} on={place} onChange={(v) => setD((p) => ({ ...p, place: v }))} />}
       {editor === "claude" && <ClaudeLeft macs={macs} />}
       <label className="es-switch"><span><b>Folder for Premiere Pro</b><small>Adds a large file, about 1 GB for 3 minutes</small></span><input type="checkbox" role="switch" checked={Boolean(o.premiere)} onChange={(e) => set({ premiere: e.target.checked || undefined })} /></label>
       <button type="submit" className="es-btn es-main es-wide" disabled={Boolean(missing || busy)}>{busy === "start" ? <Wait /> : null}{missing || "Start edit"}</button>
@@ -64,12 +67,14 @@ export const Brief: React.FC<{ macs: Mac[]; keep: string; from?: Job | null; foo
   );
 };
 
-export const PlanView: React.FC<{ job: Job; busy: string; seek: (t: number) => void; onAnswer: (yes: boolean, note: string) => Promise<boolean>; onStop: () => void }> = ({ job, busy, seek, onAnswer, onStop }) => {
+export const PlanView: React.FC<{ macs: Mac[]; act: (name: string, f: () => Promise<unknown>) => Promise<boolean>; job: Job; busy: string; seek: (t: number) => void; onAnswer: (yes: boolean, note: string) => Promise<boolean>; onStop: () => void }> = ({ macs, act, job, busy, seek, onAnswer, onStop }) => {
   const [writing, setWriting] = useState(false), [text, setText] = useState(""), off = Boolean(busy || job.plan_answer);
   useEffect(() => { setWriting(false); setText(""); }, [job.id, job.plan_round]);
   return (
     <>
-      <h2>Plan to approve</h2><p className="es-lead">{job.plan_answer ? "Your answer is on its way to the Mac" : "Nothing is built or rendered until you approve"}</p>
+      <h2>Plan to approve</h2><p className="es-lead">{job.plan_answer ? `Your answer is on its way to ${job.editor === "nova" ? "Nova" : "the Mac"}` : "Nothing is built or rendered until you approve"}</p>
+      {onNova(job) && <p className="es-said">{onNova(job)}</p>}
+      <Quiet job={job} macs={macs} busy={busy} act={act} />
       <ol className="es-notes">{job.plan!.scenes.map((s, i) => <li key={i}><button type="button" onClick={() => seek(s.at)}><time>{clock(s.at)}</time><span>{s.title}</span></button></li>)}</ol>
       {job.plan!.notes && <p className="es-said">{job.plan!.notes}</p>}
       {writing ? <form className="es-add" onSubmit={async (e) => { e.preventDefault(); if (text.trim()) await onAnswer(false, text); }}><label><span>What should change?</span><textarea autoFocus rows={4} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} /></label><div className="es-two"><button type="button" className="es-btn" onClick={() => setWriting(false)}>Cancel</button><button type="submit" className="es-btn es-main" disabled={off || !text.trim()}>{busy === "answer" ? <Wait /> : null}Ask for changes</button></div></form>
@@ -79,7 +84,7 @@ export const PlanView: React.FC<{ job: Job; busy: string; seek: (t: number) => v
   );
 };
 
-export const Progress: React.FC<{ job: Job; mac?: Mac; busy: string; onStop: () => void }> = ({ job, mac, busy, onStop }) => {
+export const Progress: React.FC<{ macs: Mac[]; act: (name: string, f: () => Promise<unknown>) => Promise<boolean>; job: Job; mac?: Mac; busy: string; onStop: () => void }> = ({ macs, act, job, mac, busy, onStop }) => {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   const at = STEPS.findIndex((s) => s.ids.includes(job.stage || "files")), now = STEPS[at] || STEPS[0], away = mac && !mac.online;
@@ -87,7 +92,8 @@ export const Progress: React.FC<{ job: Job; mac?: Mac; busy: string; onStop: () 
   return (
     <>
       <h2>{job.status === "claimed" ? "Starting" : now.now}</h2>
-      <p className="es-lead">{away ? `${mac.name} is out of reach. The edit carries on when it is back.` : `Started ${job.started_at ? new Date(job.started_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "now"}${mac ? ` on ${mac.name}` : ""}`}</p>
+      <p className="es-lead">{away ? `${mac.name} is out of reach. The edit carries on when it is back.` : `Started ${job.started_at ? new Date(job.started_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "now"}${mac ? ` on ${mac.name}` : onNova(job) ? `, ${onNova(job)}` : ""}`}</p>
+      <Quiet job={job} macs={macs} busy={busy} act={act} />
       <ol className="es-steps">{STEPS.map((s, i) => {
         const x = s.ids.map((k) => job.steps[k]).filter(Boolean), state = i === at ? "now" : i < at ? "done" : "next";
         const sum = x.reduce((n, t) => n + (Date.parse(t.to || new Date().toISOString()) - Date.parse(t.from)), 0);
@@ -119,15 +125,16 @@ export const Queue: React.FC<{ job: Job; state: State; busy: string; onTell: (on
 export const Failed: React.FC<{ job: Job; busy: string; last?: number; onLast: () => void; onAgain: () => void; onNew: () => void }> = ({ job, busy, last, onLast, onAgain, onNew }) => (
   <>
     <h2>The edit stopped</h2>
-    <p className="es-warn"><TriangleAlert aria-hidden /><span>{job.error || "The helper did not say why."}</span></p>
+    <p className="es-warn"><TriangleAlert aria-hidden /><span>{job.error || (job.editor === "nova" ? "Nova did not say why." : "The helper did not say why.")}</span></p>
     <p className="es-lead">Your footage in Drive is untouched</p>
     <div className="es-stack"><button type="button" className="es-btn es-main es-wide" disabled={Boolean(busy)} onClick={onAgain}>{busy === "again" ? <Wait /> : null}Start it again</button><button type="button" className="es-btn es-wide" onClick={onNew}>Change the brief</button>{last ? <button type="button" className="es-btn es-wide" onClick={onLast}>Show version {last}</button> : null}</div>
   </>
 );
 
 const what = (v: Version, videos: Version[]) => { const lang = v.language ? NAMES[v.language] : "video"; return videos.filter((x) => x.language === v.language).length > 1 ? `${lang}, ${v.shape}` : lang; };
-export const Ready: React.FC<{ macs: Mac[]; job: Job; files: Version[]; notes: Note[]; email?: string; next: number | null; busy: string; time: () => number; seek: (t: number) => void; act: (name: string, f: () => Promise<unknown>) => Promise<boolean> }> = ({ macs, job, files, notes, email, next, busy, time, seek, act }) => {
-  const ready = editorsReady(macs), [with_, setWith] = useState(job.editor), editor = with_ === "claude" && !ready.includes("claude") ? "codex" : with_;
+export const Ready: React.FC<{ macs: Mac[]; nova: NovaLink; job: Job; files: Version[]; notes: Note[]; email?: string; next: number | null; busy: string; time: () => number; seek: (t: number) => void; act: (name: string, f: () => Promise<unknown>) => Promise<boolean> }> = ({ macs, nova, job, files, notes, email, next, busy, time, seek, act }) => {
+  const ready = editorsReady(macs), [with_, setWith] = useState(job.editor), editor = (with_ === "claude" && !ready.includes("claude")) || (with_ === "nova" && !nova.connected) ? "codex" : with_, [wish, setWish] = useState<Place | undefined>(job.nova?.place), place = placeOf(wish, job.source_bytes);
+  const said: string[] = [...new Set<string>(files.flatMap((f) => (f.checks.by === "nova" ? f.checks.said || [] : [])))], seen = files.find((f) => f.checks.seen)?.checks.seen, theirs = files.some((f) => f.checks.by === "nova");
   const videos = files.filter((f) => f.kind === "video"), subs = files.filter((f) => f.kind === "subtitles"), premiere = files.find((f) => f.kind === "premiere"), project = files.find((f) => f.kind === "project");
   const warn: string[] = [...new Set<string>(videos.flatMap((v) => (v.checks.warnings || []).map((w) => (videos.length > 1 ? `${what(v, videos)}: ${w}` : w))))], ask: string[] = [...new Set<string>(videos.flatMap((v) => v.checks.ask || []))], not: string[] = [...new Set<string>(videos.flatMap((v) => v.checks.notChecked || []))];
   const [adding, setAdding] = useState<number | null>(null), [text, setText] = useState(""), box = useRef<HTMLTextAreaElement>(null);
@@ -139,8 +146,9 @@ export const Ready: React.FC<{ macs: Mac[]; job: Job; files: Version[]; notes: N
     <>
       <h2>Version {job.number} is ready</h2>
       <p className="es-lead">Saved in Drive, 05 Exports. Read the captions before you publish.</p>
+      {theirs && <p className="es-said"><b>Checked by Nova</b>{"\n"}{said.length ? said.join("\n") : "Nova did not say what it checked"}{seen ? `\n\nSeen by Studio OS: ${seen[0].toLowerCase()}${seen.slice(1)}` : ""}</p>}
       {(warn.length > 0 || ask.length > 0) && <div className="es-warn"><TriangleAlert aria-hidden /><span>{[...ask, ...warn].map((w) => <React.Fragment key={w}>{w}<br /></React.Fragment>)}</span></div>}
-      {not.length > 0 && <p className="es-said">Not checked by the Mac: {not.map((n, i) => (i ? n.toLowerCase() : n)).join(", ")}</p>}
+      {not.length > 0 && <p className="es-said">Not checked{theirs ? "" : " by the Mac"}: {not.map((n, i) => (i ? n.toLowerCase() : n)).join(", ")}</p>}
       <div className="es-stack">
         {videos.map((v, i) => <Get key={v.id} v={v} main={!i}>Download {what(v, videos)}</Get>)}
         {premiere && <Get v={premiere}>Folder for Premiere Pro</Get>}
@@ -150,9 +158,10 @@ export const Ready: React.FC<{ macs: Mac[]; job: Job; files: Version[]; notes: N
       {adding !== null && <form className="es-add" onSubmit={(e) => { e.preventDefault(); void add(); }}><label><span>Note at {clock(adding)}</span><textarea ref={box} rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void add(); } if (e.key === "Escape") setAdding(null); }} /></label><div className="es-two"><button type="button" className="es-btn" onClick={() => setAdding(null)}>Cancel</button><button type="submit" className="es-btn es-main" disabled={!text.trim() || Boolean(busy)}>Save note</button></div></form>}
       {!notes.length && adding === null && <p className="es-lead">Stop the video where something should change and press plus</p>}
       <ul className="es-notes">{notes.map((n) => <li key={n.id} data-done={n.done || undefined}><button type="button" onClick={() => seek(n.at)}><time>{clock(n.at)}</time><span>{n.text}</span></button><button type="button" className="es-icon" aria-pressed={n.done} aria-label={n.done ? "Open this note again" : "Mark as done"} onClick={() => act("note", () => send("note-change", { id: n.id, done: !n.done }))}><Check /></button></li>)}</ul>
-      {next !== null && open.length > 0 && ready.includes("claude") && <Chips label="Editor for the next version" all={[["codex", "Codex"], ["claude", "Claude"]]} on={[editor]} onChange={([v]) => setWith(v)} />}
+      {next !== null && open.length > 0 && (ready.includes("claude") || nova.connected) && <Chips label="Editor for the next version" all={["codex", "claude", "nova"].filter((k) => k === "codex" || (k === "nova" ? nova.connected : ready.includes(k))).map((k): [string, string] => [k, NAMES[k]])} on={[editor]} onChange={([v]) => setWith(v)} />}
+      {next !== null && open.length > 0 && editor === "nova" && <PlaceChoice macs={macs} bytes={job.source_bytes} on={place} onChange={setWish} />}
       {(job.editor === "claude" || (next !== null && open.length > 0 && editor === "claude")) && <ClaudeLeft macs={macs} />}
-      {next !== null && open.length > 0 && <button type="button" className="es-btn es-wide" disabled={Boolean(busy)} onClick={() => act("next", () => send("next", { job_id: job.id, editor }))}>{busy === "next" ? <Wait /> : null}Make version {next} from {open.length === 1 ? "this note" : `these ${open.length} notes`}</button>}
+      {next !== null && open.length > 0 && <button type="button" className="es-btn es-wide" disabled={Boolean(busy)} onClick={() => act("next", () => send("next", { job_id: job.id, editor, ...(editor === "nova" ? { place } : {}) }))}>{busy === "next" ? <Wait /> : null}Make version {next} from {open.length === 1 ? "this note" : `these ${open.length} notes`}</button>}
     </>
   );
 };
@@ -169,7 +178,6 @@ export const MacBox: React.FC<{ macs: Mac[]; onPair: () => void; act: (name: str
         <div><dt><HardDrive aria-hidden />Free space</dt><dd>{m.free_bytes == null ? "Not known" : size(m.free_bytes)}</dd></div>
         <div><dt><Power aria-hidden />Power</dt><dd>{power}</dd></div>
         {["codex", "claude", "muse"].map((k) => <div key={k}><dt><i className="es-dot" data-on={(m.online && m.ais[k] === "ready") || undefined} data-none={m.ais[k] !== "ready" || !m.online || undefined} />{NAMES[k]}</dt><dd>{m.ais[k] ? AI_STATE[m.ais[k]] || "Not ready" : "Not known"}</dd></div>)}
-        <div><dt><i className="es-dot" data-none />Nova</dt><dd>Not connected yet</dd></div>
         <button type="button" className="es-quiet" onClick={async () => { if (await askConfirm(`Remove ${m.name} from Edit Suite? It can no longer take edits until you connect it again. Nothing on the Mac or in Drive is deleted.`)) void act("mac", () => send("unpair", { id: m.id })); }}>Remove this Mac</button>
       </dl>;
     })}

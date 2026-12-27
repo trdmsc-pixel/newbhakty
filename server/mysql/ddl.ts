@@ -90,6 +90,11 @@ export const EDIT_SUITE: Schema = {
     constraints: [{ name: "studio_edit_auto_pkey", kind: "p", columns: ["id"] }],
     indexes: [],
   },
+  studio_edit_nova: {
+    columns: [{ name: "id", type: "uuid", notNull: true }, { name: "place", type: "text", notNull: true }, { name: "called_at", type: TIME, notNull: true, default: "now()" }, { name: "picked_at", type: TIME, notNull: false }, { name: "decided_at", type: TIME, notNull: false }, { name: "owed", type: "text", notNull: false }, { name: "event_id", type: "text", notNull: false }, { name: "tries", type: "integer", notNull: true, default: "0" }, { name: "next_at", type: TIME, notNull: false }, { name: "error", type: "text", notNull: false }, { name: "told", type: "boolean", notNull: true, default: "false" }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
+    constraints: [{ name: "studio_edit_nova_pkey", kind: "p", columns: ["id"] }],
+    indexes: [],
+  },
   studio_edit_usage: {
     columns: [{ name: "id", type: "uuid", notNull: true }, { name: "claude", type: "jsonb", notNull: false }, { name: "updated_at", type: TIME, notNull: true, default: "now()" }],
     constraints: [{ name: "studio_edit_usage_pkey", kind: "p", columns: ["id"] }],

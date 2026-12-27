@@ -45,6 +45,13 @@ const VERBS: Record<string, string> = {
   propose_prompt_fix: 'Sending a suggested fix',
   ask_owner: 'Asking you a question',
   wait_for_decision: 'Waiting for your decision',
+  get_edit_order: 'Reading a video edit order',
+  report_edit_progress: 'Editing a video',
+  send_edit_plan: 'Sending an edit plan',
+  get_edit_decision: 'Waiting for your decision on an edit',
+  get_upload_link: 'Uploading an edited video',
+  return_edit_files: 'Returning an edited video',
+  fail_edit: 'Giving a video edit back',
 };
 const pretty = (tool: string) => tool.replace(/^studio_/, '').replace(/_/g, ' ');
 

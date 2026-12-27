@@ -7,6 +7,7 @@ import { studioApi } from "../api";
 import { useDriveAccounts } from "../components/GoogleDrive";
 import { BASE, clock, media, NAMES, OVER, send, useFiles, useFrames, usePeaks, useSuite, type EFile, type Word } from "../editSuite/data";
 import { Brief, Failed, MacBox, PairDialog, PlanView, Progress, Queue, Ready, stopJob, useAct, type Draft } from "../editSuite/Side";
+import { NovaBox, NovaDialog, NovaQueue } from "../editSuite/Nova";
 import { Files, FolderSetup } from "../editSuite/Files";
 import { Strip } from "../editSuite/Strip";
 import "../editSuite/editSuite.css";
@@ -70,20 +71,20 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
 
   const span = planning ? plan!.durationSeconds : watching ? length || watching.seconds || plan?.durationSeconds || 0 : 0;
   const built = !planning ? Infinity : planning.status === "editing" && planning.total ? Math.floor(((planning.done || 0) / planning.total) * plan!.scenes.length) : ["rendering", "checking", "uploading"].includes(planning.status) ? Infinity : 0;
-  const footage = (files || []).filter((f) => f.folder === "raw").length, macs = state?.macs || [], mac = macs.find((m) => m.online) || macs[0];
-  const start = async (x: Draft) => { const ok = await act("start", () => send("start", { project_id: project.id, episode, brief: x.brief, options: x.options, editor: x.editor || "codex", files: undefined })); if (ok) setWriting(false); return ok; };
+  const footage = (files || []).filter((f) => f.folder === "raw").length, macs = state?.macs || [], nova = state?.nova || { connected: false, decisions: false }, bytes = (files || []).reduce((n, f) => n + f.size, 0), [joining, setJoining] = useState(false), mac = macs.find((m) => m.online) || macs[0];
+  const start = async (x: Draft) => { const ok = await act("start", () => send("start", { project_id: project.id, episode, brief: x.brief, options: x.options, editor: x.editor || "codex", ...(x.editor === "nova" ? { place: x.place } : {}), files: undefined })); if (ok) setWriting(false); return ok; };
   const path = [client, project.title, count ? `Episode ${String(episode).padStart(2, "0")}` : "Whole project"];
   const stop = (j: typeof active) => j && stopJob(j, act);
   const draftKey = `sos-edit-draft:${project.id}:${episode}`, lastBrief = jobs[0] || null;
   const next = done.length && !active ? Math.max(...done.map((j) => j.number)) + 1 : null;
 
-  const side = !state ? null : writing && !active ? <Brief macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} onBack={() => setWriting(false)} />
-    : active ? (active.status === "queued" ? <Queue job={active} state={state} busy={busy} onPair={() => setPairing(true)} onStop={() => stop(active)} onTell={(on) => act("tell", () => send("tell", { job_id: active.id, on }))} />
-      : active.status === "waiting_for_approval" && active.plan ? <PlanView job={active} busy={busy} seek={(t) => tell(Math.min(t, span))} onStop={() => stop(active)} onAnswer={(yes, note) => act("answer", () => send("answer", { job_id: active.id, round: active.plan_round, decision: yes ? "approve" : "changes", note }))} />
-        : <Progress job={active} mac={macs.find((m) => m.id === active.mac_id)} busy={busy} onStop={() => stop(active)} />)
+  const side = !state ? null : writing && !active ? <Brief nova={nova} bytes={bytes} onConnect={() => setJoining(true)} macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} onBack={() => setWriting(false)} />
+    : active ? (active.status === "queued" ? active.editor === "nova" ? <NovaQueue job={active} state={state} busy={busy} act={act} onStop={() => stop(active)} /> : <Queue job={active} state={state} busy={busy} onPair={() => setPairing(true)} onStop={() => stop(active)} onTell={(on) => act("tell", () => send("tell", { job_id: active.id, on }))} />
+      : active.status === "waiting_for_approval" && active.plan ? <PlanView macs={macs} act={act} job={active} busy={busy} seek={(t) => tell(Math.min(t, span))} onStop={() => stop(active)} onAnswer={(yes, note) => act("answer", () => send("answer", { job_id: active.id, round: active.plan_round, decision: yes ? "approve" : "changes", note }))} />
+        : <Progress macs={macs} act={act} job={active} mac={macs.find((m) => m.id === active.mac_id)} busy={busy} onStop={() => stop(active)} />)
       : job?.status === "failed" && !pick.job ? <Failed job={job} busy={busy} last={done[0]?.number} onLast={() => setPick({ job: done[0].id })} onAgain={() => act("again", () => send("again", { job_id: job.id }))} onNew={() => setWriting(true)} />
-        : shown ? <Ready key={shown.id} macs={macs} job={shown} files={results} notes={notes} email={d.accounts?.find((a) => a.id === folder?.account_id)?.email} next={shown.id === done[0]?.id ? next : null} busy={busy} time={time} seek={look} act={act} />
-          : <Brief macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} />;
+        : shown ? <Ready key={shown.id} macs={macs} nova={nova} job={shown} files={results} notes={notes} email={d.accounts?.find((a) => a.id === folder?.account_id)?.email} next={shown.id === done[0]?.id ? next : null} busy={busy} time={time} seek={look} act={act} />
+          : <Brief nova={nova} bytes={bytes} onConnect={() => setJoining(true)} macs={macs} keep={draftKey} from={lastBrief} footage={footage} busy={busy} onStart={start} />;
 
   return (
     <div className="es" data-empty={(state && !video && (!folder || (files && !footage))) || undefined}>
@@ -120,8 +121,9 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
           </div>
           {span > 0 && <Strip plain={Boolean(planning)} length={span} frames={planning ? [] : frames} plan={plan} built={built} captions={planning ? [] : captions} peaks={planning ? null : peaks} notes={planning ? [] : notes} time={time} seek={planning ? tell : watching ? seek : undefined} follow={follow} />}
         </section>
-        <section className="es-side" aria-label="Edit" aria-live="off">{side || (!error && <p className="es-lead"><Loader2 className="animate-spin" aria-label="Loading" /></p>)}{state && <MacBox macs={macs} onPair={() => setPairing(true)} act={act} />}</section>
+        <section className="es-side" aria-label="Edit" aria-live="off">{side || (!error && <p className="es-lead"><Loader2 className="animate-spin" aria-label="Loading" /></p>)}{state && <MacBox macs={macs} onPair={() => setPairing(true)} act={act} />}{state && <NovaBox nova={nova} onConnect={() => setJoining(true)} />}</section>
       </div>
+      {joining && <NovaDialog nova={nova} load={load} say={say as any} onClose={() => setJoining(false)} />}
       {pairing && <PairDialog macs={macs} load={load} say={say as any} onClose={() => setPairing(false)} />}
     </div>
   );

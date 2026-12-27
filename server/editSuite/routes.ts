@@ -9,6 +9,7 @@
  *   GET  /api/studio-os/edit-suite/auto                   is auto save on, and does it need a Google account
  *   GET  /api/studio-os/edit-suite/words?version=        the captions of one version
  *   POST /api/studio-os/edit-suite/:what                 { … }  folders, add, shot, save, start, answer, stop, again, tell, next, note, note-change, pair, unpair
+ *   POST …/nova-call, …/move                              call Nova again, or give a waiting edit to another editor or place
  *   GET  /api/studio-os/edit-suite/media/:key            the small preview, for the player. The key names one version and ends by itself.
  *
  * For the helper on the Mac, with its own key: POST /api/edit-helper/…  (see `helper` below).
@@ -22,6 +23,8 @@ import { signState, verifyState } from "../phase3/gmail.js";
 import { accessToken } from "../phase9/drive.js";
 import { locate, mimeOf } from "../files/store.js";
 import * as room from "./space.js";
+import * as nova from "./nova.js";
+import { arrived, uploadLink } from "./deliver.js";
 import { ownFile } from "../../src/lib/fileUrls.js";
 import type { Tx } from "../mysql/store.js";
 import * as jobs from "./jobs.js";
@@ -35,7 +38,7 @@ const uuid = (v: unknown): string => { if (typeof v !== "string" || !UUID.test(v
 const episodeOf = (v: unknown) => { const n = Number(v || 0); if (!Number.isInteger(n) || n < 0 || n > 999) throw new No(400, "Unknown episode."); return n; };
 const words = (v: unknown, max: number) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 const some = (v: unknown, from: string[]) => [...new Set(Array.isArray(v) ? v : [])].filter((x) => from.includes(x));
-const editorOf = (v: unknown) => { if (!EDITORS.includes(v as string)) throw new No(400, v === "nova" ? "Nova is not connected to Edit Suite yet." : "This editor cannot edit on the Mac."); return v as string; };
+const editorOf = (v: unknown) => { if (!EDITORS.includes(v as string)) throw new No(400, "This editor is not here yet."); return v as string; };
 const PIECE = 4 * 1024 * 1024, HELPER_PIECE = 32 * 1024 * 1024;
 
 const answer = (res: Response, e: any, helper = false) => {
@@ -61,22 +64,23 @@ const mediaLink = (id: string) => { const old = links.get(id); if (old && Date.n
 
 const macSeen = (m: Mac) => ({ id: m.id, name: m.name || "Mac", online: Date.now() - Date.parse(m.last_seen || "") < jobs.ONLINE_MS, last_seen: m.last_seen, free_bytes: m.free_bytes, power: m.power, ais: m.ais || {}, helper_version: m.helper_version });
 async function overview(project: string, episode: number) {
-  const seen = await work(async (tx) => {
+  const [link, seen] = await Promise.all([nova.connected(), work(async (tx) => {
     const macs = (await tx.rows(M, "WHERE t.revoked_at IS NULL AND t.token_hash IS NOT NULL ORDER BY t.last_seen DESC LIMIT 10")) as Mac[];
     const folder = (await tx.row(F, "WHERE t.project_id=? AND t.episode=?", project, episode)) as Folder | null;
     const list = (await tx.rows(J, "WHERE t.project_id=? AND t.episode=? ORDER BY t.created_at DESC LIMIT 40", project, episode)) as Job[];
     const versions = await tx.rows(V, "WHERE t.project_id=? AND t.episode=? ORDER BY t.number DESC, t.created_at LIMIT 200", project, episode);
     const notes = list.length ? await tx.rows(N, `WHERE t.job_id IN (${list.map(() => "?").join(",")}) ORDER BY t.at_seconds, t.created_at`, ...list.map((j) => j.id)) : [];
-    const elsewhere = Number(await tx.num("SELECT COUNT(*) FROM studio_edit_jobs WHERE status NOT IN ('ready','failed','cancelled') AND NOT (project_id=? AND episode=?)", project, episode));
+    const elsewhere = Number(await tx.num("SELECT COUNT(*) FROM studio_edit_jobs WHERE status NOT IN ('ready','failed','cancelled') AND editor<>'nova' AND NOT (project_id=? AND episode=?)", project, episode));
     const usage = macs.length ? await tx.rows(U, `WHERE t.id IN (${macs.map(() => "?").join(",")})`, ...macs.map((m) => m.id)) : [];
-    return { macs, folder, list, versions, notes, elsewhere, usage };
-  });
+    const sides = await nova.sides(tx, list.filter((j) => j.editor === "nova").map((j) => j.id));
+    return { macs, folder, list, versions, notes, elsewhere, usage, sides };
+  })]);
   const best = seen.macs.map((m) => ({ ...macSeen(m), usage: { claude: seen.usage.find((u) => u.id === m.id)?.claude || null } }));
   return {
-    now: new Date().toISOString(), macs: best, queue_elsewhere: seen.elsewhere,
+    now: new Date().toISOString(), macs: best, nova: link, queue_elsewhere: seen.elsewhere,
     folder: seen.folder && { account_id: seen.folder.account_id, folder_id: seen.folder.folder_id, parts: seen.folder.parts },
     jobs: seen.list.map((j) => ({ id: j.id, number: j.number, base_id: j.base_id, title: j.title, brief: j.brief, options: j.options, files: j.files.map((f) => f.id), source_bytes: j.source_bytes, editor: j.editor, status: j.status, stage: j.stage, done: j.done, total: j.total, message: j.message, steps: j.steps,
-      plan: j.plan, plan_answer: j.plan_answer, plan_round: j.plan_round, mac_id: j.mac_id, waits_for: j.waits_for, error: j.error, tell_start: j.tell_start, started_at: j.started_at, finished_at: j.finished_at, created_at: j.created_at })),
+      plan: j.plan, plan_answer: j.plan_answer, plan_round: j.plan_round, mac_id: j.mac_id, waits_for: j.waits_for, error: j.error, tell_start: j.tell_start, started_at: j.started_at, finished_at: j.finished_at, created_at: j.created_at, nova: nova.shown(j, seen.sides.find((n) => n.id === j.id)) })),
     versions: seen.versions.map((v) => ({ id: v.id, job_id: v.job_id, number: v.number, kind: v.kind, name: v.name, language: v.language, shape: v.shape, drive_file_id: v.drive_file_id, size: v.size, seconds: v.seconds, checks: v.checks, preview: v.preview_file_id ? mediaLink(v.id) : null })),
     notes: seen.notes.map((n) => ({ id: n.id, job_id: n.job_id, at: Number(n.at_seconds), text: n.text, done: Boolean(n.done) })),
   };
@@ -99,6 +103,7 @@ function options(o: any): Options {
 }
 /** Says at once when no Mac can take the job as things are. It stays in the queue all the same. */
 const fits = async (j: Job) => {
+  if (j.editor === "nova") { nova.send(j.id); return { job_id: j.id, waits_for: null }; }
   const macs = (await work((tx) => tx.rows(M, "WHERE t.revoked_at IS NULL AND t.token_hash IS NOT NULL"))) as Mac[];
   const why = macs.map((m) => hindrance(j, m));
   return { job_id: j.id, waits_for: macs.length && why.every(Boolean) ? why[0] : null };
@@ -151,24 +156,48 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
     const project_id = uuid(b.project_id), episode = episodeOf(b.episode), f = await folderOf(project_id, episode), brief = words(b.brief, 20000);
     if (!brief) throw new No(400, "Write what this edit should do.");
     const editor = editorOf(b.editor);
-    const files = await chosen(f, b.files), o = options(b.options);
-    const j = await work(async (tx) => { const p = await place(tx, project_id, episode); return order(tx, { project_id, episode, title: p.title, slug: p.slug, brief, options: o, files, account_id: f.account_id, folder_row: f.id, editor }); });
+    if (editor === "nova") await nova.ready();
+    const files = await chosen(f, b.files), o = options(b.options), at = editor === "nova" ? nova.placeFor(b.place, files.reduce((n, x) => n + x.size, 0)) : null;
+    const j = await work(async (tx) => { const p = await place(tx, project_id, episode), made = await order(tx, { project_id, episode, title: p.title, slug: p.slug, brief, options: o, files, account_id: f.account_id, folder_row: f.id, editor }); if (at) await nova.begin(tx, made.id, at); return made; });
     return fits(j);
   },
   async next(b) {
+    if (b.editor === "nova") await nova.ready();
     const j = await work(async (tx) => {
       const old = (await tx.get(J, uuid(b.job_id))) as Job | null;
       if (!old || old.status !== "ready") throw new No(409, "This version is not ready.");
       const notes = (await tx.rows(N, "WHERE t.job_id=? AND t.done=0 ORDER BY t.at_seconds", old.id)).map((n) => ({ at: Number(n.at_seconds), text: String(n.text) }));
       if (!notes.length) throw new No(400, "Write at least one note first.");
       const { project_id, episode, title, slug, brief, options, files, account_id, folder_row } = old, editor = b.editor === undefined ? old.editor : editorOf(b.editor);
-      return order(tx, { project_id, episode, title, slug, brief, options, files, account_id, folder_row, editor, notes, base_id: old.id });
+      if (editor === "nova" && b.editor === undefined) await nova.ready();
+      const at = editor === "nova" ? nova.placeFor(b.place, old.source_bytes) : null, made = await order(tx, { project_id, episode, title, slug, brief, options, files, account_id, folder_row, editor, notes, base_id: old.id });
+      if (at) await nova.begin(tx, made.id, at);
+      return made;
     });
     return fits(j);
   },
-  answer: (b) => { const text = words(b.note, 5000); if (b.decision !== "approve" && !text) throw new No(400, "Write what should change."); return work((tx) => jobs.answer(tx, uuid(b.job_id), Number(b.round), b.decision === "approve" ? "approve" : "changes", text)); },
-  stop: (b) => work((tx) => jobs.stop(tx, uuid(b.job_id))),
-  again: async (b) => fits(await work((tx) => jobs.again(tx, uuid(b.job_id)))),
+  async answer(b) {
+    const text = words(b.note, 5000), id = uuid(b.job_id);
+    if (b.decision !== "approve" && !text) throw new No(400, "Write what should change.");
+    if (await work(async (tx) => { await jobs.answer(tx, id, Number(b.round), b.decision === "approve" ? "approve" : "changes", text); return nova.decided(tx, id); })) nova.send(id);
+  },
+  async stop(b) {
+    const id = uuid(b.job_id);
+    if (await work(async (tx) => { const j = await tx.row(J, "WHERE t.id=? FOR UPDATE", id); if (!j || jobs.OVER.includes(j.status)) return false; await jobs.stop(tx, id); return nova.decided(tx, id); })) nova.send(id);
+  },
+  async again(b) {
+    const id = uuid(b.job_id), old = (await work((tx) => tx.get(J, id))) as Job | null;
+    if (old?.editor === "nova") await nova.ready();
+    return fits(await work(async (tx) => {
+      const [was] = await nova.sides(tx, [id]), j = await jobs.again(tx, id);
+      if (j.editor === "nova") await nova.begin(tx, j.id, nova.placeFor(was?.place, j.source_bytes));
+      return j;
+    }));
+  },
+  /** Calls Nova once more for the same order. */
+  "nova-call": async (b) => { const id = uuid(b.job_id); await nova.ready(); await nova.callAgain(id); nova.send(id); },
+  /** Another editor or another place for an edit nobody has started. */
+  async move(b) { const editor = editorOf(b.editor); if (editor === "nova") await nova.ready(); return fits(await nova.move(uuid(b.job_id), editor, b.place)); },
   tell: (b) => work(async (tx) => { const j = await tx.row(J, "WHERE t.id=? FOR UPDATE", uuid(b.job_id)); if (j) await tx.change(J, j, { tell_start: b.on === true }); }),
   note: (b) => work(async (tx) => {
     const j = await tx.get(J, uuid(b.job_id)), text = words(b.text, 1000), at = Number(b.at);
@@ -203,7 +232,6 @@ export function readSrt(text: string) {
 }
 
 /* ---------- the helper ---------- */
-const HOME: Record<Kind, Part> = { video: "exports", subtitles: "exports", premiere: "exports", preview: "project", project: "project" };
 async function helper(req: Request, p: string[], b: any, mac: Mac): Promise<unknown> {
   if (p[0] === "heartbeat") return work(async (tx) => jobs.heartbeat(tx, (await tx.row(M, "WHERE t.id=? FOR UPDATE", mac.id)) as Mac, b));
   if (p[0] === "claim") { const j = await work((tx) => jobs.claim(tx, mac, b)); return { job: j && jobs.forHelper(j) }; }
@@ -223,29 +251,11 @@ async function helper(req: Request, p: string[], b: any, mac: Mac): Promise<unkn
       const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim(), local = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       return { url: `${local ? "http" : "https"}://${host}/api/edit-helper/source`, headers: { "x-edit-file": signState({ j: j.id, f: f.id, l: j.lease }, 60) } };
     }
-    case "upload": {
-      const j = await mine(), kind = b.kind as Kind, size = Number(b.size), name = String(b.name || ""), md5 = String(b.md5 || "");
-      if (!Object.hasOwn(HOME, kind) || !Number.isSafeInteger(size) || size <= 0 || !/^[a-f0-9]{32}$/.test(md5) || name !== plain(name) || /^\./.test(name)) throw new No(400, "The file is not described in the right form.");
-      const old = j.uploads[name];
-      if (old && old.md5 === md5 && old.size === size && (await stillOpen(old.url, size))) return { url: old.url, fresh: false };
-      const folder = (await work((tx) => tx.get(F, j.folder_row))) as Folder | null;
-      if (!folder) throw new No(400, "The folders of this episode are gone.");
-      const url = await uploadAddress(j.account_id, folder.parts[HOME[kind]], { name, size, mime: /^[\w.+-]+\/[\w.+-]+$/.test(String(b.mime)) ? String(b.mime) : "application/octet-stream" });
-      await work(async (tx) => { const now = await jobs.held(tx, mac, id, b.lease); await tx.change(J, now, { uploads: { ...now.uploads, [name]: { url, size, md5, kind } } }); });
-      return { url, fresh: true };
-    }
+    case "upload": return uploadLink(mac, await mine(), b);
     case "complete": {
       const j = await mine(["ready"]);
       if (j.status === "ready") return {};
-      if (!Array.isArray(b.files) || !b.files.length || b.files.length > 60) throw new No(400, "No files were named.");
-      const folder = (await work((tx) => tx.get(F, j.folder_row))) as Folder | null;
-      const files = await Promise.all(b.files.map(async (f: any): Promise<Sent> => {
-        const up = Object.hasOwn(j.uploads, String(f?.name)) ? j.uploads[String(f.name)] : null;
-        const d = up && ID.test(String(f.fileId)) ? await details(j.account_id, String(f.fileId)).catch((e) => { if (e.status === 404) return null; throw e; }) : null;
-        if (!up || !d || d.trashed || d.md5Checksum !== up.md5 || Number(d.size) !== up.size || !d.parents?.includes(folder?.parts[HOME[up.kind as Kind]])) throw new No(400, `${plain(String(f?.name)).slice(0, 80)} is not complete in Drive.`);
-        return { fileId: d.id, name: String(f.name), kind: up.kind as Kind, size: up.size, md5: up.md5, lang: f.lang, shape: f.shape };
-      }));
-      if (!files.some((f) => f.kind === "video")) throw new No(400, "There is no video in the result.");
+      const files = await arrived(j, b.files);
       await work((tx) => jobs.finish(tx, mac, id, b, files));
       return {};
     }
@@ -284,6 +294,7 @@ export function registerEditSuiteRoutes(app: Express) {
   app.all("/api/cron/drive-auto", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); try { res.json({ ok: true, files: await shelf.autoSave() }); } catch (e: any) { console.error("Auto save:", String(e?.message || e).slice(0, 200)); res.status(500).json({ error: "Auto save did not run." }); } });
   app.get(`${base}/space`, owner(() => room.space()));
   app.all("/api/cron/drive-originals", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); try { res.json({ ok: true, ...(await room.watch()) }); } catch (e: any) { console.error("Drive originals:", String(e?.message || e).slice(0, 200)); res.status(500).json({ error: "The Drive originals were not looked at." }); } });
+  app.all("/api/cron/nova-events", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); try { res.json({ ok: true, sent: await nova.tick() }); } catch (e: any) { console.error("Nova events:", String(e?.message || e).slice(0, 200)); res.status(500).json({ error: "Nova was not called." }); } });
   app.all("/api/cron/drive-saves", async (req, res) => { if (!(await verifyCronOrOwnerAuth(req))) return void res.status(401).json({ error: "Unauthorized" }); void shelf.carryOn(); res.json({ ok: true }); });
   app.get(`${base}/words`, owner(async (req) => {
     const v = await work(async (tx) => { const x = await tx.get(V, uuid(req.query.version)), j = x && ((await tx.get(J, x.job_id)) as Job | null); return x?.kind === "subtitles" && j ? { file: x.drive_file_id as string, account: j.account_id, size: Number(x.size) } : null; });
@@ -294,6 +305,7 @@ export function registerEditSuiteRoutes(app: Express) {
   }));
   app.post(`${base}/:what`, owner((req) => { const what = String(req.params.what); if (!Object.hasOwn(OWNER, what)) throw new No(404, "Not found."); return OWNER[what](req.body || {}); }));
 
+  app.get("/api/edit-order/file/:key", async (req, res) => { try { await nova.file(req, res); } catch (e) { answer(res, e); } });
   app.get("/api/edit-helper/source", async (req, res) => {
     try {
       const s = verifyState(String(req.headers["x-edit-file"] || ""));

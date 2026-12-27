@@ -419,7 +419,7 @@ export function registerMcpAccessRoutes(app: Express) {
     const fail = (code: number, message: string) => res.json({ jsonrpc: "2.0", id, error: { code, message } });
     if (!msg || Array.isArray(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string" || (id !== null && typeof id !== "string" && typeof id !== "number")) return fail(-32600, "Invalid request.");
     if (id === null) return res.status(202).end();
-    const tools = scopedMcpTools(scopes);
+    const tools = scopedMcpTools(scopes, aiKeyOf(c.provider, c.id));
     // MCP Events: only a connection that can read and suggest may subscribe to being called.
     const canBeCalled = scopes.includes("workspace.read") && scopes.includes("workspace.write");
     if (canBeCalled && msg.method.startsWith("events/")) {
@@ -439,7 +439,7 @@ export function registerMcpAccessRoutes(app: Express) {
         const args = msg.params?.arguments ?? {};
         if (!args || typeof args !== "object" || Array.isArray(args)) return fail(-32602, "Tool arguments must be an object.");
         try {
-          const out = await executeScopedMcpTool(sb, name, args, c.provider, { clientId: c.id, grantId: c.grant_id });
+          const out = await executeScopedMcpTool(sb, name, args, c.provider, { clientId: c.id, grantId: c.grant_id, origin: issuer });
           return reply({ content: [{ type: "text", text: JSON.stringify(out) ?? "null" }] });
         } catch (err) {
           return reply({ isError: true, content: [{ type: "text", text: err instanceof Error ? err.message.slice(0, 250) : "Tool failed." }] });

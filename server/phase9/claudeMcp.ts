@@ -27,6 +27,7 @@ import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
 import { MCP_CONTROL_TOOLS, assertAiAllowed, callMcpControl } from "./mcpControl.js";
 import { withActivity } from "./aiActivity.js";
+import { MCP_EDIT_TOOLS, callEditTool, isEditTool } from "../editSuite/nova.js";
 import { MCP_FIX_TOOLS, aiKeyOf, assertNoOpenFix, callFixTool, isFixTool } from "./aiFix/tools.js";
 import { normalizeDeckPrefs } from "../../src/studio-os/workspacePrefs.js";
 import { MONEY_INSTRUCTIONS, MONEY_TOOLS, callMoneyTool, isMoneyTool } from "../money/mcpTools.js";
@@ -1022,6 +1023,13 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   wait_for_decision: "workspace.read",
   propose_prompt_fix: "workspace.write",
   ask_owner: "workspace.write",
+  get_edit_decision: "workspace.read",
+  get_edit_order: "workspace.write",
+  report_edit_progress: "workspace.write",
+  send_edit_plan: "workspace.write",
+  get_upload_link: "workspace.write",
+  return_edit_files: "workspace.write",
+  fail_edit: "workspace.write",
   money_list_accounts: "finance.read",
   money_list_receipts: "finance.read",
   money_list_open_invoices: "finance.read",
@@ -1056,23 +1064,24 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   studio_update_service: "invoices.config.write",
   studio_set_service_active: "invoices.config.write",
 });
-export function scopedMcpTools(scopes: readonly string[]) {
+/** The edit order tools are Nova's alone, so other AIs do not even see them. */
+export function scopedMcpTools(scopes: readonly string[], aiKey?: string) {
   const scopeFor = (name: string) => name === "studio_list_invoices" && scopes.includes("invoices.read") ? "invoices.read" : name === "studio_update_draft_invoice_notes" && scopes.includes("invoices.write") ? "invoices.write" : MCP_PERMISSIONS[name];
-  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
+  return [...TOOLS, ...MONEY_TOOLS, ...MCP_FINANCE_TOOLS, ...MCP_WORKSPACE_TOOLS, ...MCP_DECK_TOOLS, ...MCP_CONTROL_TOOLS, ...MCP_FIX_TOOLS, ...(aiKey === "chatgpt" ? MCP_EDIT_TOOLS : []), ...MCP_INVOICE_TOOLS, ...MCP_INVOICE_CONFIG_TOOLS, ...MCP_MONEY_VIEW_TOOLS].filter((t) => Object.hasOwn(MCP_PERMISSIONS, t.name) && scopes.includes(scopeFor(t.name))).map((t) => {
     const scope = scopeFor(t.name);
     const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
     return {
       ...t,
-      annotations: { ...t.annotations, readOnlyHint: scope.endsWith(".read"), destructiveHint: !scope.endsWith(".read") && !isFixTool(t.name) },
+      annotations: { ...t.annotations, readOnlyHint: scope.endsWith(".read"), destructiveHint: !scope.endsWith(".read") && !isFixTool(t.name) && !isEditTool(t.name) },
       securitySchemes,
       _meta: { securitySchemes },
     };
   });
 }
 const fixTool = (sb: SupabaseClient, name: string, args: any, aiKey: string) => callFixTool(sb, name, args, { aiKey }, (prompt_code) => callTool(sb, "get_prompt_context", { prompt_code }));
-export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string }) {
+export async function executeScopedMcpTool(sb: SupabaseClient, name: string, args: any, provider: string, grant?: { clientId: string; grantId: string; origin?: string }) {
   const label = ({ chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" } as Record<string, string>)[provider] || "MCP client";
-  return withActivity(sb, label, name, args, async () => { await assertAiAllowed(sb, label, name, args); return isFixTool(name) ? fixTool(sb, name, args, aiKeyOf(provider, grant?.clientId)) : runScopedMcpTool(sb, name, args, label, grant); });
+  return withActivity(sb, label, name, args, async () => { await assertAiAllowed(sb, label, name, args); if (isEditTool(name)) return callEditTool(name, args, { aiKey: aiKeyOf(provider, grant?.clientId), origin: grant?.origin || "" }); return isFixTool(name) ? fixTool(sb, name, args, aiKeyOf(provider, grant?.clientId)) : runScopedMcpTool(sb, name, args, label, grant); });
 }
 async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, label: string, grant?: { clientId: string; grantId: string }) {
   if (name === "update_project" && (args.stage_status === "waiting_on_client" || args.complete_earlier_stages === true)) {

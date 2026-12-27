@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveApiUrl, studioApi } from "../api";
 import type { Group } from "./groups";
+import type { Place } from "./novaRules";
 
 export type Part = "raw" | "assets" | "references";
 export interface EFile { id: string; name: string; folder: Part; size: number; mime: string; seconds: number | null; width: number | null; height: number | null; thumb: string | null; link: string | null }
@@ -13,10 +14,12 @@ export interface Plan { durationSeconds: number; scenes: { at: number; title: st
 export interface Job {
   id: string; number: number; base_id: string | null; title: string; brief: string; options: Options; files: string[]; source_bytes: number; editor: string; status: string; stage: string | null; done: number | null; total: number | null; message: string | null;
   steps: Record<string, { from: string; to?: string }>; plan: Plan | null; plan_answer: string | null; plan_round: number; mac_id: string | null; waits_for: string | null; error: string | null; tell_start: boolean; started_at: string | null; finished_at: string | null; created_at: string;
+  nova?: { place: Place; picked_at: string | null; silent: "order" | "work" | null; call: "sent" | "sending" | "failed"; error: string | null };
 }
-export interface Version { id: string; job_id: string; number: number; kind: "video" | "subtitles" | "project" | "premiere"; name: string; language: string | null; shape: string | null; drive_file_id: string; size: number | null; seconds: number | null; checks: { warnings?: string[]; ask?: string[]; notChecked?: string[] }; preview: string | null }
+export interface NovaLink { connected: boolean; decisions: boolean }
+export interface Version { id: string; job_id: string; number: number; kind: "video" | "subtitles" | "project" | "premiere"; name: string; language: string | null; shape: string | null; drive_file_id: string; size: number | null; seconds: number | null; checks: { warnings?: string[]; ask?: string[]; by?: string; said?: string[]; seen?: string; notChecked?: string[] }; preview: string | null }
 export interface Note { id: string; job_id: string; at: number; text: string; done: boolean }
-export interface State { macs: Mac[]; queue_elsewhere: number; folder: { account_id: string; folder_id: string; parts: Record<string, string> } | null; jobs: Job[]; versions: Version[]; notes: Note[] }
+export interface State { macs: Mac[]; nova: NovaLink; queue_elsewhere: number; folder: { account_id: string; folder_id: string; parts: Record<string, string> } | null; jobs: Job[]; versions: Version[]; notes: Note[] }
 export interface Word { from: number; to: number; words: string }
 
 export const OVER = ["ready", "failed", "cancelled"];

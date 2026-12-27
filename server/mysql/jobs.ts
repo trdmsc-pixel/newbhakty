@@ -26,6 +26,10 @@ const mailWaits = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_sch
 const autoWaits = async (tx: Tx) => !(await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_edit_auto'"))
   || !(await tx.has("SELECT 1 FROM studio_edit_auto")) || tx.has(`SELECT 1 FROM studio_edit_auto a WHERE a.active=1 AND (EXISTS (SELECT 1 FROM studio_prompts p WHERE p.updated_at > a.seen - INTERVAL 1 MINUTE)
     OR EXISTS (SELECT 1 FROM studio_asset_versions v WHERE v.created_at > a.seen - INTERVAL 1 MINUTE) OR EXISTS (SELECT 1 FROM studio_edit_saves s WHERE s.state='failed' AND s.error LIKE 'Google%' AND s.updated_at < UTC_TIMESTAMP(6) - INTERVAL 1 HOUR AND s.created_at > UTC_TIMESTAMP(6) - INTERVAL 7 DAY))`);
+/** Nova: an event to send again, or an order nobody took for ten minutes. */
+const novaWaits = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_edit_nova'"))
+  && tx.has(`SELECT 1 FROM studio_edit_nova n WHERE (n.owed IS NOT NULL AND n.tries<10 AND n.next_at<=UTC_TIMESTAMP(6))
+    OR (n.told=0 AND n.called_at < UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE AND EXISTS (SELECT 1 FROM studio_edit_jobs j WHERE j.id=n.id AND j.editor='nova' AND j.status='queued'))`);
 /** Workspace media still on its way to Drive, after a restart or a pause. */
 const savesWait = async (tx: Tx) => (await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_edit_saves'"))
   && tx.has("SELECT 1 FROM studio_edit_saves WHERE state IN ('waiting','looking') OR (state='saving' AND claimed_at < UTC_TIMESTAMP(6) - INTERVAL 16 MINUTE)");
@@ -43,6 +47,7 @@ export const JOBS: Job[] = [
   { name: "client-mail", due: every(1), path: "/api/studio-os/portal-notify/flush?by=server", when: clientMailWaits },
   { name: "mail-later", due: every(1), path: "/api/cron/mail-later", when: mailWaits },
   { name: "drive-auto", due: every(1), path: "/api/cron/drive-auto", when: autoWaits },
+  { name: "nova-events", due: every(1), path: "/api/cron/nova-events", when: novaWaits },
   { name: "drive-saves", due: every(1), path: "/api/cron/drive-saves", when: savesWait },
   { name: "drive-originals", due: daily(22, 10), path: "/api/cron/drive-originals" },
   { name: "promises", due: every(15), work: promises },

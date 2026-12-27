@@ -5,6 +5,11 @@ import { freshOf, itemsOf, open, saying } from "../server/editSuite/media";
 import { catsOf, GROUPS, groupOf, pathOf } from "../src/studio-os/editSuite/groups";
 import { meant, ID, plain } from "../server/editSuite/folders";
 import { readSrt } from "../server/editSuite/routes";
+import { getCommand, isEditTool, MCP_EDIT_TOOLS, placeFor, rules, shown, silent } from "../server/editSuite/nova";
+import { readClip, shapeOf } from "../server/editSuite/deliver";
+import { eventsFor } from "../server/phase9/aiFix/wakeEvents";
+import { scopedMcpTools } from "../server/phase9/claudeMcp";
+import { placeOf, room } from "../src/studio-os/editSuite/novaRules";
 import { EDIT_SUITE } from "../server/mysql/ddl";
 import { clock, size, STEPS } from "../src/studio-os/editSuite/data";
 
@@ -51,7 +56,7 @@ test("every pairing code is new and ten letters long", () => {
 });
 
 test("the tables are the Edit Suite's own, and the screen names every step", () => {
-  assert.ok(Object.keys(EDIT_SUITE).length === 9 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
+  assert.ok(Object.keys(EDIT_SUITE).length === 10 && Object.keys(EDIT_SUITE).every((t) => t.startsWith("studio_edit_")));
   assert.deepEqual(STEPS.flatMap((s) => s.ids), Object.keys(STAGES));
   assert.equal(clock(182.2), "3:02");
   assert.equal(size(426e6), "426 MB");
@@ -121,4 +126,47 @@ test("folders that are in Drive already are found by what they mean, and never g
   assert.equal(at("Episode 01", ["Ep 1 old", "ep1"]), "ep1");
   assert.deepEqual([at("Characters", ["02_character", "Character sheets"]), at("Character sheets", ["Characters"]), at("Misc", ["Other images"]), at("Videos", ["Clips", "Video"]), at("01 Raw", ["Raw footage"])], ["02_character", undefined, "Other images", undefined, "Raw footage"]);
   assert.deepEqual([at("7 Days", ["9 Days"]), at("River stories", ["RIVER_STORIES"]), at("River stories, part 2", ["River stories"]), at("River stories, part 2", ["River stories"], ["River stories"])], [undefined, "RIVER_STORIES", undefined, "River stories"]);
+});
+
+test("Nova's cloud computer takes up to 20 GB, with a warning over 5", () => {
+  assert.deepEqual([5e9, 5e9 + 1, 20e9, 20e9 + 1].map(room), ["fine", "tight", "tight", "over"]);
+  assert.equal(placeFor("cloud", 20e9), "cloud");
+  assert.throws(() => placeFor("cloud", 20e9 + 1), /This Mac/);
+  assert.equal(placeFor("mac", 90e9), "mac");
+  assert.throws(() => placeFor(undefined, 1), /Choose where/);
+  assert.deepEqual([placeOf(undefined, 1), placeOf("cloud", 21e9), placeOf("mac", 1)], ["cloud", "mac", "mac"]);
+});
+
+test("Nova is called silent only when something is expected of it", () => {
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString(), j = (x: any) => ({ status: "queued", plan_answer: null, lease_until: null, ...x }) as any;
+  assert.equal(silent(j({}), { called_at: ago(9), decided_at: null }), null);
+  assert.equal(silent(j({}), { called_at: ago(11), decided_at: null }), "order");
+  assert.equal(silent(j({ status: "waiting_for_approval", lease_until: ago(600) }), { called_at: ago(600), decided_at: null }), null);
+  assert.equal(silent(j({ status: "waiting_for_approval", plan_answer: "approve", lease_until: ago(20) }), { called_at: ago(20), decided_at: ago(11) }), "work");
+  assert.equal(silent(j({ status: "rendering", lease_until: ago(-5) }), { called_at: ago(30), decided_at: ago(30) }), null);
+  assert.equal(silent(j({ status: "rendering", lease_until: ago(1) }), { called_at: ago(21), decided_at: ago(30) }), "work");
+  assert.equal(shown(j({}), undefined), undefined);
+});
+
+test("only Nova sees the edit tools and events, and each tool says honestly if it changes something", () => {
+  const all = ["workspace.read", "workspace.write"], names = (k?: string) => (scopedMcpTools(all, k) as any[]).filter((t) => isEditTool(t.name));
+  assert.equal(names("claude").length + names().length, 0);
+  assert.equal(names("chatgpt").length, 7);
+  assert.deepEqual(names("chatgpt").filter((t) => t.annotations.readOnlyHint).map((t) => t.name), ["get_edit_decision"]);
+  for (const t of MCP_EDIT_TOOLS) assert.equal(names("chatgpt").find((x) => x.name === t.name).annotations.readOnlyHint, t.annotations.readOnlyHint);
+  assert.ok(names("chatgpt").every((t) => t.annotations.destructiveHint === false));
+  assert.deepEqual(eventsFor("claude").map((e) => e.name), ["prompt_fix.requested"]);
+  assert.deepEqual(eventsFor("chatgpt").map((e) => e.name), ["prompt_fix.requested", "edit.requested", "edit.decided"]);
+});
+
+test("the rules name the place, and a file name cannot become a command", () => {
+  assert.ok(rules("mac", "abc").some((r) => r.includes("~/Movies/Nova Edits/abc")) && !rules("mac", "abc").some((r) => /Delete only/.test(r)));
+  assert.ok(rules("cloud", "abc").some((r) => /Delete only that folder/.test(r)));
+  assert.ok(getCommand("https://x/y", "raw/a'; rm -rf b.mp4", 5, null).includes(`f='raw/a'\\''; rm -rf b.mp4'`));
+});
+
+test("what is no video is not taken for one", async () => {
+  const read = (b: Buffer) => (from: number, to: number) => Promise.resolve(b.subarray(from, to + 1));
+  for (const b of [Buffer.from("hello, this is text and not a video"), Buffer.alloc(64), Buffer.from([0, 0, 0, 16, ...Buffer.from("ftypisom"), 0, 0, 0, 0])]) assert.equal(await readClip(read(b), b.length), null);
+  assert.deepEqual([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }, { width: 1000, height: 1000 }, { width: 1440, height: 1080 }].map(shapeOf), ["16:9", "9:16", "1:1", null]);
 });
