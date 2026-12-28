@@ -327,6 +327,37 @@
   background: var(--sos-primary-fill); color: var(--sos-on-primary);
 }
 
+/* The menu: one column for pictures, one for words, one for the control. Sizes are fixed, so density and text size cannot push rows into each other. */
+.studio-os-root .sos-theme-menu { width: 344px; padding: 8px; border-radius: 20px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sos-tm-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 0 4px 8px; }
+.sos-tm-head > b { font-size: 16px; line-height: 20px; font-weight: 600; } .sos-tm-head > small { padding-right: 8px; font-size: 12px; color: var(--sos-text-2); }
+.studio-os-root .sos-theme-menu .sos-tm-seg { display: flex; gap: 2px; padding: 3px; border: 0; border-radius: 12px; background: var(--sos-surface-2); box-shadow: none; }
+.studio-os-root .sos-theme-menu .sos-tm-seg > button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-height: 0; min-width: 0; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; box-shadow: none; font-size: 13px; line-height: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--sos-text-2); }
+.studio-os-root .sos-theme-menu .sos-tm-seg > button[aria-checked="true"] { background: var(--sos-surface); color: var(--sos-text-1); box-shadow: 0 0 0 1px var(--sos-border), 0 1px 3px rgba(0, 0, 0, .12); }
+.sos-theme-menu .sos-tm-seg svg { width: 15px; height: 15px; stroke-width: 1.6; }
+.studio-os-root .sos-theme-menu .sos-theme-card { gap: 12px; min-height: 52px; padding: 6px 36px 6px 8px; border: 0; border-radius: 12px; background: transparent; box-shadow: none; }
+.studio-os-root .sos-theme-menu .sos-theme-card[aria-checked="true"] { background: var(--sos-surface-2); box-shadow: none; }
+.sos-theme-menu .sos-theme-swatch { width: 32px; height: 32px; padding: 7px 0 0 7px; border-radius: 9px; } .sos-theme-menu .sos-theme-swatch > span { width: 28px; height: 28px; padding: 6px 0 0 5px; }
+.sos-theme-menu .sos-theme-meta { padding: 0; } .sos-theme-menu .sos-theme-name { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; text-transform: none; } .sos-theme-menu .sos-theme-note { font-size: 12px; line-height: 16px; letter-spacing: 0; }
+.sos-theme-menu .sos-theme-check { right: 10px; margin-top: -10px; width: 20px; height: 20px; }
+.sos-theme-menu .sos-ws-colours { padding: 4px 0 4px 44px; flex-wrap: nowrap; gap: 2px; } .studio-os-root .sos-theme-menu .sos-ws-colours button { flex: 1 1 auto; justify-content: center; gap: 6px; padding: 0 8px; }
+.studio-os-root .sos-theme-menu .sos-ws-colours button { border: 0; background: transparent; box-shadow: none; } .studio-os-root .sos-theme-menu .sos-ws-colours button[aria-checked="true"] { background: var(--sos-surface-2); box-shadow: none; color: var(--sos-text-1); }
+.studio-os-root .sos-theme-menu .sos-theme-grid .sos-theme-card { gap: 8px; padding-right: 8px; } .studio-os-root .sos-theme-menu .sos-theme-grid .sos-theme-card[aria-checked="true"] { padding-right: 32px; } .sos-theme-menu .sos-theme-grid .sos-theme-swatch { width: 28px; height: 28px; padding: 6px 0 0 6px; } .sos-theme-menu .sos-theme-grid .sos-theme-name { font-size: 13px; }
+/* Glass themes: the menu carries words over a busy page, so it is nearly solid. */
+.studio-os-root.studio-os-root:is(.studio-os-aura, [data-sos-theme="liquid"]) .sos-theme-menu { background: color-mix(in srgb, var(--sos-canvas) 96%, transparent) !important; }
+.sos-tm-more { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sos-border); }
+.studio-os-root .sos-theme-menu :is(.sos-touch-switch, .sos-tm-fx) { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; width: 100%; height: auto; min-height: 52px; margin: 0; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; box-shadow: none; text-align: left; }
+.sos-theme-menu :is(.sos-touch-switch, .sos-tm-fx) > svg { justify-self: center; width: 20px; height: 20px; margin: 0; stroke-width: 1.6; color: var(--sos-text-2); }
+.sos-theme-menu :is(.sos-touch-switch, .sos-tm-fx) > span { min-width: 0; } .sos-theme-menu :is(.sos-touch-switch, .sos-tm-fx) > span > b { display: block; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--sos-text-1); } .sos-theme-menu :is(.sos-touch-switch, .sos-tm-fx) > span > small { display: block; margin: 0; font-size: 12px; line-height: 16px; color: var(--sos-text-2); }
+.sos-theme-menu .sos-touch-switch > i { position: relative; flex: none; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--sos-text-3) 40%, transparent); box-shadow: none; transition: background-color 160ms ease; }
+.sos-theme-menu .sos-touch-switch > i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transform: none; transition: transform 160ms cubic-bezier(.22, 1, .36, 1); }
+.sos-theme-menu .sos-touch-switch[aria-checked="true"] > i { background: var(--sos-primary-fill); } .sos-theme-menu .sos-touch-switch[aria-checked="true"] > i::after { transform: translateX(18px); background: var(--sos-on-primary); }
+.sos-theme-menu .sos-tm-fx > .sos-tm-seg { grid-column: 1 / -1; margin-top: 6px; }
+@media (hover: hover) { .studio-os-root .sos-theme-menu .sos-touch-switch:hover { background: var(--sos-surface-2); } }
+@media (pointer: coarse) { .studio-os-root .sos-theme-menu .sos-tm-seg > button { height: 40px; } }
+@media (max-width: 560px) { .studio-os-root .sos-theme-menu { width: auto; border-radius: 24px; } }
+@media (prefers-reduced-motion: reduce) { .sos-theme-menu .sos-touch-switch > i, .sos-theme-menu .sos-touch-switch > i::after { transition: none; } }
+
 /* Jelly buttons paint the accent in ::before — label follows the theme's on-accent colour. */
 .studio-os-root .sos-jelly:not(.sos-jelly-green):not(.sos-jelly-ink):not(.sos-jelly-amber):not(.sos-jelly-ghost) { color: var(--sos-on-primary); }
 .studio-os-root .sos-jelly:not(.sos-jelly-green):not(.sos-jelly-ink):not(.sos-jelly-amber):not(.sos-jelly-ghost) :is(.text-white, [style*="color: rgb(255, 255, 255)"]) { color: inherit !important; }

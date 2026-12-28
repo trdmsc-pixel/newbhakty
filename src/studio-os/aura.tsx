@@ -6,7 +6,7 @@ import type { TypeLooks } from "./type/type";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Moon, Palette, Sparkles, Sun, Hand } from "lucide-react";
+import { Check, Gauge, Moon, Palette, Sparkles, Sun, Hand } from "lucide-react";
 
 const read = (key: string, fallback: boolean) => {
   try {
@@ -271,7 +271,7 @@ export const WorkspacePicker: React.FC<{ wide?: boolean; flat?: boolean; root: (
     <div role="radiogroup" aria-label="Workspace" className="sos-ws-pick" data-wide={wide ? "" : undefined}>
       {STUDIO_THEMES.filter((t) => !isStudioColour(t.id)).map((t) => card(t.id, theme === t.id, t.name, t.note, () => pick(t.id)))}
       <div>
-        {card(colour, inStudio, "Studio", "The classic workspace, in three colours", () => pick(colour))}
+        {card(colour, inStudio, "Studio", "The classic one, in three colours", () => pick(colour))}
         {inStudio && (
           <div role="radiogroup" aria-label="Colour of the Studio workspace" className="sos-ws-colours">
             {STUDIO_COLOURS.map((id) => <button key={id} type="button" role="radio" aria-checked={theme === id} data-theme-id={id} onClick={() => pick(id)}><i style={{ background: of(id).dots[1] }} aria-hidden />{of(id).name}</button>)}
@@ -288,7 +288,7 @@ export const TouchSwitch: React.FC<{ root: () => Element | null }> = ({ root }) 
   if (!toggleTouch) return null;
   return (
     <button type="button" role="switch" aria-checked={Boolean(touch)} className="sos-touch-switch" onClick={() => themeChange(toggleTouch, root())}>
-      <Hand aria-hidden /><span><b>Touch layout</b><small>Bigger buttons, swipes and sheets, like an app</small></span><i aria-hidden />
+      <Hand aria-hidden /><span><b>Touch layout</b><small>Bigger buttons and swipes</small></span><i aria-hidden />
     </button>
   );
 };
@@ -300,7 +300,7 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
   useLayoutEffect(() => {
     if (!open || !anchor) return;
     const r = anchor.getBoundingClientRect();
-    const W = 328, vw = window.innerWidth, vh = window.innerHeight;
+    const W = 344, vw = window.innerWidth, vh = window.innerHeight;
     const left = Math.max(8, Math.min(r.right + 10 + W > vw ? r.left : r.right + 10, vw - W - 8));
     if (r.top > vh / 2) setPos({ left, bottom: Math.max(8, vh - r.bottom), origin: "bottom left" });
     else setPos({ left, top: r.bottom + 8, origin: "top left" });
@@ -316,13 +316,10 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
   const host = (anchor?.closest(".studio-os-root") as HTMLElement | null) || null;
   if (!host) return null;
   const root = host;
-  const seg = (on: boolean, label: string, icon: React.ReactNode, act: () => void) => (
-    <button type="button" onClick={act} aria-pressed={on}
-      className="flex-1 h-9 rounded-[11px] inline-flex items-center justify-center gap-1.5 text-[12.5px] font-semibold transition-colors"
-      style={on ? { background: "var(--sos-surface)", color: "var(--sos-text-1)", boxShadow: "0 1px 3px rgba(0,0,0,.14)" } : { color: "var(--sos-text-2)" }}>
-      {icon}{label}
-    </button>
+  const look = (on: boolean, label: string, icon: React.ReactNode) => (
+    <button type="button" role="radio" aria-checked={on} aria-label={label} onClick={() => !on && themeChange(toggleDark, root)}>{icon}<span>{label}</span></button>
   );
+  const fxNote = fx === "auto" ? `${fxLevel === "full" ? "Full" : "Light"} on this device` : fx === "full" ? "Glass blur and cursor light" : fx === "lite" ? "Easy on the battery" : "Flat, no glow";
   return createPortal(
     <AnimatePresence>
       {open && (
@@ -330,51 +327,29 @@ export const ThemeMenu: React.FC<{ anchor: HTMLElement | null; open: boolean; on
           style={{ left: pos.left, top: pos.top, bottom: pos.bottom, transformOrigin: pos.origin }}
           initial={{ opacity: 0, scale: 0.94, y: pos.top != null ? -6 : 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }}
           transition={{ type: "spring", stiffness: 520, damping: 34, mass: 0.7 }}>
-          <div className="px-1.5 pt-1 pb-2 flex items-center justify-between">
-            <span className="text-[11.5px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--sos-text-3)" }}>{sameLayout || lockTheme ? "Theme" : "Workspace"}</span>
-            <span className="text-[11.5px] font-semibold" style={{ color: "var(--sos-text-3)" }}>{dark ? "Dark" : "Light"}{aura ? " · Aura" : ""}</span>
+          <header className="sos-tm-head">
+            <b>{sameLayout || lockTheme ? "Theme" : "Workspace"}</b>
+            {theme === "signal" ? <small>Always dark</small> : (
+              <div role="radiogroup" aria-label="Light or dark" className="sos-tm-seg">{look(!dark, "Light", <Sun aria-hidden />)}{look(dark, "Dark", <Moon aria-hidden />)}</div>
+            )}
+          </header>
+          {setTheme && !lockTheme && <WorkspacePicker flat={sameLayout} root={() => root} />}
+          <div className="sos-tm-more">
+            <TouchSwitch root={() => root} />
+            {!isMatte(theme) && (
+              <button type="button" role="switch" aria-checked={aura} className="sos-touch-switch" onClick={() => themeChange(toggleAura, root)}>
+                <Sparkles aria-hidden /><span><b>Aura background</b><small>Soft colour behind the panels</small></span><i aria-hidden />
+              </button>
+            )}
+            {setFx && (
+              <div className="sos-tm-fx">
+                <Gauge aria-hidden /><span title={fx === "auto" ? fxReason : undefined}><b>Effects</b><small>{fxNote}</small></span>
+                <div role="radiogroup" aria-label="Effects quality" className="sos-tm-seg">
+                  {FX_PREFS.map((v) => <button key={v} type="button" role="radio" aria-checked={fx === v} onClick={() => setFx(v)} data-no-button-glow>{v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off"}</button>)}
+                </div>
+              </div>
+            )}
           </div>
-          {setTheme && !lockTheme && (
-            <WorkspacePicker flat={sameLayout} root={() => root} />
-          )}
-          {theme === "signal" ? (
-            <p className="mt-2 px-2.5 py-2 rounded-[14px] text-[11.5px]" style={{ background: "var(--sos-surface-2)", color: "var(--sos-text-3)" }}>Signal Deck is a dark console — light mode returns with the other themes.</p>
-          ) : <div className="mt-2 p-1 rounded-[14px] flex gap-1" style={{ background: "var(--sos-surface-2)" }}>
-            {seg(!dark, "Light", <Sun className="w-3.5 h-3.5" />, () => dark && themeChange(toggleDark, root))}
-            {seg(dark, "Dark", <Moon className="w-3.5 h-3.5" />, () => !dark && themeChange(toggleDark, root))}
-          </div>}
-          <TouchSwitch root={() => root} />
-          {!isMatte(theme) && <button type="button" onClick={() => themeChange(toggleAura, root)} role="switch" aria-checked={aura}
-            className="mt-2 w-full flex items-center gap-2.5 px-2.5 h-11 rounded-[14px] text-left transition-colors" style={{ background: "var(--sos-surface-2)" }}>
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--sos-primary)" }} />
-            <span className="flex-1 min-w-0">
-              <span className="block text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Aura background</span>
-              <span className="block text-[11px]" style={{ color: "var(--sos-text-2)" }}>Glow behind glass panels</span>
-            </span>
-            <span className="relative w-10 h-6 rounded-full shrink-0 transition-colors" style={{ background: aura ? "var(--sos-primary-fill)" : "var(--sos-border)" }}>
-              <motion.span className="absolute top-1 w-4 h-4 rounded-full" style={{ background: aura ? "var(--sos-on-primary)" : "var(--sos-surface)", boxShadow: "0 1px 3px rgba(0,0,0,.25)" }}
-                animate={{ left: aura ? 20 : 4 }} transition={{ type: "spring", stiffness: 700, damping: 36 }} />
-            </span>
-          </button>}
-          {setFx && (
-            <div className="mt-2 rounded-[14px] p-2" style={{ background: "var(--sos-surface-2)" }}>
-              <div className="flex items-center justify-between px-0.5 pb-1.5">
-                <span className="text-[13px] font-semibold" style={{ color: "var(--sos-text-1)" }}>Effects</span>
-                <span className="text-[11px]" style={{ color: "var(--sos-text-2)" }}>
-                  {fx === "auto" ? `Auto · ${fxLevel === "full" ? "Full" : "Light"}${fxReason ? ` (${fxReason})` : ""}` : fx === "full" ? "Glass blur & cursor light" : fx === "lite" ? "Light on the GPU" : "Flat, no glow"}
-                </span>
-              </div>
-              <div role="radiogroup" aria-label="Effects quality" className="flex gap-1 p-0.5 rounded-[11px]" style={{ background: "var(--sos-surface)" }}>
-                {FX_PREFS.map((v) => (
-                  <button key={v} type="button" role="radio" aria-checked={fx === v} onClick={() => setFx(v)}
-                    className="flex-1 h-8 rounded-[9px] text-[12px] font-semibold transition-colors" data-no-button-glow
-                    style={fx === v ? { background: "var(--sos-primary-fill)", color: "var(--sos-on-primary)" } : { color: "var(--sos-text-2)" }}>
-                    {v === "auto" ? "Auto" : v === "full" ? "Full" : v === "lite" ? "Light" : "Off"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </motion.div>
       )}
     </AnimatePresence>,

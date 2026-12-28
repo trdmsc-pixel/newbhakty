@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { supabase } from "../../lib/supabase";
 import { GEN_LIVE, isGenLive, watchGen } from "../prompts/genWatch";
 import { sharedTypical } from "../prompts/genEstimate";
-import { genRuns, runThumb, type GenRun } from "../prompts/genRuns";
+import { followable, genRuns, runThumb, type GenRun } from "../prompts/genRuns";
 import type { ToastAction } from "../StudioOSContext";
 
 /** Open a prompt in the Workspace from any screen. */
@@ -47,13 +47,13 @@ export function GenWatcher({ toast, openWorkspace }: { toast: (m: string, tone?:
     };
     const find = async () => {
       if (document.hidden) return;
-      const { data } = await db.from("studio_prompts").select("id,code,title,kind,project_id,generation").in("generation->>status", GEN_LIVE).is("archived_at", null).limit(12);
+      const { data } = await db.from("studio_prompts").select("id,code,title,kind,project_id,generation").in("generation->>status", GEN_LIVE).is("archived_at", null).order("updated_at", { ascending: false }).limit(24);
       if (!alive) return;
-      const mine = ((data || []) as any[]).filter((p) => p.generation?.job_ids?.length && Date.now() - Date.parse(p.generation.started_at || "") < 864e5);
+      const mine = ((data || []) as any[]).filter((p) => followable(p.generation)).slice(0, 12);
       mine.sort((a, b) => Date.parse(a.generation.started_at) - Date.parse(b.generation.started_at));
       for (const p of mine) void follow(p);
       // An ended run nobody opened stays for half an hour, then goes by itself.
-      for (const r of genRuns.get()) if (r.endedAt && Date.now() - r.endedAt > 18e5) genRuns.drop(r.id);
+      for (const r of genRuns.get()) if (r.endedAt ? Date.now() - r.endedAt > 18e5 : !followable(r.gen)) { following.get(r.id)?.(); following.delete(r.id); genRuns.drop(r.id); }
     };
     void find();
     const iv = setInterval(find, 12_000);

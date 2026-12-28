@@ -10,7 +10,7 @@
 [data-sos-touch] { --tu-line: var(--sos-border); --tu-r: 20px; --tu-c: 24px; --tu-ease: cubic-bezier(.22, 1, .36, 1); --tu-side: 0px; --tu-top: calc(64px + env(safe-area-inset-top)); --dock-space: calc(64px + env(safe-area-inset-bottom)) !important; --tu-solid: var(--sos-surface-solid, var(--sos-surface)); }
 [data-sos-touch]:has(.prism-dock .sos-rd) { --dock-space: calc(112px + env(safe-area-inset-bottom)) !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"])[data-sos-touch] { --tu-line: var(--cut-line); } [data-sos-theme="signal"][data-sos-touch] { --tu-c: 14px; --tu-r: 16px; }
-@media (min-width: 768px) { [data-sos-touch], [data-sos-touch]:has(.prism-dock .sos-rd) { --tu-side: 88px; --dock-space: env(safe-area-inset-bottom) !important; } [data-sos-touch]:has(.prism-dock .sos-rd) { --dock-space: calc(76px + env(safe-area-inset-bottom)) !important; } }
+@media (min-width: 768px) { [data-sos-touch], [data-sos-touch]:has(.prism-dock .sos-rd) { --tu-side: 88px; --dock-space: env(safe-area-inset-bottom) !important; } [data-sos-touch]:has(.prism-dock .sos-rd) { --dock-space: calc(56px + env(safe-area-inset-bottom)) !important; } }
 
 /* ---------- parts ---------- */
 [data-sos-touch] :is(button, a, [role="button"]) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -182,3 +182,6 @@
 [data-sos-touch] .dv, [data-sos-touch] .dv-top { min-width: 0; max-width: 100%; } [data-sos-touch] .dv-search { min-width: 0; flex: 1 1 0; }
 [data-sos-touch][data-sos-theme="cutroom"] .td-mark:not([data-size="s"]) { background: var(--sos-violet-soft); color: var(--sos-primary); } [data-sos-touch][data-sos-theme="cutroom"] .sos-workspace-wide .sos-card { border-radius: 20px !important; }
 @media (min-width: 768px) { [data-sos-touch] .td-doors { grid-template-columns: repeat(5, minmax(0, 1fr)); } [data-sos-touch] .td-doors button { display: grid; align-content: start; justify-items: start; padding: 12px; } [data-sos-touch] .td-doors em { font-size: 12px; } }
+
+/* iPad: renders and edits under way are a bar on the bottom edge, beside the side tabs. It is part of the frame, not a floating pill. */
+@media (min-width: 768px) { [data-sos-touch] .prism-dock > .sos-rd { left: 88px; right: 0; bottom: 0; width: auto; height: calc(56px + env(safe-area-inset-bottom)); margin: 0; padding: 0 16px env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--tu-line); border-radius: 0; box-shadow: none; } [data-sos-touch] .prism-dock:has(> .sos-rd) > .sos-up { bottom: calc(68px + env(safe-area-inset-bottom)); } }

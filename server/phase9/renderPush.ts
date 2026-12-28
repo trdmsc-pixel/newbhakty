@@ -21,7 +21,7 @@ export async function runRenderPush(sb: SupabaseClient, now = Date.now()) {
   const prev: PushState = { ...emptyState(), ...(row.state as Partial<PushState>) };
 
   const liveRows = async () => {
-    const { data, error: e } = await sb.from("studio_prompts").select(FIELDS).in("generation->>status", GEN_LIVE).is("archived_at", null).limit(20);
+    const { data, error: e } = await sb.from("studio_prompts").select(FIELDS).in("generation->>status", GEN_LIVE).is("archived_at", null).order("updated_at", { ascending: false }).limit(20);
     if (e) throw new Error(e.message);
     return ((data || []) as any[]).filter((p) => p.generation?.job_ids?.length && now - Date.parse(p.generation.started_at || "") < 6 * 3600_000);
   };

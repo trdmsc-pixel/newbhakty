@@ -13,6 +13,10 @@ export interface GenRun {
 }
 export interface RunFace { state: "live" | "done" | "failed"; pct: number; estimate: boolean; line: string }
 
+/** Worth showing: started in the last day. A run the engine has not answered yet has no job number; it shows too, and is given up after half an hour. */
+export const followable = (g: { job_ids?: string[] | null; started_at?: string | null } | null | undefined, now = Date.now()): boolean =>
+  !!g && now - Date.parse(g.started_at || "") < (g.job_ids?.length ? 864e5 : 18e5);
+
 let runs: GenRun[] = [];
 const subs = new Set<() => void>();
 const set = (next: GenRun[]) => { runs = next; subs.forEach((f) => f()); };
@@ -34,7 +38,7 @@ export function runFace(r: GenRun, now: number): RunFace {
   const t0 = Date.parse(r.gen.started_at || "");
   const secs = Number.isFinite(t0) ? Math.max(0, (now - t0) / 1000) : 0;
   if (v.stage === "finalizing") return { state: "live", pct: 98, estimate: v.pct == null, line: "Saving the file" };
-  return { state: "live", pct: Math.round(v.pct ?? estimatePct(secs, r.typical)), estimate: v.pct == null, line: v.stage === "queued" && v.pct == null && secs < 8 ? "In the queue" : timeLeft(secs, r.typical).replace(/^Taking longer/, "Longer") };
+  return { state: "live", pct: Math.round(v.pct ?? estimatePct(secs, r.typical)), estimate: v.pct == null, line: v.stage === "sending" && secs < 30 ? "Sending" : v.stage === "queued" && v.pct == null && secs < 8 ? "In the queue" : timeLeft(secs, r.typical).replace(/^Taking longer/, "Longer") };
 }
 
 /** "JOS-P4" → "P4" while every run is from the same project, so more rings fit. */
