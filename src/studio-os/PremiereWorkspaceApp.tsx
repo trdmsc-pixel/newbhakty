@@ -4,7 +4,7 @@ import { postToPremiere } from "./premiereBridge";
 import { isOwnerEmail } from "./studioAccess";
 import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen";
-import { FX_PREFS, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeSwitch, useFxQuality, useThemeFont, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
+import { TABLE_COLOUR_IDS, TABLE_COLOUR_KEY, type TableColour, FX_PREFS, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeSwitch, useFxQuality, useThemeFont, useStoredFlag, useStoredString, type FxPref, type ThemeId } from "./aura";
 import { MotionConfig } from "motion/react";
 import "./studio-os.css";
 import "./themes.css";
@@ -28,11 +28,12 @@ function WorkspacePanel({ logout }: { logout: () => void }) {
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", DEFAULT_THEME, STUDIO_THEME_IDS);
   useThemeFont(theme);
+  const [tableColour, setTableColour] = useStoredString<TableColour>(TABLE_COLOUR_KEY, "graphite", TABLE_COLOUR_IDS);
   const [fx, setFx] = useStoredString<FxPref>("tcs_studio_os_fx", "auto", FX_PREFS);
   const {level,reason}=useFxQuality(fx);
-  return <ThemeCtx.Provider value={{dark:darkMode,aura,theme,toggleDark:toggleDarkMode,toggleAura,setTheme,fx,setFx,fxLevel:level,fxReason:reason,allowPrism:true}}>
+  return <ThemeCtx.Provider value={{dark:darkMode,aura,theme,toggleDark:toggleDarkMode,toggleAura,setTheme,tableColour,setTableColour,fx,setFx,fxLevel:level,fxReason:reason,allowPrism:true}}>
     <MotionConfig reducedMotion="user">
-      <div data-sos-theme={theme} data-sos-fx={level} className={`studio-os-root sos-premiere ${darkMode ? "studio-os-dark" : ""}`}>
+      <div data-sos-theme={theme} data-sos-tint={theme === "cutting" ? tableColour : undefined} data-sos-fx={level} className={`studio-os-root sos-premiere ${darkMode ? "studio-os-dark" : ""}`}>
         <div className="sos-panel sos-premiere-panel">
           <div className="sos-premiere-account"><ThemeSwitch size="sm" /><button type="button" onClick={logout}>Sign out</button></div>
           <WorkspaceScreen workspaceOnly />

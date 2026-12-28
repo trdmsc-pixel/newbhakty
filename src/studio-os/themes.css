@@ -342,6 +342,7 @@
 .sos-theme-menu .sos-theme-check { right: 10px; margin-top: -10px; width: 20px; height: 20px; }
 .sos-theme-menu .sos-ws-colours { padding: 4px 0 4px 44px; flex-wrap: nowrap; gap: 2px; } .studio-os-root .sos-theme-menu .sos-ws-colours button { flex: 1 1 auto; justify-content: center; gap: 6px; padding: 0 8px; }
 .studio-os-root .sos-theme-menu .sos-ws-colours button { border: 0; background: transparent; box-shadow: none; } .studio-os-root .sos-theme-menu .sos-ws-colours button[aria-checked="true"] { background: var(--sos-surface-2); box-shadow: none; color: var(--sos-text-1); }
+.sos-theme-menu .sos-ws-colours[data-four] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .studio-os-root .sos-theme-menu .sos-ws-colours[data-four] button { justify-content: flex-start; padding-left: 10px; min-height: 40px; }
 .studio-os-root .sos-theme-menu .sos-theme-grid .sos-theme-card { gap: 8px; padding-right: 8px; } .studio-os-root .sos-theme-menu .sos-theme-grid .sos-theme-card[aria-checked="true"] { padding-right: 32px; } .sos-theme-menu .sos-theme-grid .sos-theme-swatch { width: 28px; height: 28px; padding: 6px 0 0 6px; } .sos-theme-menu .sos-theme-grid .sos-theme-name { font-size: 13px; }
 /* Glass themes: the menu carries words over a busy page, so it is nearly solid. */
 .studio-os-root.studio-os-root:is(.studio-os-aura, [data-sos-theme="liquid"]) .sos-theme-menu { background: color-mix(in srgb, var(--sos-canvas) 96%, transparent) !important; }

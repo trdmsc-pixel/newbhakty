@@ -63,8 +63,17 @@ export const THEMES = [
 export const CUTROOM_THEME = { id: "cutroom", name: "Cutroom", note: "Fresh pine and mint, media first", dots: ["#111614", "#0B6E55", "#7FDCB8"],
   prev: { l: { bg: "#F1F5F3", card: "#FFFFFF", fill: "#0B6E55", acc: "#7FC8AE", line: "#D6E0DB" }, d: { bg: "#111614", card: "#1A211E", fill: "#7FDCB8", acc: "#3F7D68", line: "#303B36" } } } as const;
 /** Light Table: Studio OS only, with its own Workspace layout (components/CuttingRoom.tsx). Its id stays "cutting". */
-export const LIGHT_TABLE_THEME = { id: "cutting", name: "Light Table", note: "Quiet graphite, contact sheets", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
+export const LIGHT_TABLE_THEME = { id: "cutting", name: "Light Table", note: "Contact sheets, in four colours", dots: ["#141415", "#E9E7E2", "#FF7D5C"],
   prev: { l: { bg: "#F6F6F5", card: "#FFFFFF", fill: "#1E1E1D", acc: "#D2482A", line: "#E2E2DF" }, d: { bg: "#141415", card: "#1C1C1E", fill: "#E9E7E2", acc: "#FF7D5C", line: "#333336" } } } as const;
+/** The colours of Light Table (cutting.css, data-sos-tint). Graphite is the plain one. */
+export const TABLE_COLOURS = [
+  { id: "graphite", name: "Graphite", dot: "#6E6E6A", prev: LIGHT_TABLE_THEME.prev },
+  { id: "cyanotype", name: "Cyanotype", dot: "#085491", prev: { l: { bg: "#EEF6FC", card: "#FDFDFE", fill: "#085491", acc: "#B44200", line: "#D2E0EC" }, d: { bg: "#0B151D", card: "#121E28", fill: "#81C7F4", acc: "#F7A062", line: "#263644" } } },
+  { id: "safelight", name: "Safelight", dot: "#9F1C33", prev: { l: { bg: "#FBF2F2", card: "#FFFDFD", fill: "#9F1C33", acc: "#81520A", line: "#E9DADA" }, d: { bg: "#1B1111", card: "#251919", fill: "#F47A7D", acc: "#F1BF5B", line: "#402F30" } } },
+  { id: "marigold", name: "Marigold", dot: "#FAB72A", prev: { l: { bg: "#F8F4EC", card: "#FEFDFB", fill: "#FAB72A", acc: "#B02A2D", line: "#E5DDCE" }, d: { bg: "#181308", card: "#221C0E", fill: "#F8BD40", acc: "#F68678", line: "#3C3321" } } },
+] as const;
+export type TableColour = (typeof TABLE_COLOURS)[number]["id"];
+export const TABLE_COLOUR_KEY = "tcs_studio_os_table_colour", TABLE_COLOUR_IDS = TABLE_COLOURS.map((c) => c.id) as TableColour[];
 /** Call Board: index tabs along the top and sheets side by side (callboard.css). It shares the Workspace parts of Light Table. */
 export const CALL_BOARD_THEME = { id: "callboard", name: "Call Board", note: "Tabs on top, sheets side by side", dots: ["#1A1A1C", "#96275A", "#F09CBF"],
   prev: { l: { bg: "#E4E4E3", card: "#FCFCFB", fill: "#96275A", acc: "#A06A12", line: "#DDDDDB" }, d: { bg: "#0D0D0E", card: "#1A1A1C", fill: "#B93D75", acc: "#F09CBF", line: "#353538" } } } as const;
@@ -167,6 +176,9 @@ export interface ThemeState {
   toggleAura: () => void;
   theme?: ThemeId;
   setTheme?: (t: ThemeId) => void;
+  /** The colour of the Light Table workspace. */
+  tableColour?: TableColour;
+  setTableColour?: (c: TableColour) => void;
   fx?: FxPref;
   setFx?: (v: FxPref) => void;
   fxLevel?: FxLevel;
@@ -250,7 +262,7 @@ const COLOUR_KEY = "tcs_studio_os_colour";
 const lastColour = (): ThemeId => { try { const c = localStorage.getItem(COLOUR_KEY); return isStudioColour(c || "") ? (c as ThemeId) : DEFAULT_THEME; } catch { return DEFAULT_THEME; } };
 /** The workspaces, and under the Studio one its three colours. `flat` (portal, where the layout is always the same): simply every colour. */
 export const WorkspacePicker: React.FC<{ wide?: boolean; flat?: boolean; root: () => Element | null }> = ({ wide, flat, root }) => {
-  const { theme, setTheme, dark } = useTheme();
+  const { theme, setTheme, dark, tableColour, setTableColour } = useTheme();
   if (!setTheme) return null;
   const pick = (id: ThemeId) => {
     if (id === theme) return;
@@ -258,9 +270,11 @@ export const WorkspacePicker: React.FC<{ wide?: boolean; flat?: boolean; root: (
     themeChange(() => setTheme(id), root(), id === "signal" || theme === "signal");
   };
   const of = (id: ThemeId) => STUDIO_THEMES.find((t) => t.id === id)!;
+  const table = TABLE_COLOURS.find((c) => c.id === tableColour) || TABLE_COLOURS[0];
+  const prev = (id: ThemeId): { l: Prev; d: Prev } => (id === "cutting" ? table.prev : of(id).prev);
   const card = (id: ThemeId, on: boolean, name: string, note: string, go: () => void) => (
     <button key={name} type="button" role="radio" aria-checked={on} className="sos-theme-card" data-theme-id={id} onClick={go}>
-      <ThemeSwatch pv={dark || id === "signal" ? of(id).prev.d : of(id).prev.l} />
+      <ThemeSwatch pv={dark || id === "signal" ? prev(id).d : prev(id).l} />
       <span className="sos-theme-meta"><span className="sos-theme-name">{name}</span>{note && <span className="sos-theme-note">{note}</span>}</span>
       {on && <span className="sos-theme-check" aria-hidden><Check className="w-3 h-3" strokeWidth={3} /></span>}
     </button>
@@ -269,7 +283,17 @@ export const WorkspacePicker: React.FC<{ wide?: boolean; flat?: boolean; root: (
   const inStudio = isStudioColour(theme), colour = inStudio ? theme! : lastColour();
   return (
     <div role="radiogroup" aria-label="Workspace" className="sos-ws-pick" data-wide={wide ? "" : undefined}>
-      {STUDIO_THEMES.filter((t) => !isStudioColour(t.id)).map((t) => card(t.id, theme === t.id, t.name, t.note, () => pick(t.id)))}
+      {STUDIO_THEMES.filter((t) => !isStudioColour(t.id)).map((t) => {
+        const row = card(t.id, theme === t.id, t.name, t.note, () => pick(t.id));
+        return t.id !== "cutting" || theme !== "cutting" || !setTableColour ? row : (
+          <div key={t.id}>
+            {row}
+            <div role="radiogroup" aria-label="Colour of the Light Table workspace" className="sos-ws-colours" data-four="">
+              {TABLE_COLOURS.map((c) => <button key={c.id} type="button" role="radio" aria-checked={table.id === c.id} onClick={() => table.id !== c.id && themeChange(() => setTableColour(c.id), root())}><i style={{ background: c.dot }} aria-hidden />{c.name}</button>)}
+            </div>
+          </div>
+        );
+      })}
       <div>
         {card(colour, inStudio, "Studio", "The classic one, in three colours", () => pick(colour))}
         {inStudio && (

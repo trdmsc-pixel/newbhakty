@@ -42,7 +42,7 @@ import { StudioOSProvider, useStudioOS } from "./StudioOSContext";
 import { getMcpConsentId } from "./mcpConsent";
 import { mcpInvoiceLoginQuery, parseMcpInvoiceIntent } from "./mcpInvoiceIntent";
 import { onClientEmailStatus, onClientNotification, setClientNoticeToast } from "./clientNotice";
-import { isMatte, RELIEFS, reliefFor, type Relief, themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
+import { TABLE_COLOUR_IDS, TABLE_COLOUR_KEY, type TableColour, isMatte, RELIEFS, reliefFor, type Relief, themeChange, AuraBackdrop, CONTRASTS, DENSITIES, FX_PREFS, LAYOUT_THEME, SURFACES, TEXT_SIZES, type Contrast, type Surfaces, type Density, type TextSize, STUDIO_THEME_IDS, DEFAULT_THEME, ThemeCtx, ThemeMenu, ThemeSwitch, useFxQuality, useStoredFlag, useStoredString, type FxPref, type ThemeId, useThemeFont } from "./aura";
 import { WorkspaceCount } from "./components/WorkspaceCount";
 import { readDisplayCache, writeDisplayCache } from "./components/scopedDisplayCache";
 import { useAuthUid } from "./prompts/workspaceRestore";
@@ -169,6 +169,7 @@ const StudioOSShell: React.FC<{
   useEffect(() => startFlow(), []);
   const [aura, toggleAura] = useStoredFlag("tcs_studio_os_aura");
   const [theme, setTheme] = useStoredString<ThemeId>("tcs_studio_os_theme", DEFAULT_THEME, STUDIO_THEME_IDS);
+  const [tableColour, setTableColour] = useStoredString<TableColour>(TABLE_COLOUR_KEY, "graphite", TABLE_COLOUR_IDS);
   useThemeFont(theme);
   const typing = useTypeLooks(theme);
   const darkMode = darkPref || theme === LAYOUT_THEME; // Signal Deck is a dark console
@@ -491,9 +492,9 @@ const StudioOSShell: React.FC<{
   ];
 
   return (
-    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast, surfaces, setSurfaces, relief, setRelief, type: typing.looks, setType: typing.save, touch, toggleTouch: dock ? toggleTouch : undefined }}>
+    <ThemeCtx.Provider value={{ dark: darkMode, aura, toggleDark: toggleDarkMode, toggleAura, theme, setTheme, tableColour, setTableColour, fx, setFx, fxLevel, fxReason, allowPrism: true, density, setDensity, textSize, setTextSize, contrast, setContrast, surfaces, setSurfaces, relief, setRelief, type: typing.looks, setType: typing.save, touch, toggleTouch: dock ? toggleTouch : undefined }}>
     <MotionConfig reducedMotion={prism ? "user" : "never"}>
-    <div data-sos-theme={theme} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-relief={reliefFor(relief, theme)} {...typing.attrs} style={typing.vars} data-sos-dock={dock ? "" : undefined} data-sos-touch={touch ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
+    <div data-sos-theme={theme} data-sos-tint={theme === "cutting" ? tableColour : undefined} data-sos-fx={fxLevel} data-sos-density={density} data-sos-text={textSize} data-sos-contrast={contrast} data-sos-surfaces={surfaces} data-sos-relief={reliefFor(relief, theme)} {...typing.attrs} style={typing.vars} data-sos-dock={dock ? "" : undefined} data-sos-touch={touch ? "" : undefined} data-prism-rail={prism ? prismRail : undefined} data-prism-rail-motion={prism ? railMotion : undefined} className={`studio-os-root ${darkMode ? "studio-os-dark" : ""} ${aura ? "studio-os-aura" : ""}`}>
       <a href="#sos-main-content" className="sos-skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById("sos-main-content")?.focus();

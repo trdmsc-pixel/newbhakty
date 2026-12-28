@@ -1,19 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Moon, Palette, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { isMatte, STUDIO_THEMES, FX_PREFS, TouchSwitch, WorkspacePicker, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type Relief, type TextSize, type ThemeId } from "../aura";
+import { type TableColour, isMatte, STUDIO_THEMES, FX_PREFS, TouchSwitch, WorkspacePicker, themeChange, useTheme, type Contrast, type Surfaces, type Density, type FxPref, type Relief, type TextSize, type ThemeId } from "../aura";
 import { FontPicker, SIZES, SUBSIZES, WEIGHTS, type TypeLook, type TypeLooks } from "../type/type";
 
-type Look = { theme?: ThemeId; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces; relief?: Relief; type?: TypeLooks };
+type Look = { theme?: ThemeId; tableColour?: TableColour; dark: boolean; aura: boolean; fx?: FxPref; density?: Density; textSize?: TextSize; contrast?: Contrast; surfaces?: Surfaces; relief?: Relief; type?: TypeLooks };
 
 const same = (a: Look, b: Look) =>
-  a.theme === b.theme && a.dark === b.dark && a.aura === b.aura && a.fx === b.fx && a.density === b.density && a.textSize === b.textSize && a.contrast === b.contrast && a.surfaces === b.surfaces && a.relief === b.relief && JSON.stringify(a.type || {}) === JSON.stringify(b.type || {});
+  a.theme === b.theme && a.tableColour === b.tableColour && a.dark === b.dark && a.aura === b.aura && a.fx === b.fx && a.density === b.density && a.textSize === b.textSize && a.contrast === b.contrast && a.surfaces === b.surfaces && a.relief === b.relief && JSON.stringify(a.type || {}) === JSON.stringify(b.type || {});
 
 /** Settings → Appearance. Every change previews live on the whole app; Apply keeps it, Cancel (or leaving the page)
  *  restores the look you had when you opened Settings. */
 export const AppearanceSettings: React.FC = () => {
   const t = useTheme();
-  const look: Look = { theme: t.theme, dark: t.dark, aura: t.aura, fx: t.fx, density: t.density, textSize: t.textSize, contrast: t.contrast, surfaces: t.surfaces, relief: t.relief, type: t.type };
+  const look: Look = { theme: t.theme, tableColour: t.tableColour, dark: t.dark, aura: t.aura, fx: t.fx, density: t.density, textSize: t.textSize, contrast: t.contrast, surfaces: t.surfaces, relief: t.relief, type: t.type };
   const [saved, setSaved] = useState<Look>(look);
   const lookRef = useRef(look);
   lookRef.current = look;
@@ -27,6 +27,7 @@ export const AppearanceSettings: React.FC = () => {
   const restore = (to: Look) => {
     const c = ctxRef.current, now = lookRef.current;
     if (to.theme && to.theme !== now.theme) c.setTheme?.(to.theme);
+    if (to.tableColour && to.tableColour !== now.tableColour) c.setTableColour?.(to.tableColour);
     if (to.dark !== now.dark) c.toggleDark();
     if (to.aura !== now.aura) c.toggleAura();
     if (to.fx && to.fx !== now.fx) c.setFx?.(to.fx);

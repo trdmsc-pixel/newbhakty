@@ -36,6 +36,57 @@
   --rail-text-1: #EDECE9; --rail-text-2: #ACABA8; --rail-text-3: #8F8E8B; --rail-primary: #EDECE9; --rail-ink: #252527; --rail-ink-text: #EDECE9;
 }
 
+/* Light Table in colour. Same layout and rules as Graphite; the neutrals lean to the colour and the main button carries it.
+   Every pair of text and surface here is at least 4.5 to 1. */
+.studio-os-root[data-sos-theme="cutting"][data-sos-tint="cyanotype"] {
+  --cut-pencil: #B44200; --cut-line: rgba(19, 33, 45, 0.12);
+  --sos-bg: #EEF6FC; --sos-canvas: #EEF6FC; --sos-canvas-gradient: #EEF6FC; --sos-surface: #FDFDFE; --sos-surface-solid: #FDFDFE; --sos-surface-2: #E1EDF8; --sos-border: #D2E0EC;
+  --sos-text-1: #13212D; --sos-text-2: #3D4F5F; --sos-text-3: #536676; --sos-text-hc: #13212D; --sos-ink: #085491; --sos-ink-text: #FDFCF9;
+  --sos-primary: #085491; --sos-primary-fill: #085491; --sos-on-primary: #FDFCF9; --sos-brand: #085491; --sos-violet-soft: #D0E6F9; --sos-info-bg: #D0E6F9; --sos-info-text: #3D4F5F;
+  --sos-grad: linear-gradient(#085491, #085491); --sos-grad-x: linear-gradient(#085491, #085491); --sos-soft-grad: linear-gradient(#D0E6F9, #D0E6F9); --sos-accent-1: #72899D; --sos-accent-3: #72899D; --sos-select: rgba(180, 66, 0, 0.2);
+  --rail-bg: #E1EDF8; --rail-surface: #D8E7F4; --rail-surface-2: #CCDDEC; --rail-border: #D2E0EC; --rail-text-1: #13212D; --rail-text-2: #3D4F5F; --rail-text-3: #536676; --rail-primary: #085491; --rail-ink: #FDFDFE; --rail-ink-text: #13212D;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="cutting"][data-sos-tint="cyanotype"] {
+  --cut-pencil: #F7A062; --cut-line: rgba(231, 238, 243, 0.1);
+  --sos-bg: #0B151D; --sos-canvas: #0B151D; --sos-canvas-gradient: #0B151D; --sos-surface: #121E28; --sos-surface-solid: #121E28; --sos-surface-2: #1C2C39; --sos-border: #263644;
+  --sos-text-1: #E7EEF3; --sos-text-2: #A6B3BE; --sos-text-3: #8997A4; --sos-text-hc: #E7EEF3; --sos-ink: #81C7F4; --sos-ink-text: #0B1723;
+  --sos-primary: #94D0F4; --sos-primary-fill: #81C7F4; --sos-on-primary: #0B1723; --sos-brand: #94D0F4; --sos-violet-soft: #1E3548; --sos-info-bg: #1E3548; --sos-info-text: #A6B3BE;
+  --sos-grad: linear-gradient(#81C7F4, #81C7F4); --sos-grad-x: linear-gradient(#81C7F4, #81C7F4); --sos-soft-grad: linear-gradient(#1E3548, #1E3548); --sos-accent-1: #8198AD; --sos-accent-3: #8198AD; --sos-select: rgba(247, 160, 98, 0.3);
+  --rail-bg: #070F16; --rail-surface: #121E28; --rail-surface-2: #1C2C39; --rail-border: #263644; --rail-text-1: #E7EEF3; --rail-text-2: #A6B3BE; --rail-text-3: #8997A4; --rail-primary: #94D0F4; --rail-ink: #1C2C39; --rail-ink-text: #E7EEF3;
+}
+.studio-os-root[data-sos-theme="cutting"][data-sos-tint="safelight"] {
+  --cut-pencil: #81520A; --cut-line: rgba(42, 27, 28, 0.12);
+  --sos-bg: #FBF2F2; --sos-canvas: #FBF2F2; --sos-canvas-gradient: #FBF2F2; --sos-surface: #FFFDFD; --sos-surface-solid: #FFFDFD; --sos-surface-2: #F6E7E8; --sos-border: #E9DADA;
+  --sos-text-1: #2A1B1C; --sos-text-2: #5B4748; --sos-text-3: #725D5E; --sos-text-hc: #2A1B1C; --sos-ink: #9F1C33; --sos-ink-text: #FDFCF9;
+  --sos-primary: #9F1C33; --sos-primary-fill: #9F1C33; --sos-on-primary: #FDFCF9; --sos-brand: #9F1C33; --sos-violet-soft: #F5DCDD; --sos-info-bg: #F5DCDD; --sos-info-text: #5B4748;
+  --sos-grad: linear-gradient(#9F1C33, #9F1C33); --sos-grad-x: linear-gradient(#9F1C33, #9F1C33); --sos-soft-grad: linear-gradient(#F5DCDD, #F5DCDD); --sos-accent-1: #997F80; --sos-accent-3: #997F80; --sos-select: rgba(129, 82, 10, 0.2);
+  --rail-bg: #F6E7E8; --rail-surface: #F1E0E0; --rail-surface-2: #E9D5D6; --rail-border: #E9DADA; --rail-text-1: #2A1B1C; --rail-text-2: #5B4748; --rail-text-3: #725D5E; --rail-primary: #9F1C33; --rail-ink: #FFFDFD; --rail-ink-text: #2A1B1C;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="cutting"][data-sos-tint="safelight"] {
+  --cut-pencil: #F1BF5B; --cut-line: rgba(242, 235, 235, 0.1);
+  --sos-bg: #1B1111; --sos-canvas: #1B1111; --sos-canvas-gradient: #1B1111; --sos-surface: #251919; --sos-surface-solid: #251919; --sos-surface-2: #362526; --sos-border: #402F30;
+  --sos-text-1: #F2EBEB; --sos-text-2: #BCADAD; --sos-text-3: #A19191; --sos-text-hc: #F2EBEB; --sos-ink: #F47A7D; --sos-ink-text: #1B0A0B;
+  --sos-primary: #F7A3A5; --sos-primary-fill: #F47A7D; --sos-on-primary: #1B0A0B; --sos-brand: #F7A3A5; --sos-violet-soft: #432B2D; --sos-info-bg: #432B2D; --sos-info-text: #BCADAD;
+  --sos-grad: linear-gradient(#F47A7D, #F47A7D); --sos-grad-x: linear-gradient(#F47A7D, #F47A7D); --sos-soft-grad: linear-gradient(#432B2D, #432B2D); --sos-accent-1: #A88E8F; --sos-accent-3: #A88E8F; --sos-select: rgba(241, 191, 91, 0.3);
+  --rail-bg: #150C0C; --rail-surface: #251919; --rail-surface-2: #362526; --rail-border: #402F30; --rail-text-1: #F2EBEB; --rail-text-2: #BCADAD; --rail-text-3: #A19191; --rail-primary: #F7A3A5; --rail-ink: #362526; --rail-ink-text: #F2EBEB;
+}
+.studio-os-root[data-sos-theme="cutting"][data-sos-tint="marigold"] {
+  --cut-pencil: #B02A2D; --cut-line: rgba(38, 30, 14, 0.12);
+  --sos-bg: #F8F4EC; --sos-canvas: #F8F4EC; --sos-canvas-gradient: #F8F4EC; --sos-surface: #FEFDFB; --sos-surface-solid: #FEFDFB; --sos-surface-2: #F1EADC; --sos-border: #E5DDCE;
+  --sos-text-1: #261E0E; --sos-text-2: #564C37; --sos-text-3: #6C624D; --sos-text-hc: #261E0E; --sos-ink: #FAB72A; --sos-ink-text: #2B1C08;
+  --sos-primary: #7E4F04; --sos-primary-fill: #FAB72A; --sos-on-primary: #2B1C08; --sos-brand: #7E4F04; --sos-violet-soft: #EEE2C9; --sos-info-bg: #EEE2C9; --sos-info-text: #564C37;
+  --sos-grad: linear-gradient(#FAB72A, #FAB72A); --sos-grad-x: linear-gradient(#FAB72A, #FAB72A); --sos-soft-grad: linear-gradient(#EEE2C9, #EEE2C9); --sos-accent-1: #91856B; --sos-accent-3: #91856B; --sos-select: rgba(176, 42, 45, 0.2);
+  --rail-bg: #F1EADC; --rail-surface: #ECE4D3; --rail-surface-2: #E3DAC6; --rail-border: #E5DDCE; --rail-text-1: #261E0E; --rail-text-2: #564C37; --rail-text-3: #6C624D; --rail-primary: #7E4F04; --rail-ink: #FEFDFB; --rail-ink-text: #261E0E;
+}
+.studio-os-root.studio-os-dark[data-sos-theme="cutting"][data-sos-tint="marigold"] {
+  --cut-pencil: #F68678; --cut-line: rgba(240, 236, 229, 0.1);
+  --sos-bg: #181308; --sos-canvas: #181308; --sos-canvas-gradient: #181308; --sos-surface: #221C0E; --sos-surface-solid: #221C0E; --sos-surface-2: #312917; --sos-border: #3C3321;
+  --sos-text-1: #F0ECE5; --sos-text-2: #B7B0A2; --sos-text-3: #9C9484; --sos-text-hc: #F0ECE5; --sos-ink: #F8BD40; --sos-ink-text: #251804;
+  --sos-primary: #F6C662; --sos-primary-fill: #F8BD40; --sos-on-primary: #251804; --sos-brand: #F6C662; --sos-violet-soft: #3D3116; --sos-info-bg: #3D3116; --sos-info-text: #B7B0A2;
+  --sos-grad: linear-gradient(#F8BD40, #F8BD40); --sos-grad-x: linear-gradient(#F8BD40, #F8BD40); --sos-soft-grad: linear-gradient(#3D3116, #3D3116); --sos-accent-1: #A1947A; --sos-accent-3: #A1947A; --sos-select: rgba(246, 134, 120, 0.3);
+  --rail-bg: #120E05; --rail-surface: #221C0E; --rail-surface-2: #312917; --rail-border: #3C3321; --rail-text-1: #F0ECE5; --rail-text-2: #B7B0A2; --rail-text-3: #9C9484; --rail-primary: #F6C662; --rail-ink: #312917; --rail-ink-text: #F0ECE5;
+}
+
 /* From here on the basics are shared with Call Board (callboard.css), which brings its own colours, type and layout. */
 /* ---------- type: one family, 400 to 600, sentence case ---------- */
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"]) :is(button, input, select, textarea, h1, h2, h3, h4, .sos-display) { font-family: var(--cut-font); }
