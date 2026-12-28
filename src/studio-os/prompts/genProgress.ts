@@ -74,6 +74,7 @@ export function acceptGen(cur: GenLike | null | undefined, next: GenLike | null 
   if (!cur) return true;
   if (!sameRun(cur, next)) return true; // a different run that isn't the previous one is newer
   if (t(next.updated_at) && t(cur.updated_at) && t(next.updated_at) < t(cur.updated_at)) return false;
+  if (cur.status === "cancelled") return t(next.updated_at) > t(cur.updated_at); // brought back by the owner
   const co = ORDER[String(cur.status)] ?? 2, no = ORDER[String(next.status)] ?? 2;
   return !(co === 4 && no < 4);
 }

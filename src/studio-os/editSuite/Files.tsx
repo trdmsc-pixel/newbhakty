@@ -1,6 +1,7 @@
 /** The left side of Edit Suite: what is in the episode's Drive folders, and approved shots that can join. */
 import React, { useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, Film, HardDrive, Image as ImageIcon, Loader2, Music2, Plus, RotateCw, TriangleAlert } from "lucide-react";
+import { ExternalLink, FileText, Film, HardDrive, Image as ImageIcon, Loader2, Music2, Plus, RotateCw, Trash2, TriangleAlert } from "lucide-react";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { supabase } from "../../lib/supabase";
 import { PreviewImg } from "../../components/PreviewImg";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -65,6 +66,18 @@ export const Files: React.FC<{ project: string; episode: number; folder: NonNull
       setUps((u) => u.filter((x) => x.name !== f.name || x.part !== to));
     }
   };
+  const [going, setGoing] = useState("");
+  const erase = async (f: EFile) => {
+    if (going || !(await askConfirm(f.linked
+      ? { title: `Remove ${f.name}?`, message: "It leaves this folder only. It was added from Workspace or another place in your Drive, and that original stays.", confirmLabel: "Remove file", cancelLabel: "Keep file", tone: "danger" }
+      : { title: `Delete ${f.name}?`, message: "It is deleted from Google Drive too. You can bring it back from the Drive bin for 30 days.", confirmLabel: "Delete file", cancelLabel: "Keep file", tone: "danger" }))) return;
+    setGoing(f.id);
+    try {
+      await send("file-delete", { project_id: project, episode, part: f.folder, file_id: f.id });
+      say(f.linked ? `${f.name} was removed from this folder` : `${f.name} was deleted from Drive`, "success");
+      await load();
+    } catch (e: any) { say(e.message, "warn"); } finally { setGoing(""); }
+  };
   const take = async (s: Shot) => { if (taking) return; setTaking(s.id); try { await send("shot", { project_id: project, episode, asset_id: s.id }); say(`${s.name} is now in Assets`, "success"); await load(); } catch (e: any) { say(e.message, "warn"); } finally { setTaking(""); } };
   return (
     <>
@@ -74,7 +87,7 @@ export const Files: React.FC<{ project: string; episode: number; folder: NonNull
         return <section key={g.id} className="es-group" data-over={over === g.id || undefined} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(g.id); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { e.preventDefault(); setOver(null); void upload(e.dataTransfer.files, g.id); }}>
           <header><h3>{g.label}</h3><span>{sum ? size(sum) : ""}</span><button type="button" className="es-icon" aria-label={`Add to ${g.label}`} aria-expanded={menu === g.id} onClick={() => setMenu(menu === g.id ? null : g.id)}><Plus /></button></header>
           {menu === g.id && <div className="es-menu"><button type="button" onClick={() => { part.current = g.id; setMenu(null); input.current?.click(); }}>Upload from this device</button><button type="button" onClick={() => { setMenu(null); setChoose(g.id); }}>Choose from Drive</button>{lib && lib.items.length > 0 && <button type="button" onClick={() => { setMenu(null); setShelf({ part: g.id }); }}>Choose from Workspace</button>}</div>}
-          {list.map((f) => <button key={f.id} type="button" className="es-file" aria-pressed={picked === f.id} onClick={() => onPick(f)}>{f.thumb ? <img src={f.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : <i><Glyph f={f} /></i>}<span><b>{f.name}</b><small>{about(f)}</small></span></button>)}
+          {list.map((f) => <div key={f.id} className="es-file" data-on={picked === f.id || undefined} data-going={going === f.id || undefined}><button type="button" className="es-open" aria-pressed={picked === f.id} aria-label={`Show ${f.name}`} onClick={() => onPick(f)} />{f.thumb ? <img src={f.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : <i><Glyph f={f} /></i>}<span><b>{f.name}</b><small>{about(f)}</small></span><button type="button" className="es-icon es-del" disabled={Boolean(going)} aria-label={`${f.linked ? "Remove" : "Delete"} ${f.name}`} title={f.linked ? "Remove from this folder" : "Delete from Drive"} onClick={() => void erase(f)}>{going === f.id ? <Loader2 className="animate-spin" /> : <Trash2 />}</button></div>)}
           {busy.map((u) => <div key={u.name} className="es-file"><i><Loader2 className="animate-spin" aria-hidden /></i><span><b>{u.name}</b><small role="status">{u.pct}% uploaded</small></span></div>)}
           {joining.filter((s) => s.part === g.id).map((s) => <div key={s.url} className="es-file"><i>{s.state === "failed" ? <TriangleAlert aria-hidden /> : <Loader2 className="animate-spin" aria-hidden />}</i><span><b>{s.name}</b><small role="status">{s.state === "failed" ? s.error : "On its way from Workspace"}</small></span>{s.state === "failed" && <button type="button" className="es-icon" aria-label={`Try ${s.name} again`} onClick={() => void drive.push([s.url!], { part: g.id, episode })}><RotateCw /></button>}</div>)}
           {files === null ? <div className="es-file"><i /><span><small>Loading</small></span></div> : !list.length && !busy.length && <p>{g.empty}</p>}

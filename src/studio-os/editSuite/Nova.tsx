@@ -27,8 +27,7 @@ export const NovaBox: React.FC<{ nova: NovaLink; gemini?: GeminiLink; onConnect:
   <section className="es-mac es-nova" id="es-nova">
     <div className="es-head-row"><h2>Nova and Gemini</h2></div>
     <dl>
-      <div><dt><i className="es-dot" data-on={nova.connected || undefined} data-none={!nova.connected || undefined} /><span>Nova</span></dt><dd>{nova.connected ? "Connected" : "Not connected yet"}</dd></div>
-      {nova.connected && <div><dt><i className="es-dot" data-on={nova.decisions || undefined} data-none={!nova.decisions || undefined} /><span>Your answers to Nova</span></dt><dd>{nova.decisions ? "Connected" : "Not watched yet"}</dd></div>}
+      <div><dt><i className="es-dot" data-on={(nova.connected && nova.decisions) || undefined} data-none={!nova.connected || undefined} /><span>Nova</span></dt><dd>{!nova.connected ? "Not connected yet" : nova.decisions ? "Connected" : "Does not hear your answers"}</dd></div>
       <div><dt><i className="es-dot" data-on={gemini?.online || undefined} data-none={!gemini?.online || undefined} /><span>Gemini</span></dt><dd>{!gemini?.connected ? "Not connected yet" : gemini.online ? "Ready on your Mac" : "Mac is off"}</dd></div>
     </dl>
     <button type="button" className={nova.connected ? "es-quiet" : "es-btn"} onClick={onConnect}>{nova.connected ? "Show steps" : "Connect Nova"}</button>

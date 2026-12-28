@@ -1,7 +1,7 @@
 /** Follows every running generation while Studio OS is open, whichever screen or prompt you are on: feeds the rings in the header and dock, and says when one is ready. */
 import { useEffect, useRef } from "react";
 import { supabase } from "../../lib/supabase";
-import { GEN_LIVE, isGenLive, watchGen } from "../prompts/genWatch";
+import { GEN_LIVE, checkGen, isGenLive, watchGen } from "../prompts/genWatch";
 import { sharedTypical } from "../prompts/genEstimate";
 import { followable, genRuns, runThumb, type GenRun } from "../prompts/genRuns";
 import type { ToastAction } from "../StudioOSContext";
@@ -49,6 +49,8 @@ export function GenWatcher({ toast, openWorkspace }: { toast: (m: string, tone?:
       if (document.hidden) return;
       const { data } = await db.from("studio_prompts").select("id,code,title,kind,project_id,generation").in("generation->>status", GEN_LIVE).is("archived_at", null).order("updated_at", { ascending: false }).limit(24);
       if (!alive) return;
+      // A send that was cut off never gets an answer: one free look lets the server close it.
+      for (const p of (data || []) as any[]) if (!p.generation?.job_ids?.length && !followable(p.generation)) void checkGen(p.id).catch(() => { /* next time */ });
       const mine = ((data || []) as any[]).filter((p) => followable(p.generation)).slice(0, 12);
       mine.sort((a, b) => Date.parse(a.generation.started_at) - Date.parse(b.generation.started_at));
       for (const p of mine) void follow(p);

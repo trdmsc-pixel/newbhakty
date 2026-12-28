@@ -11,6 +11,7 @@ import { PremiereProject, usePremiereLinkedWorkspace } from "../premiereBridge";
 import React, { startTransition, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { confirmStudioDestruction } from "../components/StudioActionOverflow";
 import { askConfirm } from "../../components/ConfirmDialog";
+import { StopRun, askGen } from "../components/StopRun";
 import { AnimatePresence, motion, useDragControls, useReducedMotion, animate, useMotionValue, useTransform } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { MoreHorizontal, AlignLeft, ImagePlus, SlidersHorizontal,
@@ -70,8 +71,8 @@ import { peekWorkspacePromptCache, readWorkspacePromptCache, writeWorkspacePromp
 import { isVideoUrl } from "../components/MediaLibrary";
 
 /* ---------- data ---------- */
-type GenStatus = "submitting" | "queued" | "processing" | "finalizing" | "completed" | "failed";
-interface Generation { adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number; project_url?: string | null; share_url?: string | null; progress?: string | null; percent?: number | null; percent_live?: boolean }
+type GenStatus = "submitting" | "queued" | "processing" | "finalizing" | "completed" | "failed" | "cancelled";
+interface Generation { cancel?: { at: string; from: string; stopped: boolean; note: string } | null; adjusted?: string | null; server_id: string; server: string; status: GenStatus; job_ids?: string[]; previews?: string[]; error?: string | null; started_at?: string; updated_at?: string; params?: Record<string, any>; credits_used?: number; project_url?: string | null; share_url?: string | null; progress?: string | null; percent?: number | null; percent_live?: boolean }
 type Kind = "image" | "video";
 type Tool = "higgsfield" | "pixverse" | "any";
 type PStatus = "draft" | "ready" | "generating" | "generated" | "approved";
@@ -1891,10 +1892,19 @@ const PromptCard: React.FC<{
       setGenRaw((g) => (g && g.status === "submitting" ? { ...g, status: "queued" } : g));
       window.dispatchEvent(new Event("sos:gen-started"));
     } catch (e: any) {
-      setGenRaw((g) => ({ ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
+      setGenRaw((g) => (g?.status === "cancelled" ? g : { ...(g as Generation), status: "failed", error: e.message || "Couldn't start generation" }));
     }
   };
   const setGen = setGenRaw;
+  // Cancelled, reset or brought back: the answer replaces what is on screen, on this card and in the list.
+  const settle = (r: { generation: any; results?: any[] }) => {
+    if (r.generation?.status === "completed") { onAnswer.current(r); pushToast?.(`${p.code} had just finished, so it was kept`, "success"); return; }
+    setGenRaw(r.generation || null);
+    onLocal?.({ generation: r.generation || null, status: isGenLive(r.generation) ? "generating" : p.status === "generating" ? (p.results?.length ? "generated" : "ready") : p.status } as any);
+    if (r.generation?.status === "cancelled") pushToast?.(`${p.code} is ready to generate again`, "success");
+  };
+  const stopFailed = (text: string) => pushToast?.(text, "warn");
+  const bringBack = async () => { try { settle(await askGen(p.id, true)); window.dispatchEvent(new Event("sos:gen-started")); } catch (e: any) { stopFailed(e.message); } };
   const long = p.prompt.length + (p.negative?.length || 0) > 320;
   const tool = p.tool !== "any" ? TOOLS[p.tool] : null;
   const results = p.results || [];
@@ -2164,7 +2174,7 @@ const PromptCard: React.FC<{
             return <span className="sos-ws-generated-spec">{cut ? (formatResultSpec(spec) || "Size unknown").replace(/ SECONDS/, "s").replace(/(\d)P\b/, "$1p") : formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
           } }} />
       );
-  const genSlot = <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>;
+  const genSlot = <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status === "cancelled" ? (Date.now() - Date.parse(gen.cancel?.at || "") < 864e5 && <CancelledRun key="cancelled" gen={gen} onBack={gen.job_ids?.length && !gen.cancel?.stopped ? bringBack : undefined} onHide={() => setGen(null)} />) : gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>;
   const pickerEl = <AnimatePresence>{picker && (
         <MediaPicker items={library} used={refs.map((r) => r.url || "")}
           title={picker.mode === "swap" ? `Swap @${picker.key} for…` : "Add references from media"}
@@ -2187,7 +2197,7 @@ const PromptCard: React.FC<{
     const words = p.prompt.trim() ? p.prompt.trim().split(/\s+/).length : 0, pics = refs.length || (p.ref_needs || []).length, shown = Boolean(heroItem || genShow);
     const all: { id: ShotTab; name: string; Icon: typeof Plus; value: string; n: number; body: React.ReactNode }[] = [
       ...(shown ? [{ id: "result" as const, name: "Result", Icon: Play, value: genLive ? "Generating" : `${mine.length} ${mine.length === 1 ? "take" : "takes"}`, n: mine.length > 1 ? mine.length : 0, body: <>
-        {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+        {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} stop={gen && genLive ? <StopRun id={p.id} gen={gen} className="sos-ws-gen-check" onDone={settle} onError={stopFailed} /> : null} />}
         {resultEl}
       </> }] : []),
       { id: "words", name: "Prompt", Icon: AlignLeft, value: words ? `${words} ${words === 1 ? "word" : "words"}` : "Empty", n: 0, body: wordsEl },
@@ -2210,6 +2220,7 @@ const PromptCard: React.FC<{
         <div className="ws-shot-bar" data-quiet={part === "result" && !genLive ? "" : undefined}>
           <RunGlance row={p as any} name={model} busy={live} onOpen={() => pickTab("run")} />
           {generateBtn}
+          {genLive && gen && part !== "result" && <StopRun icon id={p.id} gen={gen} className="ws-shot-stop" onDone={settle} onError={stopFailed} />}
         </div>
       </article>
     );
@@ -2227,7 +2238,7 @@ const PromptCard: React.FC<{
       {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
       {!heroItem && !cut && runBar}
       {extras}
-      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} stop={gen && genLive ? <StopRun id={p.id} gen={gen} className="sos-ws-gen-check" onDone={settle} onError={stopFailed} /> : null} />}
       {resultEl}
       {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
       {!small && heroMeta}
@@ -2379,7 +2390,7 @@ ${(plan.mapping||[]).map(a=>"@"+a.key+" → "+a.socket).join("\n")}${plan.warnin
 
 /** The live run, playing inside the stage where the result will appear: a glowing ring that fills, then the picture. */
 const RING = 2 * Math.PI * 88;
-const GenStage: React.FC<{ gen: Generation; ready: boolean; aspect?: string; poster?: LibItem | null; onCheck?: () => void }> = ({ gen, ready, aspect, poster, onCheck }) => {
+const GenStage: React.FC<{ gen: Generation; ready: boolean; aspect?: string; poster?: LibItem | null; onCheck?: () => void; stop?: React.ReactNode }> = ({ gen, ready, aspect, poster, onCheck, stop }) => {
   const { stage, pct, est, left, label, real, secs } = useGenView(gen, ready);
   const reduce = useReducedMotion();
   const done = stage === "complete";
@@ -2436,12 +2447,21 @@ const GenStage: React.FC<{ gen: Generation; ready: boolean; aspect?: string; pos
           <span className="sos-ws-gen-left">
             {!done && <span title={real ? "Reported live by the provider" : "Estimated from your past runs. This provider does not report a percentage."}>{real ? "Live progress" : `${left}${/left$/.test(left) ? " · estimate" : ""}`}</span>}
             {onCheck && !done && slow && <button type="button" onClick={onCheck} className="sos-ws-gen-check">Check now</button>}
+            {!done && stop}
           </span>
         </div>
       </div>
     </div>
   );
 };
+
+const CancelledRun: React.FC<{ gen: Generation; onBack?: () => void; onHide: () => void }> = ({ gen, onBack, onHide }) => (
+  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: EASE }} className="ws-cancelled" role="status">
+    <div><b>Run cancelled</b><p>{gen.cancel?.note}</p></div>
+    {onBack && <button type="button" onClick={onBack}><RotateCcw aria-hidden />Bring it back</button>}
+    <button type="button" data-hide="" onClick={onHide} aria-label="Hide"><X aria-hidden /></button>
+  </motion.div>
+);
 
 /** Submitted fine, but the job id only came back in the MCP's prose — the job is running at the provider. */
 const isRecoverable = (g: Generation) => g.status === "failed" && /no job id came back/i.test(g.error || "") && /identifiers?\s*:|"job_?id"\s*:/i.test(g.error || "");

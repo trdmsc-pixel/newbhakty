@@ -27,8 +27,8 @@
 /* files */
 .es-group { position: relative; margin-bottom: 16px; border-radius: 12px; } .es-group[data-over] { box-shadow: 0 0 0 2px var(--sos-text-1); }
 .es-group > header { display: flex; align-items: center; gap: 8px; min-height: 32px; } .es-group > header > span { margin-left: auto; font-size: 13px; color: var(--sos-text-3); } .es-group > p { font-size: 13px; color: var(--sos-text-3); }
-.es-file { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); margin: 0 -8px 2px; min-height: 52px; padding: 0 8px; border-radius: 10px; text-align: left; } button.es-file:hover, .es-file[aria-pressed="true"] { background: var(--sos-surface-2); }
-.es-file > :is(img, i) { flex: none; width: 64px; height: 36px; border-radius: 4px; object-fit: cover; background: var(--sos-surface-2); display: grid; place-items: center; color: var(--sos-text-3); } .es-file[aria-pressed="true"] > i { background: var(--sos-surface); }
+.es-file { position: relative; display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); margin: 0 -8px 2px; min-height: 52px; padding: 0 8px; border-radius: 10px; text-align: left; } .es-file:has(> .es-open:hover), .es-file[data-on] { background: var(--sos-surface-2); }
+.es-file > :is(img, i) { flex: none; width: 64px; height: 36px; border-radius: 4px; object-fit: cover; background: var(--sos-surface-2); display: grid; place-items: center; color: var(--sos-text-3); } .es-file[data-on] > i { background: var(--sos-surface); }
 .es-file > span { min-width: 0; } .es-file :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; } .es-file small { font-size: 12px; }
 .es-menu { position: absolute; z-index: 5; right: 0; top: 36px; width: 208px; padding: 4px; border-radius: 12px; background: var(--sos-surface-solid, var(--sos-surface)); box-shadow: 0 0 0 1px var(--es-line), 0 12px 32px rgba(0, 0, 0, .18); } .es-menu button { width: 100%; min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 13px; text-align: left; } .es-menu button:hover { background: var(--sos-surface-2); }
 .es-shots { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: max-content; gap: 8px; max-height: 232px; overflow-y: auto; scrollbar-width: thin; padding: 2px; } .es-shots button { position: relative; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: var(--sos-surface-2); } .es-shot { width: 100%; height: 100%; }
@@ -129,3 +129,8 @@
 }
 @media (max-width: 640px) { .es-left { display: block; } .es-left .es-wide { width: 100%; } .es-shots.es-latest, .es-left > .es-group:nth-of-type(n + 5) .es-shots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .es * { transition: none !important; } }
+
+/* The row opens the clip; the bin at its end deletes it. */
+.es-open { position: absolute; inset: 0; border-radius: inherit; } .es-open:focus-visible { outline: 2px solid var(--sos-primary); outline-offset: -2px; } .es-file > :is(img, i, span) { pointer-events: none; } .es-file > span { flex: 1; }
+.es-del { position: relative; margin-right: -4px; color: var(--sos-text-3); } .es-del:hover { color: var(--sos-text-1); } .es-file[data-going] > :is(img, i, span) { opacity: .5; }
+[data-sos-touch] .es-group > .es-file:has(> .es-del) > span { min-height: 48px; padding-right: 48px; } [data-sos-touch] .es-group > .es-file > .es-del { position: absolute; right: 0; bottom: 4px; margin: 0; }

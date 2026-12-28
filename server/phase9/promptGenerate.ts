@@ -18,6 +18,8 @@ import { ownFile } from "../../src/lib/fileUrls.js";
 import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { storageObject } from "../../src/studio-os/prompts/resultBin.js";
 import { mcpCall } from "./mcpAuth.js";
+import { cancelled, canResume, cutOffError, isLive, sendCutOff, stopAtEngine } from "./genCancel.js";
+const engineCall = mcpCall;
 import { summarizeJobs } from "./genStatus.js";
 import { balanceOf, creditTotal, refWarnings } from "./mcpModels.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
@@ -404,8 +406,24 @@ export function registerPromptGenerateRoutes(app: Express) {
     // dropped it: every later write put back the previous run's value — usually none — so the preview had
     // no start time, counted 0 s elapsed and sat at its first estimate, 3%, until completion.)
     let runStart: string | undefined;
-    const setGen = (g: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    const write = (g: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
       sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: p.settings?.model || null, quality: p.settings?.resolution || null, free: !!p.settings?.free, started_at: runStart || p.generation?.started_at, ...g, updated_at: stamp() }, ...extra }).eq("id", p.id);
+    // The owner can cancel while a run is still being sent. Then nothing more is sent, and a job that got through is let go of.
+    const calledOff = async () => {
+      if (!runStart) return null;
+      const { data } = await sb.from("studio_prompts").select("generation").eq("id", p.id).maybeSingle();
+      return data?.generation?.status === "cancelled" && data.generation.started_at === runStart ? data.generation : null;
+    };
+    const mcpCall: typeof engineCall = async (...a) => { if (await calledOff()) throw Object.assign(new Error("Cancelled before it was sent."), { status: 409 }); return engineCall(...a); };
+    const setGen = async (g: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+      const off = await calledOff();
+      if (!off) return write(g, extra);
+      const ids = (g.job_ids as string[]) || [];
+      if (!ids.length) return;
+      const run = { ...off, ...g, status: "queued" };
+      const how = await stopAtEngine(run, (tool, args) => engineCall(server.id, tool, args));
+      await sb.from("studio_prompts").update({ generation: { ...cancelled(run, how), started_at: runStart } }).eq("id", p.id);
+    };
     const fail = async (msg: string, status = 502) => { await setGen({ status: "failed", error: msg }); return res.status(status).json({ error: msg }); };
 
     try {
@@ -648,7 +666,8 @@ export function registerPromptGenerateRoutes(app: Express) {
         if (p.generation && /^(queued|processing|submitting|finalizing)$/.test(p.generation.status) && Date.now() - new Date(p.generation.updated_at).getTime() < 20 * 60_000) return res.status(409).json({ error: "Already generating." });
         const stamp = () => new Date().toISOString();
         const { balance: balance_before, tool: balance_tool } = await balanceOf(server.id).catch(() => ({ balance: null, tool: null }));
-        await sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: s.model || null, quality: s.resolution || null, status: "submitting", started_at: stamp(), updated_at: stamp(), job_ids: [], previews: [], phase: "kiryu", conversation_id: conversationId } }).eq("id", p.id);
+        const runStart = stamp();
+        await sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, model_id: s.model || null, quality: s.resolution || null, status: "submitting", started_at: runStart, updated_at: runStart, job_ids: [], previews: [], phase: "kiryu", conversation_id: conversationId } }).eq("id", p.id);
         const out = await mcpCall(server.id, "ask_kiryu", { conversationId, run_pending: true, max_credits: cap });
         const err = findError(out);
         // only explicit jobId/job_id values — card and message ids are UUIDs too and get_job would not know them
@@ -657,6 +676,12 @@ export function registerPromptGenerateRoutes(app: Express) {
         // cards can start a moment after the reply — read the chat once for their job ids
         if (!err && !job_ids.length) job_ids = jobIdsIn(await mcpCall(server.id, "get_kiryu_chat", { conversationId, limit: 3 }).catch(() => null));
         const reply = textOf(out).slice(0, 1500);
+        // Cancelled while it was being sent: it stays cancelled, and the job numbers are kept so it can be brought back.
+        const { data: nowRow } = await sb.from("studio_prompts").select("generation").eq("id", p.id).maybeSingle();
+        if (nowRow?.generation?.status === "cancelled" && nowRow.generation.started_at === runStart) {
+          if (job_ids.length) { const run = { ...nowRow.generation, tool: "ask_kiryu", job_ids }; await sb.from("studio_prompts").update({ generation: { ...cancelled(run, await stopAtEngine(run, (t, a) => mcpCall(server.id, t, a))) } }).eq("id", p.id); }
+          return res.status(409).json({ error: "This run was cancelled.", cancelled: true });
+        }
         if (err || !job_ids.length) {
           const msg = err || `Kiryu didn't start a job: ${reply.slice(0, 300) || "no reply"}`;
           await sb.from("studio_prompts").update({ generation: { server_id: server.id, server: server.name, status: "failed", error: msg, phase: "kiryu", conversation_id: conversationId, started_at: stamp(), updated_at: stamp() } }).eq("id", p.id);
@@ -838,6 +863,15 @@ export function registerPromptGenerateRoutes(app: Express) {
     }
   });
 
+  // Let go of a run, and stop it at the engine where the engine allows that. "resume" looks again for a run that was let go of.
+  app.post("/api/studio-os/prompts/cancel", async (req: Request, res: Response) => {
+    if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
+    const sb = getServiceSupabase();
+    if (!sb) return res.status(503).json({ error: "Not configured." });
+    try { res.json(await cancelPrompt(sb, String(req.body?.prompt_id || ""), req.body?.resume === true)); }
+    catch (e: any) { res.status(e.status || 502).json({ error: e.message || "Couldn't cancel this run." }); }
+  });
+
   app.post("/api/studio-os/prompts/poll", async (req: Request, res: Response) => {
     if (!(await verifyCronOrOwnerAuth(req))) return res.status(401).json({ error: "Unauthorized." });
     const sb = getServiceSupabase();
@@ -845,6 +879,34 @@ export function registerPromptGenerateRoutes(app: Express) {
     try { res.json(await pollPrompt(sb, String(req.body?.prompt_id || ""), req.body?.wait === true)); }
     catch (e: any) { res.status(e.status || 502).json({ error: e.message, generation: e.generation || null }); }
   });
+}
+
+export async function cancelPrompt(sb: any, promptId: string, resume = false, call = engineCall): Promise<{ generation: any; results?: any[] }> {
+  const read = async () => (await sb.from("studio_prompts").select("id,status,results,generation").eq("id", promptId).maybeSingle()).data;
+  let p = await read();
+  if (!p) throw Object.assign(new Error("Prompt not found."), { status: 404 });
+  if (resume) {
+    if (!canResume(p.generation)) throw Object.assign(new Error("There is nothing to bring back for this run."), { status: 409 });
+    const { cancel: _gone, ...g } = p.generation;
+    const generation = { ...g, status: "queued", finalizing_since: null, updated_at: new Date().toISOString() };
+    await sb.from("studio_prompts").update({ generation, status: "generating" }).eq("id", p.id).eq("generation->>updated_at", p.generation.updated_at);
+    return pollPrompt(sb, p.id, false).catch(() => ({ generation }));
+  }
+  // It may have finished a moment ago: then the file is kept and nothing is cancelled.
+  if (isLive(p.generation) && p.generation.job_ids?.length) { await pollPrompt(sb, p.id, false).catch(() => null); p = await read(); }
+  let how: { stopped: boolean; note: string } | null = null;
+  for (let turn = 0; turn < 4; turn++) {
+    const g = p.generation;
+    if (!isLive(g)) return { generation: g || null, results: g?.status === "completed" ? p.results || [] : undefined };
+    how = how?.stopped ? how : await stopAtEngine(g, (tool, args) => call(g.server_id, tool, args));
+    const generation = cancelled(g, how);
+    let q = sb.from("studio_prompts").update({ generation, ...(p.status === "generating" ? { status: p.results?.length ? "generated" : "ready" } : {}) }).eq("id", p.id);
+    if (g.updated_at) q = q.eq("generation->>updated_at", g.updated_at);
+    const { data: wrote } = await q.select("id");
+    if (wrote?.length) return { generation };
+    p = await read(); // a status check wrote in between
+  }
+  throw Object.assign(new Error("This run is changing right now. Try again."), { status: 409 });
 }
 
 /** Ask the engine how a prompt's run is going and save the answer. Free: checking never starts or charges anything. */
@@ -859,6 +921,15 @@ export async function pollPrompt(sb: any, promptId: string, wait: boolean): Prom
         g = { ...g, status: "queued", job_ids: ids, error: null, recovered: true, updated_at: new Date().toISOString() };
         await sb.from("studio_prompts").update({ generation: g, status: "generating" }).eq("id", p.id);
       }
+    }
+    // Cut off while sending (a server restart): nobody will ever answer this one, so say so instead of waiting for ever.
+    if (p && sendCutOff(g)) {
+      const next = { ...g, status: "failed", percent: null, error: cutOffError(g.server), updated_at: new Date().toISOString() };
+      let q = sb.from("studio_prompts").update({ generation: next, ...(p.status === "generating" ? { status: "ready" } : {}) }).eq("id", p.id);
+      if (g.updated_at) q = q.eq("generation->>updated_at", g.updated_at);
+      const { data: wrote } = await q.select("id");
+      if (wrote?.length) return { generation: next };
+      return { generation: (await sb.from("studio_prompts").select("generation").eq("id", p.id).maybeSingle()).data?.generation || null };
     }
     if (!p || !g?.job_ids?.length) return { generation: g || null };
     if (!/^(queued|processing|submitting|finalizing)$/.test(g.status)) return { generation: g, results: g.status === "completed" ? p.results || [] : undefined };
@@ -904,7 +975,8 @@ export async function pollPrompt(sb: any, promptId: string, wait: boolean): Prom
           }
         } else next = { ...next, status: state === "running" ? "processing" : "queued" };
         update.generation = next;
-        await sb.from("studio_prompts").update(update).eq("id", p.id);
+        const { data: wrote } = await sb.from("studio_prompts").update(update).eq("id", p.id).eq("generation->>updated_at", g.updated_at).select("id");
+        if (!wrote?.length) return { generation: (await sb.from("studio_prompts").select("generation").eq("id", p.id).maybeSingle()).data?.generation || null, superseded: true };
         return { generation: next, results: (update.results as any) || undefined };
       }
       const isHf = /higgsfield/i.test(g.server || "");

@@ -8,7 +8,7 @@
  *   GET  /api/studio-os/edit-suite/saves?project=        which of it is in Drive, on its way, or failed
  *   GET  /api/studio-os/edit-suite/auto                   is auto save on, and does it need a Google account
  *   GET  /api/studio-os/edit-suite/words?version=        the captions of one version
- *   POST /api/studio-os/edit-suite/:what                 { … }  folders, add, shot, save, start, answer, stop, again, tell, next, note, note-change, pair, unpair
+ *   POST /api/studio-os/edit-suite/:what                 { … }  folders, add, file-delete, shot, save, start, answer, stop, again, tell, next, note, note-change, pair, unpair
  *   POST …/nova-call, …/move                              call Nova again, or give a waiting edit to another editor or place
  *   GET  /api/studio-os/edit-suite/media/:key            the small preview, for the player. The key names one version and ends by itself.
  *
@@ -31,7 +31,7 @@ import * as jobs from "./jobs.js";
 import { CAPTIONS, EDITORS, F, hash, hindrance, J, M, N, newCode, No, order, SHAPES, slugOf, U, V, work, type Job, type Kind, type Mac, type Options, type Sent, type SourceFile } from "./jobs.js";
 import * as shelf from "./media.js";
 import { verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { bring, details, find, ID, list, make, pass, plain, PARTS, point, stillOpen, uploadAddress, type Folder, type Part } from "./folders.js";
+import { bring, details, find, ID, list, make, pass, plain, PARTS, point, remove, stillOpen, uploadAddress, type Folder, type Part } from "./folders.js";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const uuid = (v: unknown): string => { if (typeof v !== "string" || !UUID.test(v)) throw new No(400, "Something is missing in this request."); return v; };
@@ -166,6 +166,15 @@ const OWNER: Record<string, (b: any) => Promise<unknown>> = {
     if (!Number(d?.size)) throw new No(400, "This is not a file that can be used in an edit.");
     await point(f, part, d.id, d.name);
     return {};
+  },
+  /** Deletes a file that lies in one of the three editing folders. It stays in Drive's bin for 30 days. */
+  async "file-delete"(b) {
+    const f = await folderOf(uuid(b.project_id), episodeOf(b.episode)), part = b.part, id = String(b.file_id);
+    if (!["raw", "assets", "references"].includes(part) || !ID.test(id)) throw new No(400, "Choose a file first.");
+    const now = await list(f), linked = now?.find((x) => x.id === id && x.folder === part)?.linked;
+    const busy = !linked && (await work((tx) => tx.rows(J, "WHERE t.account_id=? AND t.status NOT IN ('ready','failed','cancelled')", f.account_id)) as unknown as Job[]).find((j) => j.files.some((x) => x.id === id));
+    if (busy) throw new No(409, `The edit under way needs this file (version ${busy.number}). Stop the edit first, or wait until it is ready.`);
+    return remove(f, part, id);
   },
   async shot(b) {
     const project = uuid(b.project_id), f = await folderOf(project, episodeOf(b.episode));

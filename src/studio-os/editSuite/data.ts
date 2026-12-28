@@ -5,7 +5,7 @@ import type { Group } from "./groups";
 import type { Place } from "./novaRules";
 
 export type Part = "raw" | "assets" | "references";
-export interface EFile { id: string; name: string; folder: Part; size: number; mime: string; seconds: number | null; width: number | null; height: number | null; thumb: string | null; link: string | null }
+export interface EFile { id: string; name: string; folder: Part; size: number; mime: string; seconds: number | null; width: number | null; height: number | null; thumb: string | null; link: string | null; linked?: boolean }
 export interface Mac { id: string; name: string; online: boolean; last_seen: string | null; free_bytes: number | null; power: string | null; ais: Record<string, string>; usage?: { claude: Usage | null }; helper_version: string | null }
 export interface UsageWindow { usedPercent: number; resetsAt: string | null }
 export interface Usage { fiveHour?: UsageWindow; week?: UsageWindow; at: string }

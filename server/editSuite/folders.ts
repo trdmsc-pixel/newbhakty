@@ -94,7 +94,7 @@ export function make(o: { account: string; project: string; episode: number; nam
   return run;
 }
 
-export interface Seen extends SourceFile { thumb: string | null; link: string | null; changed: string | null }
+export interface Seen extends SourceFile { thumb: string | null; link: string | null; changed: string | null; linked?: boolean }
 const seen = (f: any, folder: Seen["folder"], name = f.name): Seen => ({ id: f.id, name, folder, size: Number(f.size || 0), md5: f.md5Checksum || null, mime: f.mimeType, thumb: f.thumbnailLink || null, link: f.webViewLink || null, changed: f.modifiedTime || null,
   seconds: Number(f.videoMediaMetadata?.durationMillis) / 1000 || null, width: f.videoMediaMetadata?.width || f.imageMediaMetadata?.width || null, height: f.videoMediaMetadata?.height || f.imageMediaMetadata?.height || null });
 /** What is in the first three folders now. A shortcut counts as the file it points to. Google Docs and the like have no file to edit with. */
@@ -106,13 +106,22 @@ export async function list(f: Folder): Promise<Seen[] | null> {
     return Promise.all((r?.files || []).map(async (x: any) => {
       if (x.mimeType !== LINK) return seen(x, part);
       const t = x.shortcutDetails?.targetId && await drive(f.account_id, `/files/${encodeURIComponent(x.shortcutDetails.targetId)}`, { query: { fields: META, supportsAllDrives: "true" } }).catch(() => null);
-      return t && !t.trashed ? seen(t, part) : null;
+      return t && !t.trashed ? { ...seen(t, part), linked: true } : null;
     }));
   }));
   const used = new Set<string>();
   return out.flat().filter((x): x is Seen => Boolean(x && x.size > 0 && ID.test(x.id) && !used.has(x.id) && used.add(x.id)));
 }
 export const point = (f: Folder, part: Part, file: string, name: string) => drive(f.account_id, "/files", { method: "POST", query: { fields: "id", supportsAllDrives: "true" }, body: JSON.stringify({ name: plain(name), mimeType: LINK, parents: [f.parts[part]], shortcutDetails: { targetId: file } }) });
+const bin = (account: string, id: string) => drive(account, `/files/${encodeURIComponent(id)}`, { method: "PATCH", query: { fields: "id,trashed", supportsAllDrives: "true" }, body: JSON.stringify({ trashed: true }) });
+/** Takes a file out of one of the three folders, into Drive's bin, where Google keeps it for 30 days. Only what lies in the folder goes: behind a link, the original stays where it is. */
+export async function remove(f: Folder, part: "raw" | "assets" | "references", file: string): Promise<{ linked: boolean }> {
+  const r = await drive(f.account_id, "/files", { query: { q: `'${qEsc(f.parts[part])}' in parents and trashed = false`, pageSize: "200", fields: "files(id,mimeType,shortcutDetails)", ...all } });
+  const here = (r?.files || []).filter((x: any) => x.id === file || x.shortcutDetails?.targetId === file);
+  if (!here.length) throw new No(404, "This file is not in the folder any more.");
+  for (const x of here) await bin(f.account_id, x.id).catch((e: any) => { if (e.status === 403) throw new No(403, "Google does not let this account delete the file. Its owner can."); if (e.status !== 404) throw e; });
+  return { linked: here.every((x: any) => x.mimeType === LINK) };
+}
 export const details = (account: string, id: string) => drive(account, `/files/${encodeURIComponent(id)}`, { query: { fields: `${META},parents`, supportsAllDrives: "true" } });
 
 /** An address that takes this one file and nothing else. It works for about a week and survives broken connections. */
