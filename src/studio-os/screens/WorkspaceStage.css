@@ -1119,3 +1119,93 @@ button.sos-ws-mark:hover { filter: brightness(1.08); }
 }
 @media (min-width: 768px) { .sos-workspace-wide .sos-ws-section-tabs > div { margin-inline-end: -4px; } }
 @media (any-pointer: coarse) { .sos-ws-keys-hint { display: none; } }
+
+/* ---------- Phone, touch layout: the work starts high on the screen. One side margin, one gap, 44px to press. ---------- */
+.ws-more-row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px; }
+.ws-more-row > span { flex: 1; min-width: 0; } .ws-more-row :is(b, small) { display: block; } .ws-more-row b { font-size: 16px; line-height: 24px; font-weight: 400; } .ws-more-row small { font-size: 13px; line-height: 18px; color: var(--sos-text-2); }
+.tu-title:has(.sos-ws-phone-section) > .tu-title-text { display: none; }
+.tu-title .sos-ws-phone-section { min-height: 44px; max-width: 100%; padding-inline: 0 4px; font-size: 18px; font-weight: 500; }
+@media (max-width: 767px) {
+  .sos-workspace-wide[data-ws-tight][data-ws-phone-page] { --ws-phone-gap: 12px; }
+  .sos-workspace-wide[data-ws-tight][data-ws-phone-density="compact"] { --ws-phone-gap: 8px; }
+  .sos-workspace-wide[data-ws-tight][data-ws-phone-density="roomy"] { --ws-phone-gap: 16px; }
+  .studio-os-root[data-sos-touch] #sos-main-content.sos-shell-main:has([data-ws-tight]) { padding-top: 8px !important; }
+  /* project bar */
+  [data-ws-tight] .sos-ws-phone-project-bar { margin-top: 0 !important; }
+  [data-ws-tight] .sos-ws-phone-project-bar > .sos-card { min-height: 52px; padding: 3px 4px !important; gap: 4px; }
+  [data-ws-tight] .sos-ws-phone-project-bar > .sos-card > button:first-child { min-height: 44px; padding: 0 4px 0 2px; gap: 8px; }
+  [data-ws-tight] .sos-ws-phone-project-bar > .sos-card > button:not(:first-child) { width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important; }
+  [data-ws-tight] .sos-ws-phone-project-bar .sos-ws-drawer-actions { gap: 0; background: none !important; border: 0 !important; box-shadow: none !important; }
+  [data-ws-tight] .sos-ws-phone-project-bar .sos-ws-drawer-action { min-width: 40px; width: 40px; padding: 0; }
+  /* filters and shot tools */
+  [data-ws-tight] .tu-filters > .tu-btn { height: 44px; min-height: 44px; font-size: 14px; }
+  [data-ws-tight] .tu-filters > .tu-btn svg { width: 18px; height: 18px; }
+  [data-ws-tight] .cut-shots[data-lead] .cut-shots-head { gap: 0; }
+  [data-ws-tight] .tu-filters[data-one] { flex: 1 1 0; margin-right: 4px; } [data-ws-tight] .tu-filters[data-one] > .tu-btn { justify-content: flex-start; padding: 0 12px; }
+  [data-ws-tight] .cut-panes[data-cut-view] .cut-shots[data-lead] { column-gap: 4px; }
+  [data-ws-tight] .cut-panes[data-cut-view="pages"] .cut-shots-list { gap: 12px; margin-top: 0; padding-block: 8px 0; }
+  [data-ws-tight] .cut-panes[data-cut-view="pages"] :is(.cut-row, .cut-row-frame) { width: 88px; } [data-ws-tight] .cut-panes[data-cut-view="pages"] .cut-row-frame { height: 50px; margin-bottom: 4px; }
+  [data-ws-tight] .cut-panes[data-cut-view="pages"] .cut-row-title { display: none; } [data-ws-tight] .cut-panes[data-cut-view="pages"] .cut-row-note { font-size: 12px; line-height: 16px; }
+  /* card heading: title and actions, then code, status and tags on one line */
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 4px; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card > .sos-ws-prompt-heading, [data-ws-tight] .sos-ws-prompt-card > .sos-ws-extras { display: contents !important; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card .sos-ws-prompt-icon { display: none; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card .sos-ws-prompt-title { grid-area: 1 / 1 / 2 / 3; padding: 0; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card .sos-ws-prompt-actions { grid-area: 1 / 3; margin-right: -12px; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card .sos-ws-prompt-identifiers { grid-area: 2 / 1; gap: 8px; min-height: 28px; justify-content: flex-start; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card .sos-ws-prompt-identifiers > .sos-ws-prompt-code { margin-inline-end: 0; }
+  [data-ws-tight] .sos-ws-prompt-card > .sos-ws-extras > button { grid-row: 2; position: relative; min-height: 28px; height: 28px; padding: 0 4px; font-size: 12px; font-weight: 500; }
+  [data-ws-tight] .sos-ws-prompt-card > .sos-ws-extras > button::after { content: ""; position: absolute; inset: -8px 0; }
+  [data-ws-tight] .sos-ws-prompt-card > .sos-ws-extras > button.is-add { grid-column: 3; padding: 0 12px; }
+  [data-ws-tight] .sos-ws-prompt-card > .sos-ws-extras > div:not([hidden]) { grid-column: 1 / -1; padding: 4px 0 0; }
+  .sos-workspace-wide[data-ws-tight] article [data-ai-refs] { margin-top: 8px; padding-top: 0; border-top: 0; }
+}
+@media (max-width: 767px) {
+}
+@media (max-width: 767px) {
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card { grid-template-columns: auto minmax(0, 1fr) auto; padding-bottom: 0 !important; border-bottom: 0 !important; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card > .sos-ws-extras > button:not(.is-add) { justify-self: start; }
+  .sos-workspace-wide[data-ws-tight] article > .sos-ws-prompt-card { margin-bottom: 0 !important; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight] article [data-ai-refs] > * { padding: 4px !important; }
+  /* the prompt: its label and the pencil share the first line */
+  .studio-os-root .sos-workspace-wide[data-ws-tight] article [data-ai-text] { padding: 12px 52px 8px 12px !important; min-height: 100px; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight] article [data-ai-text]:has(> .sos-ws-revision-sticker) { padding-top: 40px !important; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight][data-cut] article [data-ai-text] > .sos-ws-revision-sticker { margin: 0; min-height: 36px; padding: 0; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight][data-cut] article [data-ai-text]:has(> .sos-ws-revision-sticker) { padding-top: 6px !important; }
+  /* label above and Show all below keep clear of the two buttons, so the words may use the whole width */
+  .studio-os-root .sos-workspace-wide[data-ws-tight] article [data-ai-text]:has(> .sos-ws-revision-sticker):has(> button[aria-expanded]) { padding-right: 12px !important; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight] article .cut-under { border-top: 0 !important; padding-top: 0 !important; margin-top: 8px !important; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-panes { margin-top: 8px !important; } .sos-workspace-wide[data-ws-tight]:not([data-cut]) .sos-ws-panes { margin-top: -4px !important; }
+  .sos-workspace-wide[data-ws-tight] article [data-ai-text] > .sos-words-edit { top: 4px; right: 4px; }
+  [data-ws-tight] .sos-ws-pager { padding-block: 4px !important; }
+}
+/* Safari lets these layers out of the rounded corners unless each one is rounded too. */
+.sos-ws-genstage { isolation: isolate; } .sos-ws-genstage > :is(.sos-ws-gen-grain, .sos-ws-gen-sweep, .sos-ws-genstage-ghost) { border-radius: inherit; }
+.sos-fix-acts .sos-fix-btn { white-space: nowrap; }
+@media (max-width: 767px) {
+  .sos-workspace-wide[data-ws-tight] .sos-ws-prompt-card .sos-ws-prompt-actions { justify-self: end; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-genstage, .sos-workspace-wide[data-ws-tight] article > .sos-ws-stage-wrap { margin-top: 8px; }
+}
+@media (max-width: 400px) { .tu-title .sos-ws-phone-section { font-size: 16px; padding-right: 0; } .sos-fix-acts .sos-fix-btn { padding-inline: 10px; } }
+/* References on touch screens: even square pictures with the number underneath. */
+[data-sos-touch] .sos-ws-ref-scroll { height: 64px; }
+[data-sos-touch] .sos-ws-ref-preview .sos-ws-ref-card { width: 60px !important; height: 60px !important; grid-template-rows: minmax(0, 1fr) !important; position: relative; }
+[data-sos-touch] .sos-ws-ref-identify, [data-sos-touch] .sos-ws-ref-token { width: 100%; height: 100%; }
+[data-sos-touch] .sos-ws-ref-token { display: block; padding: 0; }
+[data-sos-touch] .sos-ws-ref-token-icon { inset: 0 0 18px; width: auto; } [data-sos-touch] .sos-ws-ref-token-icon svg { width: 18px; height: 18px; stroke-width: 1.6; }
+[data-sos-touch] .sos-ws-ref-token-tag { position: absolute; inset: auto 0 0; height: 18px; padding: 0; border-radius: 0; font-size: 11px; font-weight: 500; background: var(--sos-surface-2) !important; }
+[data-sos-touch] .sos-ws-ref-preview .sos-ws-ref-frame-roles { display: none !important; }
+[data-sos-touch] .sos-ws-ref-preview .sos-ws-ref-role-badge { display: block; position: absolute; top: 3px; right: 3px; min-width: 0; min-height: 0; width: auto; height: auto; padding: 0; background: none; pointer-events: none; }
+[data-sos-touch] .sos-ws-ref-role-badge svg { display: none; } [data-sos-touch] .sos-ws-ref-role-badge span { display: block; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; font-weight: 500; text-align: center; }
+@media (max-width: 767px) {
+  /* result: the tools, Drive and Approve on one line */
+  .studio-os-root .sos-workspace-wide[data-ws-tight] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-side { flex-wrap: nowrap; gap: 4px; width: 100%; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-tools { gap: 0; margin: 0 auto 0 0; } .studio-os-root .sos-workspace-wide[data-ws-tight][data-cut] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-tools { margin-left: -12px; }
+  .studio-os-root .sos-workspace-wide[data-ws-tight] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-tools > button { box-shadow: none !important; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-stage-side .es-push { flex: none; width: 44px; height: 44px; padding: 0; gap: 0; justify-content: center; font-size: 0; } .sos-workspace-wide[data-ws-tight] .sos-ws-stage-side .es-push svg { width: 18px; height: 18px; }
+  .sos-workspace-wide[data-ws-tight] .sos-ws-stage-side .sos-ws-stage-approve { flex: none; padding-inline: 12px; white-space: nowrap; }
+}
+@media (max-width: 400px) { [data-ws-tight] .tu-filters:not([data-one]) > .tu-btn { padding: 0 8px; } [data-ws-tight] .tu-filters:not([data-one]) > .tu-btn svg { display: none; } .sos-workspace-wide[data-ws-tight] .sos-ws-stage-side .sos-ws-stage-approve > svg { display: none; } }
+@media (max-width: 400px) {
+  .studio-os-root .sos-workspace-wide[data-ws-tight] .sos-ws-stage-wrap .sos-ws-stage .sos-ws-stage-side .sos-ws-stage-approve { padding-inline: 10px; font-size: 13px; }
+}

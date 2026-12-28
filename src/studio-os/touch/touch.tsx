@@ -128,7 +128,7 @@ export const PillBar: React.FC<{ on: boolean; active: number; pick: (n: number) 
   const bar = useRef<HTMLDivElement>(null), pill = useRef<HTMLElement>(null), g = useRef({ id: -1, x: 0, y: 0, go: false, near: -1, wait: 0, stop: false });
   const live = useRef(active); live.current = active;
   const tabs = () => [...(bar.current?.querySelectorAll<HTMLElement>(":scope > button") || [])];
-  const mark = (n: number) => { if (g.current.near === n) return; tabs().forEach((b, i) => b.toggleAttribute("data-near", i === n)); if (g.current.go && g.current.near >= 0) buzz(); g.current.near = n; };
+  const mark = (n: number) => { tabs().forEach((b, i) => b.toggleAttribute("data-near", i === n)); if (g.current.near === n) return; if (g.current.go && g.current.near >= 0) buzz(); g.current.near = n; };
   /** The pill covers a whole tab, picture and word, with a little air around it. */
   const IN = 3, size = (b: HTMLElement) => { const p = pill.current!; p.style.width = `${b.offsetWidth - IN * 2}px`; p.style.height = `${b.offsetHeight - IN * 2}px`; };
   const rest = (n: number) => {

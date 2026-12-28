@@ -433,6 +433,11 @@
             {
                 "name": "p_hash",
                 "type": "text"
+            },
+            {
+                "name": "p_force",
+                "type": "boolean",
+                "default": "false"
             }
         ],
         "open": "server",

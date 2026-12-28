@@ -627,7 +627,7 @@ const StudioOSShell: React.FC<{
             style={{ borderColor: "var(--sos-border)", paddingTop: "env(safe-area-inset-top)" }}
           >
             {route !== "project_detail" && <BackBefore home={() => setRoute("today")} name={(r) => (r === "project_detail" ? "Project" : r === "settings" ? "Settings" : visibleNav.find((n) => n.id === r)?.label || "")} />}
-            {touch && <strong className="tu-title">{route === "project_detail" ? "Project" : visibleNav.find((n) => n.id === route)?.label || (route === "settings" ? "Settings" : "Studio OS")}</strong>}
+            {touch && <strong className="tu-title" data-top-slot><span className="tu-title-text">{route === "project_detail" ? "Project" : visibleNav.find((n) => n.id === route)?.label || (route === "settings" ? "Settings" : "Studio OS")}</span></strong>}
             {/* Search — grows on focus, live results dropdown */}
             <GlobalSearch inputRef={searchRef} screens={visibleNav.map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))} />
 

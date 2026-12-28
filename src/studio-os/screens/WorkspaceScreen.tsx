@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { formatResultSpec, normalizedModelLabel, resolveResultSpec, type ResultSpec } from "../prompts/resultSpec";
 import { PremiereProject, usePremiereLinkedWorkspace } from "../premiereBridge";
 /**
@@ -12,7 +13,7 @@ import { confirmStudioDestruction } from "../components/StudioActionOverflow";
 import { askConfirm } from "../../components/ConfirmDialog";
 import { AnimatePresence, motion, useDragControls, useReducedMotion, animate, useMotionValue, useTransform } from "motion/react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import {
+import { MoreHorizontal, AlignLeft, ImagePlus, SlidersHorizontal,
   Archive, ArrowUpRight, Bot, Check, ChevronDown, Copy, ExternalLink, Film, FolderKanban, Image as ImageIcon,
   ChevronLeft, ChevronRight, LayoutList, Link2, Pencil, Plus, RefreshCw, Search, Sparkles, SquareStack, FolderOpen, Wand2, X,
   AlertTriangle, Coins, Loader2, Play, RotateCcw, Upload, BookImage,
@@ -20,11 +21,12 @@ import {
 } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
-import { RunSettings } from "../components/RunSettings";
+import { RunGlance, RunSettings } from "../components/RunSettings";
 import { useRunQuote } from "../components/useRunQuote";
 import { Btn, CopyTextButton, MentionEditor, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
 import { creditsFor, higgsfieldPayload, modelById, nextKey, remapMentions, type PromptRef, type RefType } from "../prompts/models";
 import { studioApi } from "../api";
+import { Sheet, SheetRow, useTouch } from "../touch/touch";
 import { usePhoneWorkspacePrefs } from "../components/WorkspaceSettings";
 import { aimSettings } from "../components/SettingsIndex";
 import { aimConnectors } from "../connectors/Connectors";
@@ -44,7 +46,7 @@ import { CallAiPanel } from "../components/CallAiPanel";
 import { needsMe, useAiFix } from "../components/useAiFix";
 import { coverage as scriptCoverage } from "../scripts/parseScript";
 import { GenMeter, GenTypical, useGenView } from "../components/GenProgress";
-import { typicalSecs } from "../prompts/genEstimate";
+import { sharedTypical } from "../prompts/genEstimate";
 import { checkGen, isGenLive, watchGen, type GenAnswer } from "../prompts/genWatch";
 import { STAGES, STAGE_LABEL, acceptGen, type GenStage as GenStageId } from "../prompts/genProgress";
 import { binItems, binResult, undoBinnedResult, restoreBinnedResult, type BinIdentity, type BinChange, type BinPrompt, type Binned } from "../prompts/resultBin";
@@ -55,6 +57,7 @@ import { revealWorkspaceChip } from "../components/workspaceNavigation";
 import "./WorkspaceScreen.css";
 import { nextGeneratedIndex } from "../prompts/promptMarkers";
 import "./WorkspaceStage.css";
+import "./WorkspaceShot.css";
 import "./WorkspaceSolid.css";
 import { WorkspaceFilters } from "../components/WorkspaceFilters";
 import { AnalyticsView, DeckPane, DeckTabs, FilesView, SECTION_NOTE, composerDefaults, composerKindDefaults, useDeckPrefs, type DeckPrompt, type DeckSection } from "../components/WorkspaceDeck";
@@ -140,6 +143,9 @@ const modelName = (id: string) => {
   return m.id === id || (m as any).hf === id ? m.label : id.replace(/[_-]+/g, " ").replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/ (\d)/g, " $1");
 };
 const settingsLine = (settings: Record<string, any> = {}) => formatResultSpec(resolveResultSpec(settings));
+type ShotTab = "result" | "words" | "refs" | "run";
+/** The tab you were on stays open from shot to shot. */
+let lastShotTab: ShotTab = "result";
 /** Phone: tags and "Add references" sit under the settings bar. */
 const PhoneExtras: React.FC<{ tags: string[]; onAddFromMedia?: () => void }> = ({ tags, onAddFromMedia }) => {
   const [open, setOpen] = useState(false);
@@ -368,7 +374,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     return () => { supabase.removeChannel(ch); clearInterval(t); if (queued) clearTimeout(queued); };
   }, [load, deckPrefs.autoSync, uid]);
 
-  const typicalOf = useCallback((g: any) => typicalSecs(g, /image/i.test(g.tool || "") || (!g.tool && prompts.find((x) => x.generation?.started_at === g.started_at)?.kind === "image") ? "image" : "video", prompts), [prompts]);
+  const typicalOf = useCallback((g: any) => sharedTypical(g, prompts.find((x) => x.generation?.started_at === g.started_at)?.kind === "image" || /image/i.test(g.tool || "") ? "image" : "video", prompts), [prompts]);
   const allProjects: StudioProject[] = projects || [];
   const clientName = useCallback((id?: string) => (clients || []).find((c: any) => c.id === id)?.name || "", [clients]);
   const openTasks = useCallback((pid: string) => (tasks || []).filter((t: StudioTask) => t.project_id === pid && t.status !== "done"), [tasks]);
@@ -640,6 +646,10 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
     return c;
   }, [allForProject, kind, usingRollup, countSlice]);
   const allTags = useMemo(() => Array.from(new Set(allForProject.flatMap((p) => p.tags || []))).sort(), [allForProject]);
+  // Every episode's media: references are picked from the whole project, whatever the filters above show.
+  const projectLibrary: LibItem[] = useMemo(() => projectAll.flatMap((p) => (p.results || []).map((r, i) => ({
+    ...r, kind: r.kind || (p.kind === "video" ? "video" : undefined), promptId: p.id, promptCode: p.code, promptTitle: p.title, index: i, promptAspect: p.settings?.aspect, episode: p.episode,
+  }))).sort((a, b) => (b.at || "").localeCompare(a.at || "")), [projectAll]);
   const library: LibItem[] = useMemo(() => allForProject.flatMap((p) => (p.results || []).map((r, i) => ({
     ...r, kind: r.kind || (p.kind === "video" ? "video" : undefined), promptId: p.id, promptCode: p.code, promptTitle: p.title, index: i, promptAspect: p.settings?.aspect,
   }))).sort((a, b) => (b.at || "").localeCompare(a.at || "")), [allForProject]);
@@ -916,11 +926,12 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           </span>
         </button>
         <IconAct label="New prompt" tone="primary" onClick={() => { if (where === "tablet") setSection("studio"); setTab("prompts"); setAdding(true); }}><Plus className="w-[18px] h-[18px]" /></IconAct>
-        {where === "phone" && <IconAct label="MCP connectors" onClick={() => toConnectors()}><Plug className="w-[18px] h-[18px]" /></IconAct>}
+        {where === "phone" && !tight && <IconAct label="MCP connectors" onClick={() => toConnectors()}><Plug className="w-[18px] h-[18px]" /></IconAct>}
         <div className="sos-ws-drawer-actions" role="group" aria-label="Workspace assistants">
           {section === "studio" && fixAct()}
           {section === "studio" && drawerAct("script")}
           {drawerAct("claude")}
+          {where === "phone" && tight && <button type="button" className="sos-ws-drawer-action" onClick={() => setMore(true)} aria-haspopup="dialog" aria-label="More"><MoreHorizontal className="w-4 h-4" /></button>}
         </div>
         {where === "tablet" && <IconAct label="Open project" className="hidden lg:grid" onClick={() => openProject(current.id)}><ArrowUpRight className="w-[18px] h-[18px]" /></IconAct>}
         <span className="absolute left-4 right-4 bottom-0 h-[2px] rounded-full overflow-hidden" style={{ background: "color-mix(in srgb, var(--sos-border) 70%, transparent)" }} aria-hidden><span className="block h-full rounded-full" style={{ width: `${progress}%`, background: "var(--sos-grad-x)" }} /></span>
@@ -1000,6 +1011,10 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   useEffect(() => { const m = window.matchMedia("(max-width: 767px)"); const f = () => setPhone(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const phonePage = phone && !workspaceOnly;
   const phonePrefs = usePhoneWorkspacePrefs();
+  // Phone in the touch layout: the section choice moves into the top bar and the rarely used tools behind one button.
+  const tight = useTouch() && phone;
+  const [topSlot, setTopSlot] = useState<Element | null>(null), [more, setMore] = useState(false);
+  React.useLayoutEffect(() => { setTopSlot(tight ? document.querySelector("[data-top-slot]") : null); }, [tight]);
   const workspaceRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     const workspace = workspaceRef.current;
@@ -1158,10 +1173,14 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
   ) : <><div className="sos-card p-10 text-center text-[13px]" style={{ color: "var(--sos-text-2)" }}>Pick or create a project first.</div></>;
 
   const pushedBy = <PushedBy rows={allForProject} scope={series ? (ep === "all" ? "All episodes" : ep === 0 ? "Unassigned" : `Ep ${ep}`) : current ? current.code : ""} />;
-  const refresh = <>{isOwner && <AutoSave />}<RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} /></>;
+  const refreshButton = <RefreshButton syncedAt={syncedAt} onRefresh={async () => { const ok = await load(true); hub.reload(); return ok; }} />;
+  const refresh = <>{isOwner && <AutoSave />}{refreshButton}</>;
 
+  /** Phone: filters and shot tools share one row above the film strip. */
+  const pagerRow = tight && !cut && tab === "prompts" && pPrompts.length > 0; // the filters sit in the shot stepper itself
+  const shotRow = tight && cut && tab === "prompts" && pPrompts.length > 0;
   const filters = (
-                <WorkspaceFilters ready={projectCountsKnown}
+                <WorkspaceFilters ready={projectCountsKnown} one={shotRow || pagerRow}
                   onClear={tab === "prompts" && (cat !== "all" || kind !== "all" || tagF) ? () => startTransition(() => { setCat("all"); setKind("all"); setTagF(""); }) : undefined}
                   menus={[
                     ...(series ? [{ id: "episode" as const, name: "Episode", value: String(ep), rest: "all", searchable: epCount > 12, onChange: (v: string) => startTransition(() => setEp((v === "all" ? "all" : Number(v)) as EpisodeSel)), options: [
@@ -1220,7 +1239,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
       </div>
     </header>
   );
-  const cutTools = cut && current && section === "studio" && (
+  const cutTools = cut && current && section === "studio" && !shotRow && (
     <div className="cut-tools">
       {filters}
       {tab === "prompts" && <CutReel shots={cutShots} groups={cutGroups} openId={view === "pages" ? cutOpen : null} onOpen={openShot} />}
@@ -1229,10 +1248,17 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
   return (
     <PremiereProject id={current?.id} code={current?.code}>
-    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-cut={cut ? "" : undefined} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined} data-ws-phone-page={phonePage ? "" : undefined} data-ws-phone-density={phonePage ? phonePrefs.density : undefined} data-ws-phone-text={phonePage ? phonePrefs.textSize : undefined}>
+    <div ref={workspaceRef} className="space-y-4 xl:space-y-5 sos-workspace-wide" data-deck-halo={deckPrefs.halos ? "on" : "off"} data-cut={cut ? "" : undefined} data-ws-section={section} data-ws-tablet={tablet ? "" : undefined} data-ws-tight={tight ? "" : undefined} data-ws-phone-page={phonePage ? "" : undefined} data-ws-phone-density={phonePage ? phonePrefs.density : undefined} data-ws-phone-text={phonePage ? phonePrefs.textSize : undefined}>
       {timingMode && <output ref={timingOutput} aria-label="Workspace count timing" className="sr-only" />}
       {/* Header — title + section tabs (Prompt Studio · Files · Analytics · Settings), in every theme */}
-      {cut && !phone ? cutHead : <div className={`sos-ws-header flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
+      {tight && topSlot && createPortal(sectionSelect, topSlot)}
+      {tight && <Sheet open={more} title="Workspace" onClose={() => setMore(false)}>
+        <SheetRow icon={Plug} note="Your AI tools and their models" onClick={() => { setMore(false); toConnectors(); }}>Connectors</SheetRow>
+        {isOwner && <div className="ws-more-row"><span><b>Auto save</b><small>New files go to Google Drive</small></span><AutoSave /></div>}
+        <div className="ws-more-row"><span><b>Refresh</b><small>Load the newest prompts and results</small></span>{refreshButton}</div>
+        {pushedBy}
+      </Sheet>}
+      {cut && !phone ? cutHead : tight ? null : <div className={`sos-ws-header flex flex-col gap-2.5 ${deck ? "deck-card px-4 py-3.5" : ""}`}>
       <div className="sos-ws-head-row flex flex-nowrap items-center gap-3 min-w-0">
         <div className="sos-ws-head-title min-w-0 flex-1 flex items-start gap-3">
           {deck && <span className="deck-badge mt-1 shrink-0">OP-Studio // {String(ep === "all" ? (current ? list.findIndex((x) => x.id === current.id) + 1 : 0) : ep).padStart(2, "0")}</span>}
@@ -1356,7 +1382,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
 
       {/* Desktop: three columns. Tablet: a collapsible tools rail + the prompts. Phone: the prompts. */}
       {section === "studio" && <div ref={gridRef} className={cut ? "sos-ws-panes cut-panes" : "sos-ws-panes grid grid-cols-1 min-[1400px]:grid-cols-[300px_minmax(0,1fr)_310px] 2xl:grid-cols-[330px_minmax(0,1fr)_340px] gap-4 xl:gap-5 items-start"} data-cut-view={cut ? (tab === "prompts" && pPrompts.length ? view : "wide") : undefined}>
-        {cut && tab === "prompts" && pPrompts.length > 0 && <CutShots shots={cutShots} groups={cutGroups} openId={cutOpen} onOpen={openShot} sort={cutSort} onSort={setCutSort} view={view} onView={setView} />}
+        {cut && tab === "prompts" && pPrompts.length > 0 && <CutShots shots={cutShots} groups={cutGroups} openId={cutOpen} onOpen={openShot} sort={cutSort} onSort={setCutSort} view={view} onView={setView} lead={shotRow ? filters : undefined} />}
         {/* Left — connectors + projects (desktop) */}
         {!cut && <div className="sos-ws-side-pane hidden min-[1400px]:block min-[1400px]:col-start-1 min-[1400px]:row-start-1 min-[1400px]:sticky min-[1400px]:top-4 min-[1400px]:max-h-[calc(100dvh-2rem)] min-[1400px]:overflow-y-auto sos-scroll-thin pr-0.5 space-y-4">
           <McpSummary onManage={toConnectors} active={(() => { const fp = projectAll.find((x) => x.id === focusedId); return fp ? { mcp: (fp.settings as any)?.mcp, model: (fp.settings as any)?.model } : undefined; })()} />
@@ -1395,7 +1421,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
           ) : (
             <AnimatePresence mode="wait">
               <motion.div key={current.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }} className="space-y-3 xl:space-y-4">
-                {!cut && filters}
+                {!cut && !pagerRow && filters}
 
                 <div key={`tab-${tab}`} className="sos-enter">
                 {tab === "bin" ? (
@@ -1411,7 +1437,7 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                     <AnimatePresence initial={false}>
                       {adding && (
                         <motion.section key="new" initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={library} initial={composerDefaults(deckPrefs)} kindDefaults={composerKindDefaults(deckPrefs)} />
+                          <PromptComposer heading="New prompt" saveLabel="Add prompt" codeLabel={`${current.code}-P${allForProject.length + 1}`} onCancel={() => setAdding(false)} onSave={create} library={projectLibrary} initial={composerDefaults(deckPrefs)} kindDefaults={composerKindDefaults(deckPrefs)} />
                         </motion.section>
                       )}
                     </AnimatePresence>
@@ -1434,9 +1460,9 @@ const WorkspaceForAccount: React.FC<{ workspaceOnly: boolean; uid: string | null
                     ) : (
                       <GenTypical.Provider value={typicalOf}><PromptPager
                         prompts={pPrompts} view={view} setView={setView} page={page} dir={dir}
-                        order={cut ? visibleOrder(cutGroups, cutSort) : undefined} bare={cut} sheet={cut ? <CutSheet shots={cutShots} groups={cutGroups} sort={cutSort} openId={cutOpen} onOpen={openShot} /> : undefined}
+                        order={cut ? visibleOrder(cutGroups, cutSort) : undefined} lead={pagerRow ? filters : undefined} bare={cut} sheet={cut ? <CutSheet shots={cutShots} groups={cutGroups} sort={cutSort} openId={cutOpen} onOpen={openShot} /> : undefined}
                         go={(n, d) => startTransition(() => { setDir(d ?? (n > page ? 1 : -1)); setPage(n); })}
-                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => openFix(p.id)} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={library} onUpdateResult={updateResult} onRemoveResult={removeResult}
+                        render={(p) => <PromptCard key={p.id} p={p} index={0} onLocal={(c) => setPrompts((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...c } : x)))} onFix={() => openFix(p.id)} copied={copied} copy={copy} onPatch={(c) => patch(p.id, c)} onArchive={() => archive(p.id)} library={projectLibrary} onUpdateResult={updateResult} onRemoveResult={removeResult}
                           episodes={series ? epCount : 0} beats={scriptBeats} scriptVersion={sc.script?.version || 0} onShowBeat={(id) => { setFocusBeat(id); setClaudeOpen(false); setScriptOpen(true); }} hubAssets={hub.assets.filter((a) => a.source_prompt_id === p.id)} onApprove={(index?: number) => setApproveFor({ id: p.id, index })} onOpenHub={(a) => openProject(current.id, { tab: "assets", focus: `asset:${a.id}` })} />}
                       /></GenTypical.Provider>
                     )}
@@ -1583,8 +1609,8 @@ const PromptPager: React.FC<{
   prompts: PromptRow[]; view: "pages" | "list"; setView: (v: "pages" | "list") => void; page: number; dir: number;
   go: (n: number, d?: number) => void; render: (p: PromptRow) => React.ReactNode;
   /** Light Table: its own shot list replaces the bar, its sheet replaces the list, and keys follow the order on screen. */
-  bare?: boolean; order?: number[]; sheet?: React.ReactNode;
-}> = ({ prompts, view, setView, page, dir, go, render, bare, order, sheet }) => {
+  bare?: boolean; lead?: React.ReactNode; order?: number[]; sheet?: React.ReactNode;
+}> = ({ prompts, view, setView, page, dir, go, render, bare, lead, order, sheet }) => {
   const reduce = useReducedMotion();
   const touch = useCoarsePointer();
   // Swipe between prompts starts only from "plain" parts of the card. Text being edited, scroll areas (diffs, the
@@ -1640,7 +1666,7 @@ const PromptPager: React.FC<{
   return (
     <div className="space-y-3">
       {!bare && <div className="sos-card sos-ws-pager flex items-center">
-        {view === "pages" && <Arrow d={-1} />}
+        {lead}{view === "pages" && !lead && <Arrow d={-1} />}
         <span id={statusLegendId} className="sr-only">{statusLegend}</span>
         <div ref={strip} className="sos-fade-x sos-ws-pager-strip flex-1 min-w-0 flex gap-1 overflow-x-auto px-1 py-0.5" role="group" aria-label="Prompts" aria-describedby={statusLegendId} style={{ scrollbarWidth: "none" }}>
           {prompts.map((p, i) => {
@@ -1666,7 +1692,8 @@ const PromptPager: React.FC<{
           title={`${nextGenerated >= 0 ? "Jump to next Generated prompt" : "No other Generated prompts in this view"}. ${statusLegend}`}>
           {Math.min(page + 1, n)} / {n}
         </button>}
-        {view === "pages" && <Arrow d={1} />}
+        {view === "pages" && !lead && <Arrow d={1} />}
+        {lead ? <button type="button" className="ws-view-one" onClick={() => setView(view === "pages" ? "list" : "pages")} aria-label={view === "pages" ? "Show all shots as a list" : "Show one shot at a time"}>{view === "pages" ? <LayoutList aria-hidden /> : <SquareStack aria-hidden />}</button> :
         <div className="inline-flex p-1 rounded-full gap-0.5 shrink-0" style={{ background: "var(--sos-surface-2)" }}>
           {([["pages", <SquareStack key="p" className="w-4 h-4" />, "One per page"], ["list", <LayoutList key="l" className="w-4 h-4" />, "Compact list"]] as const).map(([id, icon, label]) => (
             <button key={id} type="button" onClick={() => setView(id)} className="relative w-8 h-8 rounded-full grid place-items-center" style={{ color: view === id ? "var(--sos-text-1)" : "var(--sos-text-3)" }} aria-label={label} title={label}>
@@ -1674,7 +1701,7 @@ const PromptPager: React.FC<{
               <span className="relative z-[1]">{icon}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </div>}
 
       {view === "pages" && cur ? (
@@ -1987,6 +2014,12 @@ const PromptCard: React.FC<{
         </div>
       </div>
   );
+  const paged = useTouch() && window.matchMedia("(max-width: 1179px)").matches, { theme } = useTheme();
+  const tight = useTouch() && window.matchMedia("(max-width: 767px)").matches; // on a phone the tags sit beside the status, not in a row of their own
+  const [shotTab, setShotTab] = useState<ShotTab>(lastShotTab);
+  const pickTab = (t: ShotTab) => { lastShotTab = t; setShotTab(t); };
+  useEffect(() => { if (genLive) setShotTab("result"); }, [genLive]);
+  const extras = !heroItem && (tagList.length > 0 || canAddFromMedia) && <PhoneExtras key={p.id + ":x"} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />;
   const refsEl = <>
       {refs.length > 0 ? (
         <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => {
@@ -2058,10 +2091,11 @@ const PromptCard: React.FC<{
         </>
       )}
   </>;
+  const generateBtn = <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={(fuser) => start(undefined, fuser)} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />;
   const actionsEl = <>
       {(
         <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
-          <GenerateButton p={p} gen={gen} blocked={blocked} canGenerate={canGenerate} hintId={previewHintId} onStart={(fuser) => start(undefined, fuser)} onKiryu={(k) => start(k)} copied={copied} copy={copy} onPatch={onPatch} />
+          {!tight && generateBtn}
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} disabled={blocked} aria-describedby={blocked ? previewHintId : undefined} onClick={() => { if (canGenerate()) copy(p.id + ":c", claudeGenerate(p)); }}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
@@ -2100,24 +2134,9 @@ const PromptCard: React.FC<{
         </div>
       )}
   </>;
-  return (
-    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
-      initial={false}
-      className="sos-card sos-ws-seq p-3.5 sm:p-4 md:p-5 group"
-      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
-    >
-      <div className="sos-ws-prompt-card">
-      {(!heroItem || genShow) && heading}
-
-      </div>
-
-      {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
-      {!heroItem && !cut && runBar}
-      {!heroItem && (tagList.length > 0 || canAddFromMedia) && <PhoneExtras key={p.id + ":x"} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />}
-      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
-      {heroItem && !genShow && (
+  const resultEl = heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
-          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: heading, title: p.title, onRename: rename, beside: (it) => <PushToDrive project={p.project_id} url={it.url} />, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: tight ? null : heading, title: p.title, onRename: rename, beside: (it) => <PushToDrive project={p.project_id} url={it.url} />, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
             const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
             if (!a) return null;
             const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
@@ -2127,21 +2146,9 @@ const PromptCard: React.FC<{
             const spec = resolveResultSpec(it, measured, matchedRun, p.settings);
             return <span className="sos-ws-generated-spec">{cut ? (formatResultSpec(spec) || "Size unknown").replace(/ SECONDS/, "s").replace(/(\d)P\b/, "$1p") : formatResultSpec(spec) || "SPEC UNKNOWN"}</span>;
           } }} />
-      )}
-      {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
-      {heroItem && (tagList.length > 0 || canAddFromMedia) && (
-        <div className="sos-ws-hero-meta">
-          {tagList.length > 0 && <span className="sos-ws-hero-tags">
-            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
-            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
-          </span>}
-          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
-        </div>
-      )}
-      {/* Failed / finished notes (the live run itself plays inside the stage above). */}
-      <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>
-      {!cut && refsEl}
-      <AnimatePresence>{picker && (
+      );
+  const genSlot = <div className="sos-ws-gen-slot"><AnimatePresence initial={false}>{gen && !genShow && gen.status !== "completed" && <GenerationPanel key="gen" gen={gen} kind={p.kind === "image" ? "image" : "video"} onRetry={start} generationBlocked={blocked} onCheck={checkStatus} onDismiss={() => setGen(null)} onUseCredits={blocked ? undefined : () => { if (!canGenerate()) return; onPatch({ settings: { ...p.settings, free: false } }); setGen(null); }} onCopyClaude={blocked ? undefined : () => { if (canGenerate()) copy(p.id + ":u", claudeGenerate(p)); }} claudeCopied={copied === p.id + ":u"} />}</AnimatePresence></div>;
+  const pickerEl = <AnimatePresence>{picker && (
         <MediaPicker items={library} used={refs.map((r) => r.url || "")}
           title={picker.mode === "swap" ? `Swap @${picker.key} for…` : "Add references from media"}
           onClose={() => setPicker(null)}
@@ -2156,7 +2163,75 @@ const PromptCard: React.FC<{
             onPatch({ references: next });
             if (picker.mode === "swap") setPicker(null);
           }} />
-      )}</AnimatePresence>
+      )}</AnimatePresence>;
+  // Touch layout, phones and tablets: one shot is one screen. The four parts are the same everywhere; each theme arranges them in its own way (WorkspaceShot.css).
+  if (paged) {
+    const model = p.settings?.model && p.settings.model !== "any" ? modelName(p.settings.model) : "Choose model";
+    const runLine = [p.settings?.aspect, p.kind === "video" && p.settings?.duration, p.settings?.resolution].filter(Boolean).join(", ");
+    const words = p.prompt.trim() ? p.prompt.trim().split(/\s+/).length : 0, pics = refs.length || (p.ref_needs || []).length, shown = Boolean(heroItem || genShow);
+    const all: { id: ShotTab; name: string; Icon: typeof Plus; value: string; n: number; body: React.ReactNode }[] = [
+      ...(shown ? [{ id: "result" as const, name: "Result", Icon: Play, value: genLive ? "Generating" : `${mine.length} ${mine.length === 1 ? "take" : "takes"}`, n: mine.length > 1 ? mine.length : 0, body: <>
+        {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+        {resultEl}
+      </> }] : []),
+      { id: "words", name: "Prompt", Icon: AlignLeft, value: words ? `${words} ${words === 1 ? "word" : "words"}` : "Empty", n: 0, body: wordsEl },
+      { id: "refs", name: "References", Icon: ImagePlus, value: pics ? `${pics} ${pics === 1 ? "file" : "files"}` : "None yet", n: pics, body: <>
+        {(p.ref_needs || []).length > 0 && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
+        {refs.length > 0 ? refsEl : <div className="ws-shot-none"><p>{library.length ? "No references yet" : "No references yet, and no media in this project to choose from"}</p>{library.length > 0 && <button type="button" onClick={openReferenceMedia}><Plus aria-hidden />Add references</button>}</div>}
+      </> },
+      { id: "run", name: "Settings", Icon: SlidersHorizontal, value: model, n: 0, body: <>{runBar}{actionsEl}</> },
+    ];
+    // A pinned part is always in view: the result, or on a tablet the prompt until there is one.
+    const lead = shown && (!tight || theme === "cutroom") ? "result" : tight ? null : "words";
+    const open = !tight && theme === "cutting", tabs = all.filter((x) => x.id !== lead), part = tabs.some((x) => x.id === shotTab) ? shotTab : tabs[0].id;
+    return (
+      <article id={`prompt-${p.id}`} data-shot-page={tight ? "phone" : "tablet"} data-pinned={lead || undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`} className="sos-card sos-ws-seq">
+        <div className="ws-shot-head sos-ws-prompt-card">{heading}{tagList.length > 0 && <PhoneExtras key={p.id + ":x"} tags={tagList} />}</div>
+        {!open && <div className="ws-shot-tabs" role="tablist" aria-label={`${p.code} parts`} data-no-swipe>
+          {tabs.map(({ id, name, Icon, value, n }) => <button key={id} type="button" role="tab" data-tab={id} id={`${p.id}-${id}-tab`} aria-controls={`${p.id}-${id}`} aria-selected={part === id} aria-label={`${name}, ${value}`} onClick={() => pickTab(id)}><Icon aria-hidden /><span>{name}</span>{n > 0 && <small>{n}</small>}<em>{value}</em></button>)}
+        </div>}
+        <div className="ws-shot-gen">{genSlot}</div>
+        {all.map(({ id, name, body }) => {
+          const tabbed = !open && id !== lead;
+          return <div key={id} role={tabbed ? "tabpanel" : "group"} id={`${p.id}-${id}`} aria-labelledby={tabbed ? `${p.id}-${id}-tab` : undefined} aria-label={tabbed ? undefined : name} data-part={id} hidden={tabbed && part !== id} className={`ws-shot-part${id === lead ? " is-lead" : ""}${!cut ? "" : id === "words" ? " cut-words" : id === "run" ? " cut-run" : ""}`}>{body}</div>;
+        })}
+        {pickerEl}
+        <div className="ws-shot-bar" data-quiet={tight && part === "result" && !genLive ? "" : undefined}>
+          <RunGlance row={p as any} name={model} choice={runLine} busy={live} onOpen={() => pickTab("run")} />
+          {generateBtn}
+        </div>
+      </article>
+    );
+  }
+  return (
+    <motion.article id={`prompt-${p.id}`} data-hero={heroItem ? "" : undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`}
+      initial={false}
+      className="sos-card sos-ws-seq p-3.5 sm:p-4 md:p-5 group"
+      style={aiOf(p.revised_by) && p.revision ? { boxShadow: `inset 0 0 0 1.5px ${aiOf(p.revised_by)!.ring}, 0 10px 30px -18px ${aiOf(p.revised_by)!.ring}` } : undefined}
+    >
+      <div className="sos-ws-prompt-card">
+      {(!heroItem || genShow) && heading}
+      </div>
+
+      {(p.ref_needs || []).length > 0 && !heroItem && <RefNeeds needs={p.ref_needs || []} refs={refs} library={library} onAttach={(r) => onPatch({ references: r })} />}
+      {!heroItem && !cut && runBar}
+      {extras}
+      {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
+      {resultEl}
+      {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
+      {heroItem && (tagList.length > 0 || canAddFromMedia) && (
+        <div className="sos-ws-hero-meta">
+          {tagList.length > 0 && <span className="sos-ws-hero-tags">
+            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
+          </span>}
+          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
+        </div>
+      )}
+      {/* Failed / finished notes (the live run itself plays inside the stage above). */}
+      {genSlot}
+      {!cut && refsEl}
+      {pickerEl}
       {!cut && wordsEl}
 
 
@@ -2290,9 +2365,9 @@ ${(plan.mapping||[]).map(a=>"@"+a.key+" → "+a.socket).join("\n")}${plan.warnin
     {kiryuBtn}
     <Btn tone="primary" size="sm" className="ws-cta" data-busy={busy ? "true" : undefined} disabled={busy || fuserPlanning || !server || !verified} onClick={go} icon={busy || fuserPlanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
       title={server ? `Runs on your signed-in ${server.name} account` : "Add an MCP under MCP Connectors"}>
-      {busy ? <span className="sos-tabular">{busyPct != null ? `Generating ${Math.round(busyPct)}%` : `${busyLabel}…`}</span> : fuserPlanning ? "Preparing Fuser quote…" : `Generate${server ? ` on ${server.name}` : ""}`}
-      {free && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
-      {cost && !busy && <span className="inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
+      {busy ? <span className="sos-tabular">{busyPct != null ? `Generating ${Math.round(busyPct)}%` : `${busyLabel}…`}</span> : fuserPlanning ? "Preparing Fuser quote…" : <>Generate{server ? <span className="ws-cta-on"> on {server.name}</span> : null}</>}
+      {free && !busy && <span className="ws-cta-cost inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 opacity-90">{free === "unlimited" ? <InfinityIcon className="w-3 h-3" /> : <Moon className="w-3 h-3" />}{free === "unlimited" ? "Unlimited" : "Relax"}</span>}
+      {cost && !busy && <span className="ws-cta-cost inline-flex items-center gap-0.5 ml-1 pl-1.5 border-l border-white/30 sos-tabular opacity-90" title={cost.exact ? `Quoted by ${server?.name}` : "Estimate"}><Coins className="w-3 h-3" />{cost.exact ? "" : "~"}{cost.total}</span>}
     </Btn>
     </span>
   );

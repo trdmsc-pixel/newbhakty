@@ -1,4 +1,5 @@
 /** Data behind "Fix a prompt with AI": requests and rounds of the open project (live), and the AIs that can be called. */
+import type { FixExtras } from "../prompts/fixExtras";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { studioApi } from "../api";
@@ -10,8 +11,9 @@ export interface FixRequest {
   call_attempts: number; called_at: string | null; arrived_at: string | null; checking_at: string | null; writing_at: string | null; last_seen_at: string | null; closed_at: string | null;
   applied_revision: number | null; previous_version: number | null; error: string | null; created_at: string; updated_at: string;
 }
+export type { RefChange } from "../prompts/fixExtras";
 export interface Finding { area: "your_note" | "script" | "continuity" | "quality"; text: string; beat?: string; page?: number; quote?: string }
-export interface Proposal { findings: Finding[]; for_owner: string[]; new_prompt: string; new_negative?: string; base_prompt: string; base_negative: string | null; base_hash: string }
+export interface Proposal extends FixExtras { applied?: unknown; findings: Finding[]; for_owner: string[]; new_prompt: string; new_negative?: string; base_prompt: string; base_negative: string | null; base_hash: string }
 export interface FixMessage { id: string; request_id: string; round: number; author: "owner" | "ai"; type: "comment" | "proposal" | "question" | "decision" | "system"; body: string; proposal: Proposal | null; created_at: string }
 export interface AiOption {
   key: string; provider: string; name: string; product: string; state: "ready" | "away" | "setup" | "blocked"; reason: string | null; enabled: boolean; method: "routine" | "event" | "mac" | null;

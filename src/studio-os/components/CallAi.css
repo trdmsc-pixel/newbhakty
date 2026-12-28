@@ -99,3 +99,16 @@ textarea.sos-fix-field { min-height: 92px; line-height: 1.5; resize: vertical; d
 .sos-wake-top > div:first-child { flex: 1 1 200px; min-width: 0; }
 .sos-wake ol { margin: 0; padding-inline-start: 20px; display: grid; gap: 5px; font-size: 12.5px; line-height: 1.5; list-style: decimal; }
 .sos-wake-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+
+/* what a fix changes besides the words */
+.sos-fix-more { display: grid; gap: 0; margin: 0; border-radius: 12px; background: var(--sos-surface-2); }
+.sos-fix-more > div { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; font-size: 13px; }
+.sos-fix-more dt { flex: none; width: 56px; color: var(--sos-text-3); }
+.sos-fix-more dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin: 0; color: var(--sos-text-1); }
+.sos-fix-more del { color: var(--sos-text-3); text-decoration: none; } .sos-fix-more b { font-weight: 500; }
+:is(.sos-fix-more, .sos-fix-refs) svg { flex: none; width: 14px; height: 14px; stroke-width: 1.6; color: var(--sos-text-3); }
+.sos-fix-refs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sos-fix-refs li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sos-fix-refs li > span:last-child { display: grid; min-width: 0; font-size: 13px; line-height: 18px; color: var(--sos-text-1); } .sos-fix-refs b { font-weight: 500; }
+.sos-fix-refs small { font-size: 12px; line-height: 16px; color: var(--sos-text-3); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sos-fix-pic { flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 10px; background: var(--sos-surface-2); } .sos-fix-pic > * { width: 100%; height: 100%; object-fit: cover; object-position: top; }

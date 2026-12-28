@@ -3,7 +3,7 @@ import { aimSettings } from "./SettingsIndex";
 import { aimConnectors } from "../connectors/Connectors";
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Check, Copy, CornerDownRight, Loader2, PhoneCall, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Copy, CornerDownRight, Loader2, PhoneCall, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { EASE } from "../motion";
 import { AI_SOURCES, DiffText, diffWords, type RevisionRequest } from "./PromptRevisions";
@@ -169,7 +169,7 @@ const Ask: React.FC<CallAiPanelProps & { p: FixPrompt }> = ({ fix, p, toast }) =
       </div>
       <div>
         <label className="sos-fix-label" htmlFor={`${id}-c`}>What do you want fixed?</label>
-        <textarea id={`${id}-c`} className="sos-fix-field" rows={4} maxLength={6000} value={d.comment} onChange={(e) => fix.setDraft(p.id, { comment: e.target.value })} placeholder="Hindi, Hinglish or English. Rough notes are fine." />
+        <textarea id={`${id}-c`} className="sos-fix-field" rows={4} maxLength={6000} value={d.comment} onChange={(e) => fix.setDraft(p.id, { comment: e.target.value })} placeholder="Hindi, Hinglish or English. You can also ask for another model, or to swap or remove a reference." />
       </div>
       <Err>{error}</Err>
       <div className="sos-fix-acts">
@@ -252,15 +252,36 @@ const Presence: React.FC<{ r: FixRequest }> = ({ r }) => {
 };
 
 /* ---------- C. suggestion ---------- */
+const DOES = { remove: "Remove", swap: "Swap", add: "Add" } as const;
+const Pic: React.FC<{ url?: string | null; type: string }> = ({ url, type }) => <span className="sos-fix-pic">{url && type === "image" ? <img src={url} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : url && type === "video" ? <video src={`${url}#t=0.1`} muted playsInline preload="metadata" /> : null}</span>;
+/** What Accept changes besides the words. */
+const More: React.FC<{ m: Proposal }> = ({ m }) => {
+  const s = m.settings, rows: [string, string, string][] = [];
+  if (s) {
+    const val = (v: unknown) => String(v ?? "") || "None";
+    if (s.names.model) rows.push(["Model", s.names.from_model || "None", `${s.names.model}${s.to.mcp && s.names.engine ? ` on ${s.names.engine}` : ""}`]);
+    for (const [k, name] of [["aspect", "Shape"], ["duration", "Length"], ["resolution", "Quality"]] as const) if (k in s.to) rows.push([name, val(s.from[k]), val(s.to[k])]);
+  }
+  if (!rows.length && !m.references?.length) return null;
+  return (
+    <div className="grid gap-2">
+      {rows.length > 0 && <div><span className="sos-fix-label">Runs with</span><dl className="sos-fix-more">{rows.map(([n, a, b]) => <div key={n}><dt>{n}</dt><dd><del>{a}</del><ArrowRight aria-label="becomes" /><b>{b}</b></dd></div>)}</dl></div>}
+      {!!m.references?.length && <div><span className="sos-fix-label">References</span><ul className="sos-fix-refs">{m.references.map((c) => (
+        <li key={c.key + c.action}>{c.action !== "add" && <Pic url={c.from?.url} type={c.type} />}{c.action === "swap" && <ArrowRight aria-hidden />}{c.action !== "remove" && <Pic url={c.to?.url} type={c.type} />}
+          <span><b>{DOES[c.action]} @{c.key}</b><small>{c.why || (c.action === "remove" ? c.from?.label : c.to?.label) || ""}</small></span></li>))}</ul></div>}
+    </div>
+  );
+};
 const Diff: React.FC<{ from: string; to: string }> = ({ from, to }) => { const parts = useMemo(() => diffWords(from, to), [from, to]); return <DiffText parts={parts} />; };
 const Changes: React.FC<{ m: Proposal; base?: { prompt: string; negative: string | null } }> = ({ m, base }) => {
   const [full, setFull] = useState(false);
   const from = base || { prompt: m.base_prompt, negative: m.base_negative };
   const neg = m.new_negative !== undefined && (m.new_negative || "") !== (from.negative || "");
+  if (from.prompt.trim() === m.new_prompt.trim() && !neg) return <p className="sos-fix-sub">The text stays as it is.</p>;
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="sos-fix-label mb-0!">Changes</span>
+        <span className="sos-fix-label mb-0!">Text</span>
         <span className="sos-fix-seg"><button type="button" aria-pressed={!full} onClick={() => setFull(false)}>Changes</button><button type="button" aria-pressed={full} onClick={() => setFull(true)}>Full new text</button></span>
       </div>
       <div className="sos-fix-diff sos-scroll-thin" data-no-swipe tabIndex={0} role="region" aria-label={full ? "Full new text" : "Changes"}>
@@ -280,10 +301,10 @@ const Suggestion: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest }> =
   const msg = [...fix.messages].reverse().find((m) => m.request_id === r.id && m.type === "proposal" && m.round === r.round);
   const m = msg?.proposal;
   if (!m) return <div className="sos-fix-in pt-0!"><p className="sos-fix-sub">Loading the suggestion…</p></div>;
-  const accept = (hash: string) => act("accept", async () => {
+  const accept = (hash: string, force = false) => act("accept", async () => {
     try {
-      const out = await fix.send(`/${r.id}/accept`, { round: r.round, hash });
-      toast(`${p.code}: applied as revision ${out.revision}`, "success"); onChanged();
+      const out = await fix.send(`/${r.id}/accept`, { round: r.round, hash, force });
+      toast(out.revision ? `${p.code}: applied as revision ${out.revision}` : `${p.code}: applied`, "success"); onChanged();
     } catch (e: any) {
       if (!/changed since/i.test(e?.message || "")) throw e;
       setNow(null); setChanged(true); onChanged();
@@ -309,6 +330,7 @@ const Suggestion: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest }> =
                 </span>}
               </li>))}</ul></div>) : null; })}
         </div>
+        <More m={m} />
         <Changes m={m} base={now || undefined} />
         {m.for_owner.length > 0 && <div className="sos-fix-box"><b>For you to decide</b><ul className="mt-1 list-disc ps-4">{m.for_owner.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
         <History fix={fix} r={r} />
@@ -319,7 +341,7 @@ const Suggestion: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest }> =
           <p className="sos-fix-box is-warn">This prompt changed since the suggestion.{now ? " Above you see what would change in the text as it is now." : ""}</p>
           <div className="sos-fix-acts">
             <button type="button" className="sos-fix-btn is-main" disabled={!!busy} onClick={() => redirect("The prompt changed since your suggestion. Read the new text and suggest again on it.")}>{busy === "redirect" && <Spin />}Ask {r.ai_name} to redo it</button>
-            {now ? <button type="button" className="sos-fix-btn" disabled={!!busy} onClick={() => accept(now.hash)}>{busy === "accept" && <Spin />}Apply anyway</button>
+            {now ? <button type="button" className="sos-fix-btn" disabled={!!busy} onClick={() => accept(now.hash, true)}>{busy === "accept" && <Spin />}Apply anyway</button>
               : <button type="button" className="sos-fix-btn" disabled={!!busy} onClick={compare}>{busy === "compare" && <Spin />}Compare and apply anyway</button>}
           </div>
         </> : <>
@@ -349,7 +371,7 @@ const History: React.FC<{ fix: AiFix; r: FixRequest }> = ({ fix, r }) => {
 };
 const Round: React.FC<{ m: FixMessage; r: FixRequest }> = ({ m, r }) => (
   <div className="sos-fix-round"><b>{m.author === "ai" ? r.ai_name : "You"} · round {m.round}</b><p>{m.body || (m.round === 1 ? r.issues.join(", ") : "")}</p>
-    {m.proposal && <details><summary>See that suggestion</summary><Changes m={m.proposal} /></details>}
+    {m.proposal && <details><summary>See that suggestion</summary><More m={m.proposal} /><Changes m={m.proposal} /></details>}
   </div>
 );
 
@@ -357,15 +379,21 @@ const Round: React.FC<{ m: FixMessage; r: FixRequest }> = ({ m, r }) => (
 const Applied: React.FC<CallAiPanelProps & { p: FixPrompt; r: FixRequest; onAnother: () => void }> = ({ fix, p, r, onAnother, onChanged, toast }) => {
   const { busy, error, act } = useAct();
   const [undone, setUndone] = useState(false);
+  const m = [...fix.messages].reverse().find((x) => x.request_id === r.id && x.type === "proposal")?.proposal;
+  const words = !m || m.new_prompt.trim() !== m.base_prompt.trim() || (m.new_negative !== undefined && (m.new_negative || "") !== (m.base_negative || "")), more = !!(m?.settings || m?.references?.length);
   const latest = !undone && p.revision === r.applied_revision && !p.current_version;
   const undo = () => act("undo", async () => {
-    const { error: e } = await supabase.rpc("studio_restore_prompt_version", { p_prompt: p.id, p_version: r.previous_version });
-    if (e) throw new Error("Could not undo. Try again, or pick the version on the prompt card.");
-    setUndone(true); toast(`${p.code} is back to version ${r.previous_version}`, "success"); onChanged();
+    if (more) await fix.send(`/${r.id}/undo_more`, {});
+    if (words) {
+      const { error: e } = await supabase.rpc("studio_restore_prompt_version", { p_prompt: p.id, p_version: r.previous_version });
+      if (e) throw new Error("Could not undo the text. Pick the version on the prompt card.");
+    }
+    setUndone(true); toast(`${p.code} is back as it was`, "success"); onChanged();
   });
   return (
     <div className="sos-fix-in pt-0!">
-      <p className="sos-fix-box text-[13.5px]! font-semibold" role="status" style={{ background: "color-mix(in srgb, var(--ai) 14%, transparent)" }}>{undone || (p.current_version && p.current_version === r.previous_version) ? "Undone. The earlier text is back." : `Applied as revision ${r.applied_revision}, by ${r.ai_name}`}</p>
+      <p className="sos-fix-box text-[13.5px]! font-semibold" role="status" style={{ background: "color-mix(in srgb, var(--ai) 14%, transparent)" }}>{undone || (p.current_version && p.current_version === r.previous_version) ? "Undone. Everything is back as it was." : words ? `Applied as revision ${r.applied_revision}, by ${r.ai_name}` : `Applied, by ${r.ai_name}`}</p>
+      {m && !undone && <More m={m} />}
       <Err>{error}</Err>
       <div className="sos-fix-acts is-pair">
         {latest && r.previous_version ? <button type="button" className="sos-fix-btn" disabled={!!busy} onClick={undo}>{busy === "undo" ? <Spin /> : <Undo2 />}Undo</button> : null}

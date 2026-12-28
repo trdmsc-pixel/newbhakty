@@ -1,3 +1,4 @@
+import { useTouch } from "../touch/touch";
 import "./PromptEditorContrast.css";
 import { WorkspaceCount } from "./WorkspaceCount";
 /**
@@ -469,6 +470,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
   const u = refUsage(refs, model);
   const editable = Boolean(onChange);
   const isUrl = /^https:\/\/\S+$/.test(link.trim());
+  const pictures = useTouch(); // touch screens: every reference shows its picture
   const density = refs.length >= 10 ? "micro" : refs.length >= 7 ? "dense" : "standard";
   const roles = [["image_references", "R", "Reference image"], ["start_image", "F", "First frame"], ["end_image", "L", "Last frame"]] as const;
   const setRole = (key: string, role: (typeof roles)[number][0]) => onChange?.(refs.map((x) =>
@@ -609,10 +611,10 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
                     onMouseLeave={(event) => { if (!event.currentTarget.matches(":focus-visible")) leavePeek(); }}
                     onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) peekOn(r, event.currentTarget, 0); }}
                     onBlur={peekOff}>
-                    {density === "standard" && <span className="sos-ws-ref-token-icon" aria-hidden="true">
+                    {(density === "standard" || pictures) && <span className="sos-ws-ref-token-icon" aria-hidden="true">
                       {TYPE_META[r.type].icon}
                       {r.type === "image" && r.url && <img src={r.url} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
-                    </span>}<span className="sos-ws-ref-token-tag">@{r.key}</span>
+                    </span>}<span className="sos-ws-ref-token-tag"><i>@</i>{r.key}</span>
                   </button>
                   {onMention && <button type="button" className="sos-ws-ref-token-detail" aria-label={`Preview and actions for @${r.key}`} aria-haspopup="dialog" onClick={() => openDetail(r)}>···</button>}
                 </div> :

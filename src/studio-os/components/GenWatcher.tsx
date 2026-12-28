@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "../../lib/supabase";
 import { GEN_LIVE, isGenLive, watchGen } from "../prompts/genWatch";
-import { typicalSecs } from "../prompts/genEstimate";
+import { sharedTypical } from "../prompts/genEstimate";
 import { genRuns, runThumb, type GenRun } from "../prompts/genRuns";
 import type { ToastAction } from "../StudioOSContext";
 
@@ -30,7 +30,7 @@ export function GenWatcher({ toast, openWorkspace }: { toast: (m: string, tone?:
       if (following.has(p.id)) return;
       following.set(p.id, () => { /* not watching yet */ });
       const kind: GenRun["kind"] = p.kind === "image" ? "image" : "video";
-      const run: GenRun = { id: p.id, code: String(p.code || "Prompt"), title: p.title || "", projectId: p.project_id, kind, gen: p.generation, typical: typicalSecs(p.generation, kind, await history()) };
+      const run: GenRun = { id: p.id, code: String(p.code || "Prompt"), title: p.title || "", projectId: p.project_id, kind, gen: p.generation, typical: sharedTypical(p.generation, kind, await history()) };
       if (!alive) return;
       genRuns.put(run);
       const stop = watchGen(p.id, ({ generation: g, results }) => {

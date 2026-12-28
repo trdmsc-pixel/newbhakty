@@ -72,7 +72,9 @@ export type CutSort = "needs" | "order";
 export const CutShots: React.FC<{
   shots: CutShot[]; groups: ShotGroup[]; openId: string | null; onOpen: (index: number) => void;
   sort: CutSort; onSort: (s: CutSort) => void; view: CutView; onView: (v: CutView) => void;
-}> = ({ shots, groups, openId, onOpen, sort, onSort, view, onView }) => {
+  /** Phone: the filters stand in the heading's place, so one row holds everything. */
+  lead?: React.ReactNode;
+}> = ({ shots, groups, openId, onOpen, sort, onSort, view, onView, lead }) => {
   const [q, setQ] = useState("");
   const [finding, setFinding] = useState(false);
   const [shut, setShut] = useState<Record<string, boolean>>({ approved: true });
@@ -92,7 +94,7 @@ export const CutShots: React.FC<{
   const row = (p: ShotPlace) => { const s = shots[p.index]; return s && hit(s) ? <Row key={s.id} shot={s} place={p} open={view === "pages" && s.id === openId} onOpen={() => onOpen(p.index)} /> : null; };
   const none = q.trim() && !shots.some(hit);
   return (
-    <aside className="cut-shots" aria-label="Shots" data-no-swipe>
+    <aside className="cut-shots" aria-label="Shots" data-lead={lead ? "" : undefined} data-no-swipe>
       <div className="cut-shots-head">
         {finding ? (
           <label className="cut-find"><Search aria-hidden="true" />
@@ -100,13 +102,13 @@ export const CutShots: React.FC<{
             <button type="button" onClick={() => { setQ(""); setFinding(false); }} aria-label="Close search"><X /></button>
           </label>
         ) : <>
-          <h2>Shots <span>{shots.length}</span></h2>
+          {lead}<h2 className={lead ? "sr-only" : undefined}>Shots <span>{shots.length}</span></h2>
           <button type="button" className="cut-icon" onClick={() => setFinding(true)} aria-label="Find a shot" title="Find a shot"><Search /></button>
           <button type="button" className="cut-icon" onClick={() => onSort(sort === "needs" ? "order" : "needs")} aria-pressed={sort === "needs"} aria-label={sort === "needs" ? "Sorted by what needs you. Show in shot order" : "In shot order. Sort by what needs you"} title={sort === "needs" ? "Sorted by what needs you" : "In shot order"}>{sort === "needs" ? <ArrowDownWideNarrow /> : <ListOrdered />}</button>
-          <span className="cut-switch" role="group" aria-label="View">
+          {lead ? <button type="button" className="cut-icon" onClick={() => onView(view === "pages" ? "list" : "pages")} aria-label={view === "pages" ? "Show the contact sheet" : "Show one shot"}>{view === "pages" ? <LayoutGrid /> : <RectangleHorizontal />}</button> : <span className="cut-switch" role="group" aria-label="View">
             <button type="button" aria-pressed={view === "pages"} onClick={() => onView("pages")} aria-label="One shot" title="One shot"><RectangleHorizontal /></button>
             <button type="button" aria-pressed={view === "list"} onClick={() => onView("list")} aria-label="Contact sheet" title="Contact sheet"><LayoutGrid /></button>
-          </span>
+          </span>}
         </>}
       </div>
       {next && <button type="button" className="cut-next" onClick={() => onOpen(next.index)} title={shots[next.index]?.title}>

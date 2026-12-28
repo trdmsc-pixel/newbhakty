@@ -63,21 +63,47 @@ const EnginePanel: React.FC<{ servers: McpServerLite[]; current?: McpServerLite;
     {current && <div className="sos-run-sync"><button type="button" disabled={sync.busy} onClick={run}><RefreshCw className={sync.busy ? "animate-spin" : ""} aria-hidden />{sync.busy ? "Syncing" : `Sync ${current.name} models`}</button>{sync.text && <span role="status">{sync.text}</span>}</div>}</>;
 };
 
-/** One run against the credits you have: the bright part of the line is this run, to scale. */
-const CostLine: React.FC<{ server: McpServerLite; model?: RunSpec; row: RunRow; table?: number; busy?: boolean }> = ({ server, model, row, table, busy }) => {
-  const { balances, refresh } = useMcpBalances([server.id]);
-  const { quote, loading } = useRunQuote(server.id, row.kind, row.settings, row.references);
-  const [spin, setSpin] = useState(false);
+/** What one run costs and what is left on its engine. The settings bar and the Generate bar both read this, so they always agree. */
+const useRunCost = (server: McpServerLite | undefined, model: RunSpec | undefined, row: RunRow, table?: number, busy?: boolean) => {
+  const { balances, refresh } = useMcpBalances([server?.id]);
+  const { quote, loading } = useRunQuote(server?.id, row.kind, row.settings, row.references);
   const was = useRef(busy);
-  useEffect(() => { if (was.current && !busy) void refresh(server.id); was.current = busy; }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (was.current && !busy && server) void refresh(server.id); was.current = busy; }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const free = row.settings?.free ? model?.freeMode : null;
-  const left = balances[server.id]?.balance ?? null;
+  const left = server ? balances[server.id]?.balance ?? null : null;
   const cost = free ? 0 : quote?.credits ?? (quote?.estimate ? null : table ?? null);
   const exact = quote?.credits != null && quote.exact !== false && !quote.estimate;
   const unit = model?.unit || "credits";
   const short = cost != null && left != null && !free && cost > left;
   const share = cost && left ? Math.min(100, (cost / left) * 100) : 0;
   const runs = cost && left != null ? Math.floor(left / cost) : null;
+  return { quote, loading, refresh, free, left, cost, exact, unit, short, share, runs };
+};
+
+/** The Generate bar on phones and tablets: the model, what this run uses and what is left. Press it for the settings. */
+export const RunGlance: React.FC<{ row: RunRow; name: string; choice: string; busy?: boolean; onOpen: () => void }> = ({ row, name, choice, busy, onOpen }) => {
+  const { servers, rows } = useMcpCatalog();
+  const server = servers.find((s) => s.id === row.settings?.mcp) || servers.find((s) => row.tool !== "any" && toolFor(s.name) === row.tool) || servers[0];
+  const model = modelsFor(server, rows, row.kind).find((x) => x.id === row.settings?.model || x.hf === row.settings?.model);
+  const table = model ? creditsFor(model.cps, row.settings?.resolution, row.kind === "image" ? 1 : parseInt(String(row.settings?.duration || ""), 10) || 5)?.total : undefined;
+  const { loading, free, left, cost, exact, unit, short, share, runs, quote } = useRunCost(server, model, row, table, busy);
+  const blockedFree = free === "unlimited" && quote?.free?.available === false;
+  const uses = blockedFree ? "Unlimited not active" : free === "unlimited" ? "Unlimited, no credits" : free === "relax" ? "Relax, cost shown after" : cost == null ? (loading ? "Checking price" : "No price yet") : `${exact ? "" : "About "}${fmtCredits(cost)} ${cost === 1 ? unit.replace(/s$/, "") : unit}`;
+  const rest = left == null ? "" : `${fmtCredits(left)} left`;
+  return (
+    <button type="button" className="ws-shot-run" data-short={short || blockedFree ? "" : undefined} onClick={onOpen} title={server ? `Credits on ${server.name}` : undefined}
+      aria-label={`Run settings: ${name}${choice ? `, ${choice}` : ""}. ${uses}${rest ? `, ${rest} on ${server?.name}` : ""}${short ? ", not enough for this run" : ""}`}>
+      <b>{name}{choice && <i>{choice}</i>}</b>
+      <small><span>{uses}</span>{rest && <span className="ws-run-left">{rest}{runs != null && runs > 0 && <em>, about {runs.toLocaleString()} {runs === 1 ? "run" : "runs"}</em>}</span>}</small>
+      {left != null && <span className="ws-run-meter" aria-hidden><i style={{ transform: `scaleX(${short ? 1 : share ? Math.max(share / 100, 0.02) : 0})` }} /></span>}
+    </button>
+  );
+};
+
+/** One run against the credits you have: the bright part of the line is this run, to scale. */
+const CostLine: React.FC<{ server: McpServerLite; model?: RunSpec; row: RunRow; table?: number; busy?: boolean }> = ({ server, model, row, table, busy }) => {
+  const { quote, loading, refresh, free, left, cost, exact, unit, short, share, runs } = useRunCost(server, model, row, table, busy);
+  const [spin, setSpin] = useState(false);
   const how = free === "unlimited" ? (quote?.free?.available === false ? `Unlimited isn't active on your ${server.name} plan. It won't switch to credits.` : quote?.free?.remaining != null ? `${quote.free.remaining} unlimited runs left` : "on Unlimited")
     : free ? "Relax mode, the real cost shows after it finishes"
     : cost == null ? (loading ? "" : quote?.error === "signin" ? `Sign in to ${server.name} under MCP Connectors to see it` : "Measured after your first run with these settings")

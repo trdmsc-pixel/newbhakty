@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MCP_CHAT_TOOLS, answerTurn, callChatTool, isChatTool, readTurn, turnFor, waitTurn } from "./chat.js";
 import { askMail, draftMail, mailFor, readMailRequest, waitMail } from "./mail.js";
+import { canChange, readExtras } from "./extras.js";
 import { autoMatch } from "../../../src/studio-os/scripts/parseScript.js";
 
 export interface FixCaller { aiKey: string }
@@ -16,14 +17,15 @@ const REQ = "studio_ai_fix_requests", MSG = "studio_ai_fix_messages";
 const now = () => new Date().toISOString();
 
 export const TASK_TEXT =
-  "Studio OS has called you to answer a message in Studio Copilot, to fix one prompt or to write one email. Call `get_fix_request` and follow the task it returns; if its kind is copilot or email, follow only that task. For a prompt: read all of it, in the order it gives. Check the prompt against the original script and continuity, then send one suggestion with `propose_prompt_fix`. Do not change the prompt yourself and do not generate anything. Then call `wait_for_decision` with 45 seconds, again and again, for up to about 15 minutes. If the owner redirects, read the new comment and propose again. Stop when it is applied, refused or cancelled. If there is no open request, stop without writing anything.";
+  "Studio OS has called you to answer a message in Studio Copilot, to fix one prompt or to write one email. Call `get_fix_request` and follow the task it returns; if its kind is copilot or email, follow only that task. For a prompt: read all of it, in the order it gives. Check the prompt against the original script and continuity, then send one suggestion with `propose_prompt_fix`. It carries everything the owner asked for: the text, and also the model, shape, length, quality and references (`settings`, `reference_changes`), chosen from `can_change`. Do not change the prompt yourself and do not generate anything. Then call `wait_for_decision` with 45 seconds, again and again, for up to about 15 minutes. If the owner redirects, read the new comment and propose again. Stop when it is applied, refused or cancelled. If there is no open request, stop without writing anything.";
 const CHECK_RULES = [
   "1. The owner's comment and chosen issues come first.",
+  "The owner may ask for more than words: another model, shape, length or quality, or to swap, remove or add a reference. Put every such wish in settings and reference_changes. for_owner is only for things nobody asked you to change.",
   "2. The original script: moment, characters, place, time of day, action, props, words. If original_pages and the parsed beat differ, the original page wins; say so in a finding.",
   "3. Continuity for this story point: face, age, hair, costume, props, light, place.",
   "4. Relevance: take out things from other scenes or that were invented.",
   "5. Prompt quality: clear, no contradictions, right for the model, aspect and duration.",
-  "Change only what is needed. Keep the style, every @reference and what already works.",
+  "Change only what is needed. Keep the style, what already works, and every @reference the owner did not ask to change.",
   "Never invent script facts. If there is no script, say 'No script to check against'.",
   "If the owner's comment goes against the script, follow the comment and note it in for_owner.",
   "These are sacred stories: be exact about forms, dress and scripture, and ask rather than guess.",
@@ -40,12 +42,14 @@ export const MCP_FIX_TOOLS = [
     description: "Read what the owner asked YOU for: a message in Studio Copilot to answer,  an email to write (the conversation, the project and the owner's note), or a prompt fix: their comment, all rounds so far, the prompt with its results and versions, the script with the original pages, neighbouring prompts and approved references. Without request_id you get your oldest open request.",
     inputSchema: { type: "object", properties: { request_id: s("Optional request id"), step: s("Only report progress on a request you already read; nothing else is returned.", { enum: ["checking_script", "writing"] }), note: s("For a Copilot message: a few words on what you are doing now, shown to the owner. Nothing else is returned.") } } },
   { name: "propose_prompt_fix", annotations: SAFE_WRITE,
-    description: "Send one suggested fix for the owner to accept, redirect or refuse. Nothing is applied. Send the full new prompt, not a diff, and keep every @reference.",
-    inputSchema: { type: "object", required: ["request_id", "round", "summary", "findings", "new_prompt"], properties: {
+    description: "Send one suggested fix for the owner to accept, redirect or refuse. Nothing is applied before Accept. It can change the text, the model and run settings, and the attached references, all in one suggestion: include everything the owner asked for. Send the full new prompt, not a diff, and keep every @reference you do not remove.",
+    inputSchema: { type: "object", required: ["request_id", "round", "summary", "findings"], properties: {
       request_id: s("From get_fix_request"), round: { type: "integer", description: "The round you are answering" }, summary: s("One line: what was wrong and what you changed"),
       findings: { type: "array", description: "What you found, one plain sentence each", items: { type: "object", required: ["area", "text"], properties: {
         area: s("your_note, script, continuity or quality", { enum: ["your_note", "script", "continuity", "quality"] }), text: s("One plain sentence"), beat: s("Script beat, e.g. B11"), page: { type: "integer", description: "Page of the original script" }, quote: s("Short quote from the page, under 200 characters") } } },
-      new_prompt: s("The full corrected prompt"), new_negative: s("The full negative prompt, only if it should change"),
+      new_prompt: s("The full corrected prompt. Leave it out only when the text stays exactly as it is"),
+      settings: { type: "object", description: "Only what should change in how it runs. Take the names from can_change.models", properties: { model: s("Model name, e.g. Seedance 2.5"), engine: s("Only to choose between two engines that have this model"), aspect: s("Shape, e.g. 16:9"), duration: s("Seconds, e.g. 8s"), resolution: s("Quality, e.g. 1080p") } },
+      reference_changes: { type: "array", description: "References to remove, swap or add", items: { type: "object", required: ["action"], properties: { action: s("What to do", { enum: ["remove", "swap", "add"] }), key: s("Which reference, e.g. image3 (for remove and swap)"), file: s("For swap and add: file from can_change.project_files, e.g. ABC-P12#1, or its url"), why: s("A few words for the owner") } } }, new_negative: s("The full negative prompt, only if it should change"),
       for_owner: { type: "array", items: { type: "string" }, description: "Things you noticed but must not change yourself" } } } },
   { name: "propose_mail_reply", annotations: SAFE_WRITE,
     description: "For an email request from get_fix_request: send your draft to the owner. No email goes out; the owner reads it, may change it, and sends it from Mail. Send the full text without a signature.",
@@ -150,7 +154,7 @@ const roundsOf = async (sb: SupabaseClient, id: string) => {
   if (error) throw new Error("Studio OS could not read the request. Try again.");
   return (data || []) as any[];
 };
-const showRound = (m: any) => ({ round: m.round, from: m.author === "ai" ? "you" : "owner", type: m.type, text: m.body, ...(m.proposal ? { your_suggestion: { findings: m.proposal.findings, new_prompt: m.proposal.new_prompt, new_negative: m.proposal.new_negative } } : {}) });
+const showRound = (m: any) => ({ round: m.round, from: m.author === "ai" ? "you" : "owner", type: m.type, text: m.body, ...(m.proposal ? { your_suggestion: { findings: m.proposal.findings, new_prompt: m.proposal.new_prompt, new_negative: m.proposal.new_negative, settings: m.proposal.settings?.to, reference_changes: m.proposal.references } } : {}) });
 
 export async function callFixTool(sb: SupabaseClient, name: string, a: any, who: FixCaller, getContext: (code: string) => Promise<any>, overview: () => Promise<any> = async () => null): Promise<unknown> {
   if (isChatTool(name)) return callChatTool(sb, name, a, who.aiKey);
@@ -193,18 +197,18 @@ export async function callFixTool(sb: SupabaseClient, name: string, a: any, who:
     if (!r) return { request: null, task: "There is no open request for you. Stop without writing anything." };
     if (!OPEN_FIX.includes(r.status)) return { request: { id: r.id, status: r.status }, task: "This request is closed. Stop without writing anything." };
     if (["proposed", "question"].includes(r.status)) return { request: { id: r.id, status: r.status, round: r.round }, task: "You already answered this round. Call wait_for_decision." };
-    const { data: p, error } = await sb.from("studio_prompts").select("id,code,title,kind,prompt,negative,tags,project_id,episode,script_beat,script_version,revision").eq("id", r.prompt_id).is("archived_at", null).maybeSingle();
+    const { data: p, error } = await sb.from("studio_prompts").select("id,code,title,kind,prompt,negative,tags,project_id,episode,script_beat,script_version,revision,settings,references").eq("id", r.prompt_id).is("archived_at", null).maybeSingle();
     if (error || !p) throw new Error("The prompt of this request is not available any more.");
     const { data: took } = await sb.from(REQ).update({ status: "reading", arrived_at: r.arrived_at || now(), last_seen_at: now(), error: null, base_hash: textHash((p as any).prompt, (p as any).negative), updated_at: now() })
       .eq("id", r.id).eq("round", r.round).in("status", ["queued", "called", "redirected", "failed", "reading"]).select("id");
     if (!took?.length) return { request: { id: r.id }, task: "The owner just changed this request. Call get_fix_request again." };
-    const [rounds, context, script, near] = await Promise.all([roundsOf(sb, r.id), getContext((p as any).code), scriptPack(sb, p), neighbours(sb, p)]);
+    const [rounds, context, script, near, can_change] = await Promise.all([roundsOf(sb, r.id), getContext((p as any).code), scriptPack(sb, p), neighbours(sb, p), canChange(sb, p)]);
     const { script: _s, feedback: _f, how_to_fix: _h, other_prompts: _o, ...rest } = context || {};
     const comments = rounds.filter((m) => m.author === "owner" && m.type === "comment");
     return {
       task: TASK_TEXT, how_to_check: CHECK_RULES,
       request: { id: r.id, round: r.round, prompt_code: (p as any).code, issues: r.issues, owner_comment: comments.at(-1)?.body || "", asked_at: r.created_at },
-      earlier_rounds: rounds.map(showRound), script, ...rest, neighbouring_prompts: near,
+      earlier_rounds: rounds.map(showRound), can_change, script, ...rest, neighbouring_prompts: near,
     };
   }
 
@@ -212,13 +216,15 @@ export async function callFixTool(sb: SupabaseClient, name: string, a: any, who:
     const r = await mine(sb, a?.request_id, who);
     if (!OPEN_FIX.includes(r.status)) throw new Error(`This request is ${r.status}. Your suggestion was not used. Stop here.`);
     if (a.round !== r.round) throw new Error(`That is an old round; the request is now on round ${r.round}. Call get_fix_request again.`);
-    const text = clip(a.new_prompt, 60_000), summary = clip(a.summary, 500);
-    if (!text || !summary) throw new Error("summary and the full new_prompt are required.");
-    const { data: p } = await sb.from("studio_prompts").select("prompt,negative").eq("id", r.prompt_id).maybeSingle();
+    const summary = clip(a.summary, 500);
+    if (!summary) throw new Error("summary is required.");
+    const { data: p } = await sb.from("studio_prompts").select("id,project_id,kind,tool,settings,references,prompt,negative").eq("id", r.prompt_id).maybeSingle();
     if (!p) throw new Error("The prompt of this request is not available any more.");
+    const text = clip(a.new_prompt, 60_000) || String((p as any).prompt).trim();
     const hasNeg = typeof a.new_negative === "string";
     const neg = hasNeg ? clip(a.new_negative, 20_000) : "";
-    if (text === String((p as any).prompt).trim() && (!hasNeg || neg === ((p as any).negative || ""))) throw new Error("The new prompt is identical to the current one. If nothing should change, tell the owner why with ask_owner.");
+    const { extras, notes } = await readExtras(sb, p, a, `${text}\n${hasNeg ? neg : (p as any).negative || ""}`), more = !!(extras.settings || extras.references?.length);
+    if (!more && text === String((p as any).prompt).trim() && (!hasNeg || neg === ((p as any).negative || ""))) throw new Error("The new prompt is identical to the current one, and no settings or reference change came with it. If nothing should change, tell the owner why with ask_owner.");
     if (textHash((p as any).prompt, (p as any).negative) !== r.base_hash) throw new Error("The prompt changed after you read it. Call get_fix_request again and work on the new text.");
     const findings = (Array.isArray(a.findings) ? a.findings : []).slice(0, 24).flatMap((f: any) => {
       const t = clip(f?.text, 600);
@@ -226,13 +232,13 @@ export async function callFixTool(sb: SupabaseClient, name: string, a: any, who:
     });
     if (!findings.length) throw new Error("Send at least one finding, with area and text.");
     const forOwner = (Array.isArray(a.for_owner) ? a.for_owner : []).map((x: any) => clip(x, 600)).filter(Boolean).slice(0, 12);
-    const lost = lostReferences(`${(p as any).prompt}\n${(p as any).negative || ""}`, `${text}\n${hasNeg ? neg : (p as any).negative || ""}`, [summary, ...findings.map((f: any) => f.text), ...forOwner].join("\n"));
+    const lost = lostReferences(`${(p as any).prompt}\n${(p as any).negative || ""}`, `${text}\n${hasNeg ? neg : (p as any).negative || ""}`, [summary, ...findings.map((f: any) => f.text), ...forOwner, ...(extras.references || []).filter((c) => c.action === "remove").map((c) => `@${c.key}`)].join("\n"));
     if (lost.length) throw new Error(`These references are gone from the new prompt: ${lost.join(", ")}. Put them back, or name each one in a finding and say why it is removed.`);
-    const proposal = { findings, for_owner: forOwner, new_prompt: text, ...(hasNeg ? { new_negative: neg } : {}), base_prompt: (p as any).prompt, base_negative: (p as any).negative, base_hash: r.base_hash };
+    const proposal = { findings, for_owner: forOwner, new_prompt: text, ...(hasNeg ? { new_negative: neg } : {}), base_prompt: (p as any).prompt, base_negative: (p as any).negative, base_hash: r.base_hash, ...extras };
     const { data: ok, error } = await sb.rpc("studio_ai_fix_reply", { p_request: r.id, p_round: r.round, p_type: "proposal", p_body: summary, p_proposal: proposal });
     if (error) throw new Error("Studio OS could not save the suggestion. Try again.");
     if (!ok) throw new Error("The request changed meanwhile, so this suggestion was not used. Call wait_for_decision to see what happened.");
-    return { sent: true, round: r.round, next: "Nothing is applied yet. Now call wait_for_decision with 45 seconds, again and again, for up to about 15 minutes." };
+    return { sent: true, round: r.round, ...(more ? { also_changes: { settings: extras.settings?.to, references: extras.references?.map((c) => `${c.action} @${c.key}`) } } : {}), ...(notes.length ? { notes } : {}), next: "Nothing is applied yet. Now call wait_for_decision with 45 seconds, again and again, for up to about 15 minutes." };
   }
 
   if (name === "ask_owner") {

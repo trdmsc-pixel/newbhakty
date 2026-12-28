@@ -18,17 +18,19 @@ export type FilterMenu = {
 const ICON = { episode: Clapperboard, view: Layers, category: Shapes, type: Film, tag: Hash };
 
 /** Every Workspace filter in one slim row: name on top, current choice below, the full list one tap away. */
-export const WorkspaceFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void }> = (p) => (useTouch() ? <TouchFilters {...p} /> : <Slim {...p} />);
+export const WorkspaceFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void; one?: boolean }> = (p) => (useTouch() ? <TouchFilters {...p} /> : <Slim {...p} />);
 
 /** Touch layout: what you are looking at in two or three large buttons; every choice is laid out in one sheet. */
-const TouchFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void }> = ({ menus, ready, onClear }) => {
+/** `one`: a single button that says what is shown, for the row it shares with the shot tools on a phone. */
+const TouchFilters: React.FC<{ menus: FilterMenu[]; ready: boolean; onClear?: () => void; one?: boolean }> = ({ menus, ready, onClear, one }) => {
   const [open, setOpen] = useState(false);
   const main = menus.filter((m) => m.id === "episode" || m.id === "view"), more = menus.filter((m) => !main.includes(m)), set = more.filter((m) => m.value !== m.rest);
   const name = (m: FilterMenu) => (m.options.find((o) => o.value === m.value) || m.options[0])?.label;
   return (
-    <div className="tu-filters" role="group" aria-label="Workspace filters" data-no-swipe data-zone="filter">
+    <div className="tu-filters" role="group" aria-label="Workspace filters" data-one={one || undefined} data-no-swipe data-zone="filter">
+      {one ? <button type="button" className="tu-btn" aria-haspopup="dialog" aria-label={`Showing ${[...main, ...set].map(name).join(", ")}. Change`} onClick={() => setOpen(true)}><SlidersHorizontal aria-hidden /><span>{([...main, ...set].filter((m) => m.id !== "view" || m.value !== "prompts").map(name).join(", ")) || "Prompts"}</span></button> : <>
       {main.map((m) => { const Icon = ICON[m.id]; return <button key={m.id} type="button" className="tu-btn" aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon aria-hidden /><span>{name(m)}</span></button>; })}
-      <button type="button" className="tu-btn" aria-haspopup="dialog" aria-pressed={set.length > 0} onClick={() => setOpen(true)}><SlidersHorizontal aria-hidden /><span>{set.length ? set.map(name).join(", ") : "Filters"}</span></button>
+      <button type="button" className="tu-btn" aria-haspopup="dialog" aria-pressed={set.length > 0} onClick={() => setOpen(true)}><SlidersHorizontal aria-hidden /><span>{set.length ? set.map(name).join(", ") : "Filters"}</span></button></>}
       <Sheet open={open} title="Show" onClose={() => setOpen(false)}>
         {menus.map((m) => (
           <fieldset key={m.id} className="tu-field"><legend>{m.name}</legend>

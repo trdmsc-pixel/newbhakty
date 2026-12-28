@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { parseJobs } from "../promptGenerate.ts";
 import { summarizeJobs, jobStage, FINALIZE_LIMIT_MS } from "../genStatus.ts";
 import { genView, acceptGen, sameRun } from "../../../src/studio-os/prompts/genProgress.ts";
-import { estimatePct, timeLeft, typicalSecs } from "../../../src/studio-os/prompts/genEstimate.ts";
+import { estimatePct, sharedTypical, timeLeft, typicalSecs } from "../../../src/studio-os/prompts/genEstimate.ts";
 
 const ID = "5799d7a0-5419-40dd-963f-80841bd6d9b7";
 const ID2 = "b567db8f-1a78-4b3f-b448-5ebf04cd895d";
@@ -161,6 +161,14 @@ test("estimate: learned from the same model, and not stretched by runs noticed l
   const t = typicalSecs({ server: "Higgsfield", model_id: "nano_banana_pro", quality: "2k" }, "image", rows);
   assert.ok(t >= 42 && t <= 97, String(t));
   assert.equal(typicalSecs({ server: "PixVerse", model_id: "new" }, "video", rows), 240);
+});
+
+test("estimate: runs noticed late are ignored, and every place gets the same time", () => {
+  const row = (secs: number) => ({ kind: "image", generation: { status: "completed", server: "S", model_id: "m", started_at: "2026-01-01T00:00:00Z", updated_at: new Date(Date.parse("2026-01-01T00:00:00Z") + secs * 1000).toISOString() } });
+  assert.equal(typicalSecs({ server: "S", model_id: "m" }, "image", [row(2300)]), 60);
+  const run = { server: "S", model_id: "m", started_at: "2026-02-02T00:00:00Z" };
+  assert.equal(sharedTypical(run, "image", [row(75)]), 75);
+  assert.equal(sharedTypical(run, "image", [row(300)]), 75);
 });
 
 test("estimate: always moves forward and never reaches 100 by itself", () => {

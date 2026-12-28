@@ -1,4 +1,5 @@
 /** Owner-only routes for "Call an AI": ask, decide, and set up how each AI is woken. Secrets go in, never out. */
+import { isDeepStrictEqual } from "node:util";
 import crypto from "node:crypto";
 import type { Express, Request, Response } from "express";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -147,7 +148,7 @@ export function registerAiFixRoutes(app: Express) {
     if (!r) return res.status(404).json({ error: "Unknown request." });
     const round = Number(req.body?.round), body = str(req.body?.comment, 6000);
     if (action === "accept") {
-      const { data, error } = await sb.rpc("studio_ai_fix_accept", { p_request: id, p_round: round, p_hash: str(req.body?.hash, 64) });
+      const { data, error } = await sb.rpc("studio_ai_fix_accept", { p_request: id, p_round: round, p_hash: str(req.body?.hash, 64), p_force: req.body?.force === true });
       if (error) { logErrorSafe("ai-fix accept", error); return res.status(500).json({ error: "The fix was not applied. Try again." }); }
       const out = data as any;
       if (out.reason === "changed") return res.status(409).json({ error: "This prompt changed since the suggestion.", changed: true, hash: out.hash });
@@ -163,6 +164,14 @@ export function registerAiFixRoutes(app: Express) {
       // Still connected: it gets the comment from wait_for_decision. Otherwise call it again.
       if ((action === "redirect" || action === "answer") && !here) await callFor(sb, id);
       return res.json({ request: await one(sb, id) });
+    }
+    if (action === "undo_more") { // the model, settings and references as they were, unless someone changed them since
+      const { data: ms } = await sb.from("studio_ai_fix_messages").select("proposal").eq("request_id", id).eq("type", "proposal").order("created_at", { ascending: false }).limit(1);
+      const was = (ms as any)?.[0]?.proposal?.applied, { data: p } = await sb.from("studio_prompts").select("settings,tool,references").eq("id", r.prompt_id).maybeSingle();
+      if (!was || !p) return res.status(409).json({ error: "There is nothing to undo." });
+      if (!isDeepStrictEqual({ settings: (p as any).settings, tool: (p as any).tool, references: (p as any).references }, was.after)) return res.status(409).json({ error: "The settings or references were changed since, so they stay as they are." });
+      const { error } = await sb.from("studio_prompts").update(was.before).eq("id", r.prompt_id);
+      return error ? res.status(500).json({ error: "Could not undo. Try again." }) : res.json({ ok: true });
     }
     if (action === "compare") { // the prompt as it is now, with the fingerprint Accept needs
       const { data: p } = await sb.from("studio_prompts").select("prompt,negative").eq("id", r.prompt_id).is("archived_at", null).maybeSingle();

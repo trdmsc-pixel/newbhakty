@@ -36,7 +36,7 @@ export function useGenView(gen: (GenLike & { started_at?: string | null }) | nul
   const end = active ? now : gen.updated_at ? Date.parse(gen.updated_at) : now;
   const secs = Number.isFinite(started) ? Math.max(0, (end - started) / 1000) : 0;
   const typical = typicalOf && view.active ? typicalOf(gen) : null;
-  const est = view.pct == null && typical != null ? (view.stage === "finalizing" ? 97 : Math.round(estimatePct(secs, typical))) : null;
+  const est = view.pct == null && typical != null ? (view.stage === "finalizing" ? 98 : Math.round(estimatePct(secs, typical))) : null;
   return { ...view, secs, real: view.pct != null && view.stage !== "complete", est, left: typical == null ? "" : view.stage === "finalizing" ? "Saving the file" : timeLeft(secs, typical) };
 }
 

@@ -2,7 +2,7 @@
  * What a prompt runs with (engine, model, aspect, length, resolution) and how those choices fit a model.
  * Shared by the full editor and the settings bar on the prompt card. Pure, so it can be tested.
  */
-import { modelById, type ModelSpec } from "./models";
+import { modelById, type ModelSpec } from "./models.js";
 
 export type RunSpec = ModelSpec & { options?: number[] | null; aspects?: string[]; aspectsUnverified?: string[]; cps?: Record<string, number>; unit?: string; freeMode?: "unlimited" | "relax" | null };
 export interface RunChoice { model: string; aspect: string; duration: string; resolution: string }
