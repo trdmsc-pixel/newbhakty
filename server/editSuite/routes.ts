@@ -129,7 +129,18 @@ const fits = async (j: Job) => {
   return { job_id: j.id, waits_for: macs.length && why.every(Boolean) ? why[0] : null };
 };
 
+const PLAYS = /^(video|audio|image)\/(?!svg)[\w.+-]+$/;
 const OWNER: Record<string, (b: any) => Promise<unknown>> = {
+  /** An address that shows one picture, clip or sound from Drive to this owner. It names that one file and ends by itself. */
+  async play(b) {
+    const account = uuid(b.account_id), file = String(b.file_id || "");
+    if (!/^[\w-]{5,200}$/.test(file)) throw new No(400, "This is not a Drive file.");
+    const d: any = await details(account, file), mime = String(d?.mimeType || "");
+    if (!PLAYS.test(mime)) throw new No(400, "This type of file has no preview here.");
+    if (!Number(d.size)) throw new No(404, "This file is empty.");
+    // Browsers judge a camera file by its name first; the pictures inside are usually the same as in an MP4.
+    return { url: `/api/studio-os/edit-suite/media/${signState({ d: file, a: account, m: mime === "video/quicktime" ? "video/mp4" : mime, z: Number(d.size) }, 12 * 60)}` };
+  },
   async folders(b) {
     const project = uuid(b.project_id), episode = episodeOf(b.episode), p = await work((tx) => place(tx, project, episode));
     const account = uuid(b.account_id), f = await make({ account, project, episode, names: p.names.slice(2), under: await shelf.projectFolder(account, project) });
@@ -296,6 +307,7 @@ export function registerEditSuiteRoutes(app: Express) {
   app.get(`${base}/media/:key`, async (req, res) => {
     try {
       const s = verifyState(String(req.params.key));
+      if (s?.d && s.a && PLAYS.test(String(s.m))) return await pass(req, res, String(s.a), String(s.d), Number(s.z), String(s.m), PIECE);
       if (!s?.v) throw new No(403, "This link has ended. Open Edit Suite again.");
       const at = await work(async (tx) => { const v = await tx.get(V, uuid(s.v)), j = v && ((await tx.get(J, v.job_id)) as Job | null); return v?.preview_file_id && j ? { file: v.preview_file_id as string, account: j.account_id } : null; });
       if (!at) throw new No(404, "There is no preview.");

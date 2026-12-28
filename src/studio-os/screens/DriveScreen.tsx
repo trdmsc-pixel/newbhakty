@@ -1,5 +1,6 @@
 /** Google Drive as a place to work: accounts and places on the left, files on the table, the picked file with its actions on the right. */
 import { Back } from "../flow/Back";
+import { Clip, plays } from "../editSuite/Clip";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -311,6 +312,7 @@ const Desk: React.FC<{ account: Account; d: ReturnType<typeof useDriveAccounts> 
         <div className="dv-view" role="dialog" aria-modal="true" aria-label={one.name} onClick={shut}>
           <header onClick={(e) => e.stopPropagation()}><b>{one.name}</b>{touch && <button type="button" className="dv-btn" onClick={() => { setViewing(false); setSheet("file"); }}><Info aria-hidden />Details</button>}<button type="button" className="dv-tool" aria-label="Close preview" autoFocus onClick={shut}><X /></button></header>
           {one.mimeType.startsWith("image/") && one.thumbnailLink ? <img src={bigger(one.thumbnailLink, 2000)} referrerPolicy="no-referrer" alt={one.name} onClick={(e) => e.stopPropagation()} />
+            : plays(one.mimeType) ? <Clip key={one.id} account={account.id} id={one.id} name={one.name} mime={one.mimeType} thumb={one.thumbnailLink} link={one.webViewLink} onClick={(e) => e.stopPropagation()} />
             : <iframe key={one.id} title={one.name} src={`https://drive.google.com/file/d/${encodeURIComponent(one.id)}/preview`} allow="autoplay; fullscreen" onClick={(e) => e.stopPropagation()} />}
           <footer onClick={(e) => e.stopPropagation()}><span>{rest.findIndex((f) => f.id === one.id) + 1} of {rest.length}</span><button type="button" className="dv-btn" onClick={() => step(-1)}>Previous</button><button type="button" className="dv-btn" onClick={() => step(1)}>Next</button></footer>
         </div>, portalRoot())}

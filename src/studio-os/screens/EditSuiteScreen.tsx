@@ -1,5 +1,6 @@
 /** Edit Suite: footage on the left, the video over its timeline in the middle, the current edit and the Mac on the right. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Clip } from "../editSuite/Clip";
 import { Loader2, Maximize2, RotateCcw, RotateCw, Pause, Play, Plus, X } from "lucide-react";
 import { useStudioOS } from "../StudioOSContext";
 import { ThemedSelect } from "../../components/ThemedSelect";
@@ -113,7 +114,7 @@ const Room: React.FC<{ project: any; client: string; episode: number; count: num
           <div className="es-view" data-tall={watching?.shape === "9:16" || undefined}>
             {touch && watching?.preview && !broken && !playing && <button type="button" className="es-big" aria-label="Play" onClick={play}><Play aria-hidden /></button>}
             {watching?.preview && !broken ? <video key={watching.id} ref={el} src={media(watching.preview)} playsInline preload="metadata" onClick={play} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setLength(e.currentTarget.duration || 0)} onSeeked={(e) => tell(e.currentTarget.currentTime)} onError={() => setBroken(true)} />
-              : raw && !watching ? <iframe key={raw.id} title={raw.name} src={`https://drive.google.com/file/d/${encodeURIComponent(raw.id)}/preview`} allow="autoplay; fullscreen" allowFullScreen />
+              : raw && !watching ? folder && <Clip key={raw.id} account={folder.account_id} id={raw.id} name={raw.name} mime={raw.mime} thumb={raw.thumb} link={raw.link} />
                 : <p>{broken ? <>The preview could not be opened<button type="button" className="es-btn" onClick={() => { setBroken(false); void load(); }}>Try again</button></> : !state || (folder && files === null) ? <Loader2 className="animate-spin" aria-label="Loading" /> : "The first clip in Raw footage plays here"}</p>}
           </div>
           <div className="es-bar">
