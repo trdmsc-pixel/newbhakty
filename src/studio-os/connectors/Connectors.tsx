@@ -37,10 +37,10 @@ const AddOwn: React.FC<{ add: (name: string, url: string, media: boolean) => Pro
 };
 
 export const Connectors: React.FC<{ toast: Toast }> = ({ toast }) => {
-  const cal = useCalendar(), [gmail, setGmail] = useState<Acc[]>([]), [drive, setDrive] = useState<Acc[]>([]), [gens, setGens] = useState<Gen[]>([]), [conns, setConns] = useState<Record<string, Conn>>({}), [apps, setApps] = useState<App[]>([]), [health, setHealth] = useState<Record<string, Health>>({}), [ready, setReady] = useState(false);
+  const cal = useCalendar(), [gmail, setGmail] = useState<Acc[]>([]), [drive, setDrive] = useState<Acc[]>([]), [gens, setGens] = useState<Gen[]>([]), [conns, setConns] = useState<Record<string, Conn>>({}), [apps, setApps] = useState<App[]>([]), [health, setHealth] = useState<Record<string, Health>>({}), [ready, setReady] = useState(false), [address, setAddress] = useState("");
   const [open, setOpen] = useState<string | null>(null), [find, setFind] = useState(""), [cat, setCat] = useState<Cat | "all" | "on">("all"), [adding, setAdding] = useState(false), [ais, setAis] = useState(false), [signing, setSigning] = useState<string | null>(null), watch = useRef(0), top = useRef<HTMLDivElement>(null);
 
-  const loadApps = useCallback(async () => { try { setApps((await studioApi<{ connectors: App[] }>("/api/studio-os/connectors")).connectors); } catch { /* the page still shows the rest */ } }, []);
+  const loadApps = useCallback(async () => { try { const r = await studioApi<{ connectors: App[]; return_address: string }>("/api/studio-os/connectors"); setApps(r.connectors); setAddress(r.return_address); } catch { /* the page still shows the rest */ } }, []);
   const loadConns = useCallback(async () => { try { const r = await studioApi<{ connections: Conn[] }>("/api/studio-os/mcp-auth/status"); setConns(Object.fromEntries(r.connections.map((c) => [c.server_id, c]))); } catch { /* same */ } }, []);
   const check = useCallback(async () => { try { const r = await studioApi<{ results: Health[] }>("/api/studio-os/mcp-status"); setHealth(Object.fromEntries(r.results.map((x) => [x.id, x]))); } catch { /* not answered */ } }, []);
   useEffect(() => {
@@ -72,7 +72,7 @@ export const Connectors: React.FC<{ toast: Toast }> = ({ toast }) => {
   };
   const addGen = async (name: string, url: string, website: string | null, caps: string[]) => { const { data, error } = await supabase!.from("studio_mcp_servers").insert({ name, url, website, transport: "streamable_http", auth: "oauth", capabilities: caps, position: gens.length + 1 }).select("*").single(); if (error) throw new Error(/uplicate/.test(error.message) ? "That generator is already in the list" : "It could not be added"); setGens((l) => [...l, data as Gen]); void check(); return data as Gen; };
   const addApp = async (name: string, url: string, slug?: string) => { const { connector } = await studioApi<{ connector: App }>("/api/studio-os/connectors", { body: { name, url, slug } }); setApps((l) => [...l.filter((x) => x.id !== connector.id), connector]); return connector; };
-  const take = async (s: Shelf) => { try { if (s.cat === "media") { const g = await addGen(s.name, s.url, s.site, s.slug === "elevenlabs" ? ["audio"] : ["video", "image"]); setOpen(`gen:${g.id}`); void signGen(g); } else { const a = await addApp(s.name, s.url, s.slug); setOpen(`app:${a.id}`); if (!s.key) void signApp(a); } } catch (e: any) { toast(e?.message || "It could not be added", "warn"); } };
+  const take = async (s: Shelf) => { try { if (s.cat === "media") { const g = await addGen(s.name, s.url, s.site, s.slug === "elevenlabs" ? ["audio"] : ["video", "image"]); setOpen(`gen:${g.id}`); void signGen(g); } else { const a = await addApp(s.name, s.url, s.slug); setOpen(`app:${a.id}`); if (!s.key && (!s.app || a.own_app)) void signApp(a); } } catch (e: any) { toast(e?.message || "It could not be added", "warn"); } };
 
   const items = useMemo<Item[]>(() => {
     const taken = new Set([...gens.map((g) => onShelf(g.url)?.slug), ...apps.map((a) => onShelf(a.url)?.slug)]);
@@ -88,7 +88,7 @@ export const Connectors: React.FC<{ toast: Toast }> = ({ toast }) => {
   const q = find.trim().toLowerCase(), mine = items.filter((i) => i.state !== "off" || i.key.startsWith("app:") || i.key.startsWith("gen:")), hit = items.filter((i) => `${i.name} ${i.about} ${i.words || ""} ${CATS.find((c) => c.id === i.cat)?.label}`.toLowerCase().includes(q));
   const go = (key: string | null) => { setOpen(key); requestAnimationFrame(() => { const y = top.current?.getBoundingClientRect().top ?? 0; if (y < 0) top.current?.scrollIntoView({ block: "start" }); }); };
   const click = (i: Item) => (i.shelf ? void take(i.shelf) : go(i.key));
-  const list = (l: Item[]) => <ul className="cn-list">{l.map((i) => <Row key={i.key} i={i} open={() => click(i)} connect={() => { const [k, id] = i.key.split(":"); if (k === "app") { go(i.key); const a = apps.find((x) => x.id === id); if (a && !onShelf(a.url)?.key) void signApp(a); } else if (k === "gen") { go(i.key); const g = gens.find((x) => x.id === id); if (g?.auth === "oauth") void signGen(g); } else click(i); }} />)}</ul>;
+  const list = (l: Item[]) => <ul className="cn-list">{l.map((i) => <Row key={i.key} i={i} open={() => click(i)} connect={() => { const [k, id] = i.key.split(":"); if (k === "app") { go(i.key); const a = apps.find((x) => x.id === id); if (a && !onShelf(a.url)?.key && (!onShelf(a.url)?.app || a.own_app)) void signApp(a); } else if (k === "gen") { go(i.key); const g = gens.find((x) => x.id === id); if (g?.auth === "oauth") void signGen(g); } else click(i); }} />)}</ul>;
 
   const page = (() => {
     const back = () => go(null), [k, id] = (open || "").split(":");
@@ -96,7 +96,7 @@ export const Connectors: React.FC<{ toast: Toast }> = ({ toast }) => {
     if (k === "gmail") return <AccountsPage kind="gmail" list={gmail} back={back} toast={toast} />;
     if (k === "gdrive") return <AccountsPage kind="drive" list={drive} back={back} toast={toast} />;
     const a = k === "app" && apps.find((x) => x.id === id), g = k === "gen" && gens.find((x) => x.id === id);
-    if (a) return <AppPage key={a.id} a={a} put={(n) => setApps((l) => (n ? l.map((x) => (x.id === a.id ? n : x)) : l.filter((x) => x.id !== a.id)))} back={back} toast={toast} signing={signing === a.id} signIn={() => void signApp(a)} />;
+    if (a) return <AppPage key={a.id} a={a} address={address} put={(n) => setApps((l) => (n ? l.map((x) => (x.id === a.id ? n : x)) : l.filter((x) => x.id !== a.id)))} back={back} toast={toast} signing={signing === a.id} signIn={() => void signApp(a)} />;
     if (g) return <GeneratorPage key={g.id} g={g} c={conns[g.id]} health={health[g.id]} put={(n) => setGens((l) => (n ? l.map((x) => (x.id === g.id ? n : x)) : l.filter((x) => x.id !== g.id)))} reload={loadConns} check={check} back={back} toast={toast} signing={signing === g.id} signIn={() => void signGen(g)} />;
     return null;
   })();

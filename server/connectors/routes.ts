@@ -6,7 +6,7 @@ import { baseUrlFromRequest } from "../phase3/gmail.js";
 import { clientDocument } from "../phase9/mcpAuth.js";
 import { extractBearerToken, verifyOwnerJwt } from "../studioOsRoutes.js";
 import { ask } from "./ask.js";
-import { add, all, change, finish, forget, get, learn, shown, signOut, start, use, useKey } from "./store.js";
+import { add, all, change, finish, forget, get, learn, shown, signOut, start, use, useApp, useKey } from "./store.js";
 
 const ID = z.object({ id: z.uuid() });
 const back = (req: Request) => `${baseUrlFromRequest(req)}/api/studio-os/connectors/callback`;
@@ -20,7 +20,7 @@ export function registerConnectorRoutes(app: Express) {
   };
   const P = "/api/studio-os/connectors";
   app.get(`${P}/client.json`, (req, res) => { res.setHeader("Cache-Control", "public, max-age=3600"); res.json(clientDocument(new URL(baseUrlFromRequest(req)).origin)); });
-  app.get(P, safe(async (_req, res) => res.json({ connectors: (await all()).map(shown) })));
+  app.get(P, safe(async (req, res) => res.json({ return_address: back(req), connectors: (await all()).map(shown) })));
   app.post(P, safe(async (req, res) => {
     const b = z.object({ slug: z.string().max(40).nullish(), name: z.string().trim().min(1).max(60), url: z.string().max(500) }).safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "Give it a name and its https address." });
@@ -36,6 +36,11 @@ export function registerConnectorRoutes(app: Express) {
     const b = z.object({ id: z.uuid(), key: z.string().trim().min(8).max(4000).refine((k) => !/\s/.test(k.replace(/^(bearer|token|basic) /i, ""))), header: z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,60}$/).default("authorization") }).safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "That does not look like an API key." });
     res.json({ connector: shown(await useKey(b.data.id, b.data.key, b.data.header)) });
+  }));
+  app.post(`${P}/app`, safe(async (req, res) => {
+    const part = z.string().trim().max(500).regex(/^\S*$/), b = z.object({ id: z.uuid(), client: part.min(4), secret: part.default("") }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "Copy the app ID and secret again. They hold no spaces." });
+    res.json({ connector: shown(await useApp(b.data.id, b.data.client, b.data.secret)) });
   }));
   app.post(`${P}/refresh`, safe(async (req, res) => res.json({ connector: shown(await learn(ID.parse(req.body).id)) })));
   app.post(`${P}/change`, safe(async (req, res) => {

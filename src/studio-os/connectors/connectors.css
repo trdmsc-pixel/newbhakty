@@ -35,3 +35,4 @@
 [data-sos-touch] .cn-btn, [data-sos-touch] .cn-cats button { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .cn *, .cn *::after { transition: none !important; } .cn-spin { animation-duration: 2.4s; } }
 .cn-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
+.cn-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; list-style: decimal; font-size: 13px; color: var(--sos-text-2); } .cn-form .cn-line { grid-column: 1 / -1; } .cn-line code { overflow-wrap: anywhere; user-select: all; }

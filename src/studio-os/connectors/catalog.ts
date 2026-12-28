@@ -4,7 +4,7 @@ export const CATS: { id: Cat; label: string }[] = [
   { id: "studio", label: "Google" }, { id: "media", label: "Media generation" }, { id: "post", label: "Footage and design" }, { id: "work", label: "Notes and tasks" }, { id: "meet", label: "Meetings and forms" },
   { id: "money", label: "Money" }, { id: "reach", label: "Marketing" }, { id: "site", label: "Email delivery" }, { id: "find", label: "Research" }, { id: "auto", label: "Automation" },
 ];
-export interface Shelf { slug: string; name: string; url: string; cat: Cat; about: string; site: string; /** Good for a film studio. */ pick?: boolean; /** Has no sign-in page for apps like ours, so it needs a key. */ key?: string }
+export interface Shelf { slug: string; name: string; url: string; cat: Cat; about: string; site: string; /** Good for a film studio. */ pick?: boolean; /** Has no sign-in page for apps like ours, so it needs a key. */ key?: string; /** Only accepts an app the owner registered there: the steps, and where. */ app?: { at: string; steps: string[] } }
 const s = (cat: Cat, slug: string, name: string, url: string, about: string, site: string, more: Partial<Shelf> = {}): Shelf => ({ cat, slug, name, url, about, site, ...more });
 export const SHELF: Shelf[] = [
   s("media", "higgsfield", "Higgsfield", "https://mcp.higgsfield.ai/mcp", "Video and image models for Prompt Studio", "https://higgsfield.ai", { pick: true }),
@@ -13,7 +13,7 @@ export const SHELF: Shelf[] = [
   s("media", "fal", "fal", "https://mcp.fal.ai/mcp", "Many open video and image models in one place", "https://fal.ai"),
   s("media", "replicate", "Replicate", "https://mcp.replicate.com/mcp", "Run thousands of community models", "https://replicate.com"),
 
-  s("post", "canva", "Canva", "https://mcp.canva.com/mcp", "Find, make and export decks, posters and thumbnails", "https://canva.com", { pick: true }),
+  s("post", "canva", "Canva", "https://mcp.canva.com/mcp", "Find, make and export decks, posters and thumbnails", "https://canva.com", { pick: true, app: { at: "https://www.canva.com/developers/apps", steps: ["Open the Canva Developer Portal and create an app", "Turn on Canva MCP in that app", "Add the return address below to its redirect URLs", "Copy its client ID and client secret from Credentials into the boxes here"] } }),
   s("post", "descript", "Descript", "https://api.descript.com/v2/mcp", "Transcripts, rough cuts and captions", "https://descript.com", { pick: true }),
   s("post", "vimeo", "Vimeo", "https://mcp.vimeo.com/mcp", "Your films, their links and their numbers", "https://vimeo.com", { pick: true }),
   s("post", "dropbox", "Dropbox", "https://mcp.dropbox.com/mcp", "AIs find and read what clients share there. To bring files in, use Drive", "https://dropbox.com", { pick: true }),

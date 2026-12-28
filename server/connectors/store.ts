@@ -11,7 +11,7 @@ export const work = <R>(f: (tx: Tx) => Promise<R>) => privateWork(Object.keys(CO
 export interface Tool { name: string; title: string; about: string; reads: boolean; schema: any }
 export interface Connector { id: string; slug: string | null; name: string; url: string; enabled: boolean; secret: string | null; signed_in: boolean; way: "oauth" | "key" | "open" | null; account: string | null; tools: Tool[]; ai_tools: string[]; last_error: string | null; connected_at: string | null; created_at: string; updated_at: string }
 /** Everything needed to speak to the service, kept as one sealed text. */
-interface Secret { client?: string; client_secret?: string | null; redirect?: string; issuer?: string; token_endpoint?: string; resource?: string; access?: string; refresh?: string; until?: number | null; key?: string; header?: string; pending?: { state: string; verifier: string; at: number } }
+interface Secret { /** The owner's own app at this service, typed in by hand. */ own?: boolean; client?: string; client_secret?: string | null; redirect?: string; issuer?: string; token_endpoint?: string; resource?: string; access?: string; refresh?: string; until?: number | null; key?: string; header?: string; pending?: { state: string; verifier: string; at: number } }
 const refused = (message: string, status = 400) => Object.assign(new Error(message), { status });
 
 /** Only public https addresses: a connector must never reach the server's own network. */
@@ -28,7 +28,7 @@ const secretOf = (c: Connector): Secret => { try { return c.secret ? JSON.parse(
 export const change = (id: string, patch: Partial<Connector>, secret?: Secret) => work(async (tx) => { const r = await tx.get(T, id); return r ? ((await tx.change(T, r, { ...patch, ...(secret ? { secret: seal(JSON.stringify(secret), id) } : {}), updated_at: tx.now })) as unknown as Connector) : null; });
 
 /** What the page may see. The sealed sign-in is not in it. */
-export const shown = (c: Connector) => ({ id: c.id, slug: c.slug, name: c.name, url: c.url, enabled: c.enabled, signed_in: c.signed_in, way: c.way, account: c.account, tools: c.tools, ai_tools: c.ai_tools, last_error: c.last_error, connected_at: c.connected_at });
+export const shown = (c: Connector) => ({ id: c.id, slug: c.slug, name: c.name, url: c.url, enabled: c.enabled, signed_in: c.signed_in, own_app: secretOf(c).own === true, way: c.way, account: c.account, tools: c.tools, ai_tools: c.ai_tools, last_error: c.last_error, connected_at: c.connected_at });
 
 const asTool = (t: any): Tool => {
   const a = t.annotations || {}, verb = /^(?:[\w]+[-_.])?(get|list|search|read|find|fetch|query|describe|view|lookup|check|show|count|download)/i.test(String(t.name));
@@ -81,7 +81,7 @@ export async function start(id: string, redirect: string): Promise<{ url?: strin
   catch (e) { try { await learn(id); await change(id, { way: "open" }); return { connected: true }; } catch { throw refused(`${c.name} did not offer a sign-in. If it gives you an API key, add that instead.`, 502); } }
   for (const u of [meta.authorization_endpoint, meta.token_endpoint, meta.registration_endpoint]) if (u) goodUrl(u);
   let client = s.client, client_secret = s.client_secret ?? null;
-  if (!client || s.redirect !== redirect || s.issuer !== meta.issuer) {
+  if (!s.own && (!client || s.redirect !== redirect || s.issuer !== meta.issuer)) {
     if (meta.byAddress) { client = clientAddress(redirect); client_secret = null; }
     else if (meta.registration_endpoint) {
       try { ({ client_id: client, client_secret } = await register(meta.registration_endpoint, redirect)); }
@@ -105,10 +105,18 @@ export async function finish(state: string, code: string, error: string): Promis
   return learn(c.id).catch(async () => (await change(c.id, { last_error: "Signed in, but its tools could not be read yet. Press Refresh." }))!);
 }
 export async function useKey(id: string, key: string, header: string): Promise<Connector> {
-  const c = await must(id), was = c.secret; await change(id, { way: "key" }, { key, header });
+  const c = await must(id), was = c.secret, s = secretOf(c); await change(id, { way: "key" }, { ...(s.own ? { own: true, client: s.client, client_secret: s.client_secret } : {}), key, header });
   try { return await learn(id); } catch (e: any) { await work(async (tx) => { const r = await tx.get(T, id); if (r) await tx.change(T, r, { secret: was, way: c.way, signed_in: c.signed_in }); }); throw refused(`${c.name} did not accept this key.`, 502); }
 }
-export const signOut = (id: string) => change(id, { signed_in: false, way: null, account: null, tools: [], ai_tools: [], last_error: null, connected_at: null }, {});
+/** Keeps the ID and secret of the owner's own app at a service that only accepts registered apps. */
+export async function useApp(id: string, client: string, client_secret: string): Promise<Connector> {
+  const c = await must(id);
+  return (await change(c.id, { signed_in: false, way: null, account: null, last_error: null }, { own: true, client, client_secret: client_secret || null }))!;
+}
+export async function signOut(id: string) {
+  const c = await must(id), s = secretOf(c); // the app's ID and secret stay, so signing in again needs no typing
+  return change(id, { signed_in: false, way: null, account: null, tools: [], ai_tools: [], last_error: null, connected_at: null }, s.own ? { own: true, client: s.client, client_secret: s.client_secret } : {});
+}
 export const forget = (id: string) => work(async (tx) => { const r = await tx.get(T, id); if (r) await tx.remove(T, [r]); });
 
 /** Checks a tool is there and may be used, then uses it. `by` an AI, only what the owner ticked for AIs. */

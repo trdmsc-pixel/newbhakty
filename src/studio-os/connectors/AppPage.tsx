@@ -6,7 +6,7 @@ import { Btn, Group, Head, KeyForm, Switch, sure, type State, type Toast } from 
 import { hostOf, onShelf } from "./catalog";
 
 export interface Tool { name: string; title: string; about: string; reads: boolean; schema: any }
-export interface App { id: string; slug: string | null; name: string; url: string; enabled: boolean; signed_in: boolean; way: "oauth" | "key" | "open" | null; account: string | null; tools: Tool[]; ai_tools: string[]; last_error: string | null; connected_at: string | null }
+export interface App { id: string; slug: string | null; name: string; url: string; enabled: boolean; signed_in: boolean; own_app?: boolean; way: "oauth" | "key" | "open" | null; account: string | null; tools: Tool[]; ai_tools: string[]; last_error: string | null; connected_at: string | null }
 export const appState = (a: App): State => (!a.signed_in ? (a.last_error ? "fix" : "off") : !a.enabled ? "paused" : a.last_error ? "fix" : "on");
 const P = "/api/studio-os/connectors";
 export const app = (path: string, body: unknown) => studioApi<any>(`${P}${path}`, { body });
@@ -60,8 +60,24 @@ const ToolRow: React.FC<{ a: App; t: Tool; open: boolean; flip: () => void; ai: 
   </li>
 );
 
-export const AppPage: React.FC<{ a: App; put: (a: App | null) => void; back: () => void; toast: Toast; signing: boolean; signIn: () => void }> = ({ a, put, back, toast, signing, signIn }) => {
-  const shelf = onShelf(a.url), state = appState(a), [key, setKey] = useState(Boolean(shelf?.key) && !a.signed_in), [busy, setBusy] = useState(""), [find, setFind] = useState(""), [open, setOpen] = useState<string | null>(null), [fill, setFill] = useState<Record<string, any> | undefined>();
+/** For a service that only lets in apps the owner registered there. */
+const OwnApp: React.FC<{ a: App; address: string; steps?: string[]; at?: string; save: (client: string, secret: string) => Promise<void>; toast: Toast }> = ({ a, address, steps, at, save, toast }) => {
+  const [client, setClient] = useState(""), [secret, setSecret] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState("");
+  return (
+    <form className="cn-form" autoComplete="off" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setBad(""); try { await save(client.trim(), secret.trim()); setClient(""); setSecret(""); } catch (x: any) { setBad(x?.message || "That did not save"); } setBusy(false); }}>
+      {steps && <ol className="cn-steps cn-wide">{steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+      {at && <p className="cn-note"><a className="cn-btn" href={at} target="_blank" rel="noopener noreferrer">Open {a.name} Developer Portal <ExternalLink aria-hidden /></a></p>}
+      <div className="cn-line cn-wide"><span>Return address</span><code>{address}</code><Btn onClick={() => void navigator.clipboard.writeText(address).then(() => toast("Copied", "success"), () => toast("Select it and copy it by hand", "warn"))}>Copy</Btn></div>
+      <label>Client ID<input value={client} onChange={(e) => setClient(e.target.value)} autoComplete="off" spellCheck={false} maxLength={500} /></label>
+      <label>Client secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" maxLength={500} /></label>
+      {bad && <p className="cn-bad" role="alert">{bad}</p>}
+      <footer><Btn main type="submit" busy={busy} disabled={client.trim().length < 4 || (Boolean(steps) && !secret.trim())}>Save</Btn></footer>
+    </form>
+  );
+};
+
+export const AppPage: React.FC<{ a: App; address: string; put: (a: App | null) => void; back: () => void; toast: Toast; signing: boolean; signIn: () => void }> = ({ a, address, put, back, toast, signing, signIn }) => {
+  const shelf = onShelf(a.url), state = appState(a), [key, setKey] = useState(Boolean(shelf?.key) && !a.signed_in), [own, setOwn] = useState(Boolean(shelf?.app) && !a.own_app && !a.signed_in), [busy, setBusy] = useState(""), [find, setFind] = useState(""), [open, setOpen] = useState<string | null>(null), [fill, setFill] = useState<Record<string, any> | undefined>();
   const [q, setQ] = useState(""), [said, setSaid] = useState<{ answer: string; used: string[]; next?: { tool: string; title: string; args: Record<string, unknown> } } | null>(null), [bad, setBad] = useState("");
   const run = async (what: string, f: () => Promise<any>, ok?: string) => { setBusy(what); try { const r = await f(); if (r?.connector) put(r.connector); if (ok) toast(ok, "success"); } catch (e: any) { toast(e?.message || "That did not work", "warn"); } setBusy(""); };
   const tools = useMemo(() => a.tools.filter((t) => `${t.title} ${t.name} ${t.about}`.toLowerCase().includes(find.trim().toLowerCase())), [a.tools, find]), reading = a.tools.filter((t) => t.reads).map((t) => t.name), changing = a.tools.filter((t) => !t.reads).map((t) => t.name), allChanging = changing.length > 0 && changing.every((n) => a.ai_tools.includes(n)), allReading = reading.length > 0 && reading.every((n) => a.ai_tools.includes(n));
@@ -70,13 +86,15 @@ export const AppPage: React.FC<{ a: App; put: (a: App | null) => void; back: () 
   return (
     <div className="cn">
       <Head name={a.name} about={shelf?.about || hostOf(a.url)} state={state} back={back} said={state === "on" && a.account ? a.account : undefined}>
-        {!a.signed_in || a.last_error ? <Btn main busy={signing} onClick={signIn}>{signing ? "Waiting for the sign-in" : a.connected_at ? "Connect again" : "Connect"}</Btn> : null}
-        {!a.signed_in && <Btn onClick={() => setKey(!key)}>Use an API key</Btn>}
+        {!a.signed_in || a.last_error ? <Btn main busy={signing} disabled={Boolean(shelf?.app) && !a.own_app} onClick={signIn}>{signing ? "Waiting for the sign-in" : a.connected_at ? "Connect again" : "Connect"}</Btn> : null}
+        {!a.signed_in && !shelf?.app && <Btn onClick={() => setKey(!key)}>Use an API key</Btn>}
+        {!a.signed_in && <Btn aria-expanded={own} onClick={() => setOwn(!own)}>{a.own_app ? "Change app ID and secret" : "Use your own app"}</Btn>}
         {a.signed_in && <Btn busy={busy === "learn"} onClick={() => run("learn", () => app("/refresh", { id: a.id }), "Tools are up to date")}>Refresh tools</Btn>}
         {shelf?.site && <a className="cn-btn" data-quiet href={shelf.site} target="_blank" rel="noopener noreferrer">Website <ExternalLink aria-hidden /></a>}
       </Head>
       {a.last_error && <p className="cn-warn" role="status">{a.last_error}</p>}
       {key && !a.signed_in && <Group title="API key"><KeyForm name={a.name} hint={shelf?.key} save={async (k, header) => { const r = await app("/key", { id: a.id, key: k, header }); put(r.connector); setKey(false); toast(`${a.name} is connected`, "success"); }} /></Group>}
+      {own && !a.signed_in && <Group title={`Your ${a.name} app`} note={shelf?.app ? `${a.name} only lets in apps you registered there. You do this once` : "For a service that asks you to register an app first"}><OwnApp a={a} address={address} steps={shelf?.app?.steps} at={shelf?.app?.at} toast={toast} save={async (client, secret) => { const r = await app("/app", { id: a.id, client, secret }); put(r.connector); setOwn(false); toast("Saved. Now press Connect", "success"); }} /></Group>}
       {a.signed_in && <>
         <Group title={`Ask ${a.name}`} note="The studio's AI reads for you. Anything that would change something waits for your press">
           <form className="cn-ask" onSubmit={askIt}><input aria-label={`Ask ${a.name}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="What do you want to know" /><Btn main type="submit" busy={busy === "ask"} disabled={q.trim().length < 2 || !a.enabled}>Ask</Btn></form>
