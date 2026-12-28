@@ -28,7 +28,7 @@ import { baseUrlFromRequest, signState, verifyState } from "../phase3/gmail.js";
 
 export const DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive"];
 const API = "https://www.googleapis.com/drive/v3";
-const FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,webContentLink,shared,starred,description,createdTime,md5Checksum,videoMediaMetadata(width,height,durationMillis),imageMediaMetadata(width,height),parents,owners(displayName,emailAddress),capabilities(canShare,canEdit,canTrash,canRename)";
+export const FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,webContentLink,shared,starred,description,createdTime,md5Checksum,videoMediaMetadata(width,height,durationMillis),imageMediaMetadata(width,height),parents,owners(displayName,emailAddress),capabilities(canShare,canEdit,canTrash,canRename)";
 const env = (k: string) => (process.env[k] || "").trim();
 // Drive can use its own OAuth client (GOOGLE_DRIVE_CLIENT_ID/SECRET); falls back to the Gmail one.
 const clientId = () => env("GOOGLE_DRIVE_CLIENT_ID") || env("GOOGLE_CLIENT_ID");

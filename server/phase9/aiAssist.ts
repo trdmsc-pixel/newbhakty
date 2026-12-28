@@ -171,7 +171,7 @@ Return JSON: {"points": ["...", "..."]} — one change per point, concise, polit
       .object({
         field: z.string().min(1).max(120),
         mode:z.enum(copyModes).optional(),
-        model:modelChoice.default("gemma"),
+        model:modelChoice.default("gemini"),
         current: z.string().max(4000).optional(),
         context: z.string().max(4000).optional(),
         instruction: z.string().max(400).optional(),
@@ -184,7 +184,7 @@ Return JSON: {"points": ["...", "..."]} — one change per point, concise, polit
     if(intent==="testimonial"&&!current?.trim())return res.status(400).json({error:"Paste the actual client's quote before using AI to polish it."});
     if(intent==="alt"&&!current?.trim()&&!context?.trim()&&!instruction?.trim())return res.status(400).json({error:"Describe what's visibly in this image first."});
     let provider;
-    try{provider=resolveProvider(model);}catch{return res.status(503).json({error:`${model==="gemma"?"Gemma":"Gemini"} is not configured for Admin.`});}
+    try{provider=resolveProvider(model);}catch{return res.status(503).json({error:"Gemini is not configured for Admin."});}
     try{
       const facts=await studioFacts();
       const raw=await provider.completeJSON({
@@ -196,7 +196,7 @@ Return JSON: {"points": ["...", "..."]} — one change per point, concise, polit
       const suggestions=body.success?[...new Set(body.data.suggestions.map(x=>withinCopyLimit(x,cap)).filter(x=>x&&!x.includes("[credential removed]")&&!x.includes("[email removed]")))].slice(0,3):[];
       if(!suggestions.length)return res.status(422).json({error:"No suitable options. Add some specific context for this field and try again."});
       return res.json({suggestions,model:provider.model});
-    }catch(e:any){return res.status(e?.code==="quota"?429:502).json({error:"AI writing is unavailable right now. Try the other model or write the field manually."});}
+    }catch(e:any){return res.status(e?.code==="quota"?429:502).json({error:"AI writing is unavailable right now. Try again or write the field manually."});}
 
   });
 }

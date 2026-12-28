@@ -12,6 +12,7 @@ import * as nova from "../../editSuite/nova.js";
 import { ACCESS_SCOPES, mcpAccessOrigin } from "../mcpAccess.js";
 import { extractBearerToken, getServiceSupabase, logErrorSafe, verifyOwnerJwt } from "./deps.js";
 import { GEMINI_KEY, MAC, MAC_CLIENT, TARGETS } from "./geminiLink.js";
+import { endedTurn, nextTurn } from "./chat.js";
 import { nextMail, endedMail } from "./mail.js";
 import { MAC_SCRIPT } from "./geminiScript.js";
 
@@ -49,6 +50,8 @@ async function nextText(sb: SupabaseClient, had: Set<string>): Promise<string> {
   if (!t || (t as any).enabled === false) return "";
   const test = /^test:([0-9a-f-]{36})$/.exec((t as any).fire_token || "");
   if (test) { await sb.from(TARGETS).update({ fire_token: null }).eq("ai_key", GEMINI_KEY); return `test ${test[1]} 1`; }
+  // Someone waiting in Copilot comes first. It goes as "mail", a word every installed caller knows: Gemini follows the task it is given.
+  for (const r of await nextTurn(GEMINI_KEY)) { const line = `mail ${r.id} ${r.call_attempts}.1`; if (!had.has(line.replace(/ /g, "/"))) return line; }
   // "reading" too: a Test call asks without an id and may have opened a request that was meant for the real call. X-Had keeps a call from running twice.
   const { data } = await sb.from(REQ).select("id,call_attempts,round").eq("ai_key", GEMINI_KEY).in("status", ["called", "reading"]).order("called_at", { ascending: true }).limit(10);
   for (const r of (data || []) as any[]) { const line = `fix ${r.id} ${r.call_attempts}.${r.round}`; if (!had.has(line.replace(/ /g, "/"))) return line; }
@@ -111,7 +114,7 @@ export function registerGeminiMacRoutes(app: Express, callFix: (sb: SupabaseClie
     const { kind, id, stamp, code } = req.body || {}, why = endedWhy(String(code || ""));
     if (!UUID.test(String(id))) return res.status(400).end();
     if (kind === "edit") await nova.endedOnMac(id, why);
-    else if (kind === "mail") await endedMail(id, String(stamp), why);
+    else if (kind === "mail") { await endedMail(id, String(stamp), why); await endedTurn(id, String(stamp), why); }
     else if (kind === "fix") {
       const { data: r } = await sb.from(REQ).select("status,call_attempts,round").eq("id", id).maybeSingle(), x = r as any;
       if (x && `${x.call_attempts}.${x.round}` === stamp && ["called", "reading"].includes(x.status))

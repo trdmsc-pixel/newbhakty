@@ -48,7 +48,7 @@ export interface CtxProject {
 }
 export interface StudioCtx {
   timezone: string;
-  aiProvider: "gemma" | "gemini";
+  aiProvider: "gemini";
   clients: CtxClient[];
   projects: CtxProject[];
   ownerMemberId: string | null;
@@ -57,7 +57,7 @@ export interface StudioCtx {
 
 export async function loadStudioCtx(sb: SupabaseClient): Promise<StudioCtx> {
   const [settingsRes, clientsRes, contactsRes, projectsRes, membersRes] = await Promise.all([
-    sb.from("studio_settings").select("timezone, ai_provider").is("archived_at", null).limit(1).maybeSingle(),
+    sb.from("studio_settings").select("timezone").is("archived_at", null).limit(1).maybeSingle(),
     sb.from("studio_clients").select("id, name, organisation, email_domains, timezone, is_confidential").is("archived_at", null),
     sb.from("studio_client_contacts").select("id, client_id, name, email").is("archived_at", null),
     sb
@@ -81,7 +81,7 @@ export async function loadStudioCtx(sb: SupabaseClient): Promise<StudioCtx> {
 
   return {
     timezone: settingsRes.data?.timezone || "Asia/Kolkata",
-    aiProvider: ["gemma","claude"].includes(settingsRes.data?.ai_provider || "") ? "gemma" : "gemini",
+    aiProvider: "gemini",
     clients,
     projects,
     ownerMemberId: owner?.id || null,

@@ -11,6 +11,7 @@ import { liveSubscriptions, wakeByEvent } from "./wakeEvents.js";
 import { holding, MAC } from "./geminiLink.js";
 import { registerGeminiMacRoutes } from "./geminiMac.js";
 import { createMail, decideMail, isOpenMail, mailRequest, markCalled, markFailed, recentMail, type MailRequest } from "./mail.js";
+import * as chat from "./chat.js";
 import { TASK_TEXT, aiKeyOf, textHash } from "./tools.js";
 
 const REQ = "studio_ai_fix_requests", WAKE = "studio_ai_wake_targets";
@@ -96,6 +97,18 @@ async function callForMail(sb: SupabaseClient, r: MailRequest) {
   if (ai.state !== "ready") return markFailed(called, `${r.ai_name} cannot be woken yet. Finish its set-up in Settings.`);
   const out = await wake(sb, ai, { request_id: r.id, prompt_code: null }, `Studio OS has called you to write one email. Call get_fix_request with request_id ${r.id} and follow the task it returns.`);
   if (out.ok === false) await markFailed(called, out.error);
+}
+
+/** The same for a message in Studio Copilot. */
+async function callForChat(sb: SupabaseClient, t: chat.Turn) {
+  if (t.held) return; // still on the line: it takes the message by itself
+  const ai = (await listAis(sb)).find((x) => x.key === t.ai_key);
+  if (!ai) return chat.failTurn(t, `${t.ai_name} is not connected any more. Choose another AI.`);
+  if (ai.state === "blocked") return chat.failTurn(t, ai.reason || "This AI cannot be called now.");
+  if (ai.method === "mac") return;
+  if (ai.state !== "ready") return chat.failTurn(t, `${t.ai_name} cannot be called yet. Finish its set-up in Settings.`);
+  const out = await wake(sb, ai, { request_id: t.id, prompt_code: null }, `The owner wrote to you in Studio Copilot and is waiting. Call get_fix_request with request_id ${t.id} now and follow the task it returns.`);
+  if (out.ok === false) await chat.failTurn(t, out.error);
 }
 
 export function registerAiFixRoutes(app: Express) {
@@ -200,6 +213,45 @@ export function registerAiFixRoutes(app: Express) {
     if (!next) return res.status(409).json({ error: "The request moved on meanwhile. Mail shows the latest state." });
     if ((action === "redirect" || action === "answer") && !here) await callForMail(sb, next);
     return res.json({ request: await mailRequest(id) });
+  }));
+
+  // ---- Studio Copilot: one message, one called AI ----
+  const CHAT = "/api/studio-os/copilot-chat", uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(String(v)) ? String(v) : null);
+  app.get(CHAT, run(async (sb, _req, res) => { const [chats, ais] = await Promise.all([chat.chats(), listAis(sb)]); res.json({ chats, ais }); }));
+  app.get(CHAT + "/:id", run(async (sb, req, res) => (uuid(req.params.id) ? res.json({ turns: await chat.openChat(req.params.id as string, (t) => callForChat(sb, t), req.query.quiet === "1") }) : res.status(400).json({ error: "Unknown chat." }))));
+  app.post(CHAT + "/send", run(async (sb, req, res) => {
+    const b = req.body || {}, text = str(b.text, 8000);
+    const files = (Array.isArray(b.files) ? b.files : []).slice(0, 6).flatMap((f: any) => (/^[0-9a-f-]{36}\/[^/]{1,200}$/i.test(String(f?.path)) ? [{ name: str(f.name, 200) || "file", mime: str(f.mime, 100), size: Number(f.size) || 0, path: String(f.path) }] : []));
+    if (!text && !files.length) return res.status(400).json({ error: "Write a message first." });
+    const ai = (await listAis(sb)).find((x) => x.key === b.ai_key);
+    if (!ai) return res.status(400).json({ error: "Choose a connected AI." });
+    if (ai.state === "blocked") return res.status(400).json({ error: ai.reason });
+    if (ai.state === "setup") return res.status(400).json({ error: `${ai.name} needs set-up before it can be called.` });
+    const t = await chat.ask({ chat: uuid(b.chat_id), ai, text, files, view: { route: str(b.view?.route, 40), project: str(b.view?.project, 12) } });
+    if (t === "busy") return res.status(409).json({ error: "This chat still waits for an answer. Stop it first, or start a new chat." });
+    if (t === "gone") return res.status(404).json({ error: "This chat was removed. Start a new one." });
+    await callForChat(sb, t);
+    return res.json({ turn: await chat.turn(t.id) });
+  }));
+  app.post(CHAT + "/record", run(async (_sb, req, res) => {
+    const b = req.body || {}, asked = str(b.ask, 8000);
+    if (!asked) return res.status(400).json({ error: "Write a command first." });
+    const actions = (Array.isArray(b.actions) ? b.actions : []).slice(0, 20).map((a: any) => ({ id: str(a?.id, 60), tool: str(a?.tool, 60), args: a?.args ?? {}, title: str(a?.title, 200), lines: (Array.isArray(a?.lines) ? a.lines : []).slice(0, 12).map((l: any) => str(l, 2000)) }));
+    return res.json({ turn: await chat.record({ chat: uuid(b.chat_id), ask: asked, answer: str(b.answer, 14_000), actions }) });
+  }));
+  app.post(CHAT + "/import", run(async (_sb, req, res) => {
+    const list = (Array.isArray(req.body?.chats) ? req.body.chats : []).slice(0, 25).map((c: any) => ({ title: str(c?.title, 70), at: Number(c?.at) || Date.now(), pairs: (Array.isArray(c?.pairs) ? c.pairs : []).slice(0, 60).map((p: any) => ({ ask: str(p?.ask, 8000), answer: str(p?.answer, 14_000) })) })).filter((c: any) => c.pairs.length);
+    await chat.bringOver(list); return res.json({ ok: true });
+  }));
+  app.post(CHAT + "/:id/:action", run(async (sb, req, res) => {
+    const id = uuid(req.params.id), action = req.params.action;
+    if (!id) return res.status(400).json({ error: "Unknown message." });
+    if (action === "rename" || action === "remove") return res.json({ ok: await chat.changeChat(id, action === "rename" ? { title: str(req.body?.title, 70) || "Chat" } : { archived_at: now() }) });
+    if (action === "stop") return res.json({ turn: await chat.stopTurn(id) });
+    if (action === "plan") return res.json({ turn: await chat.keepPlan(id, req.body?.plan ?? null) });
+    if (action === "undone") return res.json({ turn: await chat.forgetDone(id) });
+    if (action === "again") { const t = await chat.callAgain(id); if (!t) return res.status(409).json({ error: "It is already working on this." }); await callForChat(sb, t); return res.json({ turn: await chat.turn(id) }); }
+    return res.status(404).json({ error: "Unknown action." });
   }));
 
   // ---- Settings: how each AI is woken ----

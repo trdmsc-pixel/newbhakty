@@ -3,6 +3,8 @@
 // Only who, which tool and which item are stored — never the tool's arguments or results.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { showStep } from './aiFix/chatSteps.js';
+
 export type AiClient = 'claude' | 'chatgpt' | 'gemini' | 'mcp';
 export const aiClientOf = (label: string): AiClient =>
   (({ claude: 'claude', chatgpt: 'chatgpt', gemini: 'gemini' } as Record<string, AiClient>)[label.toLowerCase().replace(/\s+/g, '')] || 'mcp');
@@ -48,6 +50,9 @@ const VERBS: Record<string, string> = {
   propose_mail_reply: 'Sending you an email draft',
   ask_owner: 'Asking you a question',
   wait_for_decision: 'Waiting for your decision',
+  reply_in_copilot: 'Answering you in Copilot',
+  studio_look: 'Looking around the studio',
+  studio_do: 'Making a change you asked for',
   get_edit_order: 'Reading a video edit order',
   report_edit_progress: 'Editing a video',
   send_edit_plan: 'Sending an edit plan',
@@ -90,15 +95,18 @@ function pruneNow(sb: SupabaseClient) {
 export async function withActivity<T>(sb: SupabaseClient, label: string, tool: string, args: unknown, run: () => Promise<T>): Promise<T> {
   const started = Date.now();
   const d = describeCall(tool, args);
+  const shown = showStep(aiClientOf(label), tool, args, d.summary, d.kind);
   const row = await sb.from('studio_ai_activity').insert({ client: aiClientOf(label), tool: tool.slice(0, 80), ...d }).select('id').single().then((r) => (r.data as any)?.id as string | undefined, () => undefined);
   const finish = (patch: Record<string, unknown>) => row
     ? sb.from('studio_ai_activity').update({ ...patch, ms: Date.now() - started, finished_at: new Date().toISOString() }).eq('id', row).then(() => {}, () => {})
     : Promise.resolve();
   try {
     const out = await run();
+    shown(true);
     await finish({ status: 'done' });
     return out;
   } catch (e: any) {
+    shown(false);
     await finish({ status: 'failed', error: String(e?.message || e).slice(0, 200) });
     throw e;
   } finally {

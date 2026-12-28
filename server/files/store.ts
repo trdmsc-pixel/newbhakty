@@ -29,6 +29,7 @@ export const BUCKETS: Record<string, { public?: boolean; max: number; types?: Re
   "studio-review": { max: 25 * MB, types: IMAGES },
   "studio-scripts": { max: 100 * MB, types: /^application\/pdf$/ },
   "studio-receipts": { max: 100 * MB },
+  "copilot-files": { max: 200 * MB },
   "studio-os-backups": { max: 1024 * MB },
   "site-media": { max: 0 },
 };

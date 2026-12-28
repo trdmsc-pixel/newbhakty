@@ -23,7 +23,7 @@ const rawTool=z.discriminatedUnion("tool",[
   z.object({tool:z.literal("publish"),args:z.object({})}),
 ]);
 const input=z.object({
-  model:modelChoice.default("gemma"),
+  model:modelChoice.default("gemini"),
   image:z.object({mimeType:z.enum(["image/png","image/jpeg","image/webp"]),base64:z.string().max(2700000).regex(/^[A-Za-z0-9+/=]+$/)}).optional(),
   messages:z.array(z.object({role:z.enum(["user","model"]),text:z.string().max(6000)})).min(1).max(22),
   context:z.object({
@@ -85,7 +85,7 @@ export function registerAdminCopilotRoutes(app: Express) {
     else counts.set(key,{ends:now+60_000,count:1});
     const snapshot={...context,fields:context.fields.filter(f=>!/(?:secret|password|private[_ -]?key|script|pixel|api[_ -]?key)/i.test(f.key)&&!/contact|tracking/i.test(f.section||"")),records:{...context.records,works:context.records.works.filter(r=>r.confidential!==true),testimonials:context.records.testimonials.filter(r=>r.approved===true)}};
     let provider;
-    try{provider=resolveProvider(model);}catch{return res.status(503).json({error:model==="gemma"?"Gemma isn't configured. Switch to Gemini or Commands.":"Gemini isn't configured. Switch to Gemma or Commands."});}
+    try{provider=resolveProvider(model);}catch{return res.status(503).json({error:"Gemini isn't configured. Switch to Commands."});}
     try{
       const query=redactAdminPrompt(JSON.stringify({history:messages.slice(-16),site:snapshot},(_key,value)=>
         typeof value==="string"?value.replace(/(https?:\/\/[^?\s"'<>]+)\?[^\s"'<>]+/gi,"$1"):value));

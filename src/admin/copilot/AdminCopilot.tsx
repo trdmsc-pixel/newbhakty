@@ -11,12 +11,13 @@ import { adminAuthHeaders } from "../../lib/adminAuth";
 import { prepare, schemaForAI, type AdminAction, type AdminData } from "./adminActions";
 import { HELP, runAdminCommand } from "./adminCommands";
 import { recordContext, prepareRecord, type RecordEdit } from "./adminRecords";
-import { CopilotPicker, useCopilotDictation, type CopilotChoice } from "../../studio-os/components/StudioCopilotControls";
+import { CopilotPicker, useCopilotDictation } from "../../studio-os/components/StudioCopilotControls";
 import { askConfirm } from "../../components/ConfirmDialog";
 import "../../studio-os/components/StudioCopilotAura.css";
 import "./AdminCopilot.css";
 
-type Engine = CopilotChoice;
+type Engine = "gemini" | "command";
+const ADMIN_AIS = [{ key: "gemini", name: "Gemini", state: "ready" as const, reason: null }];
 interface Msg {
   id: string;
   role: "user" | "model";
@@ -69,9 +70,9 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
   const [engine, setEngineState] = useState<Engine>(() => {
     try {
       const saved=localStorage.getItem(ENGINE_KEY);
-      return saved==="command"?"command":saved==="gemini"||saved==="ai"?"gemini":"gemma";
+      return saved==="command"?"command":"gemini";
     } catch {
-      return "gemma";
+      return "gemini";
     }
   });
   const storageKey=STORE+":"+identity.toLowerCase();
@@ -350,7 +351,7 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
               <div className="studio-ai-cursor-edge" aria-hidden="true"><motion.i style={{x:sheenX,y:sheenY,opacity:sheenOpacity}}/></div>
               <header className="studio-ai-header">
                 <button type="button" aria-label="Back to Website Admin" className="studio-ai-icon studio-ai-back" onClick={()=>setOpen("closed")}><ArrowLeft size={18}/><span>Admin</span></button>
-                <div className="studio-ai-title"><p>Website Copilot</p><span>{engine==="command"?"Commands · no AI":engine==="gemma"?"Gemma":"Gemini"}</span></div>
+                <div className="studio-ai-title"><p>Website Copilot</p><span>{engine==="command"?"Commands · no AI":"Gemini"}</span></div>
                 <div className="studio-ai-head-actions">
                   <button type="button" className="studio-ai-icon" aria-label="Saved chats" aria-expanded={historyOpen} onClick={()=>setHistoryOpen(v=>!v)}><History size={17}/></button>
                   <button type="button" className="studio-ai-icon studio-ai-new-chat" disabled={busy||applying} onClick={()=>{dictate.abort();setFile(null);setActiveChat(uid());setHistoryOpen(false);}} aria-label="New chat"><Plus size={18}/></button>
@@ -429,7 +430,7 @@ export const AdminCopilot: React.FC<AdminCopilotProps> = ({ data, activeTab, ide
                   <div className="studio-ai-toolbar">
                   <input ref={fileRef} type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={e=>{attachImage(e.target.files?.[0]);e.currentTarget.value="";}}/>
                   <button type="button" className="studio-ai-icon studio-ai-plus" aria-label="Attach a reference image" disabled={engine==="command"||busy||access!=="granted"} onClick={()=>fileRef.current?.click()}><Plus size={20}/></button>
-                  <CopilotPicker value={engine} open={pick} disabled={busy} onToggle={togglePicker} onSelect={value=>{setEngine(value);setPick(false);}}/>
+                  <CopilotPicker ais={ADMIN_AIS} only={["gemini","command"]} value={engine} open={pick} disabled={busy} onToggle={togglePicker} onSelect={value=>{setEngine(value==="command"?"command":"gemini");setPick(false);}}/>
                   <span className="studio-ai-spacer"/>
                   {dictate.supported&&<button type="button" disabled={busy||access!=="granted"} className="studio-ai-icon" aria-label={dictate.listening?"Stop dictation":"Dictate in Hindi"} onClick={()=>{setVoiceError("");if(dictate.listening)dictate.stop();else dictate.start(input,"hi-IN");}}>
                     {dictate.listening?<MicOff size={15}/>:<Mic size={15}/>}</button>}

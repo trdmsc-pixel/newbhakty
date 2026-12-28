@@ -1,17 +1,21 @@
 import {romanHindi} from "../../../lib/ai/romanHindi";
 import React,{useEffect,useRef} from "react";
 import {AnimatePresence,motion,useReducedMotion} from "motion/react";
-import {Check,ChevronDown,Command,Sparkles,Stars} from "lucide-react";
+import {Asterisk,Check,ChevronDown,Command,Orbit,Sparkle} from "lucide-react";
 
-export type CopilotChoice="gemma"|"gemini"|"command";
-export const copilotChoices=[
- {id:"gemma",label:"Gemma",description:"Studio analysis and actions",icon:Sparkles},
- {id:"gemini",label:"Gemini",description:"Chat and document analysis",icon:Stars},
- {id:"command",label:"Commands",description:"Direct requests, no model",icon:Command},
-] as const;
-export function CopilotPicker({value,open,disabled,onToggle,onSelect}:{value:CopilotChoice;open:boolean;disabled?:boolean;onToggle:()=>void;onSelect:(value:CopilotChoice)=>void}){
+/** An AI that can be called, with its real state. */
+export interface CopilotAi{key:string;name:string;state:"ready"|"away"|"setup"|"blocked";reason:string|null}
+const MARKS:Record<string,React.ComponentType<{size?:number;strokeWidth?:number}>>={claude:Asterisk,chatgpt:Orbit,gemini:Sparkle,command:Command};
+const KNOWN=[["claude","Claude"],["chatgpt","Nova"],["gemini","Gemini"]] as const;
+const SAYS={ready:"Ready",away:"Its Mac is not on. It comes when it is back",setup:"Needs set-up in Settings",blocked:"Switched off"} as const;
+export function CopilotPicker({ais,only,value,open,disabled,onToggle,onSelect}:{ais:CopilotAi[];only?:string[];value:string;open:boolean;disabled?:boolean;onToggle:()=>void;onSelect:(value:string)=>void}){
  const reduce=useReducedMotion(),root=useRef<HTMLDivElement>(null),first=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLButtonElement>(null);
- const current=copilotChoices.find(x=>x.id===value)||copilotChoices[1];
+ const items=[
+  ...KNOWN.map(([id,name])=>{const a=ais.find(x=>x.key===id);return {id:id as string,label:a?.name||name,state:a?.state||"setup",description:a?(a.state==="blocked"&&a.reason)||SAYS[a.state]:"Not connected yet"};}),
+  ...ais.filter(a=>!KNOWN.some(([id])=>id===a.key)).map(a=>({id:a.key,label:a.name,state:a.state,description:SAYS[a.state] as string})),
+  {id:"command",label:"Commands",state:"none",description:"Direct requests, no AI"},
+ ].map(x=>({...x,icon:MARKS[x.id]||Sparkle})).filter(x=>!only||only.includes(x.id));
+ const current=items.find(x=>x.id===value)||items[0];
  useEffect(()=>{
   if(!open)return;
   first.current?.focus({preventScroll:true});
@@ -31,12 +35,12 @@ export function CopilotPicker({value,open,disabled,onToggle,onSelect}:{value:Cop
   return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",keys,true);};
  },[open,onToggle]);
  return <div className="studio-ai-picker" ref={root}>
-   <button ref={trigger} type="button" disabled={disabled} className="studio-ai-model-pill" aria-haspopup="menu" aria-expanded={open} aria-label={"Choose model: "+current.label} onClick={onToggle}><current.icon size={14}/><span>{current.label}</span><ChevronDown size={12}/></button>
-   <AnimatePresence>{open&&<motion.div key="models" className="studio-ai-model-menu" role="menu" aria-label="Copilot model"
+   <button ref={trigger} type="button" disabled={disabled} className="studio-ai-model-pill" aria-haspopup="menu" aria-expanded={open} aria-label={"Choose who to call: "+current.label} onClick={onToggle}><current.icon size={14}/><span>{current.label}</span><ChevronDown size={12}/></button>
+   <AnimatePresence>{open&&<motion.div key="models" className="studio-ai-model-menu" role="menu" aria-label="Who to call"
      initial={reduce?{opacity:0}:{opacity:0,y:8,scale:.965}} animate={{opacity:1,y:0,scale:1}} exit={reduce?{opacity:0}:{opacity:0,y:5,scale:.98}} transition={{duration:reduce?.12:.20}}>
-     <span className="studio-ai-menu-heading">Choose a mode</span>
-     {copilotChoices.map((item,i)=><button ref={i===0?first:undefined} type="button" key={item.id} role="menuitemradio" aria-checked={value===item.id} onClick={()=>{onSelect(item.id);trigger.current?.focus({preventScroll:true});}}>
-       <span className="studio-ai-model-icon"><item.icon size={17}/></span>
+     <span className="studio-ai-menu-heading">Who should come</span>
+     {items.map((item,i)=><button ref={i===0?first:undefined} type="button" key={item.id} role="menuitemradio" aria-checked={value===item.id} onClick={()=>{onSelect(item.id);trigger.current?.focus({preventScroll:true});}}>
+       <span className="studio-ai-model-icon" data-state={item.state}><item.icon size={17} strokeWidth={1.6}/></span>
        <span className="studio-ai-model-text"><b>{item.label}</b><small>{item.description}</small></span>
        {value===item.id&&<Check size={16} className="studio-ai-model-check" aria-hidden="true"/>}
      </button>)}

@@ -1,5 +1,5 @@
 /**
- * "✨ Write with AI" for admin text fields (Gemma or Gemini via /api/admin/ai/write).
+ * "✨ Write with AI" for admin text fields (Gemini via /api/admin/ai/write).
  * Shows three suggestions; one click applies a suggestion to the field.
  */
 import React, { useState } from "react";
@@ -18,9 +18,6 @@ export interface AIWriteConfig {
 }
 
 export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, context, maxChars, mode }) => {
-  const [model,setModel]=useState<"gemma"|"gemini">(()=>{
-    try{return localStorage.getItem("tcs_admin_copilot_engine")==="gemini"||localStorage.getItem("tcs_admin_copilot_engine")==="ai"?"gemini":"gemma";}catch{return "gemma";}
-  });
   const [open, setOpen] = useState(false);
   const popup = React.useRef<HTMLDialogElement>(null);
   React.useEffect(()=>{
@@ -39,7 +36,7 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
       const r=await fetch("/api/admin/ai/write",{
         method:"POST",
         headers:{"Content-Type":"application/json",...await adminAuthHeaders()},
-        body:JSON.stringify({field,current:value||undefined,context,instruction:instruction.trim()||undefined,maxChars,mode,model}),
+        body:JSON.stringify({field,current:value||undefined,context,instruction:instruction.trim()||undefined,maxChars,mode}),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `AI request failed (${r.status})`);
@@ -71,11 +68,6 @@ export const AIWriteButton: React.FC<AIWriteConfig> = ({ field, value, onApply, 
               <X className="w-4 h-4" />
             </button>
           </div>
-          <label className="flex gap-3 items-center text-xs">Writing model
-            <select value={model} onChange={e=>{setSuggestions([]);setModel(e.target.value==="gemini"?"gemini":"gemma");}} disabled={busy} className="rounded-full border border-[var(--a-line)] bg-[var(--a-surface-2)] px-3 py-1" aria-label="Writing model">
-              <option value="gemma">Gemma</option><option value="gemini">Gemini</option>
-            </select>
-          </label>
           <div className="flex gap-2">
             <input
               value={instruction}

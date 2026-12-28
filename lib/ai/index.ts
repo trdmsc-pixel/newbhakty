@@ -10,7 +10,6 @@
  *  - money amounts are redacted when the client/project is confidential
  *  - raw message bodies are never logged
  */
-import { createStudioGemmaProvider, StudioGemmaError, studioGemmaConfig, STUDIO_GEMMA_MODEL } from "./providers/studioGemma.js";
 import { createGeminiProvider } from "./providers/gemini.js";
 import { cleanEmailBody, redactAmounts } from "./sanitize.js";
 import {
@@ -34,20 +33,12 @@ function env(key: string): string {
 
 export function aiStatus() {
   return {
-    gemma: Boolean(studioGemmaConfig()),
     gemini: Boolean(env("GEMINI_API_KEY")),
-    gemmaModel: STUDIO_GEMMA_MODEL,
     geminiModel: env("GEMINI_MODEL") || "gemini-3.5-flash-lite",
   };
 }
 
-/** Provider selection controls where data goes. Never silently switch providers. */
-export function resolveProvider(preferred: AIProviderName = "gemini"): AIProvider {
-  if(preferred==="gemma"){
-    const config=studioGemmaConfig();
-    if(!config)throw new StudioGemmaError("setup");
-    return createStudioGemmaProvider(config);
-  }
+export function resolveProvider(_preferred: AIProviderName = "gemini"): AIProvider {
   const gemini=env("GEMINI_API_KEY");
   if(!gemini)throw new AIUnavailableError("Gemini is not configured.");
   return createGeminiProvider(gemini);

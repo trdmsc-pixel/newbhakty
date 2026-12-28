@@ -4,6 +4,7 @@
  */
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { MCP_CHAT_TOOLS, answerTurn, callChatTool, isChatTool, readTurn, turnFor, waitTurn } from "./chat.js";
 import { askMail, draftMail, mailFor, readMailRequest, waitMail } from "./mail.js";
 import { autoMatch } from "../../../src/studio-os/scripts/parseScript.js";
 
@@ -15,7 +16,7 @@ const REQ = "studio_ai_fix_requests", MSG = "studio_ai_fix_messages";
 const now = () => new Date().toISOString();
 
 export const TASK_TEXT =
-  "Studio OS has called you to fix one prompt or to write one email. Call `get_fix_request` and follow the task it returns; if its kind is email, follow only that task. For a prompt: read all of it, in the order it gives. Check the prompt against the original script and continuity, then send one suggestion with `propose_prompt_fix`. Do not change the prompt yourself and do not generate anything. Then call `wait_for_decision` with 45 seconds, again and again, for up to about 15 minutes. If the owner redirects, read the new comment and propose again. Stop when it is applied, refused or cancelled. If there is no open request, stop without writing anything.";
+  "Studio OS has called you to answer a message in Studio Copilot, to fix one prompt or to write one email. Call `get_fix_request` and follow the task it returns; if its kind is copilot or email, follow only that task. For a prompt: read all of it, in the order it gives. Check the prompt against the original script and continuity, then send one suggestion with `propose_prompt_fix`. Do not change the prompt yourself and do not generate anything. Then call `wait_for_decision` with 45 seconds, again and again, for up to about 15 minutes. If the owner redirects, read the new comment and propose again. Stop when it is applied, refused or cancelled. If there is no open request, stop without writing anything.";
 const CHECK_RULES = [
   "1. The owner's comment and chosen issues come first.",
   "2. The original script: moment, characters, place, time of day, action, props, words. If original_pages and the parsed beat differ, the original page wins; say so in a finding.",
@@ -36,8 +37,8 @@ const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false 
 const SAFE_WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const MCP_FIX_TOOLS = [
   { name: "get_fix_request", annotations: READ,
-    description: "Read what the owner asked YOU for. Either an email to write (the conversation, the project and the owner's note), or a prompt fix: their comment, all rounds so far, the prompt with its results and versions, the script with the original pages, neighbouring prompts and approved references. Without request_id you get your oldest open request.",
-    inputSchema: { type: "object", properties: { request_id: s("Optional request id"), step: s("Only report progress on a request you already read; nothing else is returned.", { enum: ["checking_script", "writing"] }) } } },
+    description: "Read what the owner asked YOU for: a message in Studio Copilot to answer,  an email to write (the conversation, the project and the owner's note), or a prompt fix: their comment, all rounds so far, the prompt with its results and versions, the script with the original pages, neighbouring prompts and approved references. Without request_id you get your oldest open request.",
+    inputSchema: { type: "object", properties: { request_id: s("Optional request id"), step: s("Only report progress on a request you already read; nothing else is returned.", { enum: ["checking_script", "writing"] }), note: s("For a Copilot message: a few words on what you are doing now, shown to the owner. Nothing else is returned.") } } },
   { name: "propose_prompt_fix", annotations: SAFE_WRITE,
     description: "Send one suggested fix for the owner to accept, redirect or refuse. Nothing is applied. Send the full new prompt, not a diff, and keep every @reference.",
     inputSchema: { type: "object", required: ["request_id", "round", "summary", "findings", "new_prompt"], properties: {
@@ -51,6 +52,7 @@ export const MCP_FIX_TOOLS = [
     inputSchema: { type: "object", required: ["request_id", "round", "body"], properties: {
       request_id: s("From get_fix_request"), round: { type: "integer", description: "The round you are answering" }, body: s("The full email text, plain text, no signature"), subject: s("Subject, only for a new email"), summary: s("One line for the owner: how you answered"),
       for_owner: { type: "array", items: { type: "string" }, description: "Things the owner should check before sending" } } } },
+  ...MCP_CHAT_TOOLS,
   { name: "ask_owner", annotations: SAFE_WRITE, description: "Ask the owner one short question, only when you really cannot go on without the answer. Then call wait_for_decision.",
     inputSchema: { type: "object", required: ["request_id", "round", "question"], properties: { request_id: s("From get_fix_request"), round: { type: "integer" }, question: s("One short question") } } },
   { name: "wait_for_decision", annotations: READ, description: "Wait for the owner's decision on your suggestion or question. Returns at once when there is one, else 'waiting': call it again, for up to about 15 minutes.",
@@ -151,7 +153,15 @@ const roundsOf = async (sb: SupabaseClient, id: string) => {
 const showRound = (m: any) => ({ round: m.round, from: m.author === "ai" ? "you" : "owner", type: m.type, text: m.body, ...(m.proposal ? { your_suggestion: { findings: m.proposal.findings, new_prompt: m.proposal.new_prompt, new_negative: m.proposal.new_negative } } : {}) });
 
 export async function callFixTool(sb: SupabaseClient, name: string, a: any, who: FixCaller, getContext: (code: string) => Promise<any>, overview: () => Promise<any> = async () => null): Promise<unknown> {
-  // The same request number may belong to an email instead of a prompt.
+  if (isChatTool(name)) return callChatTool(sb, name, a, who.aiKey);
+  const cameBy = () => sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now(), ...(who.aiKey === "gemini" ? { last_success_at: now(), last_error: null, last_error_at: null } : {}) }, { onConflict: "ai_key" });
+  // The request number may belong to a Copilot message or an email instead of a prompt. Someone waiting in a chat comes first.
+  const chat = a?.request_id || (name === "get_fix_request" && !a?.step) ? await turnFor(who.aiKey, a?.request_id) : null;
+  if (chat) {
+    if (name === "get_fix_request") { if (!a?.step && !a?.note) await cameBy(); return readTurn(sb, chat, a); }
+    if (name === "wait_for_decision") return waitTurn(chat, Number(a?.seconds));
+    if (["propose_prompt_fix", "propose_mail_reply", "ask_owner"].includes(name)) return answerTurn(sb, chat, a);
+  }
   const mail = a?.request_id ? await mailFor(who.aiKey, a.request_id) : null;
   if (mail) {
     if (name === "get_fix_request") { if (!a?.step) await sb.from("studio_ai_wake_targets").upsert({ ai_key: who.aiKey, last_check_at: now(), ...(who.aiKey === "gemini" ? { last_success_at: now(), last_error: null, last_error_at: null } : {}) }, { onConflict: "ai_key" }); return readMailRequest(sb, mail, a, overview); }

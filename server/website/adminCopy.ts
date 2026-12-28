@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const copyModes = ["auto","headline","body","cta","seo_title","seo_description","alt","faq","form","testimonial","film_title","film_logline"] as const;
 export type CopyMode = typeof copyModes[number];
-export const modelChoice = z.enum(["gemma","gemini"]);
+export const modelChoice = z.enum(["gemini"]).catch("gemini");
 export const redactAdminPrompt = (s:string) => s
   .replace(/\b(?:Bearer\s+|(?:api[_ -]?key|token|password|secret)\s*[:=]\s*)[^\s,;]{7,}/gi,"[credential removed]")
   .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"[email removed]")

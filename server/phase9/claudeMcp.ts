@@ -25,6 +25,7 @@ import { MCP_INVOICE_CONFIG_TOOLS, callMcpInvoiceConfig } from "./mcpInvoiceConf
 import { MCP_MONEY_VIEW_TOOLS, callMcpMoneyView } from "./mcpMoneyViews.js";
 import { MCP_WORKSPACE_TOOLS, callMcpWorkspace } from "./mcpWorkspace.js";
 import { MCP_DECK_TOOLS, callMcpDeck } from "./mcpDeck.js";
+import { contentOf } from "./aiFix/chat.js";
 import { MCP_CONNECTOR_TOOLS, callConnectorTool } from "../connectors/aiTools.js";
 import { MCP_CONTROL_TOOLS, assertAiAllowed, callMcpControl } from "./mcpControl.js";
 import { withActivity } from "./aiActivity.js";
@@ -1024,6 +1025,9 @@ const MCP_PERMISSIONS: Readonly<Record<string, string>> = Object.freeze({
   studio_ui: "workspace.write",
   get_fix_request: "workspace.read",
   wait_for_decision: "workspace.read",
+  reply_in_copilot: "workspace.write",
+  studio_look: "workspace.read",
+  studio_do: "workspace.write",
   propose_prompt_fix: "workspace.write",
   propose_mail_reply: "workspace.write",
   ask_owner: "workspace.write",
@@ -1104,7 +1108,7 @@ async function runScopedMcpTool(sb: SupabaseClient, name: string, args: any, lab
 }
 
 const INSTRUCTIONS =
-  "When the owner calls you to fix a prompt or to write an email, call get_fix_request first and follow the task it returns; while such a request is open, prompt text changes only through propose_prompt_fix and the owner's approval. Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
+  "When the owner calls you, to answer a message in Studio Copilot, to fix a prompt or to write an email, call get_fix_request first and follow the task it returns; while such a request is open, prompt text changes only through propose_prompt_fix and the owner's approval. Studio OS is The Chanting Studio's production tracker (clients, projects with stages, tasks). The workspace Settings (separate image and video generation defaults, presets, toggles), Files (patch @references) and Analytics tabs are available through get_workspace_settings, update_workspace_settings, list_workspace_files, patch_file_into_prompt and get_workspace_analytics. Prompt Studio's Generate button is generate_prompt (preview first, then confirm: true after the user agrees), and studio_ui drives the owner's open Studio OS (open screens, tabs, search, press buttons). The owner can switch any area off per AI in Settings → AI control; if a call is refused for that, tell the user instead of working around it. Always call get_studio_overview first, reuse exact names and project codes, avoid duplicates, and tell the user what you changed. Never invent fees or dates you weren't told." + MONEY_INSTRUCTIONS;
 
 /** Probe one MCP server with an unauthenticated initialize. 401 + WWW-Authenticate = up, needs OAuth sign-in. */
 async function probeMcp(url: string) {
@@ -1178,7 +1182,7 @@ export function registerClaudeMcpRoutes(app: Express) {
           try {
             const out = await withActivity(sb, "Claude", name, msg.params?.arguments || {}, async () => (await assertAiAllowed(sb, "Claude", name, msg.params?.arguments || {}), isMoneyTool(name)) ? callMoneyTool(sb, name, msg.params?.arguments || {}) : isFixTool(name) ? fixTool(sb, name, msg.params?.arguments || {}, "claude") : MCP_DECK_TOOLS.some((t) => t.name === name) ? callMcpDeck(sb, name, msg.params?.arguments || {}) : MCP_CONNECTOR_TOOLS.some((t) => t.name === name) ? callConnectorTool(name, msg.params?.arguments || {}) : MCP_CONTROL_TOOLS.some((t) => t.name === name) ? callMcpControl(sb, name, msg.params?.arguments || {}, "Claude") : callTool(sb, name, msg.params?.arguments || {}));
             if (isMoneyTool(name)) await pushPendingMoneyNotifications(sb).catch(() => 0);
-            return reply({ content: [{ type: "text", text: JSON.stringify(out, null, 1) }] });
+            return reply({ content: contentOf(out, 1) });
           } catch (err: any) {
             return reply({ content: [{ type: "text", text: `Error: ${err?.message || "failed"}` }], isError: true });
           }

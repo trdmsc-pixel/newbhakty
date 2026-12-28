@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
 import { extractBearerToken, getEnv, getServiceSupabase, verifyOwnerJwt } from "../studioOsRoutes.js";
 import { executeScopedMcpTool, scopedMcpTools } from "./claudeMcp.js";
+import { contentOf } from "./aiFix/chat.js";
 import { handleEvents } from "./aiFix/wakeEvents.js";
 import { aiKeyOf } from "./aiFix/tools.js";
 
@@ -442,7 +443,7 @@ export function registerMcpAccessRoutes(app: Express) {
         if (!args || typeof args !== "object" || Array.isArray(args)) return fail(-32602, "Tool arguments must be an object.");
         try {
           const out = await executeScopedMcpTool(sb, name, args, c.provider, { clientId: c.id, grantId: c.grant_id, origin: issuer });
-          return reply({ content: [{ type: "text", text: JSON.stringify(out) ?? "null" }] });
+          return reply({ content: contentOf(out) });
         } catch (err) {
           return reply({ isError: true, content: [{ type: "text", text: err instanceof Error ? err.message.slice(0, 250) : "Tool failed." }] });
         }
