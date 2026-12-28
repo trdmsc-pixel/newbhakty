@@ -22,6 +22,7 @@ import { MoreHorizontal, AlignLeft, ImagePlus, SlidersHorizontal,
 import { useStudioOS } from "../StudioOSContext";
 import { ActivePill, EASE, useCoarsePointer } from "../motion";
 import { RunGlance, RunSettings } from "../components/RunSettings";
+import { useMedia } from "../useMedia";
 import { useRunQuote } from "../components/useRunQuote";
 import { Btn, CopyTextButton, MentionEditor, MentionText, Pills, PromptComposer, ReferenceTray, modelsFor, toolFor, useMcpCatalog, type ComposerValue } from "../components/PromptComposer";
 import { creditsFor, higgsfieldPayload, modelById, nextKey, remapMentions, type PromptRef, type RefType } from "../prompts/models";
@@ -2014,15 +2015,15 @@ const PromptCard: React.FC<{
         </div>
       </div>
   );
-  const paged = useTouch() && window.matchMedia("(max-width: 1179px)").matches, { theme } = useTheme();
-  const tight = useTouch() && window.matchMedia("(max-width: 767px)").matches; // on a phone the tags sit beside the status, not in a row of their own
+  const touch = useTouch(), small = useMedia("(max-width: 1179px)"), phone = useMedia("(max-width: 767px)");
+  const paged = touch && small, tight = paged && phone; // the touch layout: one shot is one screen
   const [shotTab, setShotTab] = useState<ShotTab>(lastShotTab);
   const pickTab = (t: ShotTab) => { lastShotTab = t; setShotTab(t); };
   useEffect(() => { if (genLive) setShotTab("result"); }, [genLive]);
   const extras = !heroItem && (tagList.length > 0 || canAddFromMedia) && <PhoneExtras key={p.id + ":x"} tags={tagList} onAddFromMedia={canAddFromMedia ? openReferenceMedia : undefined} />;
   const refsEl = <>
       {refs.length > 0 ? (
-        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => {
+        <div data-ai-refs className="mt-3 min-w-0 max-w-full"><ReferenceTray refs={refs} model={model} compact pictures={small} onChange={(r) => onPatch({ references: r })} onFromMedia={() => startTransition(() => setPicker({ mode: "add" }))} onSwap={(key) => startTransition(() => setPicker({ mode: "swap", key }))} onReorder={(r, map) => {
           const re = (w: Words) => ({ prompt: remapMentions(w.prompt, map), negative: remapMentions(w.negative, map) });
           if (words) { const b = re(wordsBase); setWordsBase(b); changeWords(re(words), b); }
           onPatch({ references: r, prompt: remapMentions(p.prompt, map), ...(p.negative ? { negative: remapMentions(p.negative, map) } : {}) });
@@ -2095,7 +2096,7 @@ const PromptCard: React.FC<{
   const actionsEl = <>
       {(
         <div className="sos-ws-card-actions mt-3.5 flex flex-wrap items-center gap-2">
-          {!tight && generateBtn}
+          {!paged && generateBtn}
           <Btn size="sm" tone="ghost" icon={copied === p.id + ":c" ? <Check className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />} disabled={blocked} aria-describedby={blocked ? previewHintId : undefined} onClick={() => { if (canGenerate()) copy(p.id + ":c", claudeGenerate(p)); }}>
             {copied === p.id + ":c" ? "Copied" : "Via Claude"}
           </Btn>
@@ -2134,9 +2135,25 @@ const PromptCard: React.FC<{
         </div>
       )}
   </>;
+  const tagsEl = <span className="sos-ws-hero-tags">
+            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
+            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
+          </span>;
+  const heroMeta = heroItem && (tagList.length > 0 || canAddFromMedia) && (
+        <div className="sos-ws-hero-meta">
+          {tagList.length > 0 && tagsEl}
+          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
+        </div>
+  );
+  // Phones and tablets: takes, tags and references share one row under the picture. The touch layout keeps its tags by the title and its references in their own tab.
+  const refsBeside = small && !paged && Boolean(heroItem);
+  const besideTakes = refsBeside && <>
+    {tagList.length > 0 && <div className="sos-ws-strip-tags">{tagsEl}</div>}
+    {refs.length > 0 ? <div className="sos-ws-strip-refs">{refsEl}</div> : library.length > 0 && <div className="sos-ws-strip-refs"><button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button></div>}
+  </>;
   const resultEl = heroItem && !genShow && (
         <ResultsGallery items={mine} aspect={p.settings?.aspect} onUpdate={onUpdateResult} onRemove={onRemoveResult} reveal={reveal} initialIndex={urlResultFor(p.id)} onShow={(it, latest) => { setShownRes({ it, latest }); writeUrlResult(p.id, it.index); }}
-          stage={{ takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: tight ? null : heading, title: p.title, onRename: rename, beside: (it) => <PushToDrive project={p.project_id} url={it.url} />, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
+          stage={{ aside: besideTakes || undefined, takes: cut ? (it) => <><ShotFrame shot={{ frame: it, kind: p.kind, state: "generated" }} />{it.hub_asset_id && <PencilCircle />}</> : undefined, top: tight ? null : heading, title: p.title, onRename: rename, beside: (it) => <PushToDrive project={p.project_id} url={it.url} />, onApprove: onApprove ? (it) => onApprove(it.index) : undefined, approveLabel: hubAssets.length ? "Approve new version" : "Approve to Hub", badge: (it) => {
             const a = it.hub_asset_id ? hubAssets.find((x) => x.id === it.hub_asset_id) : undefined;
             if (!a) return null;
             const st = !a.portal_visible ? { cls: "is-hub", label: "In Hub" } : a.status === "approved" ? { cls: "is-ok", label: "Client approved" } : a.status === "changes_requested" ? { cls: "is-warn", label: "Client wants changes" } : { cls: "is-sent", label: "Sent to client" };
@@ -2164,7 +2181,7 @@ const PromptCard: React.FC<{
             if (picker.mode === "swap") setPicker(null);
           }} />
       )}</AnimatePresence>;
-  // Touch layout, phones and tablets: one shot is one screen. The four parts are the same everywhere; each theme arranges them in its own way (WorkspaceShot.css).
+  // Touch layout, phones and tablets: one shot is one screen. The four parts are the same everywhere; the tabs, the credits and Generate are the foot of the card (WorkspaceShot.css).
   if (paged) {
     const model = p.settings?.model && p.settings.model !== "any" ? modelName(p.settings.model) : "Choose model";
     const runLine = [p.settings?.aspect, p.kind === "video" && p.settings?.duration, p.settings?.resolution].filter(Boolean).join(", ");
@@ -2181,22 +2198,17 @@ const PromptCard: React.FC<{
       </> },
       { id: "run", name: "Settings", Icon: SlidersHorizontal, value: model, n: 0, body: <>{runBar}{actionsEl}</> },
     ];
-    // A pinned part is always in view: the result, or on a tablet the prompt until there is one.
-    const lead = shown && (!tight || theme === "cutroom") ? "result" : tight ? null : "words";
-    const open = !tight && theme === "cutting", tabs = all.filter((x) => x.id !== lead), part = tabs.some((x) => x.id === shotTab) ? shotTab : tabs[0].id;
+    const part = all.some((x) => x.id === shotTab) ? shotTab : all[0].id;
     return (
-      <article id={`prompt-${p.id}`} data-shot-page={tight ? "phone" : "tablet"} data-pinned={lead || undefined} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`} className="sos-card sos-ws-seq">
+      <article id={`prompt-${p.id}`} data-shot-page={tight ? "phone" : "tablet"} data-ai-target={`prompt:${String(p.code || "").toUpperCase()}`} className="sos-card sos-ws-seq">
         <div className="ws-shot-head sos-ws-prompt-card">{heading}{tagList.length > 0 && <PhoneExtras key={p.id + ":x"} tags={tagList} />}</div>
-        {!open && <div className="ws-shot-tabs" role="tablist" aria-label={`${p.code} parts`} data-no-swipe>
-          {tabs.map(({ id, name, Icon, value, n }) => <button key={id} type="button" role="tab" data-tab={id} id={`${p.id}-${id}-tab`} aria-controls={`${p.id}-${id}`} aria-selected={part === id} aria-label={`${name}, ${value}`} onClick={() => pickTab(id)}><Icon aria-hidden /><span>{name}</span>{n > 0 && <small>{n}</small>}<em>{value}</em></button>)}
-        </div>}
+        <div className="ws-shot-tabs" role="tablist" aria-label={`${p.code} parts`} data-no-swipe>
+          {all.map(({ id, name, Icon, value, n }) => <button key={id} type="button" role="tab" data-tab={id} id={`${p.id}-${id}-tab`} aria-controls={`${p.id}-${id}`} aria-selected={part === id} aria-label={`${name}, ${value}`} onClick={() => pickTab(id)}><Icon aria-hidden /><span>{name}</span>{n > 0 && <small>{n}</small>}<em>{value}</em></button>)}
+        </div>
         <div className="ws-shot-gen">{genSlot}</div>
-        {all.map(({ id, name, body }) => {
-          const tabbed = !open && id !== lead;
-          return <div key={id} role={tabbed ? "tabpanel" : "group"} id={`${p.id}-${id}`} aria-labelledby={tabbed ? `${p.id}-${id}-tab` : undefined} aria-label={tabbed ? undefined : name} data-part={id} hidden={tabbed && part !== id} className={`ws-shot-part${id === lead ? " is-lead" : ""}${!cut ? "" : id === "words" ? " cut-words" : id === "run" ? " cut-run" : ""}`}>{body}</div>;
-        })}
+        {all.map(({ id, body }) => <div key={id} role="tabpanel" id={`${p.id}-${id}`} aria-labelledby={`${p.id}-${id}-tab`} data-part={id} hidden={part !== id} className={`ws-shot-part${!cut ? "" : id === "words" ? " cut-words" : id === "run" ? " cut-run" : ""}`}>{body}</div>)}
         {pickerEl}
-        <div className="ws-shot-bar" data-quiet={tight && part === "result" && !genLive ? "" : undefined}>
+        <div className="ws-shot-bar" data-quiet={part === "result" && !genLive ? "" : undefined}>
           <RunGlance row={p as any} name={model} choice={runLine} busy={live} onOpen={() => pickTab("run")} />
           {generateBtn}
         </div>
@@ -2219,18 +2231,11 @@ const PromptCard: React.FC<{
       {genShow && gen && <GenStage gen={gen} ready={!genLive} aspect={p.settings?.aspect} poster={heroItem} onCheck={checkStatus} />}
       {resultEl}
       {/* With a result on show, tags and "Add references" sit under it, so nothing floats above the picture. */}
-      {heroItem && (tagList.length > 0 || canAddFromMedia) && (
-        <div className="sos-ws-hero-meta">
-          {tagList.length > 0 && <span className="sos-ws-hero-tags">
-            {(tagsOpen ? tagList : tagList.slice(0, 3)).map((t) => <span key={t} className="sos-ws-tag" title={`#${t}`}>#{t}</span>)}
-            {tagList.length > 3 && <button type="button" className="sos-ws-tag is-more" aria-expanded={tagsOpen} onClick={() => setTagsOpen((o) => !o)}>{tagsOpen ? "Less" : `+${tagList.length - 3}`}</button>}
-          </span>}
-          {canAddFromMedia && <button type="button" className="sos-ws-hero-add" onClick={openReferenceMedia}><Plus className="w-3.5 h-3.5" /> Add references</button>}
-        </div>
-      )}
+      {!small && heroMeta}
+      {small && heroItem && genShow && <div className="sos-ws-strip" data-row>{besideTakes}</div>}
       {/* Failed / finished notes (the live run itself plays inside the stage above). */}
       {genSlot}
-      {!cut && refsEl}
+      {!cut && !refsBeside && refsEl}
       {pickerEl}
       {!cut && wordsEl}
 
@@ -2266,7 +2271,7 @@ const PromptCard: React.FC<{
       {!cut && actionsEl}
       {cut && (
         <div className="cut-under">
-          <div className="cut-words">{refsEl}{wordsEl}</div>
+          <div className="cut-words">{!refsBeside && refsEl}{wordsEl}</div>
           <div className="cut-run">{!(heroItem && genShow) && runBar}{actionsEl}</div>
         </div>
       )}

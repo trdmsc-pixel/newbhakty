@@ -422,7 +422,7 @@ const RefPeek: React.FC<{ r: PromptRef; rect: DOMRect; hold: () => void; dismiss
     </div>, host);
 };
 
-const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, aside, onFromMedia, onSwap, onReorder }) => {
+const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChange?: (r: PromptRef[]) => void; onMention?: (key: string) => void; addType?: RefType | null; onAddTypeHandled?: () => void; compact?: boolean; /** Always show each reference's picture. */ pictures?: boolean; aside?: React.ReactNode; onFromMedia?: () => void; onSwap?: (key: string) => void; onReorder?: (refs: PromptRef[], map: Record<string, string>) => void }> = ({ refs, model, onChange, onMention, addType, onAddTypeHandled, compact = false, pictures: always, aside, onFromMedia, onSwap, onReorder }) => {
   const [peek, setPeek] = useState<{ r: PromptRef; rect: DOMRect } | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refDialog = useRef<HTMLDialogElement>(null);
@@ -470,7 +470,7 @@ const ReferenceTrayImpl: React.FC<{ refs: PromptRef[]; model: ModelSpec; onChang
   const u = refUsage(refs, model);
   const editable = Boolean(onChange);
   const isUrl = /^https:\/\/\S+$/.test(link.trim());
-  const pictures = useTouch(); // touch screens: every reference shows its picture
+  const touch = useTouch(), pictures = always || touch; // touch screens: every reference shows its picture
   const density = refs.length >= 10 ? "micro" : refs.length >= 7 ? "dense" : "standard";
   const roles = [["image_references", "R", "Reference image"], ["start_image", "F", "First frame"], ["end_image", "L", "Last frame"]] as const;
   const setRole = (key: string, role: (typeof roles)[number][0]) => onChange?.(refs.map((x) =>

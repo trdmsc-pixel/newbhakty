@@ -10,7 +10,7 @@
 [data-sos-touch] { --tu-line: var(--sos-border); --tu-r: 20px; --tu-c: 24px; --tu-ease: cubic-bezier(.22, 1, .36, 1); --tu-side: 0px; --tu-top: calc(64px + env(safe-area-inset-top)); --dock-space: calc(64px + env(safe-area-inset-bottom)) !important; --tu-solid: var(--sos-surface-solid, var(--sos-surface)); }
 [data-sos-touch]:has(.prism-dock .sos-rd) { --dock-space: calc(112px + env(safe-area-inset-bottom)) !important; }
 :is([data-sos-theme="cutting"], [data-sos-theme="callboard"])[data-sos-touch] { --tu-line: var(--cut-line); } [data-sos-theme="signal"][data-sos-touch] { --tu-c: 14px; --tu-r: 16px; }
-@media (min-width: 768px) { [data-sos-touch], [data-sos-touch]:has(.prism-dock .sos-rd) { --tu-side: 88px; --dock-space: env(safe-area-inset-bottom) !important; } [data-sos-touch]:has(.prism-dock .sos-rd) { --dock-space: 64px !important; } }
+@media (min-width: 768px) { [data-sos-touch], [data-sos-touch]:has(.prism-dock .sos-rd) { --tu-side: 88px; --dock-space: env(safe-area-inset-bottom) !important; } [data-sos-touch]:has(.prism-dock .sos-rd) { --dock-space: calc(76px + env(safe-area-inset-bottom)) !important; } }
 
 /* ---------- parts ---------- */
 [data-sos-touch] :is(button, a, [role="button"]) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
