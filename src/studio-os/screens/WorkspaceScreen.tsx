@@ -2184,7 +2184,6 @@ const PromptCard: React.FC<{
   // Touch layout, phones and tablets: one shot is one screen. The four parts are the same everywhere; the tabs, the credits and Generate are the foot of the card (WorkspaceShot.css).
   if (paged) {
     const model = p.settings?.model && p.settings.model !== "any" ? modelName(p.settings.model) : "Choose model";
-    const runLine = [p.settings?.aspect, p.kind === "video" && p.settings?.duration, p.settings?.resolution].filter(Boolean).join(", ");
     const words = p.prompt.trim() ? p.prompt.trim().split(/\s+/).length : 0, pics = refs.length || (p.ref_needs || []).length, shown = Boolean(heroItem || genShow);
     const all: { id: ShotTab; name: string; Icon: typeof Plus; value: string; n: number; body: React.ReactNode }[] = [
       ...(shown ? [{ id: "result" as const, name: "Result", Icon: Play, value: genLive ? "Generating" : `${mine.length} ${mine.length === 1 ? "take" : "takes"}`, n: mine.length > 1 ? mine.length : 0, body: <>
@@ -2209,7 +2208,7 @@ const PromptCard: React.FC<{
         {all.map(({ id, body }) => <div key={id} role="tabpanel" id={`${p.id}-${id}`} aria-labelledby={`${p.id}-${id}-tab`} data-part={id} hidden={part !== id} className={`ws-shot-part${!cut ? "" : id === "words" ? " cut-words" : id === "run" ? " cut-run" : ""}`}>{body}</div>)}
         {pickerEl}
         <div className="ws-shot-bar" data-quiet={part === "result" && !genLive ? "" : undefined}>
-          <RunGlance row={p as any} name={model} choice={runLine} busy={live} onOpen={() => pickTab("run")} />
+          <RunGlance row={p as any} name={model} busy={live} onOpen={() => pickTab("run")} />
           {generateBtn}
         </div>
       </article>

@@ -25,7 +25,6 @@
   /* the bar under the thumb */
   .ws-shot-bar { position: sticky; bottom: calc(var(--dock-space) + 8px); z-index: 5; display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 4px; border-radius: 18px; background: linear-gradient(var(--sos-surface-solid, var(--sos-surface)), var(--sos-surface-solid, var(--sos-surface))), var(--sos-canvas, #fff); box-shadow: 0 0 0 1px var(--sos-border), 0 8px 24px -16px rgb(0 0 0 / .4); }
   .ws-shot-run { flex: 1 1 40%; min-width: 0; height: 52px; padding: 0 12px; border-radius: 14px; text-align: left; } .ws-shot-run:active { background: var(--sos-surface-2); }
-  .ws-shot-run :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ws-shot-run b { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--sos-text-1); } .ws-shot-run small { font-size: 13px; line-height: 16px; color: var(--sos-text-2); font-variant-numeric: tabular-nums; }
   .ws-shot-bar > :not(.ws-shot-run) { flex: 1 1 60%; min-width: 0; } .studio-os-root .sos-workspace-wide .ws-shot-bar .ws-cta { width: 100%; height: 52px !important; min-height: 52px; justify-content: center; border-radius: 14px !important; font-size: 16px !important; font-weight: 500; }
   .studio-os-root .sos-workspace-wide .ws-shot-bar[data-quiet] .ws-cta { color: var(--sos-text-1) !important; background: var(--sos-surface-2) !important; box-shadow: none !important; }
   .ws-shot-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 48px; padding: 0 8px; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--sos-text-2); transition: background-color .15s, color .15s; }
@@ -68,14 +67,26 @@
 @media (max-width: 767px) { .sos-workspace-wide:not([data-cut]) [data-shot-page] { min-height: calc(100dvh - 232px - var(--dock-space)); } }
 /* the button's place is known from Settings, so on narrow phones the model name gets the room */
 @media (max-width: 480px) { .ws-shot-bar .ws-cta-on { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .studio-os-root .sos-workspace-wide .ws-shot-bar .ws-cta { padding-inline: 28px; } }
-/* the run at a glance: used, left, and the share this run takes */
+/* the run at a glance: the frame to its real shape, what makes it, what it costs */
 @media (max-width: 1179px) {
-  .ws-shot-run { position: relative; } .ws-shot-run b > i { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 13px; color: var(--sos-text-3); }
-  .ws-shot-run small { display: flex; gap: 8px; font-variant-numeric: tabular-nums; } .ws-shot-run small > span { overflow: hidden; text-overflow: ellipsis; } .ws-shot-run small > span:first-child { flex: none; color: var(--sos-text-1); } .ws-run-left > em { font-style: normal; color: var(--sos-text-3); }
-  .ws-run-meter { display: block; height: 2px; margin-top: 4px; border-radius: 2px; overflow: hidden; background: var(--sos-border); } .ws-run-meter > i { display: block; height: 100%; border-radius: 2px; background: var(--sos-primary); transform-origin: left; transition: transform .25s cubic-bezier(.23, 1, .32, 1); }
-  .ws-shot-run[data-short] small > span:first-child { color: var(--sos-danger-text, #c4320a); } .ws-shot-run[data-short] .ws-run-meter > i { background: var(--sos-danger-text, #c4320a); }
+  .studio-os-root .ws-shot-run { display: flex; align-items: center; gap: 12px; padding: 0 12px; background: color-mix(in srgb, var(--sos-text-1) 5%, transparent); }
+  .studio-os-root .ws-shot-run:active { background: color-mix(in srgb, var(--sos-text-1) 9%, transparent); }
+  .ws-run-frame { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--sos-text-2); } .ws-run-frame .sos-run-shape { border-radius: 4px; opacity: 1; }
+  .ws-run-what, .ws-run-cost { display: flex; flex-direction: column; min-width: 0; } .ws-run-what { flex: 1 1 auto; } .ws-run-cost { position: relative; flex: none; align-items: flex-end; text-align: right; font-variant-numeric: tabular-nums; }
+  .ws-shot-run b { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--sos-text-1); }
+  .ws-run-spec, .ws-run-cost > span:not(.ws-run-meter, .sos-skel-inline) { overflow: hidden; white-space: nowrap; font-size: 13px; line-height: 16px; color: var(--sos-text-2); }
+  .ws-run-spec { display: flex; gap: 8px; font-variant-numeric: tabular-nums; } .ws-run-spec > i, .ws-run-cost :is(em, b > i) { font-style: normal; }
+  .ws-run-cost i[data-brief] { display: none; }
+  .ws-run-meter { position: absolute; right: 0; bottom: -6px; display: block; width: 100%; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--sos-text-1) 12%, transparent); } .ws-run-meter > i { display: block; height: 100%; border-radius: 2px; background: var(--sos-primary); transform-origin: left; transition: transform .25s cubic-bezier(.23, 1, .32, 1); }
+  .ws-shot-run[data-short] .ws-run-cost > :is(b, span:not(.ws-run-meter)) { color: var(--sos-danger-text, #c4320a); } .ws-shot-run[data-short] .ws-run-meter > i { background: var(--sos-danger-text, #c4320a); }
 }
-@media (max-width: 767px) { .ws-run-left > em { display: none; } }
+/* phones: the same parts in two lines, and the drawn frame stands in for its ratio */
+@media (max-width: 767px) {
+  .studio-os-root .ws-shot-run { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 8px; align-content: center; padding: 0 8px; } .ws-run-frame { grid-row: 1 / span 2; }
+  .ws-run-what { flex-direction: row; align-items: baseline; gap: 8px; } .ws-run-what > b { flex: 0 1 auto; min-width: 0; } .ws-run-spec { flex: none; } .ws-run-spec > i:not(:first-child:last-child):is([data-aspect], :nth-child(3)), .ws-run-cost em, .ws-run-cost i[data-long], .ws-run-meter { display: none; }
+  .ws-run-cost i[data-brief] { display: inline; }
+  .ws-run-cost { flex-direction: row; align-items: baseline; gap: 8px; text-align: left; } .ws-shot-run .ws-run-cost > b { font-size: 13px; line-height: 16px; }
+}
 @media (prefers-reduced-motion: reduce) { .ws-run-meter > i { transition: none; } }
 .ws-shot-bar .ws-cta-cost { display: none; }
 /* ---------- takes, tags and references in one row ---------- */

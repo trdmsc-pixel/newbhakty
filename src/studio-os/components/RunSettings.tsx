@@ -80,22 +80,36 @@ const useRunCost = (server: McpServerLite | undefined, model: RunSpec | undefine
   return { quote, loading, refresh, free, left, cost, exact, unit, short, share, runs };
 };
 
-/** The Generate bar on phones and tablets: the model, what this run uses and what is left. Press it for the settings. */
-export const RunGlance: React.FC<{ row: RunRow; name: string; choice: string; busy?: boolean; onOpen: () => void }> = ({ row, name, choice, busy, onOpen }) => {
+/** The Generate bar on phones and tablets: the frame drawn to its real shape, what makes it, and what it costs. Press it for the settings. */
+export const RunGlance: React.FC<{ row: RunRow; name: string; busy?: boolean; onOpen: () => void }> = ({ row, name, busy, onOpen }) => {
   const { servers, rows } = useMcpCatalog();
-  const server = servers.find((s) => s.id === row.settings?.mcp) || servers.find((s) => row.tool !== "any" && toolFor(s.name) === row.tool) || servers[0];
-  const model = modelsFor(server, rows, row.kind).find((x) => x.id === row.settings?.model || x.hf === row.settings?.model);
-  const table = model ? creditsFor(model.cps, row.settings?.resolution, row.kind === "image" ? 1 : parseInt(String(row.settings?.duration || ""), 10) || 5)?.total : undefined;
+  const st = row.settings || {};
+  const server = servers.find((s) => s.id === st.mcp) || servers.find((s) => row.tool !== "any" && toolFor(s.name) === row.tool) || servers[0];
+  const model = modelsFor(server, rows, row.kind).find((x) => x.id === st.model || x.hf === st.model);
+  const table = model ? creditsFor(model.cps, st.resolution, row.kind === "image" ? 1 : parseInt(String(st.duration || ""), 10) || 5)?.total : undefined;
   const { loading, free, left, cost, exact, unit, short, share, runs, quote } = useRunCost(server, model, row, table, busy);
+  const none = !st.model || st.model === "any";
   const blockedFree = free === "unlimited" && quote?.free?.available === false;
-  const uses = blockedFree ? "Unlimited not active" : free === "unlimited" ? "Unlimited, no credits" : free === "relax" ? "Relax, cost shown after" : cost == null ? (loading ? "Checking price" : "No price yet") : `${exact ? "" : "About "}${fmtCredits(cost)} ${cost === 1 ? unit.replace(/s$/, "") : unit}`;
-  const rest = left == null ? "" : `${fmtCredits(left)} left`;
+  const spec = [st.aspect, row.kind === "video" && st.duration, st.resolution && tier(String(st.resolution))].filter(Boolean) as string[];
+  const priced = cost != null && !free;
+  const one = (n: number, word: string) => (n === 1 ? word.replace(/s$/, "") : word);
+  // One figure to read first, and one line that explains it. Without a price that figure is what's left, not an apology.
+  const [big, small, of] = free ? [free === "relax" ? "Relax" : "Unlimited", blockedFree ? "Not active on this plan" : free === "relax" ? "Cost shows after" : "No credits used"]
+    : priced ? [`${exact ? "" : "About "}${fmtCredits(cost!)}`, left == null ? (exact ? "This run" : "Estimate") : short ? `${fmtCredits(cost! - left)} short` : `${fmtCredits(left)} left`, one(cost!, unit)]
+    : loading && !none ? ["", ""]
+    : left != null ? [fmtCredits(left), `${unit} left`] : ["", ""];
+  const tight = priced && big.length + small.length > 14; // phones drop the words a long figure can do without
+  const waiting = loading && !none && !free && !priced;
   return (
-    <button type="button" className="ws-shot-run" data-short={short || blockedFree ? "" : undefined} onClick={onOpen} title={server ? `Credits on ${server.name}` : undefined}
-      aria-label={`Run settings: ${name}${choice ? `, ${choice}` : ""}. ${uses}${rest ? `, ${rest} on ${server?.name}` : ""}${short ? ", not enough for this run" : ""}`}>
-      <b>{name}{choice && <i>{choice}</i>}</b>
-      <small><span>{uses}</span>{rest && <span className="ws-run-left">{rest}{runs != null && runs > 0 && <em>, about {runs.toLocaleString()} {runs === 1 ? "run" : "runs"}</em>}</span>}</small>
-      {left != null && <span className="ws-run-meter" aria-hidden><i style={{ transform: `scaleX(${short ? 1 : share ? Math.max(share / 100, 0.02) : 0})` }} /></span>}
+    <button type="button" className="ws-shot-run" data-short={short || blockedFree ? "" : undefined} data-none={none ? "" : undefined} onClick={onOpen} title={server ? `Runs on ${server.name}` : undefined}
+      aria-label={`Run settings: ${none ? "no model chosen" : name}${spec.length ? `, ${spec.join(", ")}` : ""}. ${waiting ? "Checking price" : [of ? `${big} ${of}` : big, small].filter(Boolean).join(", ")}${server ? `, on ${server.name}` : ""}`}>
+      <span className="ws-run-frame" aria-hidden><Shape a={String(st.aspect || "auto")} size={28} /></span>
+      <span className="ws-run-what"><b>{none ? "Choose a model" : name}</b><span className="ws-run-spec">{spec.map((x, i) => <i key={x} data-aspect={i === 0 && st.aspect ? "" : undefined}>{x}</i>)}</span></span>
+      {(big || waiting) && <span className="ws-run-cost">
+        {waiting ? <span className="sos-skel-inline" style={{ ["--w" as any]: "8ch", height: 14 }} /> : <b>{tight && !exact ? <><i data-long="">About </i><i data-brief="">~</i>{fmtCredits(cost!)}</> : big}{of && <i data-long={tight ? "" : undefined}> {of}</i>}</b>}
+        {small && <span>{small}{priced && !short && runs != null && runs > 0 && <em>, {runs.toLocaleString()} {runs === 1 ? "run" : "runs"}</em>}</span>}
+        {priced && left != null && <span className="ws-run-meter" aria-hidden><i style={{ transform: `scaleX(${short ? 1 : Math.max(share / 100, 0.03)})` }} /></span>}
+      </span>}
     </button>
   );
 };
