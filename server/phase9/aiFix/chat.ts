@@ -105,10 +105,17 @@ export async function record(o: { chat: string | null; ask: string; answer: stri
 
 // ---- Gemini's caller on the Mac ----
 export const nextTurn = async (aiKey: string): Promise<{ id: string; call_attempts: number }[]> => (ownDatabase() ? work((tx) => tx.rows(T, "WHERE t.ai_key=? AND t.status IN ('called','reading') ORDER BY t.called_at LIMIT 10", aiKey)).catch(() => []) as any : []);
-export const endedTurn = (id: string, stamp: string, why: string) => step(id, (t) => `${t.call_attempts}.1` === stamp && isOpen(t), () => ({ status: "failed", error: why }));
+/** Gemini left. If it wrote its answer in its own window instead of sending it, that is the answer. Else it is sent back once, by itself. */
+export async function endedTurn(id: string, stamp: string, why: string, ran: boolean, printed = "") {
+  const mine = (t: Turn) => `${t.call_attempts}.1` === stamp && isOpen(t), text = clip(printed.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""), 20_000);
+  if (ran && text.length > 1) return step(id, (t) => mine(t) && t.status === "reading", (_t, now) => ({ status: "answered", answer: text, note: null, last_seen_at: now }));
+  return step(id, mine, (t, now) => (ran && t.status === "reading" && !t.note?.startsWith("back") ? { call_attempts: t.call_attempts + 1, note: "back", last_seen_at: now } : { status: "failed", error: why }));
+}
 
 // ---- The called AI's side ----
+const SEND = "The owner sees ONLY what you send with the tool reply_in_copilot. Text you print yourself is lost.";
 export const CHAT_TASK =
+  `${SEND} ` +
   "The owner wrote to you in Studio Copilot and is looking at the screen now, so answer soon. Read the message, then the chat before it, then what you need from the studio. Do what is asked with your Studio OS tools; you may read and change everything they allow. Then answer with `reply_in_copilot` (if you do not have that tool, use `propose_prompt_fix`: new_prompt is your whole answer, summary one line, findings one short item). After that call `wait_for_decision` with 45 seconds, up to 5 times: if the owner writes again you get the new message at once. Then stop.";
 const RULES = [
   "Do the work, do not describe how it could be done. If a message only asks something, just answer it.",
@@ -143,9 +150,10 @@ export async function turnFor(aiKey: string, id?: unknown): Promise<Turn | null>
 }
 export async function readTurn(sb: SupabaseClient, t: Turn, a: any): Promise<unknown> {
   const note = clip(a?.note, 80);
-  if (note || a?.step) return (await step(t.id, (x) => x.status === "reading", (x, now) => ({ last_seen_at: now, note: a?.step === "writing" ? "writing" : note, ...(note ? { steps: [...x.steps.map((s) => (s.kind === "note" ? { ...s, state: "done" as const } : s)), { id: crypto.randomUUID().slice(0, 8), text: note, kind: "note", state: "doing" as const }].slice(-40) } : {}) }))) ? { noted: true } : { noted: false, status: t.status, next: "The owner stopped this. Stop here." };
+  if (note || a?.step) return (await step(t.id, (x) => x.status === "reading", (x, now) => ({ last_seen_at: now, note: x.note === "back" ? "back" : a?.step === "writing" ? "writing" : note, ...(note ? { steps: [...x.steps.map((s) => (s.kind === "note" ? { ...s, state: "done" as const } : s)), { id: crypto.randomUUID().slice(0, 8), text: note, kind: "note", state: "doing" as const }].slice(-40) } : {}) }))) ? { noted: true } : { noted: false, status: t.status, next: "The owner stopped this. Stop here." };
   if (!isOpen(t)) return { request: { id: t.id, status: t.status }, task: "This message is closed. Stop without writing anything." };
   const took = await step(t.id, isOpen, (x, now) => ({ status: "reading", held: false, arrived_at: x.arrived_at || now, last_seen_at: now, error: null }));
+  const back = took?.note === "back";
   if (!took) return { request: { id: t.id }, task: "The owner stopped this. Stop here." };
   const [before, others, studio, { files, pictures }, services] = await Promise.all([
     turnsOf(t.chat_id, 25), chats().catch(() => []), buildSnapshot(sb).catch(() => null), filesFor(sb, t), callConnectorTool("list_connectors", {}).catch(() => []) as Promise<{ id: string; name: string }[]>,
@@ -154,7 +162,8 @@ export async function readTurn(sb: SupabaseClient, t: Turn, a: any): Promise<unk
   const chat = before.filter((x) => x.id !== t.id && x.created_at <= t.created_at).reverse().flatMap((x) => { const s = shortTurn(x); room -= JSON.stringify(s).length; return room > 0 ? [s] : []; }).reverse();
   const tagged = /@/.test(t.ask) ? meant(t.ask, services) : [];
   return {
-    kind: "copilot", task: CHAT_TASK, how_to_answer: RULES,
+    kind: "copilot", task: back ? `You already worked on this message and left WITHOUT answering. ${SEND} Do not repeat changes listed in already_done. Look up only what you still need, then call reply_in_copilot right away.` : t.ai_key === "gemini" ? CHAT_TASK.replace(/ After that call `wait_for_decision`.*$/, " Then stop.") : CHAT_TASK, how_to_answer: RULES,
+    ...(back ? { already_done: { changes: t.done.map((d) => d.message), looked_at: t.steps.map((s) => s.text) } } : {}),
     request: { id: t.id, message: t.ask, files, owner_is_looking_at: t.view },
     chat_so_far: chat, other_chats: others.filter((c) => c.id !== t.chat_id).slice(0, 15).map((c) => ({ id: c.id, title: c.title, at: c.updated_at })),
     tagged_services: tagged, connected_services: services.map((s) => s.name), studio,
@@ -176,11 +185,10 @@ export async function answerTurn(sb: SupabaseClient, t: Turn, a: any): Promise<u
   if (!text) throw new Error("text, your answer, is required.");
   const actions: any[] = [], refused: string[] = [];
   for (const x of (Array.isArray(a?.actions) ? a.actions : []).slice(0, 12)) { try { actions.push(await actionFrom(sb, x?.tool ?? x?.action, x?.args)); } catch (e: any) { refused.push(`${x?.tool}: ${e.message}`); } }
-  if (refused.length) throw new Error(`Not sent yet. Correct these actions: ${refused.join("; ")}`.slice(0, 900));
-  const ok = await step(t.id, (x) => x.status === "reading", (_x, now) => ({ status: "answered", answer: text, note: null, steps: _x.steps.map((s) => (s.state === "doing" ? { ...s, state: "done" as const } : s)), buttons: cleanButtons(a?.buttons), actions, plan: actions.length ? { status: "pending", selected: actions.map((x) => x.id) } : null, last_seen_at: now }));
+  const ok = await step(t.id, (x) => x.status === "reading", (_x, now) => ({ status: "answered", answer: refused.length ? `${text}\n\n${refused.length === 1 ? "One change" : `${refused.length} changes`} could not be prepared. Ask me again for it.` : text, note: null, steps: _x.steps.map((s) => (s.state === "doing" ? { ...s, state: "done" as const } : s)), buttons: cleanButtons(a?.buttons), actions, plan: actions.length ? { status: "pending", selected: actions.map((x) => x.id) } : null, last_seen_at: now }));
   if (!ok) throw new Error("The owner stopped this message, or it has its answer already. Stop here.");
   if (Date.now() - watched > 15_000) { const s = getServiceSupabase(); if (s) void sendWebPushToAll(s, { title: `${t.ai_name} answered you`, body: "Open Studio Copilot to read it", url: "/studio-os?copilot=1", tag: `ai-chat-${t.chat_id}` }).catch(() => {}); }
-  return { sent: true, next: "Now call wait_for_decision with 45 seconds, up to 5 times, in case the owner writes again." };
+  return { sent: true, ...(refused.length ? { actions_left_out: refused } : {}), next: t.ai_key === "gemini" ? "Done. Stop here." : "Now call wait_for_decision with 45 seconds, up to 5 times, in case the owner writes again." };
 }
 /** On the line after an answer: the next message to this AI comes straight back. */
 export async function waitTurn(t: Turn, seconds: number): Promise<unknown> {
@@ -215,6 +223,10 @@ export const isChatTool = (n: string) => MCP_CHAT_TOOLS.some((t) => t.name === n
 export const needsOwner = (action: string, args: any) => ["invoice_review", "create_invoice", "record_payment", "update_feedback"].includes(action) || (action === "update_gate" && ["waiting_on_client", "approved"].includes(args?.status));
 
 export async function callChatTool(sb: SupabaseClient, name: string, a: any, aiKey: string): Promise<unknown> {
+  const out = await chatTool(sb, name, a, aiKey);
+  return name === "reply_in_copilot" ? out : { ...(out as object), remember: SEND };
+}
+async function chatTool(sb: SupabaseClient, name: string, a: any, aiKey: string): Promise<unknown> {
   const t = await turnFor(aiKey, a?.request_id || "none");
   if (!t) throw new Error("There is no such message for you. Pass the request_id from get_fix_request.");
   if (name === "reply_in_copilot") return answerTurn(sb, t, a);

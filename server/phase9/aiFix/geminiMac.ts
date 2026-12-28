@@ -109,12 +109,12 @@ export function registerGeminiMacRoutes(app: Express, callFix: (sb: SupabaseClie
     }
   }));
   /** Gemini has stopped. When it left something unanswered, say so instead of letting the owner wait. */
-  app.post("/api/gemini-mac/ended", express.urlencoded({ extended: false, limit: "2kb" }), safe(async (sb, req, res) => {
+  app.post("/api/gemini-mac/ended", express.urlencoded({ extended: false, limit: "200kb" }), safe(async (sb, req, res) => {
     if (!(await macOf(sb, req))) return res.status(401).end();
     const { kind, id, stamp, code } = req.body || {}, why = endedWhy(String(code || ""));
     if (!UUID.test(String(id))) return res.status(400).end();
     if (kind === "edit") await nova.endedOnMac(id, why);
-    else if (kind === "mail") { await endedMail(id, String(stamp), why); await endedTurn(id, String(stamp), why); }
+    else if (kind === "mail") { await endedMail(id, String(stamp), why); await endedTurn(id, String(stamp), why, /^\d+$/.test(String(code || "")), String(code) === "0" ? String(req.body.text || "") : ""); }
     else if (kind === "fix") {
       const { data: r } = await sb.from(REQ).select("status,call_attempts,round").eq("id", id).maybeSingle(), x = r as any;
       if (x && `${x.call_attempts}.${x.round}` === stamp && ["called", "reading"].includes(x.status))
