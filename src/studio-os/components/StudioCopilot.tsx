@@ -140,23 +140,13 @@ const Markdown: React.FC<{ text: string; reveal?:boolean }> = ({ text,reveal }) 
 };
 
 
-/** What the AI is doing, step by step, while the owner waits. */
-const Working: React.FC<{ turn: Turn; onAgain: () => void; onStop: () => void }> = ({ turn: t, onAgain, onStop }) => {
+/** One quiet line while the owner waits. */
+const Working: React.FC<{ turn: Turn; onAgain: () => void }> = ({ turn: t, onAgain }) => {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const i = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(i); }, []);
-  const secs = Math.max(0, Math.round((now - Date.parse(t.called_at || t.created_at)) / 1000)), quiet = t.status === "reading" && now - Date.parse(t.last_seen_at || t.created_at) > 90_000;
-  const late = t.status === "called" && secs > 75, typing = t.note === "writing", steps = t.steps || [], running = steps.some((s) => s.state === "doing");
-  const now_ = t.status === "called" ? (late ? `${t.ai_name} has not come yet` : `Calling ${t.ai_name}`) : quiet ? `${t.ai_name} has been quiet for a while` : typing ? `${t.ai_name} is typing` : running ? "" : steps.length ? `${t.ai_name} is thinking` : `${t.ai_name} is here and reading your message`;
-  return (
-    <div className="cp-live" role="status" aria-live="polite" data-state={typing ? "typing" : t.status}>
-      <div className="cp-live-head"><span className="cp-live-dot" aria-hidden="true" /><b>{t.ai_name}</b><time>{secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`}</time></div>
-      {steps.length > 0 && <ol className="cp-steps">{steps.slice(-7).map((s) => (
-        <li key={s.id} data-state={s.state} data-kind={s.kind}><i aria-hidden="true">{s.state === "doing" ? <span className="cp-ring" /> : s.state === "failed" ? <X size={12} strokeWidth={1.8} /> : <Check size={12} strokeWidth={1.8} />}</i><span>{s.text}</span></li>
-      ))}</ol>}
-      {now_ && <p className="cp-now" key={now_}><span>{now_}</span>{!late && !quiet && <span className="cp-dots" aria-hidden="true"><i /><i /><i /></span>}</p>}
-      <div className="cp-row">{(late || quiet) && <button type="button" onClick={onAgain}><RotateCw size={14} strokeWidth={1.6} />Call again</button>}<button type="button" onClick={onStop}><Square size={12} strokeWidth={1.6} />Stop</button></div>
-    </div>
-  );
+  useEffect(() => { const i = window.setInterval(() => setNow(Date.now()), 5000); return () => window.clearInterval(i); }, []);
+  const late = t.status === "called" && now - Date.parse(t.called_at || t.created_at) > 75_000, quiet = t.status === "reading" && now - Date.parse(t.last_seen_at || t.created_at) > 90_000;
+  const text = late ? `${t.ai_name} has not come yet` : quiet ? `${t.ai_name} has gone quiet` : t.status === "called" ? `Calling ${t.ai_name}` : `${t.ai_name} is typing`;
+  return <p className="cp-line" role="status"><span key={text} data-shine={!late && !quiet || undefined}>{text}</span>{(late || quiet) && <button type="button" onClick={onAgain}>Call again</button>}</p>;
 };
 
 /** An answer that has just arrived is written out; older ones simply stand there. */
@@ -270,7 +260,7 @@ export const StudioCopilot: React.FC = () => {
     return () => { off = true; window.clearTimeout(timer); };
   }, [working, chatId, last?.id, mode === "closed", load, refreshAll, pushToast]);
   useEffect(() => { if (who && chatId) save(`sos_copilot_chat:${who}`, chatId); }, [who, chatId]);
-  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }); }, [turns.length, last?.status, last?.steps?.length, last?.note, reduce]);
+  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }); }, [turns.length, last?.status, reduce]);
 
   // ⌘/Ctrl+J + top-bar trigger + Esc
   useEffect(() => {
@@ -497,10 +487,10 @@ export const StudioCopilot: React.FC = () => {
                     {t.files.length > 0 && <div className="flex flex-wrap justify-end gap-1">{t.files.map((f) => <button type="button" key={f.path} onClick={() => void openFile(f.path)} className="cp-file"><FileText size={13} strokeWidth={1.6} /><span>{f.name}</span></button>)}</div>}
                     {t.ask && <div className="studio-ai-user-message max-w-[85%] px-3.5 py-2.5 rounded-[18px] rounded-br-[6px] text-white whitespace-pre-wrap">{t.ask}</div>}
                   </div>
-                  {isOpen(t) ? <Working turn={t} onAgain={() => void act(t, "again")} onStop={() => void act(t, "stop")} />
-                    : t.status !== "answered" ? <div className="cp-live" data-state={t.status}><p className="cp-now"><span>{t.status === "cancelled" ? "Stopped" : t.error || `${t.ai_name} could not answer`}</span></p>{t.status === "failed" && t.id === last?.id && <div className="cp-row"><button type="button" onClick={() => void act(t, "again")}><RotateCw size={14} strokeWidth={1.6} />Call again</button></div>}</div>
+                  {isOpen(t) ? <Working turn={t} onAgain={() => void act(t, "again")} />
+                    : t.status !== "answered" ? <div className="cp-end"><p className="cp-line"><span>{t.status === "cancelled" ? "Stopped" : t.error || `${t.ai_name} could not answer`}</span></p>{t.status === "failed" && t.id === last?.id && <div className="cp-row"><button type="button" onClick={() => void act(t, "again")}><RotateCw size={14} strokeWidth={1.6} />Call again</button></div>}</div>
                     : <div className="space-y-3 sos-copilot-reply studio-ai-model-row">
-                      <p className="cp-by">{t.ai_name}{t.steps.length > 0 && <details><summary>{t.steps.length} step{t.steps.length > 1 ? "s" : ""}</summary><ol className="cp-steps">{t.steps.map((s) => <li key={s.id} data-state={s.state}><i aria-hidden="true">{s.state === "failed" ? <X size={12} strokeWidth={1.8} /> : <Check size={12} strokeWidth={1.8} />}</i><span>{s.text}</span></li>)}</ol></details>}</p>
+                      <p className="cp-by">{t.ai_name}</p>
                       <Answer text={t.answer || ""} fresh={!reduce && watching.current.has(t.id)} onGrow={toEnd} />
                       {t.done.length > 0 && <div className="cp-done"><ul>{t.done.map((d, i) => <li key={i} data-undone={d.undone || undefined}><Check size={13} strokeWidth={1.8} aria-hidden="true" /><span>{d.message}</span></li>)}</ul>{t.done.some((d) => d.undo?.length) ? <button type="button" disabled={!!applying} onClick={() => void undo(t, true)}><Undo2 size={14} strokeWidth={1.6} />Undo</button> : t.done.some((d) => d.undone) ? <small>Undone</small> : null}</div>}
                       {t.buttons.length > 0 && <div className="cp-row">{t.buttons.map((b, i) => (b.open ? <Go key={i} to={b.open} className="cp-button">{b.label}</Go> : <button key={i} type="button" className="cp-button" disabled={busy} onClick={() => void send(b.say)}>{b.label}</button>))}</div>}
@@ -533,7 +523,8 @@ export const StudioCopilot: React.FC = () => {
                     {dictate.listening && <motion.span key="voice" className="studio-ai-wave" aria-hidden="true" initial={{ opacity: 0, scale: reduce ? 1 : .85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduce ? 1 : .85 }} transition={{ duration: reduce ? 0 : .18 }}>{wave.map((height, n) => <i key={n} style={{ height: 100 * height + "%", animationDelay: -.11 * n + "s", animationDuration: .56 + .09 * (n % 4) + "s" }} />)}</motion.span>}
                   </AnimatePresence>
                   <button type="button" className="studio-ai-icon" aria-label={dictate.listening ? "Stop dictation" : "Dictate message"} title={dictate.supported ? "Dictate message" : "Dictation not available in this browser"} onClick={() => (dictate.listening ? dictate.stop() : dictate.start(input, command ? "en-IN" : "hi-IN"))}>{dictate.listening ? <Square size={15} /> : <Mic size={17} />}</button>
-                  <button type="button" onClick={() => void send()} disabled={busy || dictate.listening || (!input.trim() && !attachments.some((a) => a.path))} aria-label="Send" className="studio-ai-send" data-sending={busy}><span>{sending ? <Loader2 className="animate-spin" size={19} /> : <ArrowUp size={20} />}</span></button>
+                  {working ? <button type="button" onClick={() => void act(last, "stop")} aria-label={`Stop ${last.ai_name}`} title="Stop" className="studio-ai-send" data-sending><span><Square size={13} strokeWidth={1.6} fill="currentColor" /></span></button>
+                    : <button type="button" onClick={() => void send()} disabled={busy || dictate.listening || (!input.trim() && !attachments.some((a) => a.path))} aria-label="Send" className="studio-ai-send" data-sending={sending}><span>{sending ? <Loader2 className="animate-spin" size={19} /> : <ArrowUp size={20} />}</span></button>}
                 </div>
               </div>
               {!turns.length && !chatId && <div className="studio-ai-suggestions" aria-label="Suggested messages">{(command ? COMMAND_STARTERS : STARTERS).map((t) => <button key={t} type="button" disabled={busy} onClick={() => void send(t)}>{t}</button>)}</div>}
