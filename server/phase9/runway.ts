@@ -1,6 +1,9 @@
 /**
  * Runway MCP (mcp.runwayml.com) — read from Runway's own words, not guessed.
  *
+ *  • Now: list_models names the models and get_model gives each one's settings and prices (runwayLive / runwayModel).
+ *    The description tables below are the older route, kept for a connection that has no list_models.
+ *
  *  • Models: the MODELS tables in generate_video / generate_image (`model` field), the "MODEL NAMES" lists for labels,
  *    per-model resolutions, ratios, durations and reference limits, filtered to what `whoami` says this workspace can run.
  *  • Prices: the per-model "credits/s" (video) and "credits/image" (image) rates Runway publishes in those descriptions.
@@ -27,6 +30,10 @@ export type RunwayModel = {
   notes: string;
   /** Runway can't take start/end frames together with reference images on this model. */
   exclusive_frames?: boolean;
+  /** The least one run costs. */
+  min_credits?: number;
+  /** Runway asks for the length of every reference clip on this model. */
+  clip_seconds?: boolean;
 };
 
 const prop = (t: any, k: string) => t?.inputSchema?.properties?.[k] || {};
@@ -281,6 +288,129 @@ export function runwayCatalog(tools: any[], whoami?: any): RunwayModel[] {
   return out;
 }
 
+/* ---------- list_models + get_model ---------- */
+type Call = (tool: string, args: Record<string, unknown>) => Promise<any>;
+/** The first JSON object in a tool result that has `key`. */
+const jsonWith = (out: any, key: string): any => {
+  if (out?.isError) throw new Error(String(out?.content?.[0]?.text || "Runway refused the request").slice(0, 200));
+  const all = [out?.structuredContent];
+  for (const c of out?.content || []) if (typeof c?.text === "string") try { all.push(JSON.parse(c.text)); } catch { /* prose */ }
+  return all.find((x) => x && typeof x === "object" && key in x);
+};
+const listOf = (s: any): any[] => (Array.isArray(s?.values) ? s.values : []);
+/** Only models that make something from a prompt; edit-only ones (layers, masks, vector tracing) need a source file. */
+const makes = (m: any) => (m?.tool === RUNWAY_TOOL.video || m?.tool === RUNWAY_TOOL.image)
+  && ((m.operations || []).includes("generate") || m.id === "gen-4-image-turbo");
+const usable = (m: any, known: boolean) => (known ? m?.availability === "available" : m?.availability !== "unavailable");
+
+/** Published rates, keyed by size. With several qualities, the one the headline price belongs to is what a plain run costs. */
+function ratesOf(m: any, sizes: string[]): { rates: Record<string, number>; min?: number } {
+  const price = (m.prices || []).find((p: any) => p?.operation === "generate") || m.prices?.[0] || m.price;
+  if (!price || typeof price.credits !== "number") return { rates: {} };
+  const norm = (r: string) => (m.modality === "image" ? String(r).toUpperCase() : normRes(String(r)));
+  let rows: any[] = (price.rates || []).filter((r: any) => typeof r?.credits === "number");
+  if (rows.some((r) => r.audio === true)) rows = rows.filter((r) => r.audio !== false); // sound is on unless it is turned off
+  if (rows.some((r) => r.quality)) {
+    const q = [...rows].reverse().find((r) => r.credits === price.credits)?.quality;
+    rows = rows.filter((r) => r.quality === q);
+  }
+  const rates: Record<string, number> = {};
+  for (const r of rows) rates[r.resolution ? norm(r.resolution) : "default"] ??= r.credits;
+  const keys = Object.keys(rates).filter((k) => k !== "default");
+  // Sizes named differently in the price list ("768p"/"2K") and the settings ("720p"/"1080p") pair up in order.
+  if (keys.length && keys.length === sizes.length && !sizes.some((s) => s in rates)) sizes.forEach((s, i) => (rates[s] = rates[keys[i]]));
+  if (!Object.keys(rates).length) rates.default = price.credits;
+  return { rates, min: typeof price.minimumCredits === "number" ? price.minimumCredits : undefined };
+}
+
+/** One get_model answer as a Studio OS model. */
+export function runwayFromCatalog(m: any, sunset?: string): RunwayModel {
+  const s = m.settings || {};
+  const kind: "video" | "image" = m.modality === "image" ? "image" : "video";
+  const resolutions = [...new Set(listOf(kind === "image" ? s.imageSize ?? s.resolution : s.resolution).map(String)
+    .map((r) => (kind === "image" ? r.toUpperCase() : normRes(r))).filter((r) => !/^(auto|adaptive)$/i.test(r)))];
+  const d = s.duration || {};
+  const options = listOf(d).map(Number).filter((n) => n > 0);
+  const refs = !!s.referenceImages, start = !!s.startFrame, end = !!s.endFrame;
+  const max = (x: any, other: number) => (x ? (typeof x.max === "number" ? x.max : other) : 0);
+  const frameCount = start ? (end ? 2 : 1) : 0;
+  const image = refs ? Math.max(max(s.referenceImages, kind === "image" ? 3 : 9), frameCount) : frameCount;
+  const { rates, min } = ratesOf(m, resolutions);
+  const need = Number(s.referenceImages?.min) || 0;
+  return {
+    model_id: m.id, label: m.name || m.id, kind, resolutions,
+    aspect_ratios: listOf(s.ratio).map(String).filter((r) => AR.test(r)),
+    ...(options.length ? { duration_options: options } : typeof d.min === "number" && typeof d.max === "number" ? { duration_min: d.min, duration_max: d.max } : {}),
+    limits: { image, video: max(s.referenceVideos, 1), audio: max(s.referenceAudio, 1) },
+    frames: kind === "video" && start, refs, end,
+    credits_per_second: rates, min_credits: min,
+    exclusive_frames: kind === "video" && refs && start && !/^kling-4/.test(m.id),
+    clip_seconds: !!s.referenceVideos?.requiresDurationSeconds,
+    notes: [
+      Object.keys(rates).length ? `Runway published rate (credits${kind === "image" ? " per image" : "/s"})` : "Runway publishes no rate for this model",
+      s.generateAudio ? "audio" : null,
+      refs && image ? `up to ${image} reference images` : start ? "start image only" : null,
+      need ? "needs a reference image" : null,
+      sunset ? `sunsets ${sunset}` : null,
+    ].filter(Boolean).join(" · "),
+  };
+}
+
+const held = new Map<string, { at: number; model: RunwayModel }>();
+/** What one model takes right now. Kept for ten minutes: every change in the composer asks for a price. */
+export async function runwayModel(call: Call, serverId: string, id: string): Promise<RunwayModel | null> {
+  if (!id || /^(default|auto|any)$/.test(id)) return null;
+  const key = `${serverId}:${id}`, hit = held.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.model;
+  const m = jsonWith(await call("get_model", { model: id }), "model")?.model;
+  if (!m?.id || !m.settings) return null;
+  const model = runwayFromCatalog(m);
+  held.set(key, { at: Date.now(), model });
+  return model;
+}
+
+/** Every model this workspace can run, with its settings. A model whose settings can't be read is reported, not guessed. */
+export async function runwayLive(call: Call, whoami?: any): Promise<{ models: RunwayModel[]; errors: string[] }> {
+  const errors: string[] = [], rows: any[] = [];
+  const dep = ((whoami?.modelDeprecations || []) as any[]).filter((d) => d?.modelId);
+  const sunset = new Map<string, string>(dep.filter((d) => !d.retired && d.sunsetAt).map((d) => [d.modelId, String(d.sunsetAt).slice(0, 10)]));
+  const retired = new Set<string>(dep.filter((d) => d.retired || d.unavailable).map((d) => d.modelId));
+  for (const modality of ["video", "image"]) {
+    try {
+      const out = jsonWith(await call("list_models", { modality }), "models");
+      if (!Array.isArray(out?.models)) throw new Error("no models came back");
+      rows.push(...out.models.filter((m: any) => m?.id && makes(m) && usable(m, out.availabilityKnown !== false) && !retired.has(m.id)));
+    } catch (e: any) { errors.push(`list_models(${modality}): ${e.message}`); }
+  }
+  const models: (RunwayModel | null)[] = new Array(rows.length).fill(null);
+  let next = 0;
+  const one = async () => {
+    while (next < rows.length) {
+      const i = next++, id = rows[i].id;
+      for (let go = 0; go < 2 && !models[i]; go++) {
+        try {
+          const m = jsonWith(await call("get_model", { model: id }), "model")?.model;
+          if (!m?.settings) throw new Error("no settings came back");
+          models[i] = runwayFromCatalog(m, sunset.get(id));
+        } catch (e: any) { if (go) errors.push(`get_model(${id}): ${e.message}`); }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, one));
+  return { models: models.filter((m): m is RunwayModel => !!m), errors };
+}
+
+/** The length of an MP4/MOV, from its movie header. */
+export function clipSeconds(buf: Buffer): number | null {
+  const at = buf.indexOf("mvhd", 0, "latin1");
+  if (at < 0 || at + 36 > buf.length) return null;
+  const v1 = buf[at + 4] === 1;
+  const scale = buf.readUInt32BE(at + (v1 ? 24 : 16));
+  const length = v1 ? Number(buf.readBigUInt64BE(at + 28)) : buf.readUInt32BE(at + 20);
+  const s = scale ? length / scale : 0;
+  return s > 0 && s < 3600 ? Math.round(s * 100) / 100 : null;
+}
+
 /** References a Runway model can't take, said plainly — Studio OS refuses the run rather than dropping them. */
 export function runwayRefWarnings(m: Pick<RunwayModel, "limits" | "frames" | "exclusive_frames" | "label"> | null, refs: PromptRef[], kind: "video" | "image"): string[] {
   if (!m) return [];
@@ -299,17 +429,19 @@ export function runwayRefWarnings(m: Pick<RunwayModel, "limits" | "frames" | "ex
 }
 
 /** The exact arguments for generate_video / generate_image. Reference urls must already be public (our storage copy). */
-export function runwayArgs(kind: "video" | "image", p: { code?: string; prompt: string; negative?: string | null; settings?: Record<string, any>; regenerate?: boolean }, refs: PromptRef[], m: Pick<RunwayModel, "frames" | "limits" | "refs" | "end"> | null) {
+export function runwayArgs(kind: "video" | "image", p: { code?: string; prompt: string; negative?: string | null; settings?: Record<string, any>; regenerate?: boolean }, refs: PromptRef[], m: (Pick<RunwayModel, "frames" | "limits" | "refs" | "end"> & Partial<Pick<RunwayModel, "resolutions" | "aspect_ratios">>) | null, seconds: Record<string, number> = {}) {
   const s = p.settings || {};
   const url = (r: PromptRef) => r.mirror_url || r.url;
   const args: Record<string, unknown> = { promptText: p.negative ? `${p.prompt}\n\nAvoid: ${p.negative}` : p.prompt };
   if (s.model && !/^(default|auto|any)$/.test(String(s.model))) args.model = s.model;
-  if (s.aspect && AR.test(String(s.aspect))) args.ratio = s.aspect;
+  // a setting the model doesn't have at all is left out (its own fixed value applies)
+  const fixed = (l?: string[]) => !!l && !l.length;
+  if (s.aspect && AR.test(String(s.aspect)) && !fixed(m?.aspect_ratios)) args.ratio = s.aspect;
   const imgs = refs.filter((r) => r.type === "image" && url(r));
   if (kind === "video") {
     const secs = parseInt(String(s.duration || ""), 10);
     if (secs) args.duration = secs;
-    if (s.resolution) args.resolution = String(s.resolution).toLowerCase();
+    if (s.resolution && !fixed(m?.resolutions)) args.resolution = String(s.resolution).toLowerCase();
     if (s.audio === false && s.model !== "h3-max") args.generateAudio = false;
     const start = imgs.find((r) => r.role === "start_image"), end = imgs.find((r) => r.role === "end_image");
     const plain = imgs.filter((r) => r !== start && r !== end);
@@ -326,12 +458,12 @@ export function runwayArgs(kind: "video" | "image", p: { code?: string; prompt: 
       if (plain.length) args.referenceImages = plain.map((r) => ({ url: url(r), tag: r.key }));
     }
     const vids = refs.filter((r) => r.type === "video" && url(r));
-    if (vids.length) args.referenceVideos = vids.map((r) => ({ url: url(r) }));
+    if (vids.length) args.referenceVideos = vids.map((r) => ({ url: url(r), ...(seconds[r.key] ? { durationSeconds: seconds[r.key] } : {}) }));
     const auds = refs.filter((r) => r.type === "audio" && url(r));
     if (auds.length) args.referenceAudio = auds.map((r) => ({ url: url(r) }));
   } else {
     const size = String(s.resolution || "").toUpperCase();
-    if (/^(1K|1\.5K|2K|3K|4K|8K)$/.test(size)) args.imageSize = size;
+    if (/^(1K|1\.5K|2K|3K|4K|8K)$/.test(size) && !fixed(m?.resolutions)) args.imageSize = size;
     const n = Math.min(4, Math.max(1, Number(s.count) || 1));
     if (n > 1) args.count = n;
     if (imgs.length) args.referenceImages = imgs.map((r) => ({ url: url(r), tag: r.key }));

@@ -11,7 +11,7 @@
  */
 import { isFuser } from "./fuser.js";
 import { approvedFuserPlan, fuserRunJob, planFuser, submitFuser } from "./fuserRun.js";
-import { isRunway, runwayArgs, runwayCatalog, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
+import { isRunway, runwayArgs, clipSeconds, runwayCatalog, runwayModel, runwayRefWarnings, runwayTask, runwayTaskIds, RUNWAY_TOOL } from "./runway.js";
 import type { Express, Request, Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { ownFile } from "../../src/lib/fileUrls.js";
@@ -565,8 +565,9 @@ export function registerPromptGenerateRoutes(app: Express) {
       // Runway: generate_video / generate_image only, Runway-shaped inputs, references refused rather than dropped.
       if (isRunway(server)) {
         const kind = p.kind === "image" ? "image" : "video";
-        const rl: any = await mcpCall(server.id, "tools/list", {});
-        const cat = runwayCatalog(rl?.tools || []).find((m) => m.model_id === String(p.settings?.model || "")) || null;
+        const wanted = String(p.settings?.model || "");
+        const cat = await runwayModel((name, a) => mcpCall(server.id, name, a), server.id, wanted).catch(() => null)
+          || runwayCatalog(((await mcpCall(server.id, "tools/list", {})) as any)?.tools || []).find((m) => m.model_id === wanted) || null;
         const problems = runwayRefWarnings(cat, refs, kind);
         if (problems.length) return fail(`${problems.join(" ")} Nothing was sent or charged.`, 400);
         for (const r of refs) {
@@ -575,7 +576,14 @@ export function registerPromptGenerateRoutes(app: Express) {
           catch (e: any) { return fail(`Couldn't prepare @${r.key} for Runway: ${e.message}. Nothing was sent or charged.`, 400); }
         }
         await sb.from("studio_prompts").update({ references: refs }).eq("id", p.id);
-        const args = runwayArgs(kind, { code: p.code, prompt: p.prompt, negative: p.negative, settings: p.settings, regenerate: !!(p.generation?.job_ids?.length || (p.results || []).length) }, refs, cat);
+        // Some models want each reference clip's length; it is read from the clip itself.
+        const seconds: Record<string, number> = {};
+        for (const r of kind === "video" && cat?.clip_seconds ? refs.filter((x: PromptRef) => x.type === "video") : []) {
+          const n = await fetch(r.mirror_url || r.url!, { signal: AbortSignal.timeout(30000) }).then(async (x) => (x.ok ? clipSeconds(Buffer.from(await x.arrayBuffer())) : null)).catch(() => null);
+          if (n) seconds[r.key] = n;
+          else return fail(`Runway needs the length of @${r.key} and it couldn't be read. Use an MP4 or MOV. Nothing was sent or charged.`, 400);
+        }
+        const args = runwayArgs(kind, { code: p.code, prompt: p.prompt, negative: p.negative, settings: p.settings, regenerate: !!(p.generation?.job_ids?.length || (p.results || []).length) }, refs, cat, seconds);
         const tool = RUNWAY_TOOL[kind];
         const out = await mcpCall(server.id, tool, args);
         const err = findError(out);

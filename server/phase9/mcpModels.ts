@@ -15,7 +15,7 @@ import { getServiceSupabase, verifyCronOrOwnerAuth } from "../studioOsRoutes.js"
 import { mcpCall } from "./mcpAuth.js";
 import { mapArgs, payloads, refPlan, textOf, walk } from "./promptGenerate.js";
 import { higgsfieldPayload, type PromptRef } from "../../src/studio-os/prompts/models.js";
-import { isRunway, runwayCatalog, runwayRefWarnings } from "./runway.js";
+import { isRunway, runwayCatalog, runwayLive, runwayModel, runwayRefWarnings, type RunwayModel } from "./runway.js";
 import { fuserBalance, fuserCatalog, fuserSpent, isFuser } from "./fuser.js";
 
 type Found = {
@@ -431,10 +431,21 @@ export async function syncModels(serverId: string) {
   const report: Record<string, any> = { tools: tools.length, catalog_tools: [] as string[], generate_tools: [] as string[], errors: [] as string[] };
   // Runway: its own model tables + whoami availability — never parameter names or other tools' prose.
   const rw = isRunway(srv);
+  let runwayGaps = false; // a model Runway didn't answer for keeps its saved row
   if (rw) {
     const who = payloads(await mcpCall(serverId, "whoami", {}).catch((e: any) => { report.errors.push(`whoami: ${e.message}`); return null; })).find((x: any) => x && typeof x === "object" && !x._text) || null;
-    for (const m of runwayCatalog(tools, who)) add({ ...(m as any), via });
-    report.catalog_tools.push(`generate_video + generate_image model tables${who ? " (whoami availability)" : ""} → ${found.size}`);
+    // Runway answers "which models" and "what does each take" itself; a connection without those tools has them in prose.
+    const has = (n: string) => tools.some((t) => t.name === n);
+    if (has("list_models") && has("get_model")) {
+      const live = await runwayLive((name, args) => mcpCall(serverId, name, args), who);
+      live.models.forEach((m) => add({ ...(m as any), via }));
+      report.errors.push(...live.errors);
+      runwayGaps = live.errors.length > 0;
+      report.catalog_tools.push(`list_models + get_model → ${found.size}`);
+    } else {
+      for (const m of runwayCatalog(tools, who)) add({ ...(m as any), via });
+      report.catalog_tools.push(`generate_video + generate_image model tables${who ? " (whoami availability)" : ""} → ${found.size}`);
+    }
     report.generate_tools.push("generate_video", "generate_image");
   }
 
@@ -471,7 +482,7 @@ export async function syncModels(serverId: string) {
     ? tools.find((t) => t.name === "models_list" && hasCursor(t))
       || tools.find((t) => t.name === "models_explore" && hasCursor(t) && t.inputSchema?.properties?.action?.enum?.includes("list"))
     : null;
-  let partialCatalog = fz && report.errors.length > 0;
+  let partialCatalog = (fz && report.errors.length > 0) || runwayGaps;
   if (paged) {
     const scans = await Promise.all(catalogCalls(paged).slice(0, 2).map(async (args) => {
       const maxLimit = num(paged.inputSchema?.properties?.limit?.maximum);
@@ -586,6 +597,8 @@ export async function syncModels(serverId: string) {
     if (f.aspect_ratios?.length) fields.aspect_ratios = f.aspect_ratios;
     if (fz && f.model_id !== "FalMuseVideoNode") fields.credits_per_second = {};
     else if (f.credits_per_second && Object.keys(f.credits_per_second).length) fields.credits_per_second = f.credits_per_second;
+    // Runway's answer is complete, so what a model no longer has is cleared too.
+    if (rw) Object.assign(fields, { duration_options: f.duration_options || null, duration_min: f.duration_min ?? null, duration_max: f.duration_max ?? null, resolutions: f.resolutions || [], aspect_ratios: f.aspect_ratios || [], credits_per_second: f.credits_per_second || {} });
     if (f.notes) fields.notes = f.notes;
     if (f.limits) fields.limits = f.limits;
     if (f.roles) fields.roles = f.roles;
@@ -747,11 +760,12 @@ export async function estimate(serverId: string, srv: { name: string; url: strin
   const accTool = await balanceTool(serverId).catch(() => null);
   const acc = accTool ? await mcpCall(serverId, accTool, {}).catch(() => null) : null;
   const { data: rows } = await sb.from("studio_mcp_models").select("model_id,label,credits_per_second,notes").eq("server_id", serverId);
-  return estimateFrom({ srv, tools, acc, rows: rows || [], body });
+  const runway = isRunway(srv) ? await runwayModel((name, args) => mcpCall(serverId, name, args), serverId, String(body.settings?.model || "")).catch(() => null) : null;
+  return estimateFrom({ srv, tools, acc, rows: rows || [], body, runway });
 }
 
 /** The estimate itself, with no I/O: the MCP's tools, its account result and the synced model rows in, credits out. */
-export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: string; url: string }; tools: any[]; acc: any; rows: any[]; body: { kind: string; settings?: Record<string, any>; references?: PromptRef[] } }): Estimate {
+export function estimateFrom({ srv, tools, acc, rows, body, runway }: { runway?: RunwayModel | null; srv: { name: string; url: string }; tools: any[]; acc: any; rows: any[]; body: { kind: string; settings?: Record<string, any>; references?: PromptRef[] } }): Estimate {
   const s = body.settings || {};
   const kind = body.kind === "image" ? "image" : "video";
   const PLAIN = /^(videos?_generate|generate_videos?|create_videos?|text_to_video|images?_generate|generate_images?|create_images?|text_to_image)$/;
@@ -774,7 +788,7 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
     ...named.filter((f) => f.model_id !== String(s.model || "")).flatMap((f) => [f.model_id, f.label || ""])].filter((x) => normId(x) !== normId(name));
   const m = { id: String(s.model || ""), label, others, kind, resolution: res, seconds: secs };
   if (isRunway(srv)) {
-    const cat = runwayCatalog(tools).find((x) => x.model_id === String(s.model || "")) || null;
+    const cat = runway || runwayCatalog(tools).find((x) => x.model_id === String(s.model || "")) || null;
     const rwWarn = runwayRefWarnings(cat, body.references || [], kind);
     const rates = cat?.credits_per_second || {};
     const k = kind === "image" ? String(s.resolution || "").toUpperCase() : String(res || "").toLowerCase().replace(/^2160p$/, "4k");
@@ -783,7 +797,7 @@ export function estimateFrom({ srv, tools, acc, rows, body }: { srv: { name: str
     const rname = cat?.label || name;
     const at2 = `${kind === "image" ? `${n} image${n > 1 ? "s" : ""}` : `${n}s`}${k ? ` at ${k}` : ""}`;
     const o = (credits: number | null, basis?: string, note?: string): Estimate => ({ credits, unit: "credits", exact: false, estimate: true, basis, note, balance, ...(rwWarn.length ? { warnings: rwWarn } : {}) });
-    if (per != null) return o(Math.ceil(per * n - 1e-9), `Runway's published ${rname} rate · ${per} credits/${kind === "image" ? "image" : "s"} · ${at2}`);
+    if (per != null) return o(Math.ceil(Math.max(per * n, cat?.min_credits || 0) - 1e-9), `Runway's published ${rname} rate · ${per} credits/${kind === "image" ? "image" : "s"} · ${at2}`);
     const meas = row?.credits_per_second && /measured/i.test(row?.notes || "") ? num(row.credits_per_second[String(s.resolution || "")] ?? row.credits_per_second.default) : undefined;
     if (meas != null) return o(Math.round(meas * n), `measured from your last ${rname} run · ${at2}`);
     return o(null, undefined, `Estimate unavailable — Runway publishes no rate for ${rname}${k ? ` at ${k}` : ""}. Studio OS measures it from your first run.`);

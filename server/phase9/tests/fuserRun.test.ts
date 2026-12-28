@@ -36,6 +36,8 @@ function mockGraph(id:string,credit=3306.3) {
   const call=async(tool:string,args:any)=>{
     calls.push([tool,args]);
     if(tool==="catalog_search")return wrap({nodeTypes:[schema(id)]});
+    // Fuser's own limit: a longer name refuses the whole edit
+    for(const n of args.diff?.nodes||[]) if(n.label.length>60) throw new Error("label: Too big: expected string to have <=60 characters");
     if(tool==="canvas_edit"&&args.newCanvas)return wrap({canvasId:"canvas",createdNodeIds:{target:"target-node"},revision:1,url:"https://fuser.studio/canvas"});
     if(tool==="media_import")return wrap({url:args.url.replace("example.com","assets.fuser.studio")});
     if(tool==="canvas_edit") {
@@ -51,6 +53,11 @@ function mockGraph(id:string,credit=3306.3) {
   };
   return {call,calls,actualEdges};
 }
+test("a long reference name and a long model purpose still get a quote",async()=>{
+  const {call}=mockGraph(MUSE);
+  const long={...muse,references:muse.references.map(r=>({...r,label:"A long continuity sheet name with the wardrobe, the place and the shot number in it"}))};
+  assert.equal((await planFuser(call,"fuser",long,async r=>r.url!)).credits,3306.3);
+});
 test("native graph is quoted before approval and never silently renumbers a reference",async()=>{
   const {call,calls,actualEdges}=mockGraph(MUSE);
   const plan=await planFuser(call,"fuser",muse,async r=>r.url!);

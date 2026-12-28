@@ -15,6 +15,8 @@ const data = (result: any, key: string) => {
   return d;
 };
 
+/** Fuser refuses a node name over 60 characters, so every name we give is cut to fit. */
+export const nodeLabel = (s: string, max = 60) => { const t = s.replace(/\s+/g, " ").trim(); return t.length <= max ? t : t.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd() + "…"; };
 const fingerprint = (p: FuserPrompt, serverId: string) => createHash("sha256").update(JSON.stringify({ id:p.id, serverId, kind:p.kind, prompt:p.prompt, negative:p.negative, settings:p.settings, references:p.references })).digest("hex");
 export async function planFuser(call: Call, serverId: string, p: FuserPrompt, mirror: (r: PromptRef) => Promise<string>) {
   const type = String(p.settings?.model||"");
@@ -25,7 +27,7 @@ export async function planFuser(call: Call, serverId: string, p: FuserPrompt, mi
   const { assigned, inputs, buckets, warnings } = fuserGraphInputs(schema,p);
   const token = randomUUID();
   const context = "Studio OS prepares an image or video generation graph and exact price.";
-  const canvas = data(await call("canvas_edit",{ newCanvas:{name:("Studio OS · " + (p.code || "prompt") + " · " + (p.title || "")).slice(0,110)}, diff:{nodes:[{ref:"target",type,label:type===MUSE?"Muse Video 2.0":schema.purpose?.split(/[:—]/,1)[0].slice(0,70)||type,inputs}]}, idempotencyKey:token + ":canvas", context }), "createdNodeIds");
+  const canvas = data(await call("canvas_edit",{ newCanvas:{name:("Studio OS · " + (p.code || "prompt") + " · " + (p.title || "")).slice(0,110)}, diff:{nodes:[{ref:"target",type,label:nodeLabel(type===MUSE?"Muse Video 2.0":schema.purpose?.split(/[:—]/,1)[0]||type),inputs}]}, idempotencyKey:token + ":canvas", context }), "createdNodeIds");
   const canvasId = canvas.canvasId, nodeId = canvas.createdNodeIds?.target;
   if (!canvasId || !nodeId) throw new Error("Fuser did not return prepared canvas and model node IDs.");
   // Limit transfer concurrency; result order is the exact Studio OS list order.
@@ -44,7 +46,7 @@ export async function planFuser(call: Call, serverId: string, p: FuserPrompt, mi
   if (assigned.length) {
     const nodes=assigned.map((a,i)=>{
       const media=a.ref.type, cap=media[0].toUpperCase()+media.slice(1);
-      return {ref:"ref"+(i+1),type:cap+"Node",label:cap+" "+a.ref.key.match(/\d+$/)?.[0]+(a.ref.label?" · "+a.ref.label:"")+" → "+a.socket.id,inputs:[{id:media,value:imported[i]}],width:290};
+      return {ref:"ref"+(i+1),type:cap+"Node",label:nodeLabel(cap+" "+a.ref.key.match(/\d+$/)?.[0]+(a.ref.label?" · "+a.ref.label:"")),inputs:[{id:media,value:imported[i]}],width:290};
     });
     const groups=[...buckets.entries()];
     const created:Record<string,string>={};
