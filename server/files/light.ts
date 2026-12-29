@@ -3,6 +3,7 @@
  * MP4, up to 1280 on the long side, with its sound. It lies next to the small copies of pictures: `previews/<bucket>/<path>/light.mp4`.
  */
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -42,6 +43,56 @@ export const converter = () => (found ||= (async () => {
   return null;
 })());
 
+/** A bounded server-only poster queue. Never downloads an archived or external original on a thumbnail request. */
+const posters = new Map<string, Promise<string | null>>();
+const posterFailures = new Map<string, number>();
+let afterPoster: Promise<unknown> = Promise.resolve();
+export async function posterOf(bucket: string, p: string): Promise<string | null> {
+  if (!safe(bucket, p) || !VIDEO.test(p)) return null;
+  const f = at(bucket, p, "poster320.webp"), size = await sizeOf(f);
+  return size != null && size > 0 && size <= 400_000 ? f : null;
+}
+export async function makePoster(bucket: string, p: string): Promise<string | null> {
+  const src = safe(bucket, p);
+  if (!src || !VIDEO.test(p)) return null;
+  const ready = await posterOf(bucket, p);
+  if (ready) return ready;
+  const id = `${bucket}/${p}`, current = posters.get(id);
+  if (current) return current;
+  if (posters.size >= 16 || Date.now() - (posterFailures.get(id) || 0) < 60_000) return null;
+  const job = afterPoster.then(async () => {
+    const found = await posterOf(bucket, p);
+    if (found) return found;
+    const source = (await sizeOf(src)) != null ? src : await lightOf(bucket, p);
+    if (!source) return null;
+    const out = at(bucket, p, "poster320.webp"), part = at(bucket, p, `poster-${randomUUID()}.webp`), frame = part + ".png";
+    try {
+      const tool = await converter();
+      if (!tool) throw new Error("No local converter");
+      await fsp.mkdir(path.dirname(out), { recursive: true });
+      await run(tool, ["-nostdin", "-y", "-v", "error", "-threads", "1", "-i", source, "-map", "0:v:0", "-map_metadata", "-1", "-an", "-sn", "-dn", "-frames:v", "1",
+        "-vf", "scale=w='min(320,iw)':h='min(320,ih)':force_original_aspect_ratio=decrease,setsar=1", "-c:v", "png", frame], 20_000);
+      const sharp = (await import("sharp")).default;
+      await sharp(frame, { limitInputPixels: 320 * 320 }).webp({ quality: 76, effort: 2 }).toFile(part);
+      const n = await sizeOf(part);
+      if (!n || n > 400_000) throw new Error("No bounded still");
+      const h = await fsp.open(part, "r"); const b = Buffer.alloc(12);
+      try { await h.read(b, 0, b.length, 0); } finally { await h.close(); }
+      if (b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WEBP") throw new Error("Invalid still");
+      if ((await sizeOf(src)) == null && !await lightOf(bucket, p)) return null;
+      await fsp.rename(part, out);
+      posterFailures.delete(id);
+      return out;
+    } catch {
+      if (posterFailures.size >= 1000) posterFailures.clear();
+      posterFailures.set(id, Date.now());
+      return null;
+    } finally { await Promise.all([part, frame].map(x => fsp.rm(x, { force: true }).catch(() => {}))); }
+  }).finally(() => posters.delete(id));
+  posters.set(id, job); afterPoster = job.catch(() => {});
+  return job;
+}
+
 const clip = async (f: string) => { const h = await fsp.open(f), size = (await h.stat()).size; try { return await readClip(async (from, to) => { const b = Buffer.alloc(to - from + 1); await h.read(b, 0, b.length, from); return b; }, size); } finally { await h.close(); } };
 const making = new Map<string, Promise<"ready" | "same" | "failed" | "busy">>();
 let last: Promise<unknown> = Promise.resolve();
@@ -50,6 +101,7 @@ export function makeLight(bucket: string, p: string, src: string): Promise<"read
   const id = `${bucket}/${p}`, now = making.get(id);
   if (now) return now;
   const job = last.then(async () => {
+    await makePoster(bucket, p);
     if (await lightOf(bucket, p)) return "ready" as const;
     const tool = await converter(), out = at(bucket, p, "light.mp4"), part = at(bucket, p, "light.part.mp4"), mark = (s: string) => fsp.writeFile(at(bucket, p, `light.${s}`), "");
     if (!tool) return "failed" as const;

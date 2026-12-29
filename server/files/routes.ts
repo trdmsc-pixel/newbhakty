@@ -4,7 +4,7 @@ import { Readable } from "stream";
 import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
-import { lightOf } from "./light.js";
+import { lightOf, makePoster, posterOf } from "./light.js";
 import { away, BUCKETS, dropLocal, dropOld, far, isHere, linkOk, listAway, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
@@ -55,6 +55,12 @@ function mayWrite(a: Access, bucket: string, p: string): boolean {
 const VIDEO = /\.(mp4|m4v|mov|webm)$/i;
 const PICTURE_FULL = /[\\/]files[\\/][^\\/]+[\\/].*\.(jpe?g|png|webp|avif)$/i;
 async function send(res: Response, bucket: string, p: string, o: { width?: number; download?: string; cache: string }) {
+  // Video preview widths are stills only, including signed private links; never stream a video to a thumbnail request.
+  if (o.width && VIDEO.test(p) && !o.download) {
+    const still = await posterOf(bucket, p);
+    if (!still) { void makePoster(bucket, p); return res.status(404).set("Cache-Control", "no-store").json({ error: "Poster is not ready." }); }
+    return res.sendFile(still, { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff" }, cacheControl: false });
+  }
   // An original that is in Drive only: a player or a picture on a page gets the light copy, which is here. A clip without one,
   // and every download, is passed on from Drive as it arrives, full size.
   const gone = !await isHere(bucket, p) ? await away(bucket, p) : null, dest = String(res.req.headers["sec-fetch-dest"] || "");
@@ -157,6 +163,19 @@ export function registerFileRoutes(app: Express) {
       const may = new Map<string, Promise<boolean>>();
       for (const i of items) if (!may.has(i.path)) may.set(i.path, mayRead(a, bucket, i.path));
       res.json({ urls: await Promise.all(items.map(async (i) => (await may.get(i.path) ? signPath(bucket, i.path, 3600, { width: i.width }) : null))) });
+    } catch (e) { fail(res, e); }
+  });
+
+  /** Capability check: older servers cannot accidentally return a full video to a native poster request. */
+  app.post("/api/files/sign-video-posters", async (req, res) => {
+    const { bucket, items } = req.body || {};
+    if (!Array.isArray(items) || !items.length || items.length > 100 || items.some(i => !safe(bucket, i?.path) || !VIDEO.test(i.path))) return res.status(400).json({ error: "Choose the videos to show." });
+    try {
+      const a = await access(req);
+      if (!a) return res.status(401).json({ error: "Please sign in again." });
+      const may = new Map<string, Promise<boolean>>();
+      for (const i of items) if (!may.has(i.path)) may.set(i.path, mayRead(a, bucket, i.path));
+      res.json({ urls: await Promise.all(items.map(async i => (await may.get(i.path) ? signPath(bucket, i.path, 3600, { width: 320 }) : null))) });
     } catch (e) { fail(res, e); }
   });
 

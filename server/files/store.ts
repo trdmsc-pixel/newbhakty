@@ -288,6 +288,7 @@ export async function preview(bucket: string, p: string, width: number): Promise
 /** Makes the copies the screens use, so the first person to open a picture doesn't wait. */
 const READY = [1280, 480, 160], SHOWN = new Set(["studio-review", "images"]);
 export async function prepare(bucket: string, p: string) {
+  if (/\.(mp4|m4v|mov|webm)$/i.test(p)) { const { makePoster } = await import("./light.js"); await makePoster(bucket, p); return; }
   if (SHOWN.has(bucket) && PICTURE.test(p)) for (const w of READY) await preview(bucket, p, w).catch(() => null);
 }
 /** The small copies an original leaves behind. True when all of them are there. */

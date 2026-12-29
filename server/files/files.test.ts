@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -147,4 +148,35 @@ test("the old store is emptied only where a matching copy is kept", async () => 
   const before = deletes, r = await (await post("clear-old", "c".repeat(40), {})).json();
   assert.deepEqual(r.problems, ["studio-review/p1/r.png: different"]); assert.equal(r.deleted, 2); assert.equal(deletes, before + 2);
   assert.ok(await S.locate("images", "studio-results/p1/old one.png"));
+});
+
+test("video posters use bounded server-side WebP, authenticated links and never send the original", async () => {
+  const L = await import("./light.js"), tool = await L.converter();
+  assert.ok(tool, "a local ffmpeg converter is required");
+  const p = "studio-results/poster-practice/short.mp4", f = S.safe("videos", p)!;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  execFileSync(tool, ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:d=0.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", f]);
+  const before = gets.length;
+  const still = await L.makePoster("videos", p);
+  assert.ok(still);
+  const b = fs.readFileSync(still!);
+  assert.equal(b.subarray(0,4).toString(), "RIFF"); assert.equal(b.subarray(8,12).toString(), "WEBP"); assert.ok(b.length <= 400_000);
+  const sharp = (await import("sharp")).default, meta = await sharp(b).metadata();
+  assert.equal(meta.width, 320); assert.equal(meta.height, 180);
+  assert.equal(await L.makePoster("videos", p), still);
+  const pub = await fetch(`${base}/api/files/as/w320/videos/${p}/view`);
+  assert.equal(pub.status, 200); assert.equal(pub.headers.get("content-type"), "image/webp"); assert.deepEqual(Buffer.from(await pub.arrayBuffer()), b);
+  const privatePath = `${CLIENT}/practice-video.mp4`, privateFile = S.safe("client-uploads", privatePath)!;
+  fs.mkdirSync(path.dirname(privateFile), { recursive: true }); fs.copyFileSync(f, privateFile);
+  assert.ok(await L.makePoster("client-uploads", privatePath));
+  const ask = async (who: string, bucket: string, path: string) => post("sign-video-posters", who, { bucket, items: [{path, width: 320}] });
+  assert.equal((await ask("nobody", "client-uploads", privatePath)).status, 401);
+  assert.deepEqual((await (await ask("stranger", "client-uploads", privatePath)).json()).urls, [null]);
+  assert.equal((await fetch(`${base}/api/files/as/w320/client-uploads/${privatePath}/view`)).status, 404);
+  const urls = (await (await ask("client", "client-uploads", privatePath)).json()).urls;
+  const signed = await fetch(new URL(urls[0], base)); assert.equal(signed.status, 200); assert.equal(signed.headers.get("content-type"), "image/webp"); assert.ok((await signed.arrayBuffer()).byteLength <= 400_000);
+  assert.equal((await fetch(new URL(urls[0].replace("practice-video.mp4", "some-other.mp4"), base))).status, 403);
+  const missing = await fetch(`${base}/api/files/as/w320/videos/unknown/missing.mp4/view`);
+  assert.equal(missing.status, 404); assert.match(missing.headers.get("cache-control")!, /no-store/);
+  assert.equal(gets.length, before, "poster generation never retrieves a remote original");
 });
