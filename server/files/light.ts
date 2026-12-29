@@ -70,8 +70,11 @@ export async function makePoster(bucket: string, p: string): Promise<string | nu
       const tool = await converter();
       if (!tool) throw new Error("No local converter");
       await fsp.mkdir(path.dirname(out), { recursive: true });
-      await run(tool, ["-nostdin", "-y", "-v", "error", "-threads", "1", "-i", source, "-map", "0:v:0", "-map_metadata", "-1", "-an", "-sn", "-dn", "-frames:v", "1",
-        "-vf", "scale=w='min(320,iw)':h='min(320,ih)':force_original_aspect_ratio=decrease,setsar=1", "-c:v", "png", frame], 20_000);
+      const scale = "scale=w='min(320,iw)':h='min(320,ih)':force_original_aspect_ratio=decrease,setsar=1";
+      const sample = (filter: string, limit: boolean) => run(tool, ["-nostdin", "-y", "-v", "error", "-threads", "1", ...(limit ? ["-t", "8"] : []), "-i", source, "-map", "0:v:0", "-map_metadata", "-1", "-an", "-sn", "-dn", "-frames:v", "1", "-vf", filter, "-c:v", "png", frame], 20_000);
+      // Skip black leader where possible, sampling at 2 fps for at most the first 8 seconds.
+      await sample(`fps=2,${scale},signalstats,metadata=select:key=lavfi.signalstats.YAVG:value=20:function=greater`, true).catch(() => {});
+      if (!(await sizeOf(frame))) await sample(scale, false); // short or deliberately dark footage still gets an honest frame
       const sharp = (await import("sharp")).default;
       await sharp(frame, { limitInputPixels: 320 * 320 }).webp({ quality: 76, effort: 2 }).toFile(part);
       const n = await sizeOf(part);

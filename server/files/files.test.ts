@@ -155,14 +155,14 @@ test("video posters use bounded server-side WebP, authenticated links and never 
   assert.ok(tool, "a local ffmpeg converter is required");
   const p = "studio-results/poster-practice/short.mp4", f = S.safe("videos", p)!;
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  execFileSync(tool, ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:d=0.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", f]);
+  execFileSync(tool, ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:d=1", "-f", "lavfi", "-i", "color=c=blue:s=640x360:d=1", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", "-pix_fmt", "yuv420p", f]);
   const before = gets.length;
   const still = await L.makePoster("videos", p);
   assert.ok(still);
   const b = fs.readFileSync(still!);
   assert.equal(b.subarray(0,4).toString(), "RIFF"); assert.equal(b.subarray(8,12).toString(), "WEBP"); assert.ok(b.length <= 400_000);
   const sharp = (await import("sharp")).default, meta = await sharp(b).metadata();
-  assert.equal(meta.width, 320); assert.equal(meta.height, 180);
+  assert.equal(meta.width, 320); assert.equal(meta.height, 180); const pixel = await sharp(b).raw().toBuffer(); assert.ok(pixel[2] > 100, "poster skips black leader and uses a real blue frame");
   assert.equal(await L.makePoster("videos", p), still);
   const pub = await fetch(`${base}/api/files/as/w320/videos/${p}/view`);
   assert.equal(pub.status, 200); assert.equal(pub.headers.get("content-type"), "image/webp"); assert.deepEqual(Buffer.from(await pub.arrayBuffer()), b);
