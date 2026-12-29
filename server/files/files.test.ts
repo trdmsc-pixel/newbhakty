@@ -180,3 +180,13 @@ test("video posters use bounded server-side WebP, authenticated links and never 
   assert.equal(missing.status, 404); assert.match(missing.headers.get("cache-control")!, /no-store/);
   assert.equal(gets.length, before, "poster generation never retrieves a remote original");
 });
+
+test("external prompt preview requires authenticated allowed viewer and exact stored prompt image",async()=>{
+  const body={prompt_id:"p1",url:"https://d8j0ntlcm91z4.cloudfront.net/no-fetch.png",width:320};
+  assert.equal((await post("prompt-image-preview","nobody",body)).status,401);
+  assert.equal((await post("prompt-image-preview","stranger",body)).status,403);
+  assert.equal((await post("prompt-image-preview","client",body)).status,403);
+  assert.equal((await post("prompt-image-preview","owner",{...body,url:"https://example.com/a.png"})).status,400);
+  assert.equal((await post("prompt-image-preview","owner",body)).status,404);
+  assert.equal((await post("prompt-image-preview","member",body)).status,404);
+});

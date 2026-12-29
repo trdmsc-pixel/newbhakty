@@ -5,6 +5,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { lightOf, makePoster, posterOf } from "./light.js";
+import { allowedPromptImage, hasSavedImage, makePromptImagePreview } from "./promptImagePreview.js";
 import { away, BUCKETS, dropLocal, dropOld, far, isHere, linkOk, listAway, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
@@ -167,6 +168,22 @@ export function registerFileRoutes(app: Express) {
   });
 
   /** Capability check: older servers cannot accidentally return a full video to a native poster request. */
+  // Auth and the member's own database rules are checked on EACH request, even if
+  // the generated WebP is already in memory. Never accept an arbitrary proxy URL.
+  app.post("/api/files/prompt-image-preview", async (req,res) => {
+    res.setHeader("Cache-Control","private, no-store");
+    const a = await access(req).catch(()=>null);
+    if (!a) return res.status(401).json({message:"Please sign in again"});
+    if (!a.owner && !a.member) return res.status(403).json({message:"Not allowed"});
+    const id = req.body?.prompt_id, url=req.body?.url;
+    if(typeof id!=="string"||!/^[-a-zA-Z0-9]{1,80}$/.test(id)||!allowedPromptImage(url))return res.status(400).json({message:"Invalid preview request"});
+    const row=await a.db.from("studio_prompts").select("id,references,results").eq("id",id).is("archived_at",null).maybeSingle();
+    if(row.error||!hasSavedImage(row.data,url))return res.status(404).json({message:"No accessible saved image"});
+    try{
+      const body=await makePromptImagePreview(url,Number(req.body?.width??320));
+      res.type("image/webp").setHeader("X-Content-Type-Options","nosniff");return res.send(body);
+    }catch(e){return res.status(503).json({message:"Preview is not available yet"});}
+  });
   app.post("/api/files/sign-video-posters", async (req, res) => {
     const { bucket, items } = req.body || {};
     if (!Array.isArray(items) || !items.length || items.length > 100 || items.some(i => !safe(bucket, i?.path) || !VIDEO.test(i.path))) return res.status(400).json({ error: "Choose the videos to show." });
