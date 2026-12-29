@@ -11,6 +11,7 @@ import express from "express";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "files-test-"));
 const OLD: Record<string, Buffer> = { "images/studio-results/p1/old one.png": Buffer.from("old picture"), "studio-review/p1/r.png": Buffer.from("review"), "site-media/x.webm": Buffer.from("skip") };
 const CLIENT = "11111111-1111-4111-8111-111111111111";
+const POSTER_URL="https://d8j0ntlcm91z4.cloudfront.net/synthetic/authorized.mp4";
 const gets: string[] = [];
 let deletes = 0, tamper = false;
 // A stand-in for the database account: sign-in, rules and the old files.
@@ -25,6 +26,16 @@ const cloud = http.createServer((req, res) => {
   if (u.includes("/rpc/studio_os_old_files")) return json(Object.entries(OLD).map(([k, b]) => ({ bucket: k.split("/")[0], path: k.slice(k.indexOf("/") + 1), size: b.length, etag: crypto.createHash("md5").update(b).digest("hex") })));
   if (u.includes("/rpc/studio_os_storage_usage")) return json({ db_bytes: 1, file_bytes: 2, file_count: 3 });
   if (u.startsWith("/rest/v1/portal_asset_versions")) return json(who === "client" && u.includes("storage://studio-review/p1/r.png") ? [{ url: "x" }] : []);
+  // Synthetic scoped RLS rows, never real provider media.
+  if (u.startsWith("/rest/v1/studio_prompts?")&&u.includes("id=eq.poster-owner")&&u.includes("archived_at=is.null")) {
+    return json(who==="owner"?[{id:"poster-owner",references:[],results:[{url:POSTER_URL,kind:"video"}]}]:[]);
+  }
+  if (u.startsWith("/rest/v1/studio_projects?")&&u.includes("id=eq.poster-project")&&u.includes("archived_at=is.null")) {
+    return json(who==="owner"?[{id:"poster-project",cover_image_url:null}]:[]);
+  }
+  if (u.startsWith("/rest/v1/studio_deliverables?")&&u.includes("project_id=eq.poster-project")&&u.includes("archived_at=is.null")) {
+    return json(who==="owner"&&new URL(req.url!,"http://mock").searchParams.get("url")==="eq."+POSTER_URL?[{id:"delivery-1"}]:[]);
+  }
   if (u.startsWith("/rest/v1/")) return json([]);
   if (u === "/gh/x.webm") return res.end("skip");
   if (u.startsWith("/storage/v1/object/")) {
@@ -189,4 +200,43 @@ test("external prompt preview requires authenticated allowed viewer and exact st
   assert.equal((await post("prompt-image-preview","owner",{...body,url:"https://example.com/a.png"})).status,400);
   assert.equal((await post("prompt-image-preview","owner",body)).status,404);
   assert.equal((await post("prompt-image-preview","member",body)).status,404);
+});
+
+test("external saved-video poster is not a public proxy; exact viewer/project/prompt scope is required",async()=>{
+  const body={prompt_id:"p1",url:"https://d8j0ntlcm91z4.cloudfront.net/no-fetch.mp4"};
+  assert.equal((await post("prompt-video-poster","nobody",body)).status,401);
+  assert.equal((await post("prompt-video-poster","stranger",body)).status,403);
+  assert.equal((await post("prompt-video-poster","client",body)).status,403);
+  assert.equal((await post("prompt-video-poster","owner",{...body,url:"https://example.com/a.mp4"})).status,400);
+  assert.equal((await post("prompt-video-poster","owner",{...body,project_id:"p1"})).status,400);
+  assert.equal((await post("prompt-video-poster","owner",body)).status,404);
+  assert.equal((await post("prompt-video-poster","member",body)).status,404);
+  assert.equal((await post("prompt-video-poster","owner",{project_id:"p1",url:body.url})).status,404);
+});
+
+
+test("exact stored poster succeeds, project delivery scope shares bounded cache, denied member never receives it",async()=>{
+  const L=await import("./light.js"),tool=await L.converter();
+  assert.ok(tool);
+  const f=path.join(dir,"provider-poster-test.mp4");
+  execFileSync(tool!,["-nostdin","-y","-v","error","-f","lavfi","-i","color=c=blue:s=640x360:d=1","-c:v","libx264","-pix_fmt","yuv420p",f]);
+  const src=fs.readFileSync(f),realFetch=globalThis.fetch;let downloads=0;
+  // The requested provider URL is intercepted: no outside network or client data.
+  globalThis.fetch=(async(input:any,init:any)=>{
+    if(input===POSTER_URL){assert.equal(init.redirect,"error");downloads++;return new Response(new Uint8Array(src),{headers:{"Content-Type":"video/mp4","Content-Length":String(src.length)}})}
+    return realFetch(input,init);
+  }) as typeof fetch;
+  try{
+    const r=await post("prompt-video-poster","owner",{prompt_id:"poster-owner",url:POSTER_URL});
+    assert.equal(r.status,200);assert.equal(r.headers.get("content-type"),"image/webp");
+    assert.match(r.headers.get("cache-control")!,/private.*no-store/);
+    const b=Buffer.from(await r.arrayBuffer()),sharp=(await import("sharp")).default;
+    assert.equal((await sharp(b).metadata()).width,320);assert.ok(b.length<=400_000);
+    assert.equal((await post("prompt-video-poster","member",{prompt_id:"poster-owner",url:POSTER_URL})).status,404);
+    const cover=await post("prompt-video-poster","owner",{project_id:"poster-project",url:POSTER_URL});
+    assert.equal(cover.status,200);assert.deepEqual(Buffer.from(await cover.arrayBuffer()),b);
+    assert.equal((await post("prompt-video-poster","member",{project_id:"poster-project",url:POSTER_URL})).status,404);
+    assert.equal((await post("prompt-video-poster","owner",{project_id:"poster-project",url:POSTER_URL+"?wrong=1"})).status,404);
+    assert.equal(downloads,1);
+  }finally{globalThis.fetch=realFetch;}
 });

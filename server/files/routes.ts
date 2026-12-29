@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getServiceSupabase, getSupabaseUrl, verifyCronOrOwnerAuth } from "../studioOsRoutes.js";
 import { lightOf, makePoster, posterOf } from "./light.js";
 import { allowedPromptImage, hasSavedImage, makePromptImagePreview } from "./promptImagePreview.js";
+import { allowedPromptVideo, hasSavedVideo, makePromptVideoPoster } from "./promptVideoPoster.js";
 import { away, BUCKETS, dropLocal, dropOld, far, isHere, linkOk, listAway, linkParts, listFiles, locate, md5, mimeOf, prepare, preview, pull, receive, remove, safe, signPath } from "./store.js";
 
 type Access = { id: string; owner: boolean; member: boolean; clients: Set<string>; db: any };
@@ -183,6 +184,40 @@ export function registerFileRoutes(app: Express) {
       const body=await makePromptImagePreview(url,Number(req.body?.width??320));
       res.type("image/webp").setHeader("X-Content-Type-Options","nosniff");return res.send(body);
     }catch(e){return res.status(503).json({message:"Preview is not available yet"});}
+  });
+  // Saved external video posters: authorize the exact saved media under the
+  // viewer's own RLS before each request, even when a cached WebP exists.
+  app.post("/api/files/prompt-video-poster", async (req,res) => {
+    res.setHeader("Cache-Control","private, no-store");
+    try {
+      const a=await access(req).catch(()=>null);
+      if(!a)return res.status(401).json({message:"Please sign in again"});
+      if(!a.owner&&!a.member)return res.status(403).json({message:"Not allowed"});
+      const prompt=req.body?.prompt_id, project=req.body?.project_id, url=req.body?.url;
+      const validId=(x:unknown):x is string=>typeof x==="string"&&/^[-a-zA-Z0-9]{1,80}$/.test(x);
+      // Exactly one scope. No broad search of media across other projects.
+      if(!allowedPromptVideo(url)||!((validId(prompt)&&project==null)||(validId(project)&&prompt==null)))return res.status(400).json({message:"Invalid poster request"});
+      let saved=false;
+      if(validId(prompt)){
+        const row=await a.db.from("studio_prompts").select("id,references,results").eq("id",prompt).is("archived_at",null).maybeSingle();
+        saved=!row.error&&hasSavedVideo(row.data,url);
+      } else {
+        const row=await a.db.from("studio_projects").select("id,cover_image_url").eq("id",project).is("archived_at",null).maybeSingle();
+        if(!row.error&&row.data){
+          saved=row.data.cover_image_url===url;
+          if(!saved){
+            for(const field of ["url","download_url"]){
+              // Avoid interpolating URLs into a PostgREST OR expression.
+              const files=await a.db.from("studio_deliverables").select("id").eq("project_id",project).eq(field,url).is("archived_at",null).limit(1);
+              if(!files.error&&files.data?.length){saved=true;break;}
+            }
+          }
+        }
+      }
+      if(!saved)return res.status(404).json({message:"No accessible saved video"});
+      const body=await makePromptVideoPoster(url);
+      res.type("image/webp").setHeader("X-Content-Type-Options","nosniff");return res.send(body);
+    }catch{return res.status(503).json({message:"Poster not available yet"})}
   });
   app.post("/api/files/sign-video-posters", async (req, res) => {
     const { bucket, items } = req.body || {};
