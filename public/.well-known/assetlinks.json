@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.thechantingstudio.studio",
+      "sha256_cert_fingerprints": [
+        "AA:DC:5A:92:45:88:1C:EA:F0:27:73:A2:84:A7:FE:D4:6F:D8:9A:9C:0F:28:B2:F3:FE:A2:45:E1:CB:E0:ED:32"
+      ]
+    }
+  }
+]
