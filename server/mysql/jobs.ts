@@ -53,6 +53,7 @@ export const JOBS: Job[] = [
   { name: "calendar", due: every(1), path: "/api/cron/calendar", when: calendarWaits },
   { name: "meetings", due: every(1), when: remindersWait, work: reminders },
   { name: "push", due: every(1), path: "/api/cron/push", when: pushWaits },
+  { name: "android-push", due: every(1), path: "/api/cron/android-push", when: async tx => (await tx.has("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='studio_android_devices'")) && tx.has("SELECT 1 FROM studio_android_devices WHERE lease_until > UTC_TIMESTAMP(6)") },
   { name: "client-mail", due: every(1), path: "/api/studio-os/portal-notify/flush?by=server", when: clientMailWaits },
   { name: "mail-later", due: every(1), path: "/api/cron/mail-later", when: mailWaits },
   { name: "drive-auto", due: every(1), path: "/api/cron/drive-auto", when: autoWaits },

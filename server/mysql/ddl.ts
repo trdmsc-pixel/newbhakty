@@ -155,8 +155,19 @@ export const CONNECTORS: Schema = {
     indexes: [{ name: "studio_connectors_url", unique: true, method: "btree", keys: ["url"] }],
   },
 };
+/** Android device registrations and independent delivery receipts. No public REST table. */
+const ANDROID_PUSH: Schema = {
+  studio_android_devices: {
+    columns: [{name:"id",type:"uuid",notNull:true},{name:"fid",type:"text",notNull:true},{name:"registration",type:"text",notNull:true},{name:"owner_email",type:"text",notNull:true},{name:"categories",type:"jsonb",notNull:true},{name:"starts_at",type:TIME,notNull:true},{name:"lease_until",type:TIME,notNull:true},{name:"updated_at",type:TIME,notNull:true}],
+    constraints:[{name:"studio_android_devices_pkey",kind:"p",columns:["id"]}],indexes:[{name:"studio_android_devices_lease",method:"btree",keys:["lease_until"]}],
+  },
+  studio_android_deliveries: {
+    columns:[{name:"id",type:"uuid",notNull:true},{name:"device_id",type:"uuid",notNull:true},{name:"event_id",type:"uuid",notNull:true},{name:"registration",type:"text",notNull:true},{name:"state",type:"text",notNull:true},{name:"attempts",type:"integer",notNull:true},{name:"lease_until",type:TIME,notNull:true},{name:"updated_at",type:TIME,notNull:true}],
+    constraints:[{name:"studio_android_deliveries_pkey",kind:"p",columns:["id"]}],indexes:[{name:"studio_android_deliveries_time",method:"btree",keys:["updated_at"]}],
+  },
+};
 /** Tables of our own that Supabase kept in private areas. The app can never ask for these directly. */
-export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, ...COPILOT, studio_mail_smart: MAIL_SMART, studio_mail_cache: MAIL_CACHE, ...EDIT_SUITE, ...CALENDAR, ...CONNECTORS };
+export const PRIVATE: Schema = { auth_users: AUTH_USERS, studio_keys: KEYS, auth_sessions: SESSIONS, auth_links: LINKS, studio_jobs: JOBS, studio_mail_later: LATER, studio_ai_mail: AI_MAIL, ...COPILOT, studio_mail_smart: MAIL_SMART, studio_mail_cache: MAIL_CACHE, ...EDIT_SUITE, ...CALENDAR, ...CONNECTORS, ...ANDROID_PUSH };
 /** Live updates waiting for the other server processes, and who is online. Emptied after a few minutes. */
 export const LIVE = [
   "CREATE TABLE studio_live (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, sender CHAR(36) CHARACTER SET ascii NOT NULL, at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), body LONGTEXT CHARACTER SET utf8mb4 NOT NULL, KEY studio_live_at (at)) ENGINE=InnoDB",

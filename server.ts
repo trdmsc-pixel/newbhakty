@@ -20,6 +20,7 @@ import { registerMcpInvoiceApprovalRoutes } from "./server/phase9/mcpInvoices.js
 import { registerMcpAuthRoutes } from "./server/phase9/mcpAuth.js";
 import { registerPromptGenerateRoutes } from "./server/phase9/promptGenerate.js";
 import { registerPushRoutes } from "./server/pushRoutes.js";
+import { registerAndroidPushRoutes } from "./server/androidPush.js";
 import { registerEditSuiteRoutes } from "./server/editSuite/routes.js";
 import { registerCalendarRoutes } from "./server/calendar/routes.js";
 import { registerConnectorRoutes } from "./server/connectors/routes.js";
@@ -293,6 +294,7 @@ app.use((req, res, next) => {
   registerMcpAuthRoutes(app);
   registerPromptGenerateRoutes(app);
   registerPushRoutes(app);
+  registerAndroidPushRoutes(app);
   registerStudioDriveRoutes(app);
   registerCalendarRoutes(app);
   registerConnectorRoutes(app);

@@ -21,6 +21,8 @@ const OWNER_EMAILS = new Set([
   "accounts@thechantingstudio.in",
 ]);
 
+export const isBuiltInOwner = (email: string): boolean => OWNER_EMAILS.has(email.toLowerCase());
+
 export function getEnv(key: string): string {
   const val = process.env[key];
   return typeof val === "string" ? val.trim() : "";
@@ -70,7 +72,7 @@ export async function verifyOwnerJwt(token: string): Promise<{ ok: boolean; emai
   const { data, error } = await client.auth.getUser(token);
   if (error || !data?.user) return { ok: false };
   const email = (data.user.email || "").toLowerCase();
-  if (OWNER_EMAILS.has(email)) {
+  if (isBuiltInOwner(email)) {
     return { ok: true, email };
   }
 
