@@ -1,0 +1,22 @@
+# Owner-only weekly planner review checklist
+
+This branch is source only. It has no real personal timetable, PDF, account IDs or secrets. Do not deploy until all checks pass.
+
+## Configuration (server-side only)
+- `STUDIO_PLANNER_OWNER_USER_ID`: UUID of the single designated active owner member. Never expose it to frontend env. Other built-in owner emails do not imply permission to this personal planner.
+- `LIFE_HUB_PLANNER_URL`: exact Life Hub bridge HTTPS function route, `https://<project-ref>.supabase.co/functions/v1/hub/studio-plan` (no URL credentials, query or fragment).
+- `STUDIO_PLANNER_BRIDGE_SECRET`: narrowly scoped random secret >=32 characters, set privately on both servers. Never reuse the main owner session or general service key. The Life Hub endpoint validates it and returns only planner DTOs.
+- Apply the separate private PDF bucket migration to a staging database first. No public/client URLs, general file endpoints or project assets are used. Do not commit or log personal file bytes.
+
+## Build and privacy gates
+1. Run `npm run lint`, `npm run build` and existing Studio OS tests. Validate mobile/desktop routes. Refresh/bookmark `/studio-os/planner`; test Back and search.
+2. Requests to all four planner API routes lacking a user JWT, with a client JWT, another authenticated team member, another built-in owner email, or expired/revoked membership must be denied. Missing designated UUID must fail closed. Only exact active designated owner JWT is accepted.
+3. GET range 1–7 dates valid; reject invalid dates, reversed ranges, 8+ dates, ignored upstream body schema, redirects, missing bridge secret. Verify raw Life Hub health/money/messages never appear in response or logs.
+4. Verify 95 real blocks when applicable against Life Hub date-specific override; no fallback to a fabricated local schedule. Current & upcoming follow Life Hub clock; explicit status/progress only. Past scheduled work with no reported status shows elapsed/unconfirmed, not completed.
+5. A fresh date range or offline upstream must show a clear unavailable state. Test midnight and the exact start/end boundary in Asia/Kolkata.
+6. PDF upload via owner UI: genuine PDF <=5 MB, reject fake MIME/header, oversized and traversal names. Confirm list shows owner-only UUID prefix and download SHA256 matches the original. A second owner's JWT and an anonymous Supabase storage request must not list/download. Verify generic file and client portal routes cannot see this bucket. Do not issue signed or public file URLs.
+7. Verify response Cache-Control private/no-store, no timetable or PDF in service worker caches, analytics logs, localStorage or public repo. Sign out and ensure no data remains rendered; re-login as a different account denied. Verify no client portal code touched.
+8. Production migration/deploy requires explicit review and owner approval. Upload the actual planner via verified authenticated owner-only route only after deployment privacy checks pass.
+
+## Progress source
+Life Hub is the date-specific canonical source. This version reads explicit recorded block statuses and reported percentages; no completion inferred from time. Updating status remains in the authorized Life Hub owner route unless a separate narrow, authenticated write bridge is reviewed, implemented and tested.
