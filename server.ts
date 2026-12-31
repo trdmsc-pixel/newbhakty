@@ -3,6 +3,7 @@ import express from "express";
 import path from "path";
 import dotenv from "dotenv";
 import { registerStudioOSRoutes } from "./server/studioOsRoutes.js";
+import { registerOwnerPlannerRoutes } from "./server/planner/ownerPlanner.js";
 import { registerPhase3Routes } from "./server/phase3/routes.js";
 import { registerPhase4Routes } from "./server/phase4/routes.js";
 import { registerPhase5Routes } from "./server/phase5/routes.js";
@@ -276,6 +277,7 @@ app.use((req, res, next) => {
   });
 
   registerStudioOSRoutes(app);
+  registerOwnerPlannerRoutes(app);
   registerPhase3Routes(app);
   registerPhase4Routes(app);
   registerPhase5Routes(app);
