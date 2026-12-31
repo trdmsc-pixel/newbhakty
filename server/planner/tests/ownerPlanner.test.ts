@@ -41,8 +41,8 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
     const path=decodeURIComponent(u.pathname.slice(uploadPrefix.length));assert.ok(path.startsWith(OWNER+"/"));
     files.set(path,Buffer.from(init?.body as Uint8Array));return json({Key:"studio-owner-documents/"+path});
    }
-   if(u.pathname.startsWith(authPrefix)&&method==="GET"){
-    const path=decodeURIComponent(u.pathname.slice(authPrefix.length));assert.ok(path.startsWith(OWNER+"/"));
+   if((u.pathname.startsWith(authPrefix)||u.pathname.startsWith(uploadPrefix))&&method==="GET"){
+    const path=decodeURIComponent(u.pathname.slice(u.pathname.startsWith(authPrefix)?authPrefix.length:uploadPrefix.length));assert.ok(path.startsWith(OWNER+"/"));
     const bytes=files.get(path);return bytes?new Response(new Uint8Array(bytes),{headers:{"content-type":"application/pdf"}}):json({},404);
    }
   }
