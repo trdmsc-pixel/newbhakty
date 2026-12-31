@@ -4,7 +4,7 @@ import {studioApi} from "../api";
 
 type Status="planned"|"active"|"delayed"|"blocked"|"done"|"skipped";
 type Slot={day:string;start:number;end:number;title:string;kind:string};
-type Block=Slot&{key:string;active:boolean;status:Status;progress_percent:number|null;status_at:string|null};
+type Block=Slot&{key:string;active:boolean;status:Status;progress_percent:number|null;status_at:number|null;schedule_state:"upcoming"|"current"|"elapsed"|null;overdue_unconfirmed:boolean};
 type Plan={schema_version:1;today:string;from:string;to:string;current:Slot|null;upcoming:Slot|null;actual_kind:string|null;dates:{day:string;own:boolean;blocks:Block[]}[]};
 type Doc={id:string;name:string;created_at:string|null;size:number|null};
 const base="/api/studio-os/planner";
@@ -23,6 +23,23 @@ function toBase64(data:ArrayBuffer) {
  const bytes=new Uint8Array(data); let s="";
  for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));
  return btoa(s);
+}
+
+function ProgressForm({block,onSave}:{block:Block;onSave:(block:Block,status:Status,percent:number|null)=>Promise<void>}){
+ const [status,setStatus]=useState(block.status);
+ const [percent,setPercent]=useState(block.progress_percent===null?"":String(block.progress_percent));
+ const [saving,setSaving]=useState(false);
+ const [error,setError]=useState("");
+ useEffect(()=>{setStatus(block.status);setPercent(block.progress_percent===null?"":String(block.progress_percent));},[block.status,block.progress_percent,block.status_at]);
+ const valid=percent===""||(Number.isInteger(Number(percent))&&Number(percent)>=0&&Number(percent)<=100);
+ const value=percent===""?null:Number(percent);
+ const changed=status!==block.status||value!==block.progress_percent;
+ return <form className="flex flex-wrap items-end gap-2 mt-3" onSubmit={async e=>{e.preventDefault();if(!valid||!changed||saving)return;setSaving(true);setError("");try{await onSave(block,status,value);}catch(err){setError(err instanceof Error?err.message:"Update failed.");}finally{setSaving(false);}}}>
+  <label className="text-xs flex flex-col gap-1">Status<select value={status} disabled={saving} onChange={e=>setStatus(e.target.value as Status)} className="border rounded-md px-2 py-1 bg-transparent">{Object.entries(label).map(([key,v])=><option key={key} value={key}>{v}</option>)}</select></label>
+  <label className="text-xs flex flex-col gap-1">Progress %<input aria-label="Reported progress percentage" type="number" min={0} max={100} step={1} value={percent} disabled={saving} onChange={e=>setPercent(e.target.value)} placeholder="Unknown" className="border rounded-md px-2 py-1 w-24 bg-transparent"/></label>
+  <button disabled={!valid||!changed||saving} className="border rounded-md px-3 py-1 text-xs disabled:opacity-40" type="submit">{saving?"Saving…":"Save progress"}</button>
+  {error&&<p role="alert" className="basis-full text-xs text-red-500">{error}</p>}
+ </form>;
 }
 
 export function OwnerPlannerScreen(){
@@ -70,8 +87,13 @@ export function OwnerPlannerScreen(){
    }catch(e){setDocError(e instanceof Error?e.message:"Download failed.");}
    finally{setBusy(false);}
  }
+ async function saveProgress(block:Block,status:Status,percent:number|null){
+  const n=++request.current;
+  try{const updated=await studioApi<Plan>(base+`?from=${week}&to=${shift(week,6)}`,{method:"POST",body:{key:block.key,expected_status_at:block.status_at,...(status!==block.status?{status}:{}),...(percent!==block.progress_percent?{progress_percent:percent}:{})}});if(n===request.current)setPlan(updated);}
+  catch(e){if((e as {status?:number})?.status===409)await refresh();throw e;}
+ }
  const blocks=plan?.dates.flatMap(d=>d.blocks)||[];
- const elapsed=(b:Block)=>b.status==="planned"&&(b.day<localDay()||(b.day===localDay()&&b.end<=localMinute()));
+ const elapsed=(b:Block)=>b.overdue_unconfirmed;
  const summary={unconfirmed:blocks.filter(b=>b.kind==="work"&&elapsed(b)).length,done:blocks.filter(b=>b.status==="done").length,blocked:blocks.filter(b=>b.status==="blocked").length,delayed:blocks.filter(b=>b.status==="delayed").length};
  const percent=blocks.length?Math.round(summary.done/blocks.length*100):0;
  return <section aria-label="Private owner planner" className="space-y-5">
@@ -103,7 +125,8 @@ export function OwnerPlannerScreen(){
        {plan.dates.map(d=><article key={d.day} className="sos-card p-4 min-w-0"><div className="flex justify-between items-center mb-3"><h2 className="font-semibold">{niceDay(d.day)} {d.day===plan.today?"· Today":""}</h2><span className="text-xs opacity-70">{d.own?"Date-specific plan":"Weekly plan"}</span></div>
        {d.blocks.length?d.blocks.map((b,index)=><div key={b.key+"-"+index} className={`rounded-lg border p-3 mb-2 ${b.active?"ring-2 ring-emerald-500 bg-emerald-500/10":""}`}>
         <div className="flex justify-between flex-wrap gap-2"><span className="text-xs opacity-70">{timeOf(b)}</span><span className={`text-xs font-semibold ${b.status==="blocked"?"text-red-500":b.status==="delayed"?"text-amber-600":b.status==="done"?"text-emerald-600":""}`}>{b.active?"Now · ":""}{elapsed(b)&&b.kind==="work"?"Elapsed · unconfirmed":label[b.status]}</span></div>
-        <p className="text-sm font-medium mt-1 break-words">{b.title}</p><p className="text-xs opacity-60 mt-1">{b.kind}{b.progress_percent!==null?" · Reported "+b.progress_percent+"%":""}{b.status_at?" · "+new Date(b.status_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):" · no status update"}</p>
+        <p className="text-sm font-medium mt-1 break-words">{b.title}</p><p className="text-xs opacity-60 mt-1">{b.kind}{b.progress_percent!==null?" · Reported "+b.progress_percent+"%":""}{b.status_at!==null?" · "+new Date(b.status_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):" · no status update"}</p>
+        <ProgressForm block={b} onSave={saveProgress}/>
        </div>):<p className="text-sm opacity-70">No blocks reported.</p>}
        </article>)}
      </div>
