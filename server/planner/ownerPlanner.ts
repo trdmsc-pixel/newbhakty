@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
-import { extractBearerToken, getServiceSupabase } from "../studioOsRoutes.js";
+import { createClient } from "@supabase/supabase-js";
+import { extractBearerToken, getEnv, getSupabaseUrl } from "../studioOsRoutes.js";
 
 const PREFIX = "/api/studio-os/planner";
 const BUCKET = "studio-owner-documents";
@@ -17,7 +18,10 @@ function noStore(res: Response) {
 async function owner(req: Request, res: Response) {
   noStore(res);
   const designated = process.env.STUDIO_PLANNER_OWNER_USER_ID?.trim();
-  const sb = getServiceSupabase();
+  const url=getSupabaseUrl(), key=getEnv("SUPABASE_SERVICE_ROLE_KEY");
+  // Do not use getServiceSupabase(): its storage is replaced by the generic Hostinger file store.
+  // Personal PDFs are intentionally isolated in private Supabase Storage, never generic /api/files.
+  const sb = url && key ? createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}}) : null;
   // This is a personal planner, not a generic Studio OS owner resource.
   // A built-in email or team role alone does not grant access.
   if (!designated || !ID.test(designated) || !sb) {
@@ -61,7 +65,8 @@ function bridgePayload(data:any, from:string,to:string) {
       const b=baseBlock(v);
       if (!b || b.day!==d || typeof v.key!=="string" || v.key.length>512) throw new Error("invalid bridge block");
       const status=STATES.has(v.status)?v.status:"planned";
-      return {...b,key:v.key,active:v.active===true,status,status_at:typeof v.status_at==="string"?text(v.status_at,40):null};
+      const progress_percent=Number.isFinite(v.progress_percent) && v.progress_percent>=0 && v.progress_percent<=100 ? v.progress_percent : null;
+      return {...b,key:v.key,active:v.active===true,status,progress_percent,status_at:typeof v.status_at==="string"?text(v.status_at,40):null};
     });
     return {day:d,own:date.own===true,blocks};
   });
