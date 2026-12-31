@@ -4,7 +4,7 @@ import {studioApi} from "../api";
 
 type Status="planned"|"active"|"delayed"|"blocked"|"done"|"skipped";
 type Slot={day:string;start:number;end:number;title:string;kind:string};
-type Block=Slot&{key:string;active:boolean;status:Status;status_at:string|null};
+type Block=Slot&{key:string;active:boolean;status:Status;progress_percent:number|null;status_at:string|null};
 type Plan={schema_version:1;today:string;from:string;to:string;current:Slot|null;upcoming:Slot|null;actual_kind:string|null;dates:{day:string;own:boolean;blocks:Block[]}[]};
 type Doc={id:string;name:string;created_at:string|null;size:number|null};
 const base="/api/studio-os/planner";
@@ -14,6 +14,7 @@ const localDay=()=> {
  const p=(k:string)=>parts.find(v=>v.type===k)?.value||"";
  return p("year")+"-"+p("month")+"-"+p("day");
 };
+const localMinute=()=>{const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());return Number(parts.find(p=>p.type==="hour")?.value||0)*60+Number(parts.find(p=>p.type==="minute")?.value||0);};
 const shift=(d:string,n:number)=>{const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
 const niceDay=(d:string)=>new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(d+"T00:00:00Z"));
 const clock=(m:number)=>m===1440?"12:00 AM":`${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,"0")} ${m>=720?"PM":"AM"}`;
@@ -70,7 +71,8 @@ export function OwnerPlannerScreen(){
    finally{setBusy(false);}
  }
  const blocks=plan?.dates.flatMap(d=>d.blocks)||[];
- const summary={done:blocks.filter(b=>b.status==="done").length,blocked:blocks.filter(b=>b.status==="blocked").length,delayed:blocks.filter(b=>b.status==="delayed").length};
+ const elapsed=(b:Block)=>b.status==="planned"&&(b.day<localDay()||(b.day===localDay()&&b.end<=localMinute()));
+ const summary={unconfirmed:blocks.filter(b=>b.kind==="work"&&elapsed(b)).length,done:blocks.filter(b=>b.status==="done").length,blocked:blocks.filter(b=>b.status==="blocked").length,delayed:blocks.filter(b=>b.status==="delayed").length};
  const percent=blocks.length?Math.round(summary.done/blocks.length*100):0;
  return <section aria-label="Private owner planner" className="space-y-5">
   <header className="sos-card p-5 md:p-7">
@@ -96,12 +98,12 @@ export function OwnerPlannerScreen(){
        const s=slot as Slot|null;return <article key={String(title)} className="sos-card p-5"><p className="text-xs opacity-70 uppercase font-semibold">{String(title)}</p><h2 className="text-lg font-semibold mt-2">{s?.title||"No block reported"}</h2>{s&&<p className="text-sm opacity-75">{niceDay(s.day)} · {timeOf(s)}</p>}{title==="Scheduled now"&&<p className="text-xs mt-3 opacity-70">Actual activity: {plan.actual_kind||"Not reported"}</p>}</article>;
       })}
      </div>
-     <div className="sos-card p-5"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-semibold">Reported progress</h2><p className="text-xs opacity-70 mt-1">Only explicit Life Hub updates count as progress. Clock time does not mark completion.</p></div><span className="text-sm font-semibold">{summary.done}/{blocks.length} done · {summary.blocked} blocked · {summary.delayed} delayed</span></div><div className="mt-4 h-2 rounded-full bg-current/10 overflow-hidden" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-emerald-600" style={{width:percent+"%"}}/></div></div>
+     <div className="sos-card p-5"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-semibold">Reported progress</h2><p className="text-xs opacity-70 mt-1">Only explicit Life Hub updates count as progress. Clock time does not mark completion.</p></div><span className="text-sm font-semibold">{summary.done}/{blocks.length} done · {summary.blocked} blocked · {summary.delayed} delayed · {summary.unconfirmed} elapsed work blocks pending report</span></div><div className="mt-4 h-2 rounded-full bg-current/10 overflow-hidden" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-emerald-600" style={{width:percent+"%"}}/></div></div>
      <div className="grid lg:grid-cols-2 gap-3">
        {plan.dates.map(d=><article key={d.day} className="sos-card p-4 min-w-0"><div className="flex justify-between items-center mb-3"><h2 className="font-semibold">{niceDay(d.day)} {d.day===plan.today?"· Today":""}</h2><span className="text-xs opacity-70">{d.own?"Date-specific plan":"Weekly plan"}</span></div>
        {d.blocks.length?d.blocks.map((b,index)=><div key={b.key+"-"+index} className={`rounded-lg border p-3 mb-2 ${b.active?"ring-2 ring-emerald-500 bg-emerald-500/10":""}`}>
-        <div className="flex justify-between flex-wrap gap-2"><span className="text-xs opacity-70">{timeOf(b)}</span><span className={`text-xs font-semibold ${b.status==="blocked"?"text-red-500":b.status==="delayed"?"text-amber-600":b.status==="done"?"text-emerald-600":""}`}>{b.active?"Now · ":""}{label[b.status]}</span></div>
-        <p className="text-sm font-medium mt-1 break-words">{b.title}</p><p className="text-xs opacity-60 mt-1">{b.kind}{b.status_at?" · "+new Date(b.status_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):" · no status update"}</p>
+        <div className="flex justify-between flex-wrap gap-2"><span className="text-xs opacity-70">{timeOf(b)}</span><span className={`text-xs font-semibold ${b.status==="blocked"?"text-red-500":b.status==="delayed"?"text-amber-600":b.status==="done"?"text-emerald-600":""}`}>{b.active?"Now · ":""}{elapsed(b)&&b.kind==="work"?"Elapsed · unconfirmed":label[b.status]}</span></div>
+        <p className="text-sm font-medium mt-1 break-words">{b.title}</p><p className="text-xs opacity-60 mt-1">{b.kind}{b.progress_percent!==null?" · Reported "+b.progress_percent+"%":""}{b.status_at?" · "+new Date(b.status_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):" · no status update"}</p>
        </div>):<p className="text-sm opacity-70">No blocks reported.</p>}
        </article>)}
      </div>
