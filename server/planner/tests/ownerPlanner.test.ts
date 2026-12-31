@@ -5,15 +5,13 @@ import { registerOwnerPlannerRoutes } from "../ownerPlanner.js";
 
 test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mocked upstream)",async()=>{
  const OWNER="11111111-1111-4111-8111-111111111111",OTHER="22222222-2222-4222-8222-222222222222";
- const key="fake-local-test-bridge-secret-not-production";
+ const OWNER_TOKEN="fixture.owner.signature",OTHER_TOKEN="fixture.other.signature",BAD_TOKEN="fixture.bad.signature";
  const savedFetch=globalThis.fetch;
- const env=["STUDIO_PLANNER_OWNER_USER_ID","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY","STUDIO_PLANNER_BRIDGE_SECRET","LIFE_HUB_PLANNER_URL"] as const;
+ const env=["SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"] as const;
  const before=Object.fromEntries(env.map(k=>[k,process.env[k]]));
- process.env.STUDIO_PLANNER_OWNER_USER_ID=OWNER;
  process.env.SUPABASE_URL="https://studio-fixture.supabase.co";
  process.env.SUPABASE_SERVICE_ROLE_KEY="fake-service-role-for-local-test";
- process.env.STUDIO_PLANNER_BRIDGE_SECRET=key;
- process.env.LIFE_HUB_PLANNER_URL="https://hub-fixture.supabase.co/functions/v1/hub/studio-plan";
+ let configUrl="https://hub-fixture.supabase.co/functions/v1/hub/studio-plan",configEnabled=true,configuredOwner=OWNER,upstreamRedirect=false;
  let status="planned",revision:number|null=null,progress:number|null=null,bridgeCalls=0,memberActive=true;
  let files=new Map<string,Buffer>();
  const json=(v:any,code=200)=>new Response(JSON.stringify(v),{status:code,headers:{"Content-Type":"application/json"}});
@@ -27,9 +25,10 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
   if(u.hostname==="studio-fixture.supabase.co"){
    if(u.pathname==="/auth/v1/user"){
     const a=h.get("authorization");
-    if(a==="Bearer owner-jwt"||a==="Bearer other-jwt")return json({id:a==="Bearer owner-jwt"?OWNER:OTHER,email:a==="Bearer owner-jwt"?"owner@example.invalid":"other@example.invalid",aud:"authenticated",role:"authenticated"});
+    if(a==="Bearer "+OWNER_TOKEN||a==="Bearer "+OTHER_TOKEN)return json({id:a==="Bearer "+OWNER_TOKEN?OWNER:OTHER,email:a==="Bearer "+OWNER_TOKEN?"owner@example.invalid":"other@example.invalid",aud:"authenticated",role:"authenticated"});
     return json({message:"Rejected"},401);
    }
+   if(u.pathname==="/rest/v1/studio_owner_planner_config")return json(configEnabled?[{owner_user_id:configuredOwner,life_hub_url:configUrl,enabled:true}]:[]);
    if(u.pathname==="/rest/v1/studio_members")return json(memberActive?[{id:"member"}]:[]);
    if(u.pathname==="/storage/v1/object/list/studio-owner-documents"&&method==="POST"){
     const list=JSON.parse(String(init?.body));assert.equal(list.prefix,OWNER);
@@ -47,7 +46,7 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
    }
   }
   if(u.hostname==="hub-fixture.supabase.co"&&u.pathname==="/functions/v1/hub/studio-plan"){
-   bridgeCalls++;assert.equal(h.get("authorization"),"Bearer "+key);
+   bridgeCalls++;assert.equal(h.get("authorization"),"Bearer "+OWNER_TOKEN);assert.equal(init?.redirect,"error");if(upstreamRedirect)return new Response("",{status:302,headers:{Location:"https://untrusted.invalid/"}});
    assert.equal(u.searchParams.get("from"),"2027-01-01");
    if(method==="POST"){
     const v=JSON.parse(String(init?.body));
@@ -67,22 +66,28 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
  const call=(suffix="",token?:string,body?:unknown)=>savedFetch(root+suffix,{method:body===undefined?"GET":"POST",headers:{...(token?{authorization:"Bearer "+token}:{}),...(body!==undefined?{"content-type":"application/json"}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
  try{
   assert.equal((await call(date)).status,401);
-  assert.equal((await call(date,"other-jwt")).status,403);
+  assert.equal((await call(date,"malformed")).status,401);
+  assert.equal((await call(date,BAD_TOKEN)).status,401);
+  assert.equal((await call(date,OTHER_TOKEN)).status,403);
   assert.equal(bridgeCalls,0);
-  memberActive=false;assert.equal((await call(date,"owner-jwt")).status,403);memberActive=true;
-  assert.equal((await call("?from=2027-01-01&to=2027-01-08","owner-jwt")).status,400);
-  let res=await call(date,"owner-jwt");assert.equal(res.status,200);assert.match(res.headers.get("cache-control")||"",/no-store/);
+  configEnabled=false;assert.equal((await call(date,OWNER_TOKEN)).status,503);configEnabled=true;
+  configuredOwner=OTHER;assert.equal((await call(date,OWNER_TOKEN)).status,403);configuredOwner=OWNER;
+  configUrl="https://attacker.invalid/functions/v1/hub/studio-plan";assert.equal((await call(date,OWNER_TOKEN)).status,503);assert.equal(bridgeCalls,0);configUrl="https://hub-fixture.supabase.co/functions/v1/hub/studio-plan";
+  upstreamRedirect=true;assert.equal((await call(date,OWNER_TOKEN)).status,502);upstreamRedirect=false;
+  memberActive=false;assert.equal((await call(date,OWNER_TOKEN)).status,403);memberActive=true;
+  assert.equal((await call("?from=2027-01-01&to=2027-01-08",OWNER_TOKEN)).status,400);
+  let res=await call(date,OWNER_TOKEN);assert.equal(res.status,200);assert.match(res.headers.get("cache-control")||"",/no-store/);
   let dto=await res.json();assert.equal(dto.health,undefined);assert.equal(dto.money,undefined);assert.equal(dto.dates[0].blocks[0].health,undefined);assert.equal(dto.dates[0].blocks[0].status,"planned");assert.equal(dto.dates[0].blocks[0].progress_percent,null);
-  assert.equal((await call(date,"owner-jwt",{key:"test-block",expected_status_at:null,progress_percent:101})).status,400);
-  res=await call(date,"owner-jwt",{key:"test-block",expected_status_at:null,status:"active",progress_percent:25});assert.equal(res.status,200);dto=await res.json();assert.equal(dto.dates[0].blocks[0].progress_percent,25);
-  assert.equal((await call(date,"owner-jwt",{key:"test-block",expected_status_at:null,status:"done"})).status,409);assert.equal(status,"active");
-  assert.equal((await call("/documents","other-jwt")).status,403);
-  assert.equal((await call("/documents","owner-jwt",{name:"test.pdf",base64:Buffer.from("not pdf").toString("base64")})).status,400);
+  assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,progress_percent:101})).status,400);
+  res=await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"active",progress_percent:25});assert.equal(res.status,200);dto=await res.json();assert.equal(dto.dates[0].blocks[0].progress_percent,25);
+  assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"done"})).status,409);assert.equal(status,"active");
+  assert.equal((await call("/documents",OTHER_TOKEN)).status,403);
+  assert.equal((await call("/documents",OWNER_TOKEN,{name:"test.pdf",base64:Buffer.from("not pdf").toString("base64")})).status,400);
   const pdf=Buffer.from("%PDF-1.4\nfixture only\n%%EOF");
-  res=await call("/documents","owner-jwt",{name:"test.pdf",base64:pdf.toString("base64")});assert.equal(res.status,201);
-  const doc=await res.json();res=await call("/documents","owner-jwt");assert.equal(res.status,200);assert.equal((await res.json()).documents.length,1);
-  assert.equal((await call("/documents/"+encodeURIComponent(doc.id),"other-jwt")).status,403);
-  res=await call("/documents/"+encodeURIComponent(doc.id),"owner-jwt");assert.equal(res.status,200);assert.deepEqual(Buffer.from((await res.json()).base64,"base64"),pdf);
+  res=await call("/documents",OWNER_TOKEN,{name:"test.pdf",base64:pdf.toString("base64")});assert.equal(res.status,201);
+  const doc=await res.json();res=await call("/documents",OWNER_TOKEN);assert.equal(res.status,200);assert.equal((await res.json()).documents.length,1);
+  assert.equal((await call("/documents/"+encodeURIComponent(doc.id),OTHER_TOKEN)).status,403);
+  res=await call("/documents/"+encodeURIComponent(doc.id),OWNER_TOKEN);assert.equal(res.status,200);assert.deepEqual(Buffer.from((await res.json()).base64,"base64"),pdf);
  }finally{
   globalThis.fetch=savedFetch;
   for(const k of env){const v=before[k];if(v===undefined)delete process.env[k];else process.env[k]=v;}
