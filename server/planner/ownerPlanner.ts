@@ -66,7 +66,9 @@ function bridgePayload(data:any, from:string,to:string) {
       if (!b || b.day!==d || typeof v.key!=="string" || v.key.length>512) throw new Error("invalid bridge block");
       const status=STATES.has(v.status)?v.status:"planned";
       const progress_percent=Number.isFinite(v.progress_percent) && v.progress_percent>=0 && v.progress_percent<=100 ? v.progress_percent : null;
-      return {...b,key:v.key,active:v.active===true,status,progress_percent,status_at:typeof v.status_at==="string"?text(v.status_at,40):null};
+      const schedule_state=["upcoming","current","elapsed"].includes(v.schedule_state)?v.schedule_state:null;
+      const status_at=Number.isSafeInteger(v.status_at)&&v.status_at>=0?v.status_at:null;
+      return {...b,key:v.key,active:v.active===true,status,progress_percent,status_at,schedule_state,overdue_unconfirmed:v.overdue_unconfirmed===true};
     });
     return {day:d,own:date.own===true,blocks};
   });
@@ -74,7 +76,7 @@ function bridgePayload(data:any, from:string,to:string) {
 }
 
 export function registerOwnerPlannerRoutes(app: Express) {
-  app.get(PREFIX, async(req,res)=>{
+  const timetable = async(req:Request,res:Response,write:boolean)=>{
     try {
       const access=await owner(req,res); if(!access) return;
       const range=dateRange(req.query.from,req.query.to);
@@ -87,12 +89,23 @@ export function registerOwnerPlannerRoutes(app: Express) {
       if(u.protocol!=="https:" || !u.hostname.endsWith(".supabase.co") || u.pathname!=="/functions/v1/hub/studio-plan" || u.username || u.password || u.search || u.hash)
         return res.status(503).json({error:"Life Hub timetable connection is not configured."});
       u.searchParams.set("from",range.from); u.searchParams.set("to",range.to);
-      const r=await fetch(u,{headers:{Authorization:`Bearer ${secret}`,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)});
+      let body:undefined|string;
+      if(write){
+        const v=req.body;
+        if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).some(k=>!["key","expected_status_at","status","progress_percent"].includes(k))||typeof v.key!=="string"||v.key.length<1||v.key.length>512||!(v.expected_status_at===null||Number.isSafeInteger(v.expected_status_at)&&v.expected_status_at>=0)||(!Object.prototype.hasOwnProperty.call(v,"status")&&!Object.prototype.hasOwnProperty.call(v,"progress_percent"))||("status" in v&&!STATES.has(v.status))||("progress_percent" in v&&!(v.progress_percent===null||Number.isInteger(v.progress_percent)&&v.progress_percent>=0&&v.progress_percent<=100)))
+          return res.status(400).json({error:"Invalid progress update."});
+        body=JSON.stringify({key:v.key,expected_status_at:v.expected_status_at,...("status" in v?{status:v.status}:{}),...("progress_percent" in v?{progress_percent:v.progress_percent}:{})});
+      }
+      const r=await fetch(u,{method:write?"POST":"GET",body,headers:{Authorization:`Bearer ${secret}`,Accept:"application/json",...(write?{"Content-Type":"application/json"}:{})},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)});
+      if(r.status===409) return res.status(409).json({error:"The block changed in Life Hub. Refresh before updating."});
+      if(write && r.status===400) return res.status(400).json({error:"Life Hub rejected this progress update."});
       if(!r.ok) return res.status(502).json({error:"Life Hub timetable is temporarily unavailable."});
       const data=bridgePayload(await r.json(),range.from,range.to);
       return res.json(data);
     } catch { return res.status(502).json({error:"Life Hub timetable is temporarily unavailable."}); }
-  });
+  };
+  app.get(PREFIX,(req,res)=>timetable(req,res,false));
+  app.post(PREFIX,(req,res)=>timetable(req,res,true));
 
   app.get(PREFIX+"/documents", async(req,res)=>{
     try {
