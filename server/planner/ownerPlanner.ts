@@ -17,26 +17,30 @@ function noStore(res: Response) {
 
 async function owner(req: Request, res: Response) {
   noStore(res);
-  const designated = process.env.STUDIO_PLANNER_OWNER_USER_ID?.trim();
+  const token=extractBearerToken(req);
+  if(!token || token.length>8192 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
+    res.status(401).json({error:"Valid owner sign-in required."});return null;
+  }
   const url=getSupabaseUrl(), key=getEnv("SUPABASE_SERVICE_ROLE_KEY");
   // Do not use getServiceSupabase(): its storage is replaced by the generic Hostinger file store.
   // Personal PDFs are intentionally isolated in private Supabase Storage, never generic /api/files.
   const sb = url && key ? createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}}) : null;
   // This is a personal planner, not a generic Studio OS owner resource.
   // A built-in email or team role alone does not grant access.
-  if (!designated || !ID.test(designated) || !sb) {
+  if (!sb) {
     res.status(503).json({error:"Private planner is not configured."}); return null;
   }
-  const token = extractBearerToken(req);
-  if (!token) { res.status(401).json({error:"Owner sign-in required."}); return null; }
   const {data,error} = await sb.auth.getUser(token);
-  if (error || !data.user || data.user.id !== designated) {
-    res.status(403).json({error:"Private planner access denied."}); return null;
-  }
+  if (error || !data.user) { res.status(401).json({error:"Valid owner sign-in required."});return null; }
+  const {data:config,error:configError}=await sb.from("studio_owner_planner_config").select("owner_user_id,life_hub_url,enabled")
+    .eq("id",true).eq("enabled",true).maybeSingle();
+  const designated=config?.owner_user_id;
+  if(configError || !designated || !ID.test(designated)) {res.status(503).json({error:"Private planner is not configured."});return null;}
+  if(data.user.id!==designated) {res.status(403).json({error:"Private planner access denied."});return null;}
   const {data:member,error:memberError} = await sb.from("studio_members").select("id")
     .eq("user_id",data.user.id).eq("role","owner").eq("is_active",true).is("archived_at",null).maybeSingle();
   if (memberError || !member) { res.status(403).json({error:"Private planner access denied."}); return null; }
-  return {sb, uid:data.user.id};
+  return {sb, uid:data.user.id, token, lifeHubUrl:config.life_hub_url as string};
 }
 
 function day(value: unknown): string | null {
@@ -81,9 +85,8 @@ export function registerOwnerPlannerRoutes(app: Express) {
       const access=await owner(req,res); if(!access) return;
       const range=dateRange(req.query.from,req.query.to);
       if(!range) return res.status(400).json({error:"Supply a valid one-to-seven-day date range."});
-      const secret=process.env.STUDIO_PLANNER_BRIDGE_SECRET?.trim();
-      const raw=process.env.LIFE_HUB_PLANNER_URL?.trim();
-      if(!secret || secret.length<32 || !raw) return res.status(503).json({error:"Life Hub timetable connection is not configured."});
+      const raw=access.lifeHubUrl?.trim();
+      if(!raw) return res.status(503).json({error:"Life Hub timetable connection is not configured."});
       const u=new URL(raw);
       // Fixed configured upstream route only, not supplied by the request.
       if(u.protocol!=="https:" || !u.hostname.endsWith(".supabase.co") || u.pathname!=="/functions/v1/hub/studio-plan" || u.username || u.password || u.search || u.hash)
@@ -96,9 +99,10 @@ export function registerOwnerPlannerRoutes(app: Express) {
           return res.status(400).json({error:"Invalid progress update."});
         body=JSON.stringify({key:v.key,expected_status_at:v.expected_status_at,...("status" in v?{status:v.status}:{}),...("progress_percent" in v?{progress_percent:v.progress_percent}:{})});
       }
-      const r=await fetch(u,{method:write?"POST":"GET",body,headers:{Authorization:`Bearer ${secret}`,Accept:"application/json",...(write?{"Content-Type":"application/json"}:{})},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)});
+      const r=await fetch(u,{method:write?"POST":"GET",body,headers:{Authorization:`Bearer ${access.token}`,Accept:"application/json",...(write?{"Content-Type":"application/json"}:{})},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)});
       if(r.status===409) return res.status(409).json({error:"The block changed in Life Hub. Refresh before updating."});
       if(write && r.status===400) return res.status(400).json({error:"Life Hub rejected this progress update."});
+      if(r.status===401||r.status===403) return res.status(403).json({error:"Life Hub planner access denied."});
       if(!r.ok) return res.status(502).json({error:"Life Hub timetable is temporarily unavailable."});
       const data=bridgePayload(await r.json(),range.from,range.to);
       return res.json(data);
