@@ -15,6 +15,7 @@ import { useStudioOS } from "../StudioOSContext";
 import { isInvoiceId } from "../mcpInvoiceIntent";
 import { ActivePill, EASE, ScreenTransition } from "../motion";
 import { INVOICE_THEMES, themeById } from "../../invoicing/InvoicePdf";
+import { InvoicePdfPreview } from "../../invoicing/InvoicePdfPreview";
 import { resolvePrintedTemplates, type PrintedTemplateKey, type PrintedTemplateOverrides } from "../../invoicing/printedTemplates";
 import type { StudioClient, StudioProject } from "../types";
 import { CURRENCIES, TAX_MODES, buildDoc, computeTotals, fetchFxRate, financialYear, lineAmount, money, previewNumber, resolveTaxMode, type TaxMode } from "../../invoicing/engine";
@@ -1051,24 +1052,25 @@ const InvoiceEditor: React.FC<{
   // Live preview of the real PDF (debounced).
   const previewTimer = useRef<number | null>(null);
   useEffect(() => {
+    let active = true;
     if (previewTimer.current) window.clearTimeout(previewTimer.current);
     previewTimer.current = window.setTimeout(async () => {
       try {
         const { renderInvoicePdf } = await loadPdf();
         const blob = await renderInvoicePdf(previewDoc, settings);
+        if (!active) return;
         const url = URL.createObjectURL(blob);
-        setPreviewUrl((old) => {
-          if (old) URL.revokeObjectURL(old);
-          return url;
-        });
+        setPreviewUrl(url);
       } catch (e) {
         console.warn("Preview failed", e);
       }
     }, 650);
     return () => {
+      active = false;
       if (previewTimer.current) window.clearTimeout(previewTimer.current);
     };
   }, [previewDoc, settings]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   const rowPayload = (): Partial<InvoiceRow> => ({
     id: row?.id,
@@ -1723,7 +1725,7 @@ const InvoiceEditor: React.FC<{
         <div className="xl:sticky xl:top-[88px] space-y-2">
           <div className="sos-card overflow-hidden" style={{ height: "calc(100vh - 96px)", minHeight: 640, background: "#525659" }}>
             {previewUrl ? (
-              <iframe title="Invoice preview" src={`${previewUrl}#toolbar=0&navpanes=0&view=FitH`} className="w-full h-full border-0" />
+              <InvoicePdfPreview url={previewUrl} title="Invoice preview" />
             ) : (
               <div className="h-full flex items-center justify-center text-white/70 text-[13px] gap-2">
                 <Loader2 className="w-4 h-4 animate-spin" /> Rendering invoice…

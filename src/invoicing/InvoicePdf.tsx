@@ -850,32 +850,39 @@ export function InvoicePdfDocument({ invoice, settings }: InvoicePdfProps) {
           </View>
         ) : null}
 
-        {/* Leave these sections breakable so long saved terms can flow onto later pages. */}
-        {invoice.notes || invoice.terms ? <View style={S.notesTerms}>
-          {invoice.notes ? (
-            <View style={{ marginBottom: 6 }}>
-              <Text style={S.heading700} minPresenceAhead={14}>Notes:</Text>
-              <PrintedParagraphs text={invoice.notes} />
-            </View>
-          ) : null}
-          {invoice.terms ? (
-            <View>
-              <Text style={S.heading700} minPresenceAhead={14}>Terms and Conditions:</Text>
-              <PrintedParagraphs text={invoice.terms} />
-            </View>
-          ) : null}
-        </View> : null}
-
         {/* Repeating Multi-Page Footer */}
         <View style={S.footer} fixed>
           <Text>Invoice #: {invoice.number} &bull; {issuerName}</Text>
-          <Text
-            render={({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>
-              `Page ${pageNumber} of ${totalPages}`
-            }
-          />
+          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
         </View>
       </Page>
+      {invoice.notes?.trim() || invoice.terms?.trim() ? (
+        <Page size="A4" style={S.page}>
+          {theme.sideBar ? <View fixed style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: 12, backgroundColor: theme.sideBar }} /> : null}
+          <View style={{ borderBottomWidth: 1, borderBottomColor: BORDER_COLOR, paddingBottom: 10, marginBottom: 10 }}>
+            <Text style={{ fontSize: 15, fontWeight: 700, color: PRIMARY_TEXT }}>Invoice Notes &amp; Terms</Text>
+            <Text style={{ marginTop: 4, fontSize: 9, color: SECONDARY_TEXT }}>Invoice #: {invoice.number} • {issuerName}</Text>
+          </View>
+          <View style={{ ...S.notesTerms, fontSize: 9.5, lineHeight: 1.45 }}>
+            {invoice.notes?.trim() ? (
+              <View style={{ marginBottom: 10 }}>
+                <Text style={S.heading700} minPresenceAhead={14}>Notes:</Text>
+                <PrintedParagraphs text={invoice.notes} />
+              </View>
+            ) : null}
+            {invoice.terms?.trim() ? (
+              <View>
+                <Text style={S.heading700} minPresenceAhead={14}>Terms and Conditions:</Text>
+                <PrintedParagraphs text={invoice.terms} />
+              </View>
+            ) : null}
+          </View>
+          <View style={S.footer} fixed>
+            <Text>Invoice #: {invoice.number} &bull; {issuerName}</Text>
+            <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+          </View>
+        </Page>
+      ) : null}
     </Document>
   );
 }

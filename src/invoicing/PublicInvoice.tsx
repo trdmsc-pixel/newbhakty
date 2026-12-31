@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { loadPublicInvoice } from "./api";
 import { buildUpiUri, money } from "./engine";
 import type { InvoiceData } from "./types";
+import { InvoicePdfPreview } from "./InvoicePdfPreview";
 
 export default function PublicInvoice() {
   const token = window.location.pathname.split("/")[2] || "";
@@ -58,7 +59,7 @@ export default function PublicInvoice() {
     <Shell>
       <div className="w-full max-w-[1200px] grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
         <div className="rounded-2xl overflow-hidden bg-[#525659] h-[78vh] lg:h-[calc(100vh-96px)]">
-          {pdfUrl ? <iframe title={`Invoice ${doc.number}`} src={`${pdfUrl}#view=FitH`} className="w-full h-full border-0" /> : <div className="h-full flex items-center justify-center text-white/60 text-sm">Preparing invoice…</div>}
+          {pdfUrl ? <InvoicePdfPreview title={`Invoice ${doc.number}`} url={pdfUrl} /> : <div className="h-full flex items-center justify-center text-white/60 text-sm">Preparing invoice…</div>}
         </div>
         <aside className="space-y-4 lg:sticky lg:top-6">
           <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-6">

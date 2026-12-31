@@ -42,6 +42,10 @@ test("preview/PDF includes saved terms over multiple pages and only prints expli
     return execFileSync("pdftotext", ["-", "-"], { input: bytes, encoding: "utf8" });
   }
   const pdf = await getPdfText("EXPORT_LUT", true);
+  const pages = pdf.split("\f").filter(p => p.trim());
+  assert.ok(pages.length > 2);
+  assert.doesNotMatch(pages[0], /Saved notes test|Terms and Conditions/);
+  assert.match(pages[1], /Saved notes test|Terms and Conditions/);
   assert.match(pdf, /Saved notes test/);
   assert.match(pdf, /Terms and Conditions/);
   assert.match(pdf, /Term 130/);
@@ -49,4 +53,28 @@ test("preview/PDF includes saved terms over multiple pages and only prints expli
   assert.match(pdf, /Saved LUT TEST ARN/);
   assert.doesNotMatch(await getPdfText("NONE", true), /Export Declaration|Saved LUT TEST ARN/);
   assert.doesNotMatch(await getPdfText("EXPORT_LUT", false), /Export Declaration|Saved LUT TEST ARN|Saved notes test/);
+});
+
+test("short printed notes and terms always start after the invoice summary, with no blank page if empty", async () => {
+  delete Font.getRegisteredFonts().Inter;
+  Font.register({ family: "Inter", fonts: [["Regular", 400], ["SemiBold", 600], ["Bold", 700]].map(([file, weight]) => ({
+    src: fileURLToPath(new URL(`../public/fonts/Inter-${file}.ttf`, import.meta.url)), fontWeight: Number(weight),
+  })) });
+  const vat = { logoUrl: fileURLToPath(new URL("../public/branding/tcs-invoice-logo.png", import.meta.url)), signatureUrl: fileURLToPath(new URL("../public/branding/chaitravarna-signature.png", import.meta.url)), bankName: "Example bank", bankAccountNumber: "0000000000", bankIfsc: "TEST0000000" };
+  const line = { id: "line", invoiceId: "draft", position: 1, name: "Synthetic service", quantity: 1, rate: 100000, discountPct: 0, gstRate: 18, amount: 100000 };
+  const totals = computeTotals({ lines: [line], taxMode: "IGST", gstRate: 18, amountPaid: 0 });
+  async function getPages(notes: string, terms: string) {
+    const doc = buildDoc({ notes, terms, currency: "INR", taxMode: "IGST", lines: [line], status: "GENERATED", customerSnapshot: { companyName: "Example client", displayName: "Example contact" } }, totals);
+    const bytes = await renderToBuffer(<InvoicePdfDocument invoice={doc} settings={vat as SettingsData} />);
+    const pages = execFileSync("pdftotext", ["-", "-"], { input: bytes, encoding: "utf8" }).split("\f").filter(s => s.trim());
+    return pages;
+  }
+  const two = await getPages("A short printed note.", "A short term.");
+  assert.equal(two.length, 2);
+  assert.match(two[0], /Synthetic service/);
+  assert.doesNotMatch(two[0], /A short printed note|A short term/);
+  assert.match(two[1], /A short printed note/);
+  assert.match(two[1], /A short term/);
+  assert.equal((await getPages("", "")).length, 1);
+  assert.equal((await getPages("", "Terms only")).length, 2);
 });
