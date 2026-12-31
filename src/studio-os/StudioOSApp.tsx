@@ -57,6 +57,7 @@ import { PipelineScreen } from "./screens/PipelineScreen";
 import { ProjectDetailScreen } from "./screens/ProjectDetailScreen";
 const OverviewScreen = lazy(() => import("./screens/OverviewScreen").then((m) => ({ default: m.OverviewScreen })));
 const WeeklyReviewScreen = lazy(() => import("./screens/WeeklyReviewScreen").then((m) => ({ default: m.WeeklyReviewScreen })));
+const OwnerPlannerScreen = lazy(() => import("./screens/OwnerPlannerScreen").then((m) => ({ default: m.OwnerPlannerScreen })));
 import { useNewInquiryCount } from "./inquiries";
 const WorkspaceScreen = lazy(() => import("./screens/WorkspaceScreen").then((m) => ({ default: m.WorkspaceScreen })));
 const InvoicesScreen = lazy(() => import("./screens/InvoicesScreen").then((m) => ({ default: m.InvoicesScreen })));
@@ -433,6 +434,7 @@ const StudioOSShell: React.FC<{
     { group: "Productions", id: "clients", label: "Clients", icon: <Users className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     // Studio — big picture
     { group: "Studio", id: "overview", label: "Overview", icon: <LayoutDashboard className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
+    { group: "Studio", id: "owner_planner", label: "Weekly Planner", icon: <CalendarRange className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Studio", id: "weekly_review", label: "Weekly Review", icon: <ClipboardCheck className="w-[18px] h-[18px]" strokeWidth={1.75} />, badge: "Sun" },
     { group: "Studio", id: "invoices", label: "Invoices", icon: <FileText className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
     { group: "Studio", id: "money", label: "Money", icon: <Wallet className="w-[18px] h-[18px]" strokeWidth={1.75} /> },
@@ -446,7 +448,7 @@ const StudioOSShell: React.FC<{
     return () => { document.title = previous; };
   }, [routeTitle]);
 
-  const OWNER_ONLY: StudioRoute[] = ["inbox", "mail", "drive", "edit_suite", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
+  const OWNER_ONLY: StudioRoute[] = ["owner_planner", "inbox", "mail", "drive", "edit_suite", "money", "weekly_review", "clients", "client_feedback", "inquiries", "invoices"];
   const visibleNav = isOwner ? navItems : navItems.filter((n) => !OWNER_ONLY.includes(n.id));
   const navGroups = ["My work", "Productions", "Studio"]
     .map((g) => ({ group: g, items: visibleNav.filter((n) => n.group === g) }))
@@ -700,6 +702,7 @@ const StudioOSShell: React.FC<{
             {route === "pipeline" && <PipelineScreen />}
             {route === "project_detail" && <ProjectDetailScreen />}
             {route === "weekly_review" && <WeeklyReviewScreen />}
+            {route === "owner_planner" && (isOwner ? <OwnerPlannerScreen /> : <TodayScreen />)}
             {route === "clients" && <ClientsScreen />}
             {route === "client_feedback" && (isOwner ? <ClientFeedbackScreen entries={feedback.entries} projectOptions={projects.map(({id,title,code,client_id}) => ({id,title,code,clientId:client_id}))} clientOptions={clients.map(({id,name}) => ({id,name}))} serverQueryEnabled={supabaseSyncStatus === "synced"} feedRevision={feedback.entries[0]?.id} unreadCount={feedback.unreadCount} loading={feedback.loading} error={feedback.error} onRefresh={feedback.refresh} onOpen={feedback.open} placeOf={feedback.placeOf} onProject={(id) => openProject(id, { tab: "feedback" })} onStatusChange={feedback.status} onBulkStatusChange={feedback.bulkStatus} onReadChange={feedback.read} hasOlder={feedback.hasOlder} loadingOlder={feedback.loadingOlder} onLoadOlder={feedback.loadOlder} /> : <TodayScreen />)}
             {route === "workspace" && <WorkspaceScreen />}

@@ -202,6 +202,7 @@ const ROUTE_SLUGS: Record<Exclude<StudioRoute, "project_detail">, string> = {
   timeline: "timeline",
   table: "tasks",
   weekly_review: "weekly-review",
+  owner_planner: "planner",
   clients: "clients",
   client_feedback: "client-feedback",
   inquiries: "inquiries",
