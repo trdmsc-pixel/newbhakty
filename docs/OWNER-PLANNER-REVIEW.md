@@ -10,7 +10,7 @@ This branch is source only. It has no real personal timetable, PDF, account IDs 
 
 ## Build and privacy gates
 1. Run `npm run lint`, `npm run build` and existing Studio OS tests. Validate mobile/desktop routes. Refresh/bookmark `/studio-os/planner`; test Back and search.
-2. Requests to all four planner API routes lacking a user JWT, with a client JWT, another authenticated team member, another built-in owner email, or expired/revoked membership must be denied. Missing designated UUID must fail closed. Only exact active designated owner JWT is accepted.
+2. Requests to all five planner API routes lacking a user JWT, with a client JWT, another authenticated team member, another built-in owner email, or expired/revoked membership must be denied. Missing designated UUID must fail closed. Only exact active designated owner JWT is accepted.
 3. GET range 1–7 dates valid; reject invalid dates, reversed ranges, 8+ dates, ignored upstream body schema, redirects, missing bridge secret. Verify raw Life Hub health/money/messages never appear in response or logs.
 4. Verify 95 real blocks when applicable against Life Hub date-specific override; no fallback to a fabricated local schedule. Current & upcoming follow Life Hub clock; explicit status/progress only. Past scheduled work with no reported status shows elapsed/unconfirmed, not completed.
 5. A fresh date range or offline upstream must show a clear unavailable state. Test midnight and the exact start/end boundary in Asia/Kolkata.
@@ -19,4 +19,4 @@ This branch is source only. It has no real personal timetable, PDF, account IDs 
 8. Production migration/deploy requires explicit review and owner approval. Upload the actual planner via verified authenticated owner-only route only after deployment privacy checks pass.
 
 ## Progress source
-Life Hub is the date-specific canonical source. This version reads explicit recorded block statuses and reported percentages; no completion inferred from time. Updating status remains in the authorized Life Hub owner route unless a separate narrow, authenticated write bridge is reviewed, implemented and tested.
+Life Hub is the date-specific canonical source. This version reads explicit recorded block statuses and reported percentages; no completion inferred from time. The staged narrow POST bridge accepts only an existing block key, exact expected status revision (epoch milliseconds or null), explicit status and/or integer progress 0–100/null. Verify successful update appears in Life Hub and a second read, stale revision/changed key returns 409 without overwriting, range outside seven days denied, invalid fields fail. The UI only writes on deliberate Save progress; no automatic completion, no retries of conflicts.
