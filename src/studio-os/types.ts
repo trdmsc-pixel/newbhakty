@@ -304,6 +304,7 @@ export type StudioRoute =
   | "timeline"
   | "table"
   | "weekly_review"
+  | "owner_planner"
   | "clients"
   | "client_feedback"
   | "inquiries"
