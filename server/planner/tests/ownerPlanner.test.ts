@@ -17,7 +17,7 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
  let files=new Map<string,Buffer>();
  const json=(v:any,code=200)=>new Response(JSON.stringify(v),{status:code,headers:{"Content-Type":"application/json"}});
  const block=()=>({day:"2027-01-01",start:600,end:660,title:"Synthetic work",kind:"work",key:"test-block",active:false,status,status_at:revision,progress_percent:progress,schedule_state:"elapsed",overdue_unconfirmed:status!=="done",health:"should not escape"});
- const plan=()=>({schema_version:1,today:"2027-01-01",dates:[{day:"2027-01-01",own:true,blocks:[block()]}],current:null,upcoming:null,actual_kind:null,health:{private:true},money:{private:true}});
+ const plan=()=>({schema_version:1,today:"2027-01-01",dates:[{day:"2027-01-01",own:true,blocks:[block(),{...block(),start:1320,end:390,title:"Synthetic overnight sleep",kind:"sleep",key:"overnight",schedule_state:"upcoming"}]}],current:null,upcoming:null,actual_kind:null,health:{private:true},money:{private:true}});
  const fixtureFetch:typeof fetch=async(input,init)=>{
   const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
   if(u.hostname==="127.0.0.1")return savedFetch(input,init);
@@ -96,7 +96,7 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
   memberActive=false;assert.equal((await call(date,OWNER_TOKEN)).status,403);memberActive=true;
   assert.equal((await call("?from=2027-01-01&to=2027-01-08",OWNER_TOKEN)).status,400);
   let res=await call(date,OWNER_TOKEN);assert.equal(res.status,200);assert.match(res.headers.get("cache-control")||"",/no-store/);
-  let dto=await res.json();assert.equal(dto.health,undefined);assert.equal(dto.money,undefined);assert.equal(dto.dates[0].blocks[0].health,undefined);assert.equal(dto.dates[0].blocks[0].status,"planned");assert.equal(dto.dates[0].blocks[0].progress_percent,null);
+  let dto=await res.json();assert.equal(dto.health,undefined);assert.equal(dto.money,undefined);assert.equal(dto.dates[0].blocks[0].health,undefined);assert.equal(dto.dates[0].blocks[0].status,"planned");assert.equal(dto.dates[0].blocks[0].progress_percent,null);assert.equal(dto.dates[0].blocks[1].start,1320);assert.equal(dto.dates[0].blocks[1].end,390);assert.equal(dto.dates[0].blocks[1].kind,"sleep");
   assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,progress_percent:101})).status,400);
   res=await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"active",progress_percent:25});assert.equal(res.status,200);dto=await res.json();assert.equal(dto.dates[0].blocks[0].progress_percent,25);
   assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"done"})).status,409);assert.equal(status,"active");

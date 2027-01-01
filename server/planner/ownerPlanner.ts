@@ -61,7 +61,7 @@ function dateRange(from:unknown,to:unknown) {
 function text(value:unknown,max=180) {return typeof value==="string" ? value.slice(0,max) : "";}
 function baseBlock(v:any) {
   const d=day(v?.day), start=v?.start, end=v?.end;
-  if (!d || !Number.isInteger(start) || !Number.isInteger(end) || start<0 || end>1440 || end<=start || !text(v.title)) return null;
+  if (!d || !Number.isInteger(start) || !Number.isInteger(end) || start<0 || start>=1440 || end<0 || end>1440 || end===start || !text(v.title)) return null;
   return {day:d,start,end,title:text(v.title),kind:text(v.kind,40)};
 }
 function bridgePayload(data:any, from:string,to:string) {
