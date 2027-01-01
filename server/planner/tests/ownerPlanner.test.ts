@@ -100,6 +100,8 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
   assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,progress_percent:101})).status,400);
   res=await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"active",progress_percent:25});assert.equal(res.status,200);dto=await res.json();assert.equal(dto.dates[0].blocks[0].progress_percent,25);
   assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"done"})).status,409);assert.equal(status,"active");
+  res=await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:revision,status:"done"});assert.equal(res.status,200);dto=await res.json();assert.equal(dto.dates[0].blocks[0].status,"done");assert.equal(dto.dates[0].blocks[0].progress_percent,25);
+  assert.equal((await call(date,OWNER_TOKEN,{key:"test-block",expected_status_at:null,status:"skipped"})).status,409);assert.equal(status,"done");
   assert.equal((await call("/documents",OTHER_TOKEN)).status,403);
   assert.equal((await call("/documents",OWNER_TOKEN,{name:"test.pdf",base64:Buffer.from("not pdf").toString("base64")})).status,400);
   const pdf=Buffer.from("%PDF-1.4\nfixture only\n%%EOF");
