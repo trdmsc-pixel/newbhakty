@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { extractBearerToken, getEnv, getSupabaseUrl } from "../studioOsRoutes.js";
+import { plannerPrivateFetch } from "../database.js";
 
 const PREFIX = "/api/studio-os/planner";
 const BUCKET = "studio-owner-documents";
@@ -15,7 +16,7 @@ function noStore(res: Response) {
   res.setHeader("Vary","Authorization");
 }
 
-async function owner(req: Request, res: Response) {
+async function owner(req: Request, res: Response, privateFetch: typeof fetch) {
   noStore(res);
   const token=extractBearerToken(req);
   if(!token || token.length>8192 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
@@ -32,7 +33,10 @@ async function owner(req: Request, res: Response) {
   }
   const {data,error} = await sb.auth.getUser(token);
   if (error || !data.user) { res.status(401).json({error:"Valid owner sign-in required."});return null; }
-  const {data:config,error:configError}=await sb.from("studio_owner_planner_config").select("owner_user_id,life_hub_url,enabled")
+  // Keep the approved private storage/config bound to the real Supabase project;
+  // the live Studio gateway is authoritative for auth and membership.
+  const privateSb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:privateFetch}});
+  const {data:config,error:configError}=await privateSb.from("studio_owner_planner_config").select("owner_user_id,life_hub_url,enabled")
     .eq("id",true).eq("enabled",true).maybeSingle();
   const designated=config?.owner_user_id;
   if(configError || !designated || !ID.test(designated)) {res.status(503).json({error:"Private planner is not configured."});return null;}
@@ -40,7 +44,7 @@ async function owner(req: Request, res: Response) {
   const {data:member,error:memberError} = await sb.from("studio_members").select("id")
     .eq("user_id",data.user.id).eq("role","owner").eq("is_active",true).is("archived_at",null).maybeSingle();
   if (memberError || !member) { res.status(403).json({error:"Private planner access denied."}); return null; }
-  return {sb, uid:data.user.id, token, lifeHubUrl:config.life_hub_url as string};
+  return {sb:privateSb, uid:data.user.id, token, lifeHubUrl:config.life_hub_url as string};
 }
 
 function day(value: unknown): string | null {
@@ -79,10 +83,10 @@ function bridgePayload(data:any, from:string,to:string) {
   return {schema_version:1,today:data.today,from,to,current:baseBlock(data.current),upcoming:baseBlock(data.upcoming),actual_kind:text(data.actual_kind,40)||null,dates};
 }
 
-export function registerOwnerPlannerRoutes(app: Express) {
+export function registerOwnerPlannerRoutes(app: Express, privateFetch: typeof fetch = plannerPrivateFetch) {
   const timetable = async(req:Request,res:Response,write:boolean)=>{
     try {
-      const access=await owner(req,res); if(!access) return;
+      const access=await owner(req,res,privateFetch); if(!access) return;
       const range=dateRange(req.query.from,req.query.to);
       if(!range) return res.status(400).json({error:"Supply a valid one-to-seven-day date range."});
       const raw=access.lifeHubUrl?.trim();
@@ -113,7 +117,7 @@ export function registerOwnerPlannerRoutes(app: Express) {
 
   app.get(PREFIX+"/documents", async(req,res)=>{
     try {
-      const access=await owner(req,res); if(!access) return;
+      const access=await owner(req,res,privateFetch); if(!access) return;
       const {data,error}=await access.sb.storage.from(BUCKET).list(access.uid,{limit:100,sortBy:{column:"created_at",order:"desc"}});
       if(error) return res.status(503).json({error:"Private document storage is not available."});
       const documents=(data||[]).filter(x=>FILENAME.test(x.name)).map(x=>({id:x.name,name:x.name.slice(37),created_at:x.created_at||null,size:x.metadata?.size??null}));
@@ -123,7 +127,7 @@ export function registerOwnerPlannerRoutes(app: Express) {
 
   app.post(PREFIX+"/documents", async(req,res)=>{
     try {
-      const access=await owner(req,res); if(!access) return;
+      const access=await owner(req,res,privateFetch); if(!access) return;
       const b64=req.body?.base64, rawName=req.body?.name;
       if(typeof b64!=="string" || b64.length>Math.ceil(MAX_PDF/3)*4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || typeof rawName!=="string")
         return res.status(400).json({error:"Upload a PDF up to 5 MB."});
@@ -140,7 +144,7 @@ export function registerOwnerPlannerRoutes(app: Express) {
 
   app.get(PREFIX+"/documents/:name", async(req,res)=>{
     try {
-      const access=await owner(req,res); if(!access) return;
+      const access=await owner(req,res,privateFetch); if(!access) return;
       const name=String(req.params.name||"");
       if(!FILENAME.test(name)) return res.status(404).json({error:"Document not found."});
       const {data,error}=await access.sb.storage.from(BUCKET).download(access.uid+"/"+name);

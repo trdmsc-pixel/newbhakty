@@ -25,6 +25,19 @@ import { getEnv, getSupabaseUrl, verifyCronOrOwnerAuth } from "./studioOsRoutes.
 
 const schema = schemaFile as unknown as Schema, views = viewsFile as any;
 const direct = globalThis.fetch; // Supabase itself, whatever is chosen
+/** Only the previously authorized owner planner config and PDF bucket stay in Supabase.
+ * Auth and membership must always use the active Studio database, never this transport. */
+export function plannerPrivateFetch(input: Parameters<typeof fetch>[0], init?: RequestInit): ReturnType<typeof fetch> {
+  const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+  const method = String(init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+  const base = new URL(getSupabaseUrl());
+  const config = method === "GET" && u.pathname === "/rest/v1/studio_owner_planner_config";
+  const list = method === "POST" && u.pathname === "/storage/v1/object/list/studio-owner-documents";
+  const object = (method === "GET" || method === "POST") && /^\/storage\/v1\/object\/(?:authenticated\/)?studio-owner-documents\/[a-f0-9-]{36}\/[a-f0-9-]{36}_[^/]+\.pdf$/i.test(u.pathname);
+  if (base.protocol !== "https:" || u.origin !== base.origin || u.username || u.password || u.hash || !(config || list || object))
+    return Promise.reject(new Error("Private planner transport rejected."));
+  return direct(input, { ...init, redirect: "error", cache: "no-store" });
+}
 const file = () => path.join(privateDir(), "database.json");
 let seen = { at: 0, own: false, hold: 0 };
 /** Is the studio's own database in use? */

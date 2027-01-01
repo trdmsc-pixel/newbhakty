@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { registerOwnerPlannerRoutes } from "../ownerPlanner.js";
+import { plannerPrivateFetch } from "../../database.js";
 
 test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mocked upstream)",async()=>{
  const OWNER="11111111-1111-4111-8111-111111111111",OTHER="22222222-2222-4222-8222-222222222222";
@@ -17,7 +18,7 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
  const json=(v:any,code=200)=>new Response(JSON.stringify(v),{status:code,headers:{"Content-Type":"application/json"}});
  const block=()=>({day:"2027-01-01",start:600,end:660,title:"Synthetic work",kind:"work",key:"test-block",active:false,status,status_at:revision,progress_percent:progress,schedule_state:"elapsed",overdue_unconfirmed:status!=="done",health:"should not escape"});
  const plan=()=>({schema_version:1,today:"2027-01-01",dates:[{day:"2027-01-01",own:true,blocks:[block()]}],current:null,upcoming:null,actual_kind:null,health:{private:true},money:{private:true}});
- globalThis.fetch=async(input,init)=>{
+ const fixtureFetch:typeof fetch=async(input,init)=>{
   const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
   if(u.hostname==="127.0.0.1")return savedFetch(input,init);
   const h=new Headers(init?.headers||(input instanceof Request?input.headers:undefined));
@@ -58,7 +59,25 @@ test("planner owner gate, narrow bridge, progress CAS and private PDF routes (mo
   }
   throw Error("Unexpected fixture request: "+u.pathname);
  };
- const app=express();app.use(express.json());registerOwnerPlannerRoutes(app);
+ // Simulate the live Hostinger gateway: config and storage never exist here.
+ globalThis.fetch=async(input,init)=>{
+  const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
+  if(u.pathname.includes("studio_owner_planner_config")||u.pathname.startsWith("/storage/v1/")) throw Error("Private Supabase request was routed through Hostinger gateway");
+  return fixtureFetch(input,init);
+ };
+ const privateFetch:typeof fetch=async(input,init)=>{
+  const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
+  assert.equal(u.hostname,"studio-fixture.supabase.co");
+  assert.ok(u.pathname.includes("studio_owner_planner_config")||u.pathname.startsWith("/storage/v1/"));
+  return fixtureFetch(input,init);
+ };
+ // Production transport must refuse auth, ordinary REST, other buckets, redirects and foreign origins before network.
+ for(const path of ["/auth/v1/user","/rest/v1/studio_members","/rest/v1/studio_owner_planner_config/extra","/storage/v1/object/list/other-bucket"]){
+  await assert.rejects(plannerPrivateFetch("https://studio-fixture.supabase.co"+path),/rejected/);
+ }
+ await assert.rejects(plannerPrivateFetch("https://untrusted.invalid/rest/v1/studio_owner_planner_config"),/rejected/);
+ await assert.rejects(plannerPrivateFetch("https://studio-fixture.supabase.co/rest/v1/studio_owner_planner_config",{method:"POST"}),/rejected/);
+ const app=express();app.use(express.json());registerOwnerPlannerRoutes(app,privateFetch);
  const server=app.listen(0,"127.0.0.1"); await new Promise<void>(resolve=>server.once("listening",resolve));
  const address=server.address() as {port:number};
  const root="http://127.0.0.1:"+address.port+"/api/studio-os/planner";
