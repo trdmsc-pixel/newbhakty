@@ -4,7 +4,7 @@ import {studioApi} from "../api";
 
 type Status="planned"|"active"|"delayed"|"blocked"|"done"|"skipped";
 type Slot={day:string;start:number;end:number;title:string;kind:string};
-type Block=Slot&{key:string;active:boolean;status:Status;progress_percent:number|null;status_at:number|null;schedule_state:"upcoming"|"current"|"elapsed"|null;overdue_unconfirmed:boolean};
+type Block=Slot&{key:string;active:boolean;status:Status;status_at:number|null;schedule_state:"upcoming"|"current"|"elapsed"|null;overdue_unconfirmed:boolean};
 type Plan={schema_version:1;today:string;from:string;to:string;current:Slot|null;upcoming:Slot|null;actual_kind:string|null;dates:{day:string;own:boolean;blocks:Block[]}[]};
 type Doc={id:string;name:string;created_at:string|null;size:number|null};
 const base="/api/studio-os/planner";
@@ -14,7 +14,6 @@ const localDay=()=> {
  const p=(k:string)=>parts.find(v=>v.type===k)?.value||"";
  return p("year")+"-"+p("month")+"-"+p("day");
 };
-const localMinute=()=>{const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());return Number(parts.find(p=>p.type==="hour")?.value||0)*60+Number(parts.find(p=>p.type==="minute")?.value||0);};
 const shift=(d:string,n:number)=>{const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
 const niceDay=(d:string)=>new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(d+"T00:00:00Z"));
 const clock=(m:number)=>m===1440?"12:00 AM":`${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,"0")} ${m>=720?"PM":"AM"}`;
@@ -25,19 +24,18 @@ function toBase64(data:ArrayBuffer) {
  return btoa(s);
 }
 
-function ProgressForm({block,onSave}:{block:Block;onSave:(block:Block,status:Status,percent:number|null)=>Promise<void>}){
- const [status,setStatus]=useState(block.status);
- const [percent,setPercent]=useState(block.progress_percent===null?"":String(block.progress_percent));
+function StatusForm({block,onSave,disabled}:{block:Block;onSave:(block:Block,status:Status)=>Promise<void>;disabled:boolean}){
+ const [draft,setDraft]=useState<{status:Status;original:Status;revision:number|null}|null>(null);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
- useEffect(()=>{setStatus(block.status);setPercent(block.progress_percent===null?"":String(block.progress_percent));},[block.status,block.progress_percent,block.status_at]);
- const valid=percent===""||(Number.isInteger(Number(percent))&&Number(percent)>=0&&Number(percent)<=100);
- const value=percent===""?null:Number(percent);
- const changed=status!==block.status||value!==block.progress_percent;
- return <form className="flex flex-wrap items-end gap-2 mt-3" onSubmit={async e=>{e.preventDefault();if(!valid||!changed||saving)return;setSaving(true);setError("");try{await onSave(block,status,value);}catch(err){setError(err instanceof Error?err.message:"Update failed.");}finally{setSaving(false);}}}>
-  <label className="text-xs flex flex-col gap-1">Status<select value={status} disabled={saving} onChange={e=>setStatus(e.target.value as Status)} className="border rounded-md px-2 py-1 bg-transparent">{Object.entries(label).map(([key,v])=><option key={key} value={key}>{v}</option>)}</select></label>
-  <label className="text-xs flex flex-col gap-1">Progress %<input aria-label="Reported progress percentage" type="number" min={0} max={100} step={1} value={percent} disabled={saving} onChange={e=>setPercent(e.target.value)} placeholder="Unknown" className="border rounded-md px-2 py-1 w-24 bg-transparent"/></label>
-  <button disabled={!valid||!changed||saving} className="border rounded-md px-3 py-1 text-xs disabled:opacity-40" type="submit">{saving?"Saving…":"Save progress"}</button>
+ const status=draft?.status??block.status;
+ const conflicted=!!draft&&status!==block.status&&(draft.revision!==block.status_at||draft.original!==block.status);
+ const changed=!!draft&&status!==block.status;
+ useEffect(()=>{if(draft&&draft.status===block.status)setDraft(null);},[draft,block.status]);
+ return <form className="flex flex-wrap items-end gap-2 mt-3" onSubmit={async e=>{e.preventDefault();if(!changed||conflicted||saving||disabled)return;setSaving(true);setError("");try{await onSave(block,status);setDraft(null);}catch(err){setError(err instanceof Error?err.message:"Update failed.");}finally{setSaving(false);}}}>
+  <label className="text-xs flex flex-col gap-1">Status<select value={status} disabled={saving||disabled} onChange={e=>{const next=e.target.value as Status;setError("");setDraft(next===block.status?null:{status:next,original:block.status,revision:block.status_at});}} className="border rounded-md px-2 py-1 bg-transparent">{Object.entries(label).map(([key,v])=><option key={key} value={key}>{v}</option>)}</select></label>
+  <button disabled={!changed||conflicted||saving||disabled} className="border rounded-md px-3 py-1 text-xs disabled:opacity-40" type="submit">{saving?"Saving…":"Save status"}</button>
+  {conflicted&&<p role="alert" className="basis-full text-xs text-amber-600">Status changed in Life Hub or another device. Latest: {label[block.status]}. <button type="button" className="underline" onClick={()=>{setDraft(null);setError("");}}>Use latest status</button> or select your intended status again.</p>}
   {error&&<p role="alert" className="basis-full text-xs text-red-500">{error}</p>}
  </form>;
 }
@@ -52,16 +50,18 @@ export function OwnerPlannerScreen(){
  const [docError,setDocError]=useState("");
  const [busy,setBusy]=useState(false);
  const request=useRef(0);
+ const mutating=useRef(false);
  const input=useRef<HTMLInputElement>(null);
 
  const refresh=useCallback(async()=>{
-  const n=++request.current;setPending(true);setPlanError("");
+  if(mutating.current)return;
+  const n=++request.current;setPending(true);
   try {const p=await studioApi<Plan>(base+`?from=${week}&to=${shift(week,6)}`);
-    if(n===request.current)setPlan(p);
-  }catch(e){if(n===request.current){setPlan(null);setPlanError(e instanceof Error?e.message:"Timetable unavailable");}}
+    if(n===request.current){setPlan(p);setPlanError("");}
+  }catch(e){if(n===request.current){const code=(e as {status?:number})?.status;if(code===401||code===403)setPlan(null);setPlanError(e instanceof Error?e.message:"Timetable unavailable");}}
   finally{if(n===request.current)setPending(false);}
  },[week]);
- useEffect(()=>{setPlan(null);void refresh();const i=setInterval(()=>void refresh(),60000);return()=>{request.current++;clearInterval(i);};},[refresh]);
+ useEffect(()=>{setPlan(null);setPlanError("");void refresh();const poll=()=>{if(document.visibilityState==="visible")void refresh();};const i=setInterval(poll,15000);document.addEventListener("visibilitychange",poll);return()=>{request.current++;clearInterval(i);document.removeEventListener("visibilitychange",poll);};},[refresh]);
  const refreshDocs=useCallback(async()=>{
    setDocError("");
    try{const d=await studioApi<{documents:Doc[]}>(base+"/documents");setDocuments(d.documents||[]);}
@@ -87,14 +87,17 @@ export function OwnerPlannerScreen(){
    }catch(e){setDocError(e instanceof Error?e.message:"Download failed.");}
    finally{setBusy(false);}
  }
- async function saveProgress(block:Block,status:Status,percent:number|null){
-  const n=++request.current;
-  try{const updated=await studioApi<Plan>(base+`?from=${week}&to=${shift(week,6)}`,{method:"POST",body:{key:block.key,expected_status_at:block.status_at,...(status!==block.status?{status}:{}),...(percent!==block.progress_percent?{progress_percent:percent}:{})}});if(n===request.current)setPlan(updated);}
-  catch(e){if((e as {status?:number})?.status===409)await refresh();throw e;}
+ async function saveStatus(block:Block,status:Status){
+  if(mutating.current)throw new Error("Another status is being saved. Try again.");
+  mutating.current=true;setPending(true);
+  const n=++request.current;let conflict=false;
+  try{const updated=await studioApi<Plan>(base+`?from=${week}&to=${shift(week,6)}`,{method:"POST",body:{key:block.key,expected_status_at:block.status_at,status}});if(n===request.current){setPlan(updated);setPlanError("");}}
+  catch(e){conflict=(e as {status?:number})?.status===409;throw e;}
+  finally{mutating.current=false;setPending(false);if(conflict)void refresh();}
  }
  const blocks=plan?.dates.flatMap(d=>d.blocks)||[];
- const elapsed=(b:Block)=>b.overdue_unconfirmed;
- const summary={unconfirmed:blocks.filter(b=>b.kind==="work"&&elapsed(b)).length,done:blocks.filter(b=>b.status==="done").length,blocked:blocks.filter(b=>b.status==="blocked").length,delayed:blocks.filter(b=>b.status==="delayed").length};
+ const elapsed=(b:Block)=>b.schedule_state==="elapsed"&&b.status==="planned";
+ const summary={unconfirmed:blocks.filter(elapsed).length,done:blocks.filter(b=>b.status==="done").length,blocked:blocks.filter(b=>b.status==="blocked").length,delayed:blocks.filter(b=>b.status==="delayed").length,skipped:blocks.filter(b=>b.status==="skipped").length};
  const percent=blocks.length?Math.round(summary.done/blocks.length*100):0;
  return <section aria-label="Private owner planner" className="space-y-5">
   <header className="sos-card p-5 md:p-7">
@@ -110,23 +113,23 @@ export function OwnerPlannerScreen(){
   </header>
   {tab==="timetable"?<>
    <div className="sos-card p-4 flex flex-wrap justify-between items-center gap-2">
-    <div className="flex items-center gap-2"><button aria-label="Previous week" onClick={()=>setWeek(w=>shift(w,-7))} className="border rounded-lg p-2"><ChevronLeft size={17}/></button><span className="text-sm font-semibold">{niceDay(week)} - {niceDay(shift(week,6))} · IST</span><button aria-label="Next week" onClick={()=>setWeek(w=>shift(w,7))} className="border rounded-lg p-2"><ChevronRight size={17}/></button><button onClick={()=>setWeek(localDay())} className="text-xs underline">Today</button></div>
+    <div className="flex items-center gap-2"><button aria-label="Previous week" onClick={()=>{if(!mutating.current)setWeek(w=>shift(w,-7));}} className="border rounded-lg p-2"><ChevronLeft size={17}/></button><span className="text-sm font-semibold">{niceDay(week)} - {niceDay(shift(week,6))} · IST</span><button aria-label="Next week" onClick={()=>{if(!mutating.current)setWeek(w=>shift(w,7));}} className="border rounded-lg p-2"><ChevronRight size={17}/></button><button onClick={()=>{if(!mutating.current)setWeek(localDay());}} className="text-xs underline">Today</button></div>
     <button onClick={()=>void refresh()} disabled={pending} className="flex items-center gap-2 text-sm border rounded-lg px-3 py-2"><RefreshCw size={16} className={pending?"animate-spin":""}/>Refresh</button>
    </div>
-   {planError?<div role="alert" className="sos-card p-5 text-sm">{planError} No schedule or progress has been assumed.</div>:null}
+   {planError?<div role="alert" className="sos-card p-5 text-sm">{planError} {plan?"Last loaded schedule shown; status changes disabled until refresh succeeds.":"No schedule or status has been assumed."}</div>:null}
    {!plan&&pending?<p role="status" className="sos-card p-4">Loading Life Hub timetable…</p>:null}
    {plan?<><div className="grid md:grid-cols-2 gap-3">
       {[["Scheduled now",plan.current],["Next scheduled",plan.upcoming]].map(([title,slot])=>{
        const s=slot as Slot|null;return <article key={String(title)} className="sos-card p-5"><p className="text-xs opacity-70 uppercase font-semibold">{String(title)}</p><h2 className="text-lg font-semibold mt-2">{s?.title||"No block reported"}</h2>{s&&<p className="text-sm opacity-75">{niceDay(s.day)} · {timeOf(s)}</p>}{title==="Scheduled now"&&<p className="text-xs mt-3 opacity-70">Actual activity: {plan.actual_kind||"Not reported"}</p>}</article>;
       })}
      </div>
-     <div className="sos-card p-5"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-semibold">Reported progress</h2><p className="text-xs opacity-70 mt-1">Only explicit Life Hub updates count as progress. Clock time does not mark completion.</p></div><span className="text-sm font-semibold">{summary.done}/{blocks.length} done · {summary.blocked} blocked · {summary.delayed} delayed · {summary.unconfirmed} elapsed work blocks pending report</span></div><div className="mt-4 h-2 rounded-full bg-current/10 overflow-hidden" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-emerald-600" style={{width:percent+"%"}}/></div></div>
+     <div className="sos-card p-5"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-semibold">Reported progress</h2><p className="text-xs opacity-70 mt-1">Completion is calculated from confirmed Done statuses; elapsed time alone never marks a block done.</p></div><span className="text-sm font-semibold">{summary.done}/{blocks.length} done · {summary.blocked} blocked · {summary.delayed} delayed · {summary.skipped} skipped · {summary.unconfirmed} elapsed blocks pending report</span></div><div className="mt-4 h-2 rounded-full bg-current/10 overflow-hidden" role="progressbar" aria-label="Completion from confirmed done statuses" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-emerald-600" style={{width:percent+"%"}}/></div></div>
      <div className="grid lg:grid-cols-2 gap-3">
        {plan.dates.map(d=><article key={d.day} className="sos-card p-4 min-w-0"><div className="flex justify-between items-center mb-3"><h2 className="font-semibold">{niceDay(d.day)} {d.day===plan.today?"· Today":""}</h2><span className="text-xs opacity-70">{d.own?"Date-specific plan":"Weekly plan"}</span></div>
        {d.blocks.length?d.blocks.map((b,index)=><div key={b.key+"-"+index} className={`rounded-lg border p-3 mb-2 ${b.active?"ring-2 ring-emerald-500 bg-emerald-500/10":""}`}>
-        <div className="flex justify-between flex-wrap gap-2"><span className="text-xs opacity-70">{timeOf(b)}</span><span className={`text-xs font-semibold ${b.status==="blocked"?"text-red-500":b.status==="delayed"?"text-amber-600":b.status==="done"?"text-emerald-600":""}`}>{b.active?"Now · ":""}{elapsed(b)&&b.kind==="work"?"Elapsed · unconfirmed":label[b.status]}</span></div>
-        <p className="text-sm font-medium mt-1 break-words">{b.title}</p><p className="text-xs opacity-60 mt-1">{b.kind}{b.progress_percent!==null?" · Reported "+b.progress_percent+"%":""}{b.status_at!==null?" · "+new Date(b.status_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):" · no status update"}</p>
-        <ProgressForm block={b} onSave={saveProgress}/>
+        <div className="flex justify-between flex-wrap gap-2"><span className="text-xs opacity-70">{timeOf(b)}</span><span className={`text-xs font-semibold ${b.status==="blocked"?"text-red-500":b.status==="delayed"?"text-amber-600":b.status==="done"?"text-emerald-600":""}`}>{b.active?"Now · ":""}{elapsed(b)?"Elapsed · unconfirmed":label[b.status]}</span></div>
+        <p className="text-sm font-medium mt-1 break-words">{b.title}</p><p className="text-xs opacity-60 mt-1">{b.kind}{b.status_at!==null?" · "+new Date(b.status_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):" · no status update"}</p>
+        <StatusForm block={b} onSave={saveStatus} disabled={!!planError}/>
        </div>):<p className="text-sm opacity-70">No blocks reported.</p>}
        </article>)}
      </div>
