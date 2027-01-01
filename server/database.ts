@@ -27,7 +27,7 @@ const schema = schemaFile as unknown as Schema, views = viewsFile as any;
 const direct = globalThis.fetch; // Supabase itself, whatever is chosen
 /** Only the previously authorized owner planner config and PDF bucket stay in Supabase.
  * Auth and membership must always use the active Studio database, never this transport. */
-export function plannerPrivateFetch(input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
+export function plannerPrivateFetch(input: Parameters<typeof fetch>[0], init?: RequestInit): ReturnType<typeof fetch> {
   const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const method = String(init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
   const base = new URL(getSupabaseUrl());
